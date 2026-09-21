@@ -425,3 +425,23 @@ async fn backend_repair_cardprobe_valid_existing_session_stays_zero_authenticati
     assert!(id.requests().is_empty());
     assert!(r.service_session_is_proven(ServiceId::CampusCard));
 }
+
+#[tokio::test]
+async fn backend_repair_run072714_unsaved_password_can_use_existing_card_sso() {
+    let card = FixtureServer::new(vec![rejected(), Reply::html("callback"), accepted()]);
+    let id = FixtureServer::new(vec![success_page(&card)]);
+    let mut r = runtime(&id, &card);
+    r.primary_password = None;
+    r.remember_credentials = false;
+    r.credentials_persisted = false;
+    r.ensure_card_session(&user())
+        .await
+        .expect("card SSO does not require a saved password when cookies work");
+    assert!(r.service_session_is_proven(ServiceId::CampusCard));
+    assert_eq!(id.requests().len(), 1);
+    assert!(id.requests()[0].starts_with("GET "));
+    assert_eq!(card.requests().len(), 3);
+    assert!(r.primary_password.is_none());
+    assert!(!r.private_credential_attempted);
+    assert_other_services_kept(&r);
+}

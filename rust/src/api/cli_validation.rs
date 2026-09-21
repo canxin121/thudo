@@ -548,6 +548,7 @@ pub async fn complete_interactive_factor(
 #[derive(Default)]
 struct Evidence {
     courses: Vec<String>,
+    course_selection: Option<LearnValidationEvidence>,
     article: Option<String>,
     area: Option<u64>,
     segment: Option<crate::library_read::LibraryDaySegmentDto>,
@@ -564,7 +565,22 @@ async fn establish(
     prompt: &mut impl UserPrompts,
     service: &str,
 ) -> Result<(), String> {
-    let result = runtime.establish_service_session(service.to_owned()).await;
+    let mut result = runtime
+        .establish_service_session(service.to_owned())
+        .await
+        .map(|_| ());
+    if service == "campus_card" && runtime.has_terminal_card_password_boundary() {
+        let continuation = async {
+            if !prompt.confirm("校园卡目标页要求当前账号密码。是否仅为本次校园卡认证输入一次？不会保存或重新登录主账号。")? {
+                return Err("campus_card_password_declined".to_owned());
+            }
+            let password = prompt.secret("当前校园账号密码（仅用于这次校园卡认证，不回显；留空取消）：")?;
+            if password.is_empty() { return Err("campus_card_password_declined".to_owned()); }
+            runtime.complete_terminal_card_password(password).await
+        }.await;
+        runtime.cancel_terminal_card_password();
+        result = continuation;
+    }
     if runtime.status().state == "requires_second_factor" {
         complete_interactive_factor(runtime, prompt).await?;
         // This is explicit continuation after a new verified factor, not a
@@ -633,8 +649,9 @@ async fn execute_case(
         }
         "learn_session" => establish(runtime, prompt, "learn").await?,
         "learn_courses" => {
-            let rows = runtime.load_learn_courses().await?;
-            evidence.courses = rows.courses.into_iter().map(|r| r.course_id).collect();
+            let selection = runtime.capture_validation_learn_courses().await?;
+            evidence.courses = selection.ids();
+            evidence.course_selection = Some(selection);
             return Ok(Outcome::Passed(Some(evidence.courses.len())));
         }
         "learn_announcements" => {
@@ -647,34 +664,17 @@ async fn execute_case(
                 .map(|r| Outcome::Passed(Some(r.len())));
         }
         "learn_todos" => {
-            let Some(source) = runtime.learn_source.clone() else {
-                return Err("learn_source_unavailable".into());
-            };
-            let Some(courses) = runtime.learn_course_records.clone() else {
-                return Err("course_evidence_unavailable".into());
-            };
-            let Some(first) = courses.first().cloned() else {
+            let selection = evidence
+                .course_selection
+                .as_ref()
+                .ok_or("course_evidence_unavailable")?;
+            if evidence.courses.is_empty() {
                 return Ok(Outcome::Skipped("no_course_selector"));
-            };
-            let csrf = runtime
-                .coordinator
-                .bound_csrf(ServiceId::Learn)
-                .ok_or("csrf_proof_missing")?;
-            let mut todos = LearnTodoSource::new(
-                source.learn().clone(),
-                source.registrar().transport().clone(),
-                LearnTodoConfig::new(runtime.semester.clone()).with_language("zh"),
-            )
-            .map_err(|_| "todo_config_failed")?
-            .with_proven_courses(vec![first]);
-            todos
-                .with_csrf(csrf, "_csrf")
-                .map_err(|_| "csrf_proof_missing")?;
-            return todos
-                .list_todos(TodoFilter::default())
+            }
+            return runtime
+                .read_validation_learn_todos(selection, true)
                 .await
-                .map(|r| Outcome::Passed(Some(r.len())))
-                .map_err(|error| error.to_string());
+                .map(|count| Outcome::Passed(Some(count)));
         }
         "registrar_session" => establish(runtime, prompt, "registrar").await?,
         "registrar_schedule" => {
@@ -685,10 +685,13 @@ async fn execute_case(
             }
         }
         "registrar_grades" => {
-            return runtime
-                .load_grades()
-                .await
-                .map(|r| Outcome::Passed(Some(r.courses.len())));
+            return runtime.load_grades().await.and_then(|r| {
+                validation_scope::require_live_validation_result(
+                    r.source.as_deref().unwrap_or(""),
+                    r.status.as_deref().unwrap_or(""),
+                )?;
+                Ok(Outcome::Passed(Some(r.courses.len())))
+            });
         }
         "registrar_exams" => {
             if runtime.stage == AcademicStage::Graduate {
@@ -722,37 +725,9 @@ async fn execute_case(
             let tree = runtime.load_library_area_tree().await?;
             // /areas/1/tree/1 lists libraries, not seat sections. Mirror the
             // reference: library -> floors -> today's sections before areadays.
-            evidence.area = match tree.areas.iter().find(|area| area.is_valid != Some(false)) {
-                Some(library) => {
-                    let adapter = runtime
-                        .library_adapter
-                        .as_ref()
-                        .ok_or("library_adapter_missing")?;
-                    let floors = adapter
-                        .read_area_children(library.id)
-                        .await
-                        .map_err(|error| error.diagnostic_code())?;
-                    match floors
-                        .areas
-                        .iter()
-                        .find(|floor| floor.is_valid != Some(false))
-                    {
-                        Some(floor) => {
-                            let sections = adapter
-                                .read_area_for_day(floor.id, &today.to_string())
-                                .await
-                                .map_err(|error| error.diagnostic_code())?;
-                            sections
-                                .areas
-                                .iter()
-                                .find(|section| section.is_valid != Some(false))
-                                .map(|section| section.id)
-                        }
-                        None => None,
-                    }
-                }
-                None => None,
-            };
+            evidence.area = runtime
+                .discover_library_sample_section(&tree.areas, &today.to_string())
+                .await?;
             return Ok(Outcome::Passed(Some(tree.areas.len())));
         }
         "library_day_segments" => {
@@ -760,11 +735,7 @@ async fn execute_case(
                 return Ok(Outcome::Skipped("no_area_selector"));
             };
             let rows = runtime.load_library_day_segments(id).await?;
-            evidence.segment = rows
-                .segments
-                .iter()
-                .find(|s| s.day == today.to_string())
-                .cloned();
+            evidence.segment = select_open_library_segment(&rows.segments, Utc::now());
             return Ok(Outcome::Passed(Some(rows.segments.len())));
         }
         "library_seats" => {
@@ -869,6 +840,27 @@ async fn execute_case(
     Ok(Outcome::Passed(None))
 }
 
+/// The reference clamps today's start to current campus time. Closed
+/// windows are not valid samples and must not send impossible seat queries.
+fn select_open_library_segment(
+    rows: &[crate::library_read::LibraryDaySegmentDto],
+    now: chrono::DateTime<Utc>,
+) -> Option<crate::library_read::LibraryDaySegmentDto> {
+    let campus =
+        now.with_timezone(&chrono::FixedOffset::east_opt(8 * 3600).expect("campus offset"));
+    let day = campus.date_naive().to_string();
+    let time = campus.format("%H:%M").to_string();
+    rows.iter()
+        .find(|row| row.day == day && row.end_time > time)
+        .cloned()
+        .map(|mut row| {
+            if row.start_time < time {
+                row.start_time = time;
+            }
+            row
+        })
+}
+
 fn network_observation_outcome(record: &TunetStatusRecord) -> Result<Outcome, String> {
     if record.is_online_proven() {
         Ok(Outcome::ObservedNetwork("tunet_request_origin_online"))
@@ -888,7 +880,7 @@ pub async fn run(
     report: &mut ReportWriter,
     include_usereg: bool,
 ) -> Result<(), String> {
-    if runtime.persist_sessions {
+    if runtime.persist_sessions || runtime.validation_workspace.is_none() {
         return Err("fresh_terminal_runtime_required".into());
     }
     crate::request_gate::enable_terminal_policy();

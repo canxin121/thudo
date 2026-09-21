@@ -348,3 +348,179 @@ mod academic_stage_tests {
         );
     }
 }
+
+/// Fixed diagnostics never include table values, course names or raw HTML.
+pub(super) fn grade_error_code(
+    error: &crate::registrar_client::RegistrarClientError,
+) -> &'static str {
+    use crate::registrar_academic::RegistrarGradesParseError as P;
+    use crate::registrar_client::RegistrarClientError as E;
+    match error {
+        E::LoginExpired { .. }
+        | E::InvalidGradeResponse {
+            source: P::SessionExpired,
+        } => "registrar_grade_login_required",
+        E::InvalidGradeContentType => "registrar_grade_content_type",
+        E::InvalidGradeResponse { source } => match source {
+            P::EmptyResponse => "registrar_grade_empty_response",
+            P::MissingGradeTable => "registrar_grade_table_missing",
+            P::MissingHeaderRow | P::InvalidHeader { .. } => "registrar_grade_header",
+            P::WrongColumnCount { row: 0, .. } => "registrar_grade_columns",
+            P::WrongColumnCount { .. } => "registrar_grade_row_columns",
+            P::EmptyField { .. } => "registrar_grade_empty_field",
+            P::InvalidNumber { .. } => "registrar_grade_number",
+            P::BusinessFailure { .. } => "registrar_grade_business_failure",
+            P::MalformedHtml { context } => match *context {
+                "invalid grade cell span"
+                | "overlapping grade cell spans"
+                | "gaps in grade cell spans"
+                | "unterminated grade cell rowspan"
+                | "merged grade data fields" => "registrar_grade_spans",
+                "ambiguous grade header"
+                | "ambiguous grade report containers"
+                | "multiple grade reports" => "registrar_grade_ambiguous_header",
+                "grade header stage mismatch" => "registrar_grade_stage",
+                "unrecognized rows before grade header"
+                | "contradictory empty grade report"
+                | "grade summary without records" => "registrar_grade_structure",
+                "missing grade course identifier" => "registrar_grade_empty_field",
+                _ => "registrar_grade_html",
+            },
+            _ => "registrar_config",
+        },
+        E::Transport(crate::transport::TransportError::HttpStatus { .. }) => "registrar_http",
+        E::Transport(_) => "registrar_network",
+        E::UnexpectedOrigin | E::InvalidConfig { .. } => "registrar_origin_rejected",
+        _ => "registrar_response_decode",
+    }
+}
+
+fn report_needs_target_handoff(error: &crate::registrar_client::RegistrarClientError) -> bool {
+    use crate::registrar_academic::RegistrarGradesParseError as P;
+    use crate::registrar_client::RegistrarClientError as E;
+    matches!(
+        error,
+        E::LoginExpired { .. }
+            | E::InvalidGradeResponse {
+                source: P::SessionExpired | P::MissingGradeTable
+            }
+    ) || matches!(error, E::InvalidGradeResponse {source:P::BusinessFailure {message}} if message == "upstream grade access denied")
+}
+
+impl CampusRuntime {
+    fn grade_read_failure(&mut self, code: &'static str) -> crate::ServiceError {
+        let message = self.record_business_failure("registrar", "registrar_grades", code);
+        crate::ServiceError::Adapter { message }
+    }
+
+    /// Calendar proof is not grade-menu permission. Match the reference's
+    /// read-first -> correct grade-menu roam -> original report read ordering,
+    /// but never repeat a failed one-shot roam or treat malformed grades as
+    /// permission to reauthenticate. No password is used by this flow.
+    pub(super) async fn read_registrar_grade_report(
+        &mut self,
+        registrar: &RegistrarClient,
+        profile: RegistrarGradesProfile,
+    ) -> Result<crate::registrar_academic::RegistrarGradeReport, crate::ServiceError> {
+        if let Some(code) = self.registrar_grade_handoff_failure {
+            return Err(self.grade_read_failure(code));
+        }
+        let error = match registrar.fetch_grades(profile).await {
+            Ok(report) => return Ok(report),
+            Err(error) => error,
+        };
+        let original = grade_error_code(&error);
+        tracing::warn!(target:"thyou::auth",event="business_read_failure",service="registrar",business_stage="registrar_grades",reason=original);
+        if !report_needs_target_handoff(&error) {
+            return Err(self.grade_read_failure(original));
+        }
+        // This bridge supports the verified WebVPN grade-menu mapping only.
+        let base = Url::parse(&registrar.config().registrar_base_url)
+            .map_err(|_| self.grade_read_failure("registrar_config"))?;
+        let known = Url::parse(REGISTRAR_WEBVPN_BASE_URL).expect("static mapping");
+        if base.path() != known.path() || base.query().is_some() || base.fragment().is_some() {
+            return Err(self.grade_read_failure(original));
+        }
+        if !self.service_session_is_proven(ServiceId::Identity) || profile.stage() != self.stage {
+            return Err(self.grade_read_failure("registrar_session_binding"));
+        }
+        let user = self
+            .coordinator
+            .registry()
+            .snapshot_for(ServiceId::Identity)
+            .user
+            .ok_or_else(|| self.grade_read_failure("registrar_session_binding"))?;
+        if self
+            .coordinator
+            .registry()
+            .snapshot_for(ServiceId::Registrar)
+            .user
+            .as_ref()
+            != Some(&user)
+        {
+            return Err(self.grade_read_failure("registrar_session_binding"));
+        }
+        self.registrar_grade_handoff_failure = Some("registrar_grade_handoff_interrupted");
+        if self.ensure_info_session(&user).await.is_err() {
+            self.registrar_grade_handoff_failure = Some("registrar_info_unavailable");
+            return Err(self.grade_read_failure("registrar_info_unavailable"));
+        }
+        let info = self
+            .info_adapter
+            .as_ref()
+            .ok_or_else(|| crate::ServiceError::Adapter {
+                message: "registrar_info_unavailable".into(),
+            })?;
+        if !same_origin(&base, &info.config().webvpn_base_url)
+            || !Arc::ptr_eq(
+                info.transport().cookie_jar(),
+                registrar.transport().cookie_jar(),
+            )
+            || !Arc::ptr_eq(
+                info.transport().cookie_jar(),
+                self.identity.transport().cookie_jar(),
+            )
+        {
+            self.registrar_grade_handoff_failure = Some("registrar_session_binding");
+            return Err(self.grade_read_failure("registrar_session_binding"));
+        }
+        tracing::info!(target:"thyou::auth",event="registrar_handoff",service="registrar",business_stage="registrar_grade_roaming");
+        let target = match info.additional_roaming(profile.roaming_selector()).await {
+            Ok(target) => target,
+            Err(error) => {
+                let code = info_failure_code(&error);
+                self.registrar_grade_handoff_failure = Some(code);
+                return Err(self.grade_read_failure(code));
+            }
+        };
+        if !Url::parse(target.as_str())
+            .is_ok_and(|target| crate::webvpn_url::endpoint_is_allowed(&base, &target))
+        {
+            self.registrar_grade_handoff_failure = Some("registrar_origin_rejected");
+            return Err(self.grade_read_failure("registrar_origin_rejected"));
+        }
+        match registrar.fetch_grades(profile).await {
+            Ok(report) => {
+                self.registrar_grade_handoff_failure = None;
+                Ok(report)
+            }
+            Err(error) => {
+                let code = grade_error_code(&error);
+                self.registrar_grade_handoff_failure = Some(code);
+                // Retain independently valid calendar proof on format or
+                // permission errors; explicit login loss invalidates it.
+                if matches!(
+                    error,
+                    crate::registrar_client::RegistrarClientError::LoginExpired { .. }
+                        | crate::registrar_client::RegistrarClientError::InvalidGradeResponse {
+                            source:
+                                crate::registrar_academic::RegistrarGradesParseError::SessionExpired
+                        }
+                ) {
+                    self.invalidate_registrar_session();
+                }
+                Err(self.grade_read_failure(code))
+            }
+        }
+    }
+}

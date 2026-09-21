@@ -1745,7 +1745,7 @@ fn text_indicates_login_expiry(value: &str) -> bool {
     .any(|marker| value.contains(marker))
 }
 
-fn looks_like_login_page(body: &str) -> bool {
+pub(crate) fn looks_like_login_page(body: &str) -> bool {
     // WebVPN rewrites/injects script and link URLs into valid business HTML.
     // A transport vendor's name in the source is NOT an expired session.
     // This only rejects login evidence; callers still require calendar JSONP

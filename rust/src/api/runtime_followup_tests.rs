@@ -1232,3 +1232,206 @@ async fn backend_repair_followup_registrar_info_failure_has_no_ticket_or_passwor
     assert!(r.service_session_is_proven(ServiceId::Learn));
     assert!(r.service_session_is_proven(ServiceId::Info));
 }
+
+fn run072714_grade_html(graduate: bool) -> String {
+    let (head, data) = if graduate {
+        (
+            vec![
+                "课程号",
+                "课程名称",
+                "学分",
+                "考核方式",
+                "成绩",
+                "绩点",
+                "学期",
+            ],
+            vec![
+                "fixture-course",
+                "Fixture",
+                "3",
+                "考试",
+                "A",
+                "4.0",
+                "2026-2027-1",
+            ],
+        )
+    } else {
+        (
+            vec!["课程号", "课程名称", "学分", "成绩", "绩点", "学期"],
+            vec!["fixture-course", "Fixture", "2", "A", "4.0", "2026-2027-1"],
+        )
+    };
+    let row = |cells: Vec<&str>| {
+        format!(
+            "<tr>\n{}\n</tr>",
+            cells
+                .iter()
+                .map(|v| format!("<td>{v}</td>"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    };
+    format!(
+        "<table id='table1' cellspacing='1'>{}{}</table>",
+        row(head),
+        row(data)
+    )
+}
+fn run072714_grade_runtime(server: &FixtureServer, graduate: bool) -> CampusRuntime {
+    let mut r = runtime(server, graduate);
+    r.coordinator
+        .begin_authentication(ServiceId::Registrar)
+        .unwrap();
+    r.coordinator
+        .mark_authenticated(ServiceId::Registrar, user(), None, None, None)
+        .unwrap();
+    r.grades_source = r.learn_source.clone();
+    r.stage_detected = true;
+    r
+}
+#[tokio::test]
+async fn backend_repair_run072714_grade_public_read_accepts_reference_table_without_new_sso() {
+    for graduate in [false, true] {
+        let server = FixtureServer::new(vec![Reply::html(&run072714_grade_html(graduate))]);
+        let mut r = run072714_grade_runtime(&server, graduate);
+        let result = r
+            .load_grades()
+            .await
+            .expect("actual six/seven column report");
+        assert_eq!(result.source.as_deref(), Some("live"));
+        assert_eq!(result.courses.len(), 1);
+        assert_eq!(server.requests().len(), 1);
+        let method = if graduate { "yjs_cjdcx" } else { "bks_cjdcx" };
+        assert!(server.requests()[0].contains(&format!("m={method}&cjdlx=zw")));
+        assert!(r.registrar_grade_handoff_failure.is_none());
+    }
+}
+#[tokio::test]
+async fn backend_repair_run072714_grade_permission_uses_report_selector_not_calendar() {
+    for graduate in [false, true] {
+        let server = FixtureServer::new(vec![
+            Reply::html("<html>没有权限</html>"),
+            Reply::html("XSRF-TOKEN=fixture-csrf;"),
+            Reply::json(
+                r#"{"result":"success","object":{"roamingurl":"http://zhjw.cic.tsinghua.edu.cn/cj.cjCjbAll.do?m=home"}}"#,
+            ),
+            Reply::html("<html>Target report session established</html>"),
+            Reply::html(&run072714_grade_html(graduate)),
+        ]);
+        let mut r = run072714_grade_runtime(&server, graduate);
+        let result = r
+            .load_grades()
+            .await
+            .expect("grade-specific SSO then same report read");
+        assert_eq!(result.source.as_deref(), Some("live"));
+        assert_eq!(result.courses.len(), 1);
+        let requests = server.requests();
+        assert_eq!(requests.len(), 5);
+        let selector = if graduate {
+            "E35232808C08C8C5F199F13BF6B7F5D0"
+        } else {
+            "B7EF0ADF9406335AD7905B30CD7B49B1"
+        };
+        assert!(requests[2].contains(selector));
+        assert_eq!(requests[0].lines().next(), requests[4].lines().next());
+        assert!(
+            requests
+                .iter()
+                .all(|r| !r.contains("ALL_ZHJW") && !r.contains("login/check"))
+        );
+        assert!(r.registrar_grade_handoff_failure.is_none());
+    }
+}
+#[tokio::test]
+async fn backend_repair_run072714_grade_malformed_rows_do_not_trigger_handoff_and_keep_diagnostics()
+{
+    let server = FixtureServer::new(vec![Reply::html(
+        &run072714_grade_html(true).replace("<td>3</td>", "<td>not-a-number</td>"),
+    )]);
+    let mut r = run072714_grade_runtime(&server, true);
+    let error = r.load_grades().await.unwrap_err();
+    assert_eq!(
+        crate::telemetry::diagnostic_reason(&error),
+        "registrar_grade_number"
+    );
+    assert!(!error.contains("not-a-number"));
+    assert_eq!(server.requests().len(), 1);
+    assert!(r.service_session_is_proven(ServiceId::Registrar));
+}
+#[tokio::test]
+async fn backend_repair_run072714_grade_failed_report_handoff_is_not_replayed() {
+    let server = FixtureServer::new(vec![
+        Reply::html("<html>没有权限</html>"),
+        Reply::html("XSRF-TOKEN=fixture-csrf;"),
+        Reply::json(r#"{"result":"failed","message":"synthetic selector denied"}"#),
+    ]);
+    let mut r = run072714_grade_runtime(&server, true);
+    assert!(r.load_grades().await.is_err());
+    let before = server.requests().len();
+    assert_eq!(before, 3);
+    assert!(r.load_grades().await.is_err());
+    assert_eq!(server.requests().len(), before);
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    assert!(r.service_session_is_proven(ServiceId::Registrar));
+}
+#[tokio::test]
+async fn backend_repair_run072714_grade_outage_is_not_permission_for_report_handoff() {
+    let server = FixtureServer::new(vec![Reply {
+        status: 503,
+        headers: String::new(),
+        body: String::new(),
+    }]);
+    let mut r = run072714_grade_runtime(&server, true);
+    let error = r.load_grades().await.unwrap_err();
+    assert_eq!(server.requests().len(), 1);
+    assert!(r.registrar_grade_handoff_failure.is_none());
+    assert!(r.service_session_is_proven(ServiceId::Registrar));
+    assert!(!error.is_empty());
+}
+
+#[tokio::test]
+async fn backend_repair_run072714_grade_http_with_webvpn_wrapper_does_not_reauthenticate() {
+    let report = run072714_grade_html(true).replace("Fixture", "SSO seminar");
+    let page = format!(
+        "<html><script src='/wengine-vpn/webvpn.js'></script><script>const failure='查询失败';</script><table><tr><td>{report}</td></tr></table></html>"
+    );
+    let server = FixtureServer::new(vec![Reply::html(&page)]);
+    let mut r = run072714_grade_runtime(&server, true);
+    let result = r.load_grades().await.unwrap();
+    assert_eq!(result.courses.len(), 1);
+    assert_eq!(result.source.as_deref(), Some("live"));
+    assert_eq!(server.requests().len(), 1);
+    assert!(r.registrar_grade_handoff_failure.is_none());
+}
+
+#[tokio::test]
+async fn backend_repair_run113847_public_grade_read_accepts_spanned_header_and_footer_without_roam()
+{
+    let header = "<tr><th colspan='8'>研究生成绩单</th></tr><tr><th rowspan='2'>课程号</th><th rowspan='2'>课程名称</th><th rowspan='2'>学分</th><th rowspan='2'>考核方式</th><th colspan='2'>考核结果</th><th rowspan='2'>学期</th><th rowspan='2'>备注</th></tr><tr><th>成绩</th><th>绩点</th></tr>";
+    let row = "<tr><td>C001</td><td>Fixture</td><td>3</td><td>考试</td><td>A</td><td>4.0</td><td>2026-2027-1</td><td></td></tr>";
+    let footer = "<tfoot><tr><td colspan='8'>合计学分：3</td></tr></tfoot>";
+    let server = FixtureServer::new(vec![Reply::html(&format!(
+        "<table cellspacing='1'>{header}{row}{footer}</table>"
+    ))]);
+    let mut r = run072714_grade_runtime(&server, true);
+    let report = r.load_grades().await.unwrap();
+    assert_eq!(report.source.as_deref(), Some("live"));
+    assert_eq!(report.courses.len(), 1);
+    assert_eq!(report.courses[0].grade_point, Some(4.0));
+    assert_eq!(server.requests().len(), 1);
+    assert!(r.registrar_grade_handoff_failure.is_none());
+}
+#[tokio::test]
+async fn backend_repair_run113847_public_grade_short_row_has_specific_diagnostic_without_relogin() {
+    let html = run072714_grade_html(true).replace("<td>4.0</td>", "");
+    let server = FixtureServer::new(vec![Reply::html(&html)]);
+    let mut r = run072714_grade_runtime(&server, true);
+    let error = r.load_grades().await.unwrap_err();
+    assert_eq!(
+        crate::telemetry::diagnostic_reason(&error),
+        "registrar_grade_row_columns"
+    );
+    assert_eq!(server.requests().len(), 1);
+    assert!(r.service_session_is_proven(ServiceId::Registrar));
+    assert!(r.registrar_grade_handoff_failure.is_none());
+}

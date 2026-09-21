@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thyou/data/campus_runtime.dart';
 
 final campusRuntimeProvider = FutureProvider<CampusRuntimeGateway>((ref) async {
-  return createDefaultCampusRuntime();
+  final runtime = await createDefaultCampusRuntime();
+  if (runtime is CampusRuntimeStatusSource) {
+    ref.onDispose((runtime as CampusRuntimeStatusSource).disposeLifecycle);
+  }
+  return runtime;
 });
 
 enum CampusAuthPhase {
@@ -112,9 +118,65 @@ final campusAuthProvider =
     );
 
 class CampusAuthController extends AsyncNotifier<CampusAuthState> {
+  int _generation = 0;
+  bool _presentationLoginRequested = false;
+  Future<void>? _statusRefresh;
+
+  void _acceptAutomaticStatus(CampusRuntimeStatus status) {
+    if (!ref.mounted ||
+        state.isLoading ||
+        _presentationLoginRequested ||
+        _currentState().isBusy) {
+      return;
+    }
+    final next = CampusAuthState.fromStatus(status);
+    final old = _currentState();
+    if (old.phase == next.phase &&
+        old.username == next.username &&
+        old.automaticRecoveryEnabled == next.automaticRecoveryEnabled &&
+        old.secondFactorMethods.join('|') ==
+            next.secondFactorMethods.join('|') &&
+        old.maskedPhone == next.maskedPhone &&
+        old.error == next.error &&
+        old.trustedDeviceStatus == next.trustedDeviceStatus) {
+      return;
+    }
+    state = AsyncData(next);
+  }
+
+  /// Local Rust status read only, also used by legacy/testing gateways and
+  /// foreground events. Several view errors coalesce into one snapshot.
+  Future<void> synchronizeFromRuntime() {
+    if (_statusRefresh case final pending?) return pending;
+    final generation = _generation;
+    final task = () async {
+      try {
+        final runtime = await ref.read(campusRuntimeProvider.future);
+        final status = await runtime.status();
+        if (ref.mounted && generation == _generation) {
+          _acceptAutomaticStatus(status);
+        }
+      } on Object {
+        // A status transport failure cannot invent signed-out or logged-in
+        // evidence. The originating operation keeps its explicit error.
+      }
+    }();
+    _statusRefresh = task;
+    return task.whenComplete(() {
+      _statusRefresh = null;
+    });
+  }
+
   @override
   Future<CampusAuthState> build() async {
     final runtime = await ref.watch(campusRuntimeProvider.future);
+    if (runtime is CampusRuntimeStatusSource) {
+      final subscription = (runtime as CampusRuntimeStatusSource).statusChanges
+          .listen(_acceptAutomaticStatus);
+      ref.onDispose(() {
+        unawaited(subscription.cancel());
+      });
+    }
     return CampusAuthState.fromStatus(await runtime.status());
   }
 
@@ -126,6 +188,8 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     bool trustDevice = false,
     bool rememberCredentials = true,
   }) async {
+    final generation = ++_generation;
+    _presentationLoginRequested = false;
     final normalizedUsername = username.trim();
     state = AsyncData(
       CampusAuthState(
@@ -144,9 +208,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         trustDevice: trustDevice,
         rememberCredentials: rememberCredentials,
       );
+      if (!ref.mounted || generation != _generation) return;
       state = AsyncData(CampusAuthState.fromStatus(status));
     } on Object catch (error) {
-      state = AsyncData(await _stateAfterError(error));
+      final recovered = await _stateAfterError(error);
+      if (!ref.mounted || generation != _generation) return;
+      state = AsyncData(recovered);
     }
   }
 
@@ -154,11 +221,13 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   /// does not call Rust logout, so account-bound caches remain available until
   /// the user actually submits a new login or chooses the logout action.
   void requestLogin() {
+    ++_generation;
+    _presentationLoginRequested = true;
     final current = _currentState();
     state = AsyncData(
       CampusAuthState.signedOut(
         username: current.username,
-        automaticRecoveryEnabled: true,
+        automaticRecoveryEnabled: current.automaticRecoveryEnabled,
       ),
     );
   }
@@ -168,6 +237,8 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   /// session expires during a page operation so the app can return to the
   /// account-bound cache shell instead of losing the account context.
   void updateFromStatus(CampusRuntimeStatus status) {
+    ++_generation;
+    _presentationLoginRequested = false;
     state = AsyncData(CampusAuthState.fromStatus(status));
   }
 
@@ -183,14 +254,18 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }
 
   Future<void> sendSecondFactorCode(String method) async {
+    final generation = _generation;
     final current = _currentState();
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
       final runtime = await ref.read(campusRuntimeProvider.future);
       final status = await runtime.sendSecondFactorCode(method: method);
+      if (!ref.mounted || generation != _generation) return;
       state = AsyncData(CampusAuthState.fromStatus(status));
     } on Object catch (error) {
-      state = AsyncData(await _stateAfterError(error, fallback: current));
+      final recovered = await _stateAfterError(error, fallback: current);
+      if (!ref.mounted || generation != _generation) return;
+      state = AsyncData(recovered);
     }
   }
 
@@ -198,6 +273,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     required String method,
     required String verificationCode,
   }) async {
+    final generation = _generation;
     final current = _currentState();
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
@@ -206,9 +282,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         method: method,
         verificationCode: verificationCode,
       );
+      if (!ref.mounted || generation != _generation) return;
       state = AsyncData(CampusAuthState.fromStatus(status));
     } on Object catch (error) {
-      state = AsyncData(await _stateAfterError(error, fallback: current));
+      final recovered = await _stateAfterError(error, fallback: current);
+      if (!ref.mounted || generation != _generation) return;
+      state = AsyncData(recovered);
     }
   }
 
@@ -258,14 +337,19 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   }
 
   Future<void> logout() async {
+    final generation = ++_generation;
+    _presentationLoginRequested = false;
     final current = _currentState();
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
       final runtime = await ref.read(campusRuntimeProvider.future);
       final status = await runtime.logout();
+      if (!ref.mounted || generation != _generation) return;
       state = AsyncData(CampusAuthState.fromStatus(status));
     } on Object catch (error) {
-      state = AsyncData(await _stateAfterError(error, fallback: current));
+      final recovered = await _stateAfterError(error, fallback: current);
+      if (!ref.mounted || generation != _generation) return;
+      state = AsyncData(recovered);
     }
   }
 
@@ -298,6 +382,15 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
 
 String? _safeRuntimeStatusError(String? error) {
   return switch (error) {
+    '当前会话已退出，但本地凭证清理未完整完成，请检查应用数据目录权限' => '当前会话已退出，但本地凭证清理未完整完成，请检查应用数据目录权限',
+    '登录会话已退出或被其他窗口替换，请重新登录' => '登录会话已退出或被其他窗口替换，请重新登录',
+    '登录会话已改变，请重新打开页面' => '登录会话已改变，请重新打开页面',
+    '登录恢复权限暂时不可读，已暂停在线请求，请稍后重试' => '登录恢复权限暂时不可读，已暂停在线请求，请稍后重试',
+    '登录恢复权限暂时无法更新，请检查应用数据目录权限' => '登录恢复权限暂时无法更新，请检查应用数据目录权限',
+    '统一认证会话已过期，请重新登录' => '统一认证会话已过期，请重新登录',
+    '统一认证凭证已失效，请重新登录' => '统一认证凭证已失效，请重新登录',
+    '服务会话自动续接未完成，请重新建立服务会话' => '服务会话自动续接未完成，请重新建立服务会话',
+    'THYou 私有凭证库暂时不可用，请稍后重试' => 'THYou 私有凭证库暂时不可用，请稍后重试',
     '请输入用户名' => '请输入用户名',
     '请输入密码' => '请输入密码',
     '请输入验证码' => '请输入验证码',
@@ -390,6 +483,19 @@ String? _safeRuntimeStatusError(String? error) {
 
 String runtimeErrorMessage(Object error) {
   final message = error.toString();
+  for (final safe in const [
+    '当前会话已退出，但本地凭证清理未完整完成，请检查应用数据目录权限',
+    '登录会话已退出或被其他窗口替换，请重新登录',
+    '登录会话已改变，请重新打开页面',
+    '登录恢复权限暂时不可读，已暂停在线请求，请稍后重试',
+    '登录恢复权限暂时无法更新，请检查应用数据目录权限',
+    '统一认证会话已过期，请重新登录',
+    '统一认证凭证已失效，请重新登录',
+    '服务会话自动续接未完成，请重新建立服务会话',
+    'THYou 私有凭证库暂时不可用，请稍后重试',
+  ]) {
+    if (message.contains(safe)) return safe;
+  }
   if (message.contains('请输入用户名')) {
     return '请输入用户名';
   }

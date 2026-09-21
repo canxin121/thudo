@@ -1,3 +1,10 @@
+#[path = "session_authority.rs"]
+mod authority;
+pub(crate) use authority::{
+    SessionLease, begin_explicit_authority, begin_explicit_authority_with_opt_in,
+    load_authorized_state, revoke_authority,
+};
+
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chrono::{DateTime, Duration, Utc};
 use fs2::FileExt;
@@ -614,7 +621,7 @@ fn open_session_store_lock(parent: &Path) -> Result<File, String> {
     if private_file_permissions(&path).is_err() {
         return Err(String::from("resume session lock is not private storage"));
     }
-    file.lock_exclusive()
+    file.try_lock_exclusive()
         .map_err(|_| String::from("resume session lock could not be acquired"))?;
     Ok(file)
 }

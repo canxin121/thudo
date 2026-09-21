@@ -42,6 +42,8 @@ pub(super) const OPERATIONS: &[&str] = &[
     "load_learn_announcements",
     "load_learn_courses",
     "load_library_area_tree",
+    "load_library_area_tree_result",
+    "load_library_day_segments_result",
     "load_library_day_segments",
     "load_library_seats",
     "load_library_socket_status",
@@ -70,6 +72,7 @@ pub(super) const OPERATIONS: &[&str] = &[
     "usereg_session",
 ];
 pub(super) const EVENTS: &[&str] = &[
+    "registrar_grade_structure",
     "registrar_handoff",
     "news_navigation_boundary",
     "electricity_target_evidence",
@@ -116,6 +119,38 @@ pub(super) const EVENTS: &[&str] = &[
     "transition_rejected",
 ];
 pub(super) const REASONS: &[&str] = &[
+    "environment_auth_interaction_required",
+    "environment_credentials_invalid",
+    "environment_credentials_missing",
+    "environment_credential_already_consumed",
+    "validation_workspace_invalid",
+    "validation_workspace_unavailable",
+    "validation_live_result_required",
+    "course_evidence_context_mismatch",
+    "registrar_grade_row_columns",
+    "registrar_grade_header_unrecognized",
+    "registrar_grade_spans",
+    "registrar_grade_ambiguous_header",
+    "registrar_grade_structure",
+    "registrar_grade_stage",
+    "registrar_grade_login_required",
+    "registrar_grade_content_type",
+    "registrar_grade_empty_response",
+    "registrar_grade_table_missing",
+    "registrar_grade_header",
+    "registrar_grade_columns",
+    "registrar_grade_empty_field",
+    "registrar_grade_number",
+    "registrar_grade_business_failure",
+    "registrar_grade_html",
+    "registrar_grade_handoff_interrupted",
+    "campus_card_password_required",
+    "campus_card_password_declined",
+    "campus_card_password_boundary_missing",
+    "campus_card_password_boundary_invalid",
+    "campus_card_factor_pending",
+    "library_sample_budget_exhausted",
+    "registrar_unavailable",
     "registrar_session_expired",
     "registrar_network",
     "registrar_response_decode",
@@ -584,9 +619,63 @@ pub(super) fn allowed(field: &str, value: &str) -> bool {
                 | "consent_granted"
                 | "consent_declined"
         ),
+        "header_term_kind" => matches!(
+            value,
+            "standard_term"
+                | "academic_year_term"
+                | "selection_term"
+                | "course_term"
+                | "study_year_term"
+                | "unrecognized"
+        ),
+        "header_term_shape" => matches!(
+            value,
+            "none"
+                | "year_only"
+                | "term_with_context"
+                | "year_with_context"
+                | "other"
+                | "standard_term"
+                | "academic_year_term"
+                | "selection_term"
+                | "course_term"
+                | "study_year_term"
+        ),
+        "reference_fallback_state" => matches!(
+            value,
+            "none"
+                | "stage_or_width"
+                | "role_positions"
+                | "context_role"
+                | "semester_header_shape"
+                | "eligible"
+        ),
+        "header_failure_stage" => matches!(value, "schema" | "header_structure" | "preamble"),
+        "grade_field" => matches!(
+            value,
+            "course_name" | "credit" | "grade" | "grade_point" | "semester"
+        ),
+        "grade_value_shape" => matches!(
+            value,
+            "empty"
+                | "ascii_letters"
+                | "ascii_letters_digits"
+                | "ascii_letters_punctuation"
+                | "ascii_letters_digits_punctuation"
+                | "ascii_letters_space"
+                | "ascii_numeric_other"
+                | "ascii_punctuation"
+                | "ascii_other"
+                | "unicode"
+                | "mixed_unicode"
+        ),
         "business_stage" => matches!(
             value,
             "registrar_info_roaming"
+                | "registrar_grade_roaming"
+                | "registrar_grades"
+                | "registrar_grade_header"
+                | "registrar_grade_data"
                 | "registrar_calendar_proof"
                 | "registrar_handoff"
                 | "learn_course_home"

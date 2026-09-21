@@ -366,3 +366,37 @@ python3 tools/backend_regression.py --status
 - 新增并通过以下本地 loopback/fixture 回归：`api::runtime::tests::backend_repair_grades_auto_semester_discovers_report_without_learn_cache`、`api::runtime::tests::backend_repair_exams_auto_semester_discovers_report_without_learn_cache`、`api::runtime::tests::backend_repair_registrar_current_semester_pointer_is_account_stage_bound`、`api::runtime::tests::backend_repair_learn_auto_semester_discovers_course_cache_without_semester_cache`、`api::runtime::schedule_cache_tests::backend_repair_grades_cache_rejects_course_semester_drift`。结果均为 `PASS`。
 - 当前 backend regression 台账为 `658/658 passed, 0 failed`，范围仍为 `local_backend_fixtures_only`；`live_account_validation=blocked_no_persisted_authenticated_session` 仍表示没有可复用的已认证线上会话，不能把本地通过记录当作真实账号线上验证。
 - 本轮没有重新使用真实账号、发送验证码或重放一次性 handoff，也没有输出或持久化密码、Cookie、ticket、CSRF 和业务正文；Flutter 继续只显示 Rust 已确认的数据和错误语义。课表顶部蓝色状态区、蓝色周次面板及残留蓝色标题标签保持移除，课表事件颜色仍仅表示事件类型。
+
+### 2026-09-21：凭证生命周期统一修复与专项入口
+
+- 修复登录后保存凭证兜底不可达、多个读取重复或绕过续接闸门、恢复后再次过期的证明清理，以及电费预取余额错误清空服务证明。校园卡、电费目标认证纳入账号、设备和学段绑定的保存凭证边界；只有公钥但无密码表单的页面不能触发凭证读取或提交。
+- 新增持久授权世代与撤销标记。显式退出先结束内存会话并撤销恢复资格，再清理文件；清理失败保留警告，旧 Runtime 的 Cookie 写回和重复退出不能复活或覆盖新登录。
+- Flutter 业务操作发布 Rust 本地状态，处理过期回受限主界面、二次认证导航、账号切换和退出后的晚返回结果；不在前端复制认证或自动发送验证码。
+- 新增 `./backend-check.command --lifecycle`，默认只运行新增或失败的离线 Rust/Flutter 项；`--status` 区分当前源码与历史通过，`--current` 仅用于显式的本地源码变更重验。
+- 本轮分批新增 Rust 29、Flutter 14、工具 7 项契约通过（共 50 项，失败 0）。这不是整个历史套件在同一最终指纹下重跑，也不是当前真实账号线上验证。没有读取真实凭证、发送验证码或重复真实认证。
+- 完整说明：`docs/credential-lifecycle-repair-20260921.md`；实际构建结果和源码指纹：`.local/credential-lifecycle-repair-20260921/release-validation.json`。本轮不重启用户正在运行的 App。
+
+### 2026-09-21：真实验收 run-072714 的成绩、图书馆时段与校园卡修复
+
+- 保留 `run-20260921T072714Z-24a18f27ecd342b2b714815063bebdc9` 原始报告：23 通过、3 失败、3 阻塞、5 跳过。本轮没有重登真实账号、复用已退出的内存会话或重跑原先通过的真实业务项。
+- 对照本地 `thu_reference/thu-info-app/packages/thu-info-lib`，修复成绩的原始 DOM 子节点下标与实际 td/th 列号混用；补齐成绩菜单独立漫游、嵌套布局表及正常 WebVPN 注入脚本兼容；坏表头、无效数字、登录页与权限失败仍严格区分并返回固定脱敏原因。
+- 图书馆真实发现的楼层/座位区域现在登记到 Runtime 的允许集合，时段读取不再被自己的目录校验拦截；保留未知编号拒绝、请求预算及当天时间窗口限制。
+- 校园卡明确探测拒绝后允许使用现有 Cookie 的目标 SSO，不再依赖“已保存密码”这个不相关的前置条件。终端在当前目标密码表单边界可请用户确认并输入一次密码，不保存、不重登主身份、不重取已完成目标表单，也不自动重放未知结果。
+- 新增 17 项本地定向回归分批通过，其中 3 项先在旧实现中复现失败；未重跑历史通过项。实际结果在 `.local/backend-fix-run072714/verification-summary.json`，最终构建/签名结果在同目录 `build-validation.json`。
+- 说明与原报告的 13 项最小复验计划见 `docs/backend-check-run072714-repair-20260921.md`。真实服务器仍由用户在自己的新终端 Runtime 中复验，不能把本地通过当成当前账号线上通过。
+
+### 2026-09-21：run-113847 的课程证据、验收隔离与成绩结构修复
+
+- 原报告保持不变：26 通过、2 失败、1 阻塞、5 跳过。图书馆、校园卡等本轮真实通过项没有重复验收；没有重新登录或搜寻已退出进程的凭证。
+- 终端工厂将稳定设备标识与本轮业务缓存/凭证根目录分离。每个 Runtime 使用新建私有工作目录，退出只清理自身目录，不读取上一轮业务缓存，也不因终端取消保存或退出去清理 App 的真实凭证。
+- 课程验收明确读取 live 列表并保存账号、学期、学段和 Cookie jar 绑定的独立证据。公告或缓存展示不再清掉作业输入。只选作业的同 Runtime 调试复验也会取得一次当前课程证据；本批课程已失败时不重复探测。
+- 成绩由有限语义表头绑定字段，受限展开 rowspan/colspan，支持前置标题、上下文列、多行表头及合法空记录/汇总。坏行、字段歧义、缺列、无效跨度不能被当作成功或静默丢弃；普通课程数据不得反过来补齐缺失表头。增加仅含结构计数/字段位图的脱敏诊断，不记录成绩正文。
+- 本轮新增 33 项定向回归分批通过，其中 6 项先复现失败；未重跑历史已通过项。结果在 `.local/backend-fix-run113847/verification-summary.json`，源码备份及本轮独立补丁位于同目录。
+- 原报告的最小真实复验计划为九项，命令及验证边界见 `docs/backend-check-run113847-repair-20260921.md`。实际交付构建结果以 `.local/backend-fix-run113847/build-validation.json` 为准；离线通过不能替代用户成绩页的真实复验。
+
+### 2026-09-21：run-123904 学期字段与环境变量验收
+
+- 原报告保持 28 通过、1 失败、5 跳过；成绩结构为八列、已识别字段位图 31，缺少学期角色。增加严格的学年学期/选课学期等标签及限定分隔符兼容，不猜位置、不把年份或日期冒充学期；固定 `header_term_kind` 诊断不输出原始表头和成绩。
+- 按用户明确要求加入 `--credentials-env --yes`，通过 `THYOU_USERNAME` / `THYOU_PASSWORD` 运行一次授权验收。凭证从编译环境剥离，仅交给 Rust 的一次性输入包装，不写源码/报告；验证码不会因 `--yes` 自动发送。设备登记和校园卡目标密码另外显式授权。
+- 本轮 16 项新检查通过：3 项 grade parser、4 项 Rust 环境策略、3 项 Python 环境剥离和 6 项可执行程序启动边界。完整构建结果以 `.local/backend-fix-run123904/final-build.json` 为准。
+- 远程工具拒绝直接注入聊天凭证，且没有预设用户环境变量，本轮没有真正登录或发起成绩请求；不能把本地通过当成原真实失败已经消失。用户五项定向复验命令见 `docs/backend-check-run123904-env-repair-20260921.md`。

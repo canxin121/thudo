@@ -472,6 +472,7 @@ fn remove_record(path: &Path) -> Result<(), CredentialStoreError> {
 
 fn open_vault_lock(vault: &Path) -> Result<File, CredentialStoreError> {
     let path = vault_lock_path(vault);
+    let _ = reject_non_regular_file(&path)?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true);
     #[cfg(unix)]
@@ -483,7 +484,7 @@ fn open_vault_lock(vault: &Path) -> Result<File, CredentialStoreError> {
         .open(&path)
         .map_err(|_| CredentialStoreError::Backend)?;
     private_file_permissions(&path)?;
-    file.lock_exclusive()
+    file.try_lock_exclusive()
         .map_err(|_| CredentialStoreError::Backend)?;
     Ok(file)
 }

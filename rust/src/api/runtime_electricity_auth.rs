@@ -343,6 +343,15 @@ pub(super) fn selected_target_checked(
 }
 
 impl CampusRuntime {
+    pub(super) fn configured_electricity_flow(&self) -> Result<ElectricityFlow, String> {
+        let path = Url::parse(ELECTRICITY_WEBVPN_BASE_URL)
+            .map_err(|_| "electricity_config".to_owned())?.path().to_owned();
+        let vpn = self.webvpn_identity_config.clone();
+        let mapped = vpn.webvpn_origin().join(&path)
+            .map_err(|_| "electricity_config".to_owned())?;
+        Ok(ElectricityFlow { vpn, mapped })
+    }
+
     pub(super) async fn ensure_electricity_with_flow(
         &mut self,
         user: &UserIdentity,
@@ -385,6 +394,9 @@ impl CampusRuntime {
         flow: &ElectricityFlow,
     ) -> Result<(), String> {
         self.allow_new_identity_handoff()?;
+        if !self.recovery.target_handoffs.insert(ServiceSecondFactorTarget::Electricity) {
+            return Err(self.record_error("服务会话自动续接未完成，请重新建立服务会话"));
+        }
         let path = format!("/do/off/ui/auth/login/form/{ELECTRICITY_WEBVPN_TARGET}");
         let mut page = self
             .identity
@@ -441,6 +453,11 @@ impl CampusRuntime {
                 "electricity_trusted_unconfirmed",
             ));
         }
+        if !evidence.has_login_form
+            || evidence.failure.as_ref().is_some_and(|failure| failure.reason != crate::identity_client::LoginFailureReason::Generic)
+        {
+            return Err(self.record_error("服务会话自动续接未完成，请重新建立服务会话"));
+        }
         let key = evidence.sm2_public_key.ok_or_else(|| {
             self.record_business_failure(
                 "electricity",
@@ -448,11 +465,11 @@ impl CampusRuntime {
                 "electricity_public_key_missing",
             )
         })?;
-        let password = self
-            .primary_password
-            .as_deref()
-            .ok_or("电费需要重新交互认证，其他会话未清除")?;
-        let wire = encrypt_password(password, &key.value).map_err(|_| {
+        let password = match self.primary_password.clone() {
+            Some(password) => password,
+            None => self.load_target_credential(user, ServiceSecondFactorTarget::Electricity)?,
+        };
+        let wire = encrypt_password(&password, &key.value).map_err(|_| {
             self.record_business_failure(
                 "electricity",
                 "electricity_handoff",
@@ -486,6 +503,12 @@ impl CampusRuntime {
         }
         if let Some(error) = evidence.failure.as_ref() {
             error.trace_safe_diagnostic();
+            if error.reason == crate::identity_client::LoginFailureReason::InvalidCredentials {
+                self.record_identity_session_error(crate::identity_session::IdentitySessionError::LoginFailed {
+                    reason: crate::identity_client::LoginFailureReason::InvalidCredentials,
+                });
+                return Err(self.require_identity_login("统一认证凭证已失效，请重新登录"));
+            }
         }
         let target = selected_target_checked(&client, &response, flow).map_err(|reason| {
             self.record_business_failure("electricity", "electricity_handoff", reason)
@@ -521,8 +544,10 @@ impl CampusRuntime {
             })?;
         // Navigation/HTTP 200 is not the electricity proof. The established
         // INFO/Identity account and an actual parsed remainder are both needed.
-        self.establish_electricity_read_at(flow.mapped.clone())
-            .await
+        self.establish_electricity_read_at(flow.mapped.clone()).await?;
+        self.recovery.target_handoffs.remove(&ServiceSecondFactorTarget::Electricity);
+        self.recovery.target_credentials.remove(&ServiceSecondFactorTarget::Electricity);
+        Ok(())
     }
 }
 

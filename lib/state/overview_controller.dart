@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thyou/data/overview_repository.dart';
+import 'package:thyou/data/campus_runtime.dart';
 import 'package:thyou/features/overview/overview_data.dart';
 
 import 'campus_auth_controller.dart';
@@ -11,7 +12,15 @@ final overviewRepositoryProvider = Provider<OverviewRepository>((ref) {
   return OverviewRepository(
     loader: ({required date}) async {
       final gateway = await runtime;
-      return gateway.loadOverview(date: date);
+      try {
+        return await gateway.loadOverview(date: date);
+      } finally {
+        if (ref.mounted && gateway is! CampusRuntimeStatusSource) {
+          unawaited(
+            ref.read(campusAuthProvider.notifier).synchronizeFromRuntime(),
+          );
+        }
+      }
     },
   );
 });

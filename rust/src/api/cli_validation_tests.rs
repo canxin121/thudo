@@ -871,3 +871,725 @@ async fn backend_repair_business_library_day_request_uses_resolved_section_not_l
     assert!(id.requests().is_empty());
     fs::remove_dir_all(root).unwrap();
 }
+
+#[tokio::test]
+async fn backend_repair_run072714_terminal_discovered_section_enters_runtime_allowlist() {
+    let root = directory();
+    let id = FixtureServer::new(vec![]);
+    let mut r = fixture_runtime(&id, &root);
+    for service in [ServiceId::Identity, ServiceId::Library] {
+        r.coordinator.begin_authentication(service).unwrap();
+        r.coordinator
+            .mark_authenticated(
+                service,
+                UserIdentity {
+                    username: "fixture-user".into(),
+                    display_name: None,
+                },
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+    }
+    let day = campus_date_at(Utc::now()).to_string();
+    let server=FixtureServer::new(vec![
+        Reply::json(r#"{"data":{"list":[{"id":10,"name":"Library","isValid":1}]}}"#),
+        Reply::json(r#"{"data":{"list":{"id":10,"childArea":[{"id":20,"name":"Floor","isValid":1}]}}}"#),
+        Reply::json(r#"{"data":{"list":{"id":20,"childArea":[{"id":30,"name":"Section","isValid":1}]}}}"#),
+        Reply::json(&serde_json::json!({"data":{"list":[{"id":400,"day":day,"startTime":{"date":format!("{day} 00:00:00")},"endTime":{"date":format!("{day} 23:59:00")}}]}}).to_string()),
+    ]);
+    r.library_adapter = Some(
+        LibraryReadAdapter::try_with_transport(
+            Url::parse(server.base()).unwrap(),
+            r.identity.transport().clone(),
+        )
+        .unwrap(),
+    );
+    let mut evidence = Evidence::default();
+    let mut prompt = Prompt::default();
+    execute_case(
+        &mut r,
+        &mut prompt,
+        &mut evidence,
+        "library_area_tree",
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(
+        r.library_section_ids.contains(&30),
+        "selected section must retain verified directory provenance"
+    );
+    assert!(!r.library_section_ids.contains(&999));
+    execute_case(
+        &mut r,
+        &mut prompt,
+        &mut evidence,
+        "library_day_segments",
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(evidence.segment.as_ref().map(|s| s.id), Some(400));
+    assert_eq!(server.requests().len(), 4);
+    assert!(server.requests()[3].starts_with("GET /api.php/areadays/30 "));
+    assert!(id.requests().is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
+fn run072714_card_password_form() -> Reply {
+    use sm2::elliptic_curve::sec1::ToSec1Point;
+    let key: String = sm2::SecretKey::from_slice(&[1u8; 32])
+        .unwrap()
+        .public_key()
+        .to_sec1_point(false)
+        .as_bytes()[1..]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Reply::html(&format!(
+        "<span id='sm2publicKey'>{key}</span><form action='/do/off/ui/auth/login/check'><input name='i_user'><input name='i_pass' type='password'></form>"
+    ))
+}
+fn run072714_card_runtime(id: &FixtureServer, card: &FixtureServer, root: &Path) -> CampusRuntime {
+    let mut r = fixture_runtime(id, root);
+    r.coordinator
+        .begin_authentication(ServiceId::Identity)
+        .unwrap();
+    r.coordinator
+        .mark_authenticated(
+            ServiceId::Identity,
+            UserIdentity {
+                username: "fixture-user".into(),
+                display_name: None,
+            },
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    r.card_client = Some(
+        CampusCardClient::new(
+            CampusCardAdapterConfig::new(card.base()).unwrap(),
+            r.identity.transport().clone(),
+        )
+        .unwrap(),
+    );
+    assert!(r.terminal_interactive_auth);
+    assert!(r.primary_password.is_none());
+    assert!(!r.remember_credentials);
+    r
+}
+#[tokio::test]
+async fn backend_repair_run072714_terminal_card_prompts_once_after_current_password_form() {
+    let root = directory();
+    let card = FixtureServer::new(vec![
+        Reply::json(r#"{"success":false,"resultData":null}"#),
+        Reply::html("callback"),
+        Reply::json(r#"{"success":true,"resultData":{"loginuser":"fixture-user"}}"#),
+    ]);
+    let id = FixtureServer::new(vec![
+        run072714_card_password_form(),
+        Reply {
+            status: 302,
+            headers: format!("Location: {}handoff\r\n", card.base()),
+            body: String::new(),
+        },
+    ]);
+    let mut r = run072714_card_runtime(&id, &card, &root);
+    let mut prompt = Prompt {
+        secrets: VecDeque::from(["synthetic-card-password".into()]),
+        send: true,
+        ..Default::default()
+    };
+    execute_case(
+        &mut r,
+        &mut prompt,
+        &mut Evidence::default(),
+        "campus_card_session",
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(prompt.confirmations, 1);
+    assert_eq!(prompt.secret_reads, 1);
+    assert!(r.primary_password.is_none());
+    assert!(r.pending_card_password.is_none());
+    assert!(!r.credentials_persisted);
+    assert!(r.service_session_is_proven(ServiceId::CampusCard));
+    assert_eq!(id.requests().len(), 2);
+    assert!(id.requests()[0].starts_with("GET "));
+    assert!(id.requests()[1].starts_with("POST "));
+    assert!(
+        id.requests()
+            .iter()
+            .all(|q| !q.contains("synthetic-card-password"))
+    );
+    assert_eq!(card.requests().len(), 3);
+    assert!(
+        r.complete_terminal_card_password("never-repeat".into())
+            .await
+            .is_err()
+    );
+    assert_eq!(id.requests().len(), 2);
+    fs::remove_dir_all(root).unwrap();
+}
+#[tokio::test]
+async fn backend_repair_run072714_terminal_card_decline_does_not_submit_or_reprompt() {
+    let root = directory();
+    let card = FixtureServer::new(vec![Reply::json(r#"{"success":false,"resultData":null}"#)]);
+    let id = FixtureServer::new(vec![run072714_card_password_form()]);
+    let mut r = run072714_card_runtime(&id, &card, &root);
+    let mut prompt = Prompt::default();
+    let error = execute_case(
+        &mut r,
+        &mut prompt,
+        &mut Evidence::default(),
+        "campus_card_session",
+        false,
+    )
+    .await
+    .err()
+    .expect("declined boundary");
+    assert_eq!(
+        crate::telemetry::diagnostic_reason(&error),
+        "campus_card_password_declined"
+    );
+    assert_eq!(prompt.confirmations, 1);
+    assert_eq!(prompt.secret_reads, 0);
+    assert!(r.pending_card_password.is_none());
+    assert_eq!(id.requests().len(), 1);
+    assert_eq!(card.requests().len(), 1);
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    fs::remove_dir_all(root).unwrap();
+}
+#[tokio::test]
+async fn backend_repair_run072714_terminal_card_transport_failure_never_prompts_password() {
+    let root = directory();
+    let id = FixtureServer::new(vec![]);
+    let card = FixtureServer::new(vec![Reply {
+        status: 503,
+        headers: String::new(),
+        body: String::new(),
+    }]);
+    let mut r = run072714_card_runtime(&id, &card, &root);
+    let mut prompt = Prompt {
+        send: true,
+        ..Default::default()
+    };
+    assert!(
+        execute_case(
+            &mut r,
+            &mut prompt,
+            &mut Evidence::default(),
+            "campus_card_session",
+            false
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(prompt.confirmations, 0);
+    assert_eq!(prompt.secret_reads, 0);
+    assert!(id.requests().is_empty());
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    fs::remove_dir_all(root).unwrap();
+}
+#[test]
+fn backend_repair_run072714_terminal_seat_sample_uses_current_campus_time() {
+    let now = chrono::DateTime::parse_from_rfc3339("2026-09-21T07:30:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let rows = vec![crate::library_read::LibraryDaySegmentDto {
+        id: 42,
+        day: "2026-09-21".into(),
+        start_time: "08:00".into(),
+        end_time: "22:00".into(),
+    }];
+    let selected = select_open_library_segment(&rows, now).unwrap();
+    assert_eq!(selected.start_time, "15:30");
+    assert_eq!(selected.end_time, "22:00");
+    assert!(select_open_library_segment(&rows, now + chrono::Duration::hours(8)).is_none());
+}
+
+fn run113847_learn_runtime(server: &FixtureServer, root: &Path) -> CampusRuntime {
+    let mut r = fixture_runtime(server, root);
+    for service in [ServiceId::Identity, ServiceId::Learn] {
+        r.coordinator.begin_authentication(service).unwrap();
+        let csrf = (service == ServiceId::Learn).then(|| {
+            r.coordinator.registry().bind_csrf(
+                service,
+                crate::protocol::CsrfToken::new("fixture-csrf").unwrap(),
+            )
+        });
+        r.coordinator
+            .mark_authenticated(
+                service,
+                UserIdentity {
+                    username: "fixture-user".into(),
+                    display_name: None,
+                },
+                None,
+                csrf,
+                None,
+            )
+            .unwrap();
+    }
+    r.stage_detected = true;
+    let learn =
+        LearnClient::new(LearnClientConfig::new(server.base(), CourseRole::Student).unwrap());
+    let registrar = RegistrarClient::from_transport(
+        RegistrarClientConfig {
+            learn_base_url: server.base().into(),
+            registrar_base_url: server.base().into(),
+            ..Default::default()
+        },
+        r.identity.transport().clone(),
+    )
+    .unwrap();
+    r.learn_source = Some(
+        r.build_learn_source(
+            learn,
+            registrar,
+            r.coordinator.bound_csrf(ServiceId::Learn).unwrap(),
+        )
+        .unwrap(),
+    );
+    r
+}
+fn run113847_cache(r: &CampusRuntime) -> LearnCourseListCachePayload {
+    LearnCourseListCachePayload {
+        account_scope: cache_account_scope("fixture-user"),
+        semester: r.semester.clone(),
+        stage: r.stage,
+        generated_at: Utc::now(),
+        courses: vec![LearnCourseDto {
+            course_id: "course-one".into(),
+            course_code: Some("C001".into()),
+            title: "Fixture".into(),
+            instructor: None,
+            semester: Some(r.semester.clone()),
+        }],
+    }
+}
+#[test]
+fn backend_repair_run113847_terminal_device_and_business_cache_have_distinct_lifetimes() {
+    let root = directory();
+    let path = root
+        .join("device/unused-cache.json")
+        .to_string_lossy()
+        .into_owned();
+    let first =
+        create_backend_validation_runtime("2026-2027-1".into(), false, path.clone()).unwrap();
+    let second = create_backend_validation_runtime("2026-2027-1".into(), false, path).unwrap();
+    assert_eq!(first.fingerprint, second.fingerprint);
+    assert_ne!(
+        first.cache_path, second.cache_path,
+        "fresh real-validation runs must never import previous business cache"
+    );
+    assert_ne!(
+        first.persistence_root, second.persistence_root,
+        "opt-out must not touch App credentials"
+    );
+    assert!(!first.persist_sessions && !second.persist_sessions);
+    fs::remove_dir_all(root).unwrap();
+}
+#[tokio::test]
+async fn backend_repair_run113847_course_evidence_survives_intervening_cache_projection() {
+    let root = directory();
+    let server = FixtureServer::new(vec![
+        Reply::json(
+            r#"{"message":"success","resultList":[{"wlkcid":"course-one","kch":"C001","kcm":"Fixture"}]}"#,
+        ),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+    ]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    let mut evidence = Evidence::default();
+    let mut prompt = Prompt::default();
+    execute_case(&mut r, &mut prompt, &mut evidence, "learn_courses", false)
+        .await
+        .unwrap();
+    // A page may adopt cached display data between dependent checks. This
+    // deliberately clears the runtime's raw-record scratch field today.
+    r.adopt_learn_course_cache_payload(&run113847_cache(&r));
+    let result = execute_case(&mut r, &mut prompt, &mut evidence, "learn_todos", false).await;
+    assert!(
+        result.is_ok(),
+        "TODOs must use the captured verified course selection, not mutable scratch records"
+    );
+    assert_eq!(server.requests().len(), 4);
+    assert!(
+        server.requests()[1..]
+            .iter()
+            .all(|request| request.starts_with("POST ") && request.contains("course-one"))
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn backend_repair_run113847_course_validation_bypasses_stale_display_cache() {
+    let root = directory();
+    let server = FixtureServer::new(vec![Reply::json(
+        r#"{"message":"success","resultList":[{"wlkcid":"course-live","kch":"CLIVE","kcm":"Live fixture"}]}"#,
+    )]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    let payload = run113847_cache(&r);
+    let path = learn_course_list_cache_path(&r.cache_path, "fixture-user", &r.semester, r.stage);
+    JsonFileCache::<LearnCourseListCachePayload>::new(
+        path,
+        LEARN_CACHE_SCHEMA_VERSION,
+        LEARN_COURSE_LIST_CACHE_SERVICE,
+    )
+    .write(&payload)
+    .unwrap();
+    let display = r.load_learn_courses().await.unwrap();
+    assert_eq!(display.source, "cache");
+    assert!(server.requests().is_empty());
+    let mut evidence = Evidence::default();
+    execute_case(
+        &mut r,
+        &mut Prompt::default(),
+        &mut evidence,
+        "learn_courses",
+        false,
+    )
+    .await
+    .unwrap();
+    assert_eq!(evidence.courses, vec!["course-live"]);
+    assert_eq!(server.requests().len(), 1);
+    fs::remove_dir_all(root).unwrap();
+}
+#[tokio::test]
+async fn backend_repair_run113847_course_evidence_is_bound_to_account_semester_and_session() {
+    for change in ["account", "semester", "session"] {
+        let root = directory();
+        let server = FixtureServer::new(vec![Reply::json(
+            r#"{"message":"success","resultList":[{"wlkcid":"course-one","kch":"C001","kcm":"Fixture"}]}"#,
+        )]);
+        let mut r = run113847_learn_runtime(&server, &root);
+        let evidence = r.capture_validation_learn_courses().await.unwrap();
+        match change {
+            "account" => {
+                r.coordinator.logout(ServiceId::Identity).unwrap();
+                r.coordinator
+                    .begin_authentication(ServiceId::Identity)
+                    .unwrap();
+                r.coordinator
+                    .mark_authenticated(
+                        ServiceId::Identity,
+                        UserIdentity {
+                            username: "other-fixture".into(),
+                            display_name: None,
+                        },
+                        None,
+                        None,
+                        None,
+                    )
+                    .unwrap();
+            }
+            "semester" => r.semester = "2026-2027-2".into(),
+            _ => {
+                r.identity
+                    .reset_transport("THYou/fixture-new-session")
+                    .unwrap();
+            }
+        }
+        let error = r
+            .read_validation_learn_todos(&evidence, true)
+            .await
+            .unwrap_err();
+        assert_eq!(error, "course_evidence_context_mismatch");
+        assert_eq!(server.requests().len(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+#[tokio::test]
+async fn backend_repair_run113847_verified_empty_course_list_skips_sample_without_failure() {
+    let root = directory();
+    let server = FixtureServer::new(vec![Reply::json(
+        r#"{"message":"success","resultList":[]}"#,
+    )]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    let mut evidence = Evidence::default();
+    let mut prompt = Prompt::default();
+    execute_case(&mut r, &mut prompt, &mut evidence, "learn_courses", false)
+        .await
+        .unwrap();
+    r.learn_course_records = None;
+    assert!(matches!(
+        execute_case(&mut r, &mut prompt, &mut evidence, "learn_todos", false)
+            .await
+            .unwrap(),
+        Outcome::Skipped("no_course_selector")
+    ));
+    assert_eq!(server.requests().len(), 1);
+    fs::remove_dir_all(root).unwrap();
+}
+#[tokio::test]
+async fn backend_repair_run113847_todo_provider_failure_cannot_become_empty_success() {
+    let root = directory();
+    let server = FixtureServer::new(vec![
+        Reply::json(
+            r#"{"message":"success","resultList":[{"wlkcid":"course-one","kch":"C001","kcm":"Fixture"}]}"#,
+        ),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+        Reply::json(r#"{"result":"error","message":"synthetic provider unavailable"}"#),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+    ]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    let mut evidence = Evidence::default();
+    let mut prompt = Prompt::default();
+    execute_case(&mut r, &mut prompt, &mut evidence, "learn_courses", false)
+        .await
+        .unwrap();
+    assert!(
+        execute_case(&mut r, &mut prompt, &mut evidence, "learn_todos", false)
+            .await
+            .is_err()
+    );
+    assert_eq!(server.requests().len(), 4);
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    fs::remove_dir_all(root).unwrap();
+}
+#[tokio::test]
+async fn backend_repair_run113847_todo_expiry_stops_remaining_buckets_and_invalidates_learn() {
+    let root = directory();
+    let server = FixtureServer::new(vec![
+        Reply::json(
+            r#"{"message":"success","resultList":[{"wlkcid":"course-one","kch":"C001","kcm":"Fixture"}]}"#,
+        ),
+        Reply {
+            status: 401,
+            headers: String::new(),
+            body: String::new(),
+        },
+    ]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    let evidence = r.capture_validation_learn_courses().await.unwrap();
+    assert!(
+        r.read_validation_learn_todos(&evidence, true)
+            .await
+            .is_err()
+    );
+    assert_eq!(server.requests().len(), 2);
+    assert!(!r.service_session_is_proven(ServiceId::Learn));
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    fs::remove_dir_all(root).unwrap();
+}
+#[test]
+fn backend_repair_run113847_validation_workspace_cleanup_preserves_device_and_other_runs() {
+    let root = directory();
+    let device = root
+        .join("device/unused-cache.json")
+        .to_string_lossy()
+        .into_owned();
+    let first =
+        create_backend_validation_runtime("2026-2027-1".into(), false, device.clone()).unwrap();
+    let first_root = first.persistence_root.clone();
+    let second =
+        create_backend_validation_runtime("2026-2027-1".into(), false, device.clone()).unwrap();
+    let second_root = second.persistence_root.clone();
+    fs::write(first_root.join("fixture-data"), "synthetic").unwrap();
+    drop(first);
+    assert!(!first_root.exists());
+    assert!(second_root.exists());
+    let third = create_backend_validation_runtime("2026-2027-1".into(), false, device).unwrap();
+    assert_eq!(second.fingerprint, third.fingerprint);
+    drop(second);
+    drop(third);
+    fs::remove_dir_all(root).unwrap();
+}
+#[test]
+fn backend_repair_run113847_old_device_business_cache_is_not_read_or_removed() {
+    let root = directory();
+    let parent = root.join("device");
+    crate::telemetry::private_dir(&parent).unwrap();
+    let old_cache = parent.join("unused-cache-old-data.json");
+    fs::write(&old_cache, "synthetic preserved business cache").unwrap();
+    let runtime = create_backend_validation_runtime(
+        "2026-2027-1".into(),
+        false,
+        parent
+            .join("unused-cache.json")
+            .to_string_lossy()
+            .into_owned(),
+    )
+    .unwrap();
+    assert_ne!(runtime.cache_path.parent().unwrap(), parent);
+    drop(runtime);
+    assert_eq!(
+        fs::read_to_string(old_cache).unwrap(),
+        "synthetic preserved business cache"
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+#[test]
+fn backend_repair_run113847_cached_or_partial_results_never_count_as_live_validation() {
+    assert!(validation_scope::require_live_validation_result("live", "ready").is_ok());
+    for (source, status) in [
+        ("cache", "ready"),
+        ("cache", "stale"),
+        ("live", "partial"),
+        ("", "ready"),
+    ] {
+        assert_eq!(
+            validation_scope::require_live_validation_result(source, status).unwrap_err(),
+            "validation_live_result_required"
+        );
+    }
+}
+
+#[tokio::test]
+async fn backend_repair_run113847_terminal_logout_cannot_clear_application_saved_credentials() {
+    // This test refuses to run without the fixture runner's isolated root.
+    let application =
+        PathBuf::from(std::env::var("THYOU_SESSION_DIR").expect("isolated test root required"));
+    assert_eq!(
+        crate::session_persistence::application_data_dir().unwrap(),
+        application
+    );
+    let root = directory();
+    let server = FixtureServer::new(vec![]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    crate::credential_store::save_at_root_with_stage_selection(
+        &application,
+        "fixture-user",
+        "synthetic-only-password",
+        Some(AcademicStage::Undergraduate),
+        &r.fingerprint,
+        false,
+    )
+    .unwrap();
+    let device = r.fingerprint.clone();
+    r.logout().unwrap();
+    assert!(
+        crate::credential_store::load_at_root(&application, "fixture-user", &device)
+            .unwrap()
+            .is_some()
+    );
+    assert!(server.requests().is_empty());
+    drop(r);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn backend_repair_run113847_debug_todos_only_acquires_fresh_evidence() {
+    let root = directory();
+    let server = FixtureServer::new(vec![
+        Reply::json(
+            r#"{"message":"success","resultList":[{"wlkcid":"course-one","kch":"C001","kcm":"Fixture"}]}"#,
+        ),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+        Reply::json(r#"{"result":"success","object":{"aaData":[]}}"#),
+    ]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    r.portal_bootstrapped = true;
+    let mut ledger = crate::live_validation::load_at(root.join("debug-results.json")).unwrap();
+    ledger.record("learn_courses", Ok(()));
+    let prior = ledger.cases["learn_courses"].clone();
+    ledger.select_cases("learn_todos").unwrap();
+    let user = r
+        .coordinator
+        .registry()
+        .snapshot_for(ServiceId::Identity)
+        .user
+        .unwrap();
+    r.run_debug_live_cases(&user, &mut ledger).await;
+    assert_eq!(ledger.cases["learn_todos"].status, "passed");
+    assert_eq!(
+        ledger.cases["learn_courses"], prior,
+        "dependency refresh must not rerun or rewrite the historical case"
+    );
+    assert_eq!(server.requests().len(), 4);
+    assert!(server.requests()[0].starts_with("GET "));
+    assert!(
+        server.requests()[1..]
+            .iter()
+            .all(|request| request.starts_with("POST ") && request.contains("course-one"))
+    );
+    drop(r);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn backend_repair_run113847_live_validation_rejects_dropped_course_records() {
+    let root = directory();
+    let server = FixtureServer::new(vec![Reply::json(
+        r#"{"message":"success","resultList":[{"wlkcid":"course-one","kch":"C001","kcm":"Fixture"},{"wlkcid":"course-two","kch":"C002"}]}"#,
+    )]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    assert!(
+        r.capture_validation_learn_courses().await.is_err(),
+        "partial mapping must not count as a verified complete course list"
+    );
+    assert_eq!(server.requests().len(), 1);
+    drop(r);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn backend_repair_run113847_debug_course_failure_does_not_trigger_second_read() {
+    let root = directory();
+    let server = FixtureServer::new(vec![Reply {
+        status: 503,
+        headers: String::new(),
+        body: String::new(),
+    }]);
+    let mut r = run113847_learn_runtime(&server, &root);
+    r.portal_bootstrapped = true;
+    let user = r
+        .coordinator
+        .registry()
+        .snapshot_for(ServiceId::Identity)
+        .user
+        .unwrap();
+    let mut ledger = crate::live_validation::load_at(root.join("debug-results.json")).unwrap();
+    ledger.select_cases("learn_courses,learn_todos").unwrap();
+    r.run_debug_live_cases(&user, &mut ledger).await;
+    assert_eq!(ledger.cases["learn_courses"].status, "failed");
+    assert_ne!(ledger.cases["learn_todos"].status, "passed");
+    assert_eq!(
+        server.requests().len(),
+        1,
+        "the failed dependency must not be fetched again for the homework case"
+    );
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    drop(r);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn backend_repair_run113847_workspace_drop_does_not_follow_replaced_symlink() {
+    use std::os::unix::fs::symlink;
+    let root = directory();
+    let device = root
+        .join("device/unused-cache.json")
+        .to_string_lossy()
+        .into_owned();
+    let r = create_backend_validation_runtime("2026-2027-1".into(), false, device).unwrap();
+    let owned = r.persistence_root.clone();
+    let parked = root.join("parked-owned-directory");
+    let other = root.join("unrelated-data");
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join("sentinel"), "synthetic unrelated content").unwrap();
+    fs::rename(&owned, &parked).unwrap();
+    symlink(&other, &owned).unwrap();
+    drop(r);
+    assert_eq!(
+        fs::read_to_string(other.join("sentinel")).unwrap(),
+        "synthetic unrelated content"
+    );
+    assert!(
+        fs::symlink_metadata(&owned)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(parked.is_dir());
+    fs::remove_file(owned).unwrap();
+    fs::remove_dir_all(root).unwrap();
+}

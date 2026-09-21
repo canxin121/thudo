@@ -58,7 +58,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--status", action="store_true", help="Show the ledger without compiling or running tests")
     parser.add_argument("--case", action="append", default=[], help="Select an exact new/failed case; passed cases still skip")
+    parser.add_argument("--group", choices=["lifecycle"], help="Select only credential lifecycle regressions")
+    parser.add_argument("--plan", action="store_true", help="Show lifecycle case names without compiling or logging in")
+    parser.add_argument("--status-summary", action="store_true", help="Separate current-source evidence from historical passes")
+    parser.add_argument("--current", action="store_true", help="Explicitly recheck changed-source LOCAL lifecycle cases; unchanged passes still skip")
     args = parser.parse_args()
+    if args.current and args.group != "lifecycle":
+        parser.error("--current is restricted to the explicitly selected offline lifecycle group")
+    if args.plan:
+        if args.group != "lifecycle": parser.error("--plan requires --group lifecycle")
+        source = (ROOT / "rust/src/api/runtime_session_reuse_tests.rs").read_text()
+        for name in sorted(set(re.findall(r"fn (backend_repair_lifecycle_[a-z_]+)\(", source))):
+            print("api::runtime::session_reuse_tests::" + name)
+        return 0
     STATE.mkdir(parents=True, exist_ok=True)
     os.chmod(STATE, 0o700)
     ledger_path = STATE / "results.json"
@@ -76,8 +88,19 @@ def main() -> int:
         }
         if ledger.get("schema") != 1 or not isinstance(ledger.get("cases"), dict):
             raise ValueError("Unknown ledger schema; refusing to discard previous results")
-        if args.status:
-            print(json.dumps(ledger, indent=2, ensure_ascii=False))
+        if args.status or args.status_summary:
+            if args.status_summary:
+                revision = source_revision()
+                selected = {name: row for name, row in ledger["cases"].items()
+                            if args.group != "lifecycle" or "::backend_repair_lifecycle_" in name}
+                print(json.dumps({"scope": "offline_fixtures_only", "source_revision": revision,
+                    "total": len(selected),
+                    "passed_current_source": sum(row.get("status") == "passed" and row.get("source_revision") == revision for row in selected.values()),
+                    "passed_historical_source": sum(row.get("status") == "passed" and row.get("source_revision") != revision for row in selected.values()),
+                    "failed": sum(row.get("status") == "failed" for row in selected.values()),
+                    "live_account_validation": "not_performed_by_this_command"}, indent=2))
+            else:
+                print(json.dumps(ledger, indent=2, ensure_ascii=False))
             return 0
 
         command = ["cargo", "test", "--offline", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
@@ -113,6 +136,8 @@ def main() -> int:
                                  cwd=ROOT, text=True, capture_output=True, check=True, timeout=30)
         cases = sorted(line.removesuffix(": test") for line in listing.stdout.splitlines()
                        if line.endswith(": test") and "::backend_repair_" in line)
+        if args.group == "lifecycle":
+            cases = [case for case in cases if "::backend_repair_lifecycle_" in case]
         if not cases:
             raise RuntimeError("No selected backend-repair tests found; nothing was verified")
         if args.case:
@@ -124,7 +149,7 @@ def main() -> int:
         failed = passed = skipped = 0
         for case in cases:
             previous = ledger["cases"].get(case, {})
-            if previous.get("status") == "passed":
+            if previous.get("status") == "passed" and (not args.current or previous.get("source_revision") == revision):
                 skipped += 1
                 print(f"SKIP already passed: {case}", flush=True)
                 continue
@@ -135,6 +160,7 @@ def main() -> int:
                     fixture_env = os.environ.copy()
                     fixture_env["THYOU_SESSION_DIR"] = fixture_home
                     fixture_env["HOME"] = fixture_home
+                    fixture_env["TMPDIR"] = fixture_home
                     result = subprocess.run([str(binary), case, "--exact", "--nocapture", "--test-threads=1"],
                                             cwd=ROOT, env=fixture_env, text=True, capture_output=True, timeout=60)
                 output = result.stdout + result.stderr
@@ -159,6 +185,9 @@ def main() -> int:
                 print(output[-6000:], flush=True)
                 print(f"FAIL {case}", flush=True)
         print(f"Result: newly passed={passed}, failed={failed}, skipped already-passed={skipped}", flush=True)
+        if args.group == "lifecycle":
+            historical = sum(ledger["cases"].get(case, {}).get("status") == "passed" and ledger["cases"][case].get("source_revision") != revision for case in cases)
+            print(f"Evidence: current-source passed={len(cases)-historical-failed}, historical-source passed={historical}; no live campus validation", flush=True)
         return int(failed > 0)
 
 

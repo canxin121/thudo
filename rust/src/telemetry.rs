@@ -406,6 +406,16 @@ fn numeric_field(name: &str) -> bool {
             | "attempt"
             | "request_count"
             | "cooldown_ms"
+            | "table_index"
+            | "row_count"
+            | "row_index"
+            | "header_row"
+            | "actual_columns"
+            | "expected_columns"
+            | "header_fields"
+            | "header_mask"
+            | "header_unknown_mask"
+            | "header_role_position_mask"
     )
 }
 fn text_field(name: &str) -> bool {
@@ -437,6 +447,12 @@ fn text_field(name: &str) -> bool {
             | "trust_result"
             | "route_class"
             | "route_decision"
+            | "header_term_kind"
+            | "header_term_shape"
+            | "reference_fallback_state"
+            | "header_failure_stage"
+            | "grade_field"
+            | "grade_value_shape"
     )
 }
 fn safe_token(value: &str) -> bool {

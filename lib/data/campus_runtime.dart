@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:thyou/src/rust/campus_card_read.dart' as card_api;
@@ -8,6 +9,8 @@ import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thyou/src/rust/api/service_catalog.dart' as service_catalog_api;
 
 import 'registrar_repository.dart' as registrar;
+import 'runtime_lifecycle.dart';
+export 'runtime_lifecycle.dart' show CampusRuntimeStatusSource;
 
 typedef CampusRuntimeStatus = runtime_api.CampusRuntimeStatusDto;
 typedef CampusOverviewFacade = campus_api.CampusOverviewFacadeDto;
@@ -1059,6 +1062,7 @@ abstract interface class NetworkRuntimeGateway {
 class FrbCampusRuntimeGateway
     implements
         CampusRuntimeGateway,
+        CampusRuntimeStatusSource,
         SemesterScheduleRuntimeGateway,
         AcademicStageInferenceRuntimeGateway,
         CampusServiceSessionRuntimeGateway,
@@ -1082,6 +1086,16 @@ class FrbCampusRuntimeGateway
   FrbCampusRuntimeGateway(this._runtime);
 
   final runtime_api.CampusRuntime _runtime;
+  late final _lifecycle = RuntimeOperationLifecycle(
+    readStatus: () async =>
+        validateCampusRuntimeStatus(await _runtime.status()),
+  );
+
+  @override
+  Stream<CampusRuntimeStatus> get statusChanges => _lifecycle.changes;
+
+  @override
+  void disposeLifecycle() => _lifecycle.dispose();
 
   @override
   Future<CampusRuntimeStatus> status() async =>
@@ -1096,13 +1110,16 @@ class FrbCampusRuntimeGateway
     bool trustDevice = false,
     bool rememberCredentials = true,
   }) async => validateCampusRuntimeStatus(
-    await _runtime.login(
-      username: username,
-      password: password,
-      graduate: graduate,
-      stageSelectionExplicit: stageSelectionExplicit,
-      trustDevice: trustDevice,
-      rememberCredentials: rememberCredentials,
+    await _lifecycle.run(
+      () => _runtime.login(
+        username: username,
+        password: password,
+        graduate: graduate,
+        stageSelectionExplicit: stageSelectionExplicit,
+        trustDevice: trustDevice,
+        rememberCredentials: rememberCredentials,
+      ),
+      sessionBoundary: true,
     ),
   );
 
@@ -1115,7 +1132,7 @@ class FrbCampusRuntimeGateway
   Future<CampusRuntimeStatus> sendSecondFactorCode({
     required String method,
   }) async => validateCampusRuntimeStatus(
-    await _runtime.sendSecondFactorCode(method: method),
+    await _lifecycle.run(() => _runtime.sendSecondFactorCode(method: method)),
   );
 
   @override
@@ -1123,15 +1140,22 @@ class FrbCampusRuntimeGateway
     required String method,
     required String verificationCode,
   }) async => validateCampusRuntimeStatus(
-    await _runtime.completeSecondFactor(
-      method: method,
-      verificationCode: verificationCode,
+    await _lifecycle.run(
+      () => _runtime.completeSecondFactor(
+        method: method,
+        verificationCode: verificationCode,
+      ),
     ),
   );
 
   @override
   Future<CampusOverviewFacade> loadOverview({required String date}) =>
-      _runLearnRuntimeOperation(() => _runtime.loadOverview(date: date));
+      _runLearnRuntimeOperation(
+        () => _lifecycle.run(
+          () => _runtime.loadOverview(date: date),
+          accountBound: true,
+        ),
+      );
 
   @override
   Future<CampusSemesterSchedule> loadSemesterSchedule() async {
@@ -1139,7 +1163,10 @@ class FrbCampusRuntimeGateway
     // must be readable after a restart without an eager Learn/Registrar
     // handoff from Flutter; a cache miss is established lazily by the Rust
     // read path through the shared transport.
-    return _runtime.loadSemesterSchedule();
+    return _lifecycle.run(
+      () => _runtime.loadSemesterSchedule(),
+      accountBound: true,
+    );
   }
 
   @override
@@ -1147,7 +1174,10 @@ class FrbCampusRuntimeGateway
     // Do not establish Registrar before this call.  Rust can return a
     // validated account/stage/semester cache without any network request and
     // will establish the service only when a live read is actually needed.
-    final report = await _runtime.loadGrades();
+    final report = await _lifecycle.run(
+      () => _runtime.loadGrades(),
+      accountBound: true,
+    );
     return registrar.validateRegistrarGradeReport(report);
   }
 
@@ -1162,9 +1192,9 @@ class FrbCampusRuntimeGateway
     // As with grades, cache validation and any lazy Registrar handoff belong
     // to Rust.  Flutter must not turn a cache read into an authentication
     // request before the backend sees the requested operation.
-    final report = await _runtime.loadExams(
-      startDate: startDate,
-      endDate: endDate,
+    final report = await _lifecycle.run(
+      () => _runtime.loadExams(startDate: startDate, endDate: endDate),
+      accountBound: true,
     );
     return registrar.validateRegistrarExamReport(report);
   }
@@ -1184,24 +1214,31 @@ class FrbCampusRuntimeGateway
     String? sourceId,
     String? channelId,
   }) async => validateInfoNewsPage(
-    await _runtime.loadInfoNews(
-      page: page,
-      pageSize: pageSize,
-      sourceId: sourceId,
-      channelId: channelId,
+    await _lifecycle.run(
+      () => _runtime.loadInfoNews(
+        page: page,
+        pageSize: pageSize,
+        sourceId: sourceId,
+        channelId: channelId,
+      ),
+      accountBound: true,
     ),
   );
 
   @override
   Future<InfoNewsDetail> loadInfoNewsDetail({required String articleId}) =>
-      _runtime.loadInfoNewsDetail(articleId: articleId);
+      _lifecycle.run(
+        () => _runtime.loadInfoNewsDetail(articleId: articleId),
+        accountBound: true,
+      );
 
   @override
   Future<InfoNewsDetailResult> loadInfoNewsDetailResult({
     required String articleId,
   }) async {
-    final result = await _runtime.loadInfoNewsDetailResult(
-      articleId: articleId,
+    final result = await _lifecycle.run(
+      () => _runtime.loadInfoNewsDetailResult(articleId: articleId),
+      accountBound: true,
     );
     return validateInfoNewsDetailResult(result, requestedArticleId: articleId);
   }
@@ -1213,11 +1250,14 @@ class FrbCampusRuntimeGateway
     String? channelFilterLabel,
     bool exactMatch = false,
   }) async => validateInfoNewsPage(
-    await _runtime.searchInfoNews(
-      page: page,
-      keyword: keyword,
-      channelFilterLabel: channelFilterLabel,
-      exactMatch: exactMatch,
+    await _lifecycle.run(
+      () => _runtime.searchInfoNews(
+        page: page,
+        keyword: keyword,
+        channelFilterLabel: channelFilterLabel,
+        exactMatch: exactMatch,
+      ),
+      accountBound: true,
     ),
   );
 
@@ -1230,7 +1270,8 @@ class FrbCampusRuntimeGateway
   @override
   Future<LearnCourseList> loadLearnCourseList() async {
     final payload = await _runLearnRuntimeOperation(
-      () => _runtime.loadLearnCourses(),
+      () =>
+          _lifecycle.run(() => _runtime.loadLearnCourses(), accountBound: true),
     );
     return validateLearnCourseList(payload);
   }
@@ -1244,7 +1285,10 @@ class FrbCampusRuntimeGateway
     // actually needed.  Flutter must not turn a cache-aware read into an
     // unconditional handoff first.
     final announcements = await _runLearnRuntimeOperation(
-      () => _runtime.loadLearnAnnouncements(courseId: courseId),
+      () => _lifecycle.run(
+        () => _runtime.loadLearnAnnouncements(courseId: courseId),
+        accountBound: true,
+      ),
     );
     return validateLearnAnnouncements(announcements, courseId: courseId);
   }
@@ -1254,38 +1298,46 @@ class FrbCampusRuntimeGateway
     required String courseId,
   }) async {
     final payload = await _runLearnRuntimeOperation(
-      () => _runtime.loadLearnAnnouncementList(courseId: courseId),
+      () => _lifecycle.run(
+        () => _runtime.loadLearnAnnouncementList(courseId: courseId),
+        accountBound: true,
+      ),
     );
     return validateLearnAnnouncementList(payload, courseId: courseId);
   }
 
   @override
-  Future<TunetNetworkStatus> loadTunetStatus() => _runtime.loadTunetStatus();
+  Future<TunetNetworkStatus> loadTunetStatus() =>
+      _lifecycle.run(() => _runtime.loadTunetStatus());
 
   @override
-  Future<TunetNetworkStatus> disconnectTunet() => _runtime.disconnectTunet();
+  Future<TunetNetworkStatus> disconnectTunet() =>
+      _lifecycle.run(() => _runtime.disconnectTunet());
 
   @override
-  Future<UseregAccount> loadUseregAccount() => _runtime.loadUseregAccount();
+  Future<UseregAccount> loadUseregAccount() =>
+      _lifecycle.run(() => _runtime.loadUseregAccount());
 
   @override
-  Future<UseregBalance> loadUseregBalance() => _runtime.loadUseregBalance();
+  Future<UseregBalance> loadUseregBalance() =>
+      _lifecycle.run(() => _runtime.loadUseregBalance());
 
   @override
   Future<List<UseregDevice>> loadUseregDevices() =>
-      _runtime.loadUseregDevices();
+      _lifecycle.run(() => _runtime.loadUseregDevices());
 
   @override
   Future<CampusRuntimeStatus> disconnectUseregDevice({
     required int index,
   }) async => validateCampusRuntimeStatus(
-    await _runtime.disconnectUseregDevice(index: index),
+    await _lifecycle.run(() => _runtime.disconnectUseregDevice(index: index)),
   );
 
   /// Loads the catalog from the same opaque Rust runtime that owns the
   /// authenticated cookies and service session registry.
   @override
-  Future<CampusServiceCatalog> serviceCatalog() => _runtime.serviceCatalog();
+  Future<CampusServiceCatalog> serviceCatalog() =>
+      _lifecycle.run(() => _runtime.serviceCatalog());
 
   /// Performs the independent TUNet login inside the Rust runtime.  The
   /// primary identity password never participates in this request.
@@ -1294,7 +1346,9 @@ class FrbCampusRuntimeGateway
     required String username,
     required String password,
   }) async => validateCampusRuntimeStatus(
-    await _runtime.loginTunet(username: username, password: password),
+    await _lifecycle.run(
+      () => _runtime.loginTunet(username: username, password: password),
+    ),
   );
 
   /// Retries a service handoff with the already authenticated identity
@@ -1304,28 +1358,30 @@ class FrbCampusRuntimeGateway
   Future<CampusRuntimeStatus> establishServiceSession({
     required String service,
   }) async => validateCampusRuntimeStatus(
-    await _runtime.establishServiceSession(service: service),
+    await _lifecycle.run(
+      () => _runtime.establishServiceSession(service: service),
+    ),
   );
 
   @override
-  Future<CampusRuntimeStatus> logout() async =>
-      validateCampusRuntimeStatus(await _runtime.logout());
+  Future<CampusRuntimeStatus> logout() async => validateCampusRuntimeStatus(
+    await _lifecycle.run(() => _runtime.logout(), sessionBoundary: true),
+  );
 
   @override
   Future<UseregCaptcha> startUseregLogin({
     required String username,
     required String password,
   }) async {
-    final result = await _runtime.startUseregLogin(
-      username: username,
-      password: password,
+    final result = await _lifecycle.run(
+      () => _runtime.startUseregLogin(username: username, password: password),
     );
     return UseregCaptcha.fromBridge(result);
   }
 
   @override
   Future<UseregCaptcha> refreshUseregCaptcha() async {
-    final result = await _runtime.refreshUseregCaptcha();
+    final result = await _lifecycle.run(() => _runtime.refreshUseregCaptcha());
     return UseregCaptcha.fromBridge(result);
   }
 
@@ -1334,31 +1390,44 @@ class FrbCampusRuntimeGateway
     required String verifyCode,
     String? smsCode,
   }) async {
-    final result = await _runtime.completeUseregLogin(
-      verifyCode: verifyCode,
-      smsCode: smsCode,
+    final result = await _lifecycle.run(
+      () => _runtime.completeUseregLogin(
+        verifyCode: verifyCode,
+        smsCode: smsCode,
+      ),
     );
     return validateCampusRuntimeStatus(result);
   }
 
   @override
   Future<LibraryAreaTree> loadLibraryAreaTree() =>
-      _runtime.loadLibraryAreaTree();
+      _lifecycle.run(() => _runtime.loadLibraryAreaTree(), accountBound: true);
 
   @override
   Future<LibraryAreaTreeResult> loadLibraryAreaTreeResult() async =>
-      validateLibraryAreaTreeResult(await _runtime.loadLibraryAreaTreeResult());
+      validateLibraryAreaTreeResult(
+        await _lifecycle.run(
+          () => _runtime.loadLibraryAreaTreeResult(),
+          accountBound: true,
+        ),
+      );
 
   @override
   Future<LibraryDaySegments> loadLibraryDaySegments({
     required BigInt sectionId,
-  }) => _runtime.loadLibraryDaySegments(sectionId: sectionId);
+  }) => _lifecycle.run(
+    () => _runtime.loadLibraryDaySegments(sectionId: sectionId),
+    accountBound: true,
+  );
 
   @override
   Future<LibraryDaySegmentsResult> loadLibraryDaySegmentsResult({
     required BigInt sectionId,
   }) async => validateLibraryDaySegmentsResult(
-    await _runtime.loadLibraryDaySegmentsResult(sectionId: sectionId),
+    await _lifecycle.run(
+      () => _runtime.loadLibraryDaySegmentsResult(sectionId: sectionId),
+      accountBound: true,
+    ),
     sectionId,
   );
 
@@ -1369,36 +1438,50 @@ class FrbCampusRuntimeGateway
     required String day,
     required String startTime,
     required String endTime,
-  }) => _runtime.loadLibrarySeats(
-    areaId: areaId,
-    segmentId: segmentId,
-    day: day,
-    startTime: startTime,
-    endTime: endTime,
+  }) => _lifecycle.run(
+    () => _runtime.loadLibrarySeats(
+      areaId: areaId,
+      segmentId: segmentId,
+      day: day,
+      startTime: startTime,
+      endTime: endTime,
+    ),
+    accountBound: true,
   );
 
   @override
   Future<LibrarySocketStatuses> loadLibrarySocketStatus({
     required BigInt sectionId,
-  }) => _runtime.loadLibrarySocketStatus(sectionId: sectionId);
+  }) => _lifecycle.run(
+    () => _runtime.loadLibrarySocketStatus(sectionId: sectionId),
+    accountBound: true,
+  );
 
   @override
-  Future<CampusCardAccount> loadCampusCardAccount() =>
-      _runtime.loadCampusCardAccount();
+  Future<CampusCardAccount> loadCampusCardAccount() => _lifecycle.run(
+    () => _runtime.loadCampusCardAccount(),
+    accountBound: true,
+  );
 
   @override
   Future<CampusCardAccountResult> loadCampusCardAccountResult() async =>
       validateCampusCardAccountResult(
-        await _runtime.loadCampusCardAccountResult(),
+        await _lifecycle.run(
+          () => _runtime.loadCampusCardAccountResult(),
+          accountBound: true,
+        ),
       );
 
   @override
   Future<CampusCardTransactionReport> loadCampusCardTransactions({
     required String startDate,
     required String endDate,
-  }) => _runtime.loadCampusCardTransactions(
-    startDate: startDate,
-    endDate: endDate,
+  }) => _lifecycle.run(
+    () => _runtime.loadCampusCardTransactions(
+      startDate: startDate,
+      endDate: endDate,
+    ),
+    accountBound: true,
   );
 
   @override
@@ -1407,10 +1490,13 @@ class FrbCampusRuntimeGateway
     required String endDate,
     String transactionType = 'any',
   }) async {
-    final result = await _runtime.loadCampusCardTransactionsResult(
-      startDate: startDate,
-      endDate: endDate,
-      transactionType: transactionType,
+    final result = await _lifecycle.run(
+      () => _runtime.loadCampusCardTransactionsResult(
+        startDate: startDate,
+        endDate: endDate,
+        transactionType: transactionType,
+      ),
+      accountBound: true,
     );
     return validateCampusCardTransactionsResult(
       result,
@@ -1421,43 +1507,62 @@ class FrbCampusRuntimeGateway
   }
 
   @override
-  Future<List<ClassroomBuilding>> loadClassroomBuildings() =>
-      _runtime.loadClassroomBuildings();
+  Future<List<ClassroomBuilding>> loadClassroomBuildings() => _lifecycle.run(
+    () => _runtime.loadClassroomBuildings(),
+    accountBound: true,
+  );
 
   @override
   Future<ClassroomBuildingsResult> loadClassroomBuildingsResult() async =>
       validateClassroomBuildingsResult(
-        await _runtime.loadClassroomBuildingsResult(),
+        await _lifecycle.run(
+          () => _runtime.loadClassroomBuildingsResult(),
+          accountBound: true,
+        ),
       );
 
   @override
   Future<ClassroomStateResult> loadClassroomState({
     required int buildingIndex,
     required int weekNumber,
-  }) => _runtime.loadClassroomState(
-    buildingIndex: buildingIndex,
-    weekNumber: weekNumber,
+  }) => _lifecycle.run(
+    () => _runtime.loadClassroomState(
+      buildingIndex: buildingIndex,
+      weekNumber: weekNumber,
+    ),
+    accountBound: true,
   );
 
   @override
-  Future<ElectricityRemainder> loadElectricityRemainder() =>
-      _runtime.loadElectricityRemainder();
+  Future<ElectricityRemainder> loadElectricityRemainder() => _lifecycle.run(
+    () => _runtime.loadElectricityRemainder(),
+    accountBound: true,
+  );
 
   @override
   Future<ElectricityRemainderResult> loadElectricityRemainderResult() async =>
       validateElectricityRemainderResult(
-        await _runtime.loadElectricityRemainderResult(),
+        await _lifecycle.run(
+          () => _runtime.loadElectricityRemainderResult(),
+          accountBound: true,
+        ),
       );
 
   @override
   Future<ElectricityPaymentHistory> loadElectricityPaymentHistory() =>
-      _runtime.loadElectricityPaymentHistory();
+      _lifecycle.run(
+        () => _runtime.loadElectricityPaymentHistory(),
+        accountBound: true,
+      );
 
   @override
   Future<ElectricityPaymentHistoryResult>
   loadElectricityPaymentHistoryResult() async =>
       validateElectricityPaymentHistoryResult(
-        await _runtime.loadElectricityPaymentHistoryResult(),
+        await _lifecycle.run(
+          () => _runtime.loadElectricityPaymentHistoryResult(),
+          accountBound: true,
+        ),
       );
 }
 

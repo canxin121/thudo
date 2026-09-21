@@ -16,14 +16,11 @@ Widget _buildCampusWorkspace(
   buildFeature: (context, service, feature, recover, changed) =>
       _WorkspaceRuntime(
         future: ref.read(campusRuntimeProvider.future),
-        builder: (gateway) => _workspaceFeature(
-          context,
-          gateway,
-          service,
-          feature,
-          recover,
-          changed,
-        ),
+        builder: (gateway) =>
+            _workspaceFeature(context, gateway, service, feature, recover, () {
+              changed();
+              _synchronizeServiceSession(ref);
+            }),
       ),
 );
 
@@ -91,6 +88,11 @@ Future<void> _connectWorkspace(WidgetRef ref, ServiceItem service) async {
   if (status.state == 'expired' && status.username != null) {
     const ThyouApp()._returnToCacheShell(ref, status);
     return;
+  }
+  if (status.state == 'requires_second_factor' &&
+      gateway is CampusRuntimeStatusSource) {
+    ref.read(campusAuthProvider.notifier).updateFromStatus(status);
+    return; // The shared auth root owns this exact pending challenge.
   }
   if (status.state == 'requires_second_factor') {
     await Navigator.of(context).push<void>(

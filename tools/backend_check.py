@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build and enter the Rust terminal verifier. Never read or relay credentials."""
+"""Build and enter the Rust verifier. Explicit env credentials go only to Rust,
+never to Cargo, compiler helpers, reports, argv or a persistence file."""
 from pathlib import Path
 import fcntl
 import hashlib
@@ -24,14 +25,28 @@ def source_revision() -> str:
     return digest.hexdigest()
 
 
+CREDENTIAL_KEYS = ('THYOU_USERNAME', 'THYOU_PASSWORD')
+
+def take_runtime_credentials(args, environment):
+    """Consume inherited secrets; readonly/build/lifecycle commands get none."""
+    values = {key: environment.pop(key) for key in CREDENTIAL_KEYS if key in environment}
+    readonly = any(flag in args for flag in ['--help', '-h', '--plan', '--status', '--build-only', '--lifecycle'])
+    if '--credentials-env' in args and '--yes' in args and not readonly:
+        return values
+    return {}
+
 def main() -> int:
     args = sys.argv[1:]
+    runtime_credentials = take_runtime_credentials(args, os.environ)
+    if '--lifecycle' in args:
+        return subprocess.call([sys.executable, str(ROOT/'tools/credential_lifecycle_check.py'),
+                                *[arg for arg in args if arg != '--lifecycle']], cwd=ROOT)
     build_only = args == ['--build-only']
     if '--build-only' in args and not build_only:
         print('--build-only cannot be combined with real-test options.', file=sys.stderr)
         return 2
     if not build_only and not any(arg in args for arg in ['--help', '-h', '--plan', '--status']):
-        if not sys.stdin.isatty() or not sys.stdout.isatty():
+        if '--credentials-env' not in args and (not sys.stdin.isatty() or not sys.stdout.isatty()):
             print('请在你自己的交互终端运行；本命令不接受管道密码。', file=sys.stderr)
             return 2
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -62,11 +77,15 @@ def main() -> int:
     binary = TARGET / host / 'debug' / ('thyou-check.exe' if os.name == 'nt' else 'thyou-check')
     env = os.environ.copy()
     env['THYOU_REQUEST_INTERVAL_MS'] = '3000'
+    env.update(runtime_credentials)
+    runtime_credentials.clear()
     # Rust owns all prompts and credentials directly on the inherited TTY.
     # Preserve terminal flags, not input: even a killed/crashed verifier must
     # not leave the user's shell with echo disabled or an orphaned login.
     original_terminal = termios.tcgetattr(sys.stdin.fileno()) if sys.stdin.isatty() else None
     process = subprocess.Popen([str(binary), *args], cwd=ROOT, env=env)
+    for key in CREDENTIAL_KEYS:
+        env.pop(key, None)
     try:
         return process.wait()
     except KeyboardInterrupt:

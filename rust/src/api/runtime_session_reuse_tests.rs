@@ -1809,3 +1809,1000 @@ async fn backend_repair_reuse_card_outage_or_other_account_never_triggers_creden
         assert!(r.service_session_is_proven(ServiceId::Identity));
     }
 }
+
+// Request-level lifecycle regressions migrated from the failing audit.
+struct LifecycleAuditRoot(PathBuf);
+impl LifecycleAuditRoot {
+    fn new(label: &str) -> Self {
+        Self(persistence_root(label))
+    }
+}
+impl Drop for LifecycleAuditRoot {
+    fn drop(&mut self) {
+        cleanup_persistence_root(&self.0);
+    }
+}
+fn lifecycle_audit_runtime(
+    root: &Path,
+    identity: &FixtureServer,
+    portal: &FixtureServer,
+    oauth: &FixtureServer,
+) -> CampusRuntime {
+    let mut r = runtime(identity);
+    r.persistence_root = root.to_owned();
+    r.cache_path = root.join("cache.json");
+    r.primary_password = None;
+    inject_webvpn_identity_config(
+        &mut r,
+        WebVpnIdentityConfig::new(portal.base(), oauth.base(), identity.base()).unwrap(),
+    );
+    r
+}
+fn lifecycle_audit_metadata(root: &Path) {
+    let device = current_resume_device(root);
+    let metadata = crate::session_persistence::ResumeAccountMetadata::new(
+        "fixture-user",
+        Some(AcademicStage::Graduate),
+        Some(&device),
+        true,
+    )
+    .unwrap();
+    crate::session_persistence::save_account_metadata_at_root(root, &metadata).unwrap();
+    crate::credential_store::save_at_root_with_stage_selection(
+        root,
+        "fixture-user",
+        "synthetic-audit-not-a-real-password",
+        Some(AcademicStage::Graduate),
+        &device,
+        false,
+    )
+    .unwrap();
+}
+fn lifecycle_audit_obstruct_locks(root: &Path) {
+    for path in [
+        root.join("credentials/vault.lock"),
+        root.join("campus-session-store-v1.lock"),
+    ] {
+        if path.is_file() {
+            fs::remove_file(&path).unwrap();
+        }
+        fs::create_dir(path).unwrap();
+    }
+}
+
+#[test]
+fn backend_repair_lifecycle_logout_must_report_failed_durable_revocation() {
+    let root = LifecycleAuditRoot::new("audit-logout-error");
+    lifecycle_audit_metadata(&root.0);
+    let mut r = persistent_runtime(&root.0);
+    lifecycle_audit_obstruct_locks(&root.0);
+    let status = r.logout().expect("local memory logout remains available");
+    // The public DTO spells the registry's Anonymous state `signed_out`.
+    assert_eq!(status.state, "signed_out");
+    assert!(root.0.join("campus-account-v1.json").exists());
+    println!(
+        "AUDIT memory_signed_out=true durable_metadata_survives=true warning_present={}",
+        status.error.is_some()
+    );
+    assert!(
+        status.error.is_some(),
+        "logout must not claim unqualified success when credential and session deletion failed"
+    );
+}
+
+#[test]
+fn backend_repair_lifecycle_failed_logout_must_not_reenable_saved_recovery_on_restart() {
+    let root = LifecycleAuditRoot::new("audit-logout-restart");
+    lifecycle_audit_metadata(&root.0);
+    let mut r = persistent_runtime(&root.0);
+    lifecycle_audit_obstruct_locks(&root.0);
+    r.logout().unwrap();
+    fs::remove_dir(root.0.join("credentials/vault.lock")).unwrap();
+    fs::remove_dir(root.0.join("campus-session-store-v1.lock")).unwrap();
+    let next = persistent_runtime(&root.0);
+    println!(
+        "AUDIT after_restart_automatic_recovery_enabled={}",
+        next.status().automatic_recovery_enabled
+    );
+    assert!(
+        !next.status().automatic_recovery_enabled,
+        "an explicit logout must durably suppress saved-login recovery even after a transient cleanup failure"
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_info_read_must_consult_failed_gate_after_invalidation() {
+    let root = LifecycleAuditRoot::new("audit-info-gate");
+    let identity = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![unavailable()]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    r.automatic_refresh_attempted.insert(ServiceId::Info);
+    r.automatic_refresh_results
+        .insert(ServiceId::Info, Err("audit-consumed-boundary".into()));
+    r.invalidate_service_session(ServiceId::Info);
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+    println!(
+        "AUDIT info_read_requests_after_consumed_gate={}",
+        portal.requests().len()
+    );
+    assert_eq!(
+        portal.requests().len(),
+        0,
+        "clearing the expired adapter must not make the next read look like first-ever authentication"
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_library_read_must_consult_failed_gate_after_invalidation() {
+    let root = LifecycleAuditRoot::new("audit-library-gate");
+    let identity = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![unavailable()]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    r.automatic_refresh_attempted.insert(ServiceId::Library);
+    r.automatic_refresh_results
+        .insert(ServiceId::Library, Err("audit-consumed-boundary".into()));
+    r.invalidate_service_session(ServiceId::Library);
+    assert!(r.load_library_area_tree_result().await.is_err());
+    println!(
+        "AUDIT library_read_requests_after_consumed_gate={}",
+        portal.requests().len()
+    );
+    assert_eq!(
+        portal.requests().len(),
+        0,
+        "library cache readers must retain the consumed auth boundary after adapter invalidation"
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_live_portal_password_boundary_must_reach_opt_in_recovery() {
+    let root = LifecycleAuditRoot::new("audit-live-password-boundary");
+    let password_form = format!(
+        r#"<div id="sm2publicKey">{}</div><form method="post" action="/do/off/ui/auth/login/check"><input name="i_user"><input name="i_pass" type="password"></form>"#,
+        recovery_public_key()
+    );
+    let identity = FixtureServer::new(vec![Reply::html(&password_form)]);
+    let portal = FixtureServer::new(vec![Reply {
+        status: 401,
+        headers: String::new(),
+        body: String::new(),
+    }]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_audit_metadata(&root.0);
+    // Match the credential's persisted stage; the mismatched-stage case has
+    // its own negative contract below.
+    r.stage = AcademicStage::Graduate;
+    r.stage_detected = true;
+    r.fingerprint = current_resume_device(&root.0);
+    r.remember_credentials = true;
+    r.credentials_persisted = true;
+    r.credential_username = Some(user().username);
+    r.coordinator.begin_authentication(ServiceId::Info).unwrap();
+    r.coordinator
+        .mark_authenticated(
+            ServiceId::Info,
+            user(),
+            None,
+            None,
+            Some(Utc::now() - chrono::Duration::seconds(1)),
+        )
+        .unwrap();
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+    assert!(
+        r.portal_password_required,
+        "fixture must reach an explicit current password boundary"
+    );
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    assert!(r.primary_password.is_none());
+    println!(
+        "AUDIT local_identity_authenticated=true explicit_password_boundary=true private_recovery_attempted={}",
+        r.private_credential_attempted || r.credential_recovery_attempted
+    );
+    assert!(
+        r.private_credential_attempted || r.credential_recovery_attempted,
+        "a post-login service read must reach opted-in credential recovery, not only startup/explicitly-expired Identity paths"
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_one_read_must_not_duplicate_failed_identity_probe() {
+    let root = LifecycleAuditRoot::new("audit-identity-double-probe");
+    let identity = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![unavailable(), unavailable(), unavailable()]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    r.remember_credentials = true;
+    r.credentials_persisted = true;
+    r.credential_username = Some(user().username);
+    r.coordinator
+        .registry_mut()
+        .transition(
+            ServiceId::Identity,
+            crate::session::SessionTransition::Expire,
+        )
+        .unwrap();
+    assert!(r.ensure_identity_user_for_live_read().await.is_err());
+    assert!(identity.requests().is_empty());
+    assert!(!r.private_credential_attempted);
+    println!(
+        "AUDIT failed_identity_probes_for_one_read={}",
+        portal.requests().len()
+    );
+    assert_eq!(
+        portal.requests().len(),
+        1,
+        "cache recovery and final identity guard must share one failed proof attempt"
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_other_runtime_must_not_recreate_snapshot_after_logout() {
+    let root = LifecycleAuditRoot::new("audit-other-runtime-logout");
+    let identity = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![Reply::html("synthetic read")]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut first = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    first.persist_sessions = true;
+    first.fingerprint = current_resume_device(&root.0);
+    first.persist_resume_state(&user()).unwrap();
+    let mut other = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    other.persist_sessions = true;
+    other.fingerprint = first.fingerprint.clone();
+    other.persist_resume_state(&user()).unwrap();
+    first.logout().unwrap();
+    assert!(!root.0.join("campus-session-v2.bin").exists());
+    let transport = other.identity.transport();
+    transport
+        .send(transport.client().get(portal.base()))
+        .await
+        .unwrap();
+    println!(
+        "AUDIT old_runtime_recreated_cookie_snapshot={}",
+        root.0.join("campus-session-v2.bin").exists()
+    );
+    assert!(
+        !root.0.join("campus-session-v2.bin").exists(),
+        "a stale runtime needs a durable revocation epoch check before response-level snapshot writes"
+    );
+}
+
+fn lifecycle_cookie() -> Reply {
+    Reply::html("XSRF-TOKEN=fixture-csrf;")
+}
+fn lifecycle_account() -> Reply {
+    Reply::json(r#"{"object":{"ryh":"fixture-user"}}"#)
+}
+fn lifecycle_news() -> Reply {
+    Reply::json(r#"{"object":{"dataList":[]}}"#)
+}
+fn lifecycle_unauthorized() -> Reply {
+    Reply {
+        status: 401,
+        headers: String::new(),
+        body: String::new(),
+    }
+}
+fn lifecycle_install_info(r: &mut CampusRuntime) {
+    r.coordinator.begin_authentication(ServiceId::Info).unwrap();
+    let csrf = r.coordinator.registry().bind_csrf(
+        ServiceId::Info,
+        crate::protocol::CsrfToken::new("fixture-csrf").unwrap(),
+    );
+    r.coordinator
+        .mark_authenticated(ServiceId::Info, user(), None, Some(csrf), None)
+        .unwrap();
+    let config = r.portal_info_config().unwrap();
+    r.info_roaming_url = Some(
+        crate::info::OpaqueUrl::new(format!(
+            "{}{}f/info/gxfw_fg/common/index",
+            r.webvpn_identity_config
+                .webvpn_origin()
+                .as_str()
+                .trim_end_matches('/'),
+            INFO_TARGET_PREFIX
+        ))
+        .unwrap(),
+    );
+    r.info_adapter = Some(InfoSessionAdapter::new(config, r.identity.transport().clone()).unwrap());
+    r.portal_bootstrapped = true;
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_two_server_expiries_restore_business_reads_without_password() {
+    let root = LifecycleAuditRoot::new("two-business-expiries");
+    let identity = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut replies = Vec::new();
+    for _ in 0..2 {
+        replies.extend([
+            lifecycle_cookie(),
+            lifecycle_unauthorized(),
+            lifecycle_cookie(),
+            lifecycle_account(),
+            lifecycle_news(),
+            lifecycle_cookie(),
+            lifecycle_news(),
+        ]);
+    }
+    let portal = FixtureServer::new(replies);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_install_info(&mut r);
+    for page in 1..=2 {
+        let result = r
+            .load_info_news(page, 10, None, None)
+            .await
+            .expect("business read resumes after server expiry");
+        assert_eq!(result.source.as_deref(), Some("live"));
+        assert!(r.service_session_is_proven(ServiceId::Info));
+        assert!(!r.service_recovery_context_exists(ServiceId::Info));
+        assert_eq!(portal.requests().len(), page as usize * 7);
+    }
+    assert!(identity.requests().is_empty());
+    assert!(oauth.requests().is_empty());
+    assert!(!r.private_credential_attempted);
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_second_server_rejection_seals_recovery_without_loop() {
+    let root = LifecycleAuditRoot::new("second-rejection");
+    let identity = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![
+        lifecycle_cookie(),
+        lifecycle_unauthorized(),
+        lifecycle_cookie(),
+        lifecycle_account(),
+        lifecycle_news(),
+        lifecycle_cookie(),
+        lifecycle_unauthorized(),
+    ]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_install_info(&mut r);
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+    assert!(!r.service_session_is_proven(ServiceId::Info));
+    assert_eq!(portal.requests().len(), 7);
+    assert!(r.load_info_news(2, 10, None, None).await.is_err());
+    assert_eq!(
+        portal.requests().len(),
+        7,
+        "a second rejection cannot become another expiry cycle"
+    );
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_password_fallback_reaches_handoff_and_original_business_read() {
+    let root = LifecycleAuditRoot::new("password-through-business");
+    let portal = FixtureServer::new(vec![
+        lifecycle_cookie(),
+        lifecycle_unauthorized(),
+        lifecycle_unauthorized(),
+        Reply::html("<html>Existing authenticated portal</html>"),
+        lifecycle_cookie(),
+        lifecycle_account(),
+        lifecycle_news(),
+        lifecycle_cookie(),
+        lifecycle_news(),
+    ]);
+    let oauth = FixtureServer::new(vec![Reply {
+        status: 302,
+        headers: format!(
+            "Location: {}{}f/info/gxfw_fg/common/index\r\n",
+            portal.base().trim_end_matches('/'),
+            INFO_TARGET_PREFIX
+        ),
+        body: String::new(),
+    }]);
+    let form = format!(
+        r#"<div id="sm2publicKey">{}</div><form method="post" action="/do/off/ui/auth/login/check"><input name="i_user"><input name="i_pass" type="password"></form>"#,
+        recovery_public_key()
+    );
+    let identity = FixtureServer::new(vec![
+        Reply::html(&form),
+        Reply::html(&form),
+        Reply {
+            status: 302,
+            headers: format!(
+                "Location: {}f/info/gxfw_fg/common/index\r\n",
+                INFO_DIRECT_ORIGIN
+            ),
+            body: String::new(),
+        },
+    ]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_audit_metadata(&root.0);
+    r.stage = AcademicStage::Graduate;
+    r.stage_detected = true;
+    r.fingerprint = current_resume_device(&root.0);
+    r.remember_credentials = true;
+    r.credentials_persisted = true;
+    r.credential_username = Some(user().username);
+    lifecycle_install_info(&mut r);
+    let result = r.load_info_news(1, 10, None, None).await;
+    if result.is_err() {
+        let reason = r
+            .automatic_refresh_results
+            .get(&ServiceId::Info)
+            .and_then(|result| result.as_ref().err())
+            .map(|error| crate::telemetry::diagnostic_reason(error))
+            .unwrap_or("other");
+        println!(
+            "LIFECYCLE_TRACE identity_requests={} identity_posts={} portal_requests={} oauth_requests={} reason={}",
+            identity.requests().len(),
+            identity
+                .requests()
+                .iter()
+                .filter(|r| r.starts_with("POST "))
+                .count(),
+            portal.requests().len(),
+            oauth.requests().len(),
+            reason
+        );
+    }
+    let result = result.expect("saved credential must restore original read");
+    assert_eq!(result.source.as_deref(), Some("live"));
+    assert!(r.service_session_is_proven(ServiceId::Info));
+    assert!(r.primary_password.is_none());
+    assert!(!r.service_recovery_context_exists(ServiceId::Info));
+    let requests = identity.requests();
+    assert_eq!(
+        requests.iter().filter(|r| r.starts_with("POST ")).count(),
+        1
+    );
+    assert!(
+        requests
+            .iter()
+            .all(|r| !r.contains("synthetic-audit-not-a-real-password"))
+    );
+    assert_eq!(oauth.requests().len(), 1);
+    assert_eq!(portal.requests().len(), 9);
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_no_saved_credential_stops_online_state_after_password_boundary() {
+    let root = LifecycleAuditRoot::new("no-opt-in");
+    let form = format!(
+        r#"<div id="sm2publicKey">{}</div><form method="post" action="/do/off/ui/auth/login/check"><input name="i_user"><input name="i_pass" type="password"></form>"#,
+        recovery_public_key()
+    );
+    let identity = FixtureServer::new(vec![Reply::html(&form)]);
+    let portal = FixtureServer::new(vec![lifecycle_unauthorized()]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+    assert_eq!(r.status().state, "expired");
+    assert!(r.recovery.login_required);
+    assert!(!r.service_session_is_proven(ServiceId::Identity));
+    assert!(!r.private_credential_attempted);
+    assert!(r.load_info_news(2, 10, None, None).await.is_err());
+    assert_eq!(identity.requests().len(), 1);
+    assert_eq!(portal.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_transient_probe_cooldown_reopens_only_after_deadline() {
+    let root = LifecycleAuditRoot::new("probe-cooldown");
+    let identity = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![
+        unavailable(),
+        lifecycle_cookie(),
+        lifecycle_account(),
+        lifecycle_news(),
+        lifecycle_cookie(),
+        lifecycle_news(),
+    ]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+    assert!(r.recovery.retry_at.contains_key(&ServiceId::Info));
+    assert!(r.load_info_news(2, 10, None, None).await.is_err());
+    assert_eq!(portal.requests().len(), 1);
+    r.recovery.retry_at.insert(
+        ServiceId::Info,
+        std::time::Instant::now() - Duration::from_secs(1),
+    );
+    let recovered = r
+        .load_info_news(3, 10, None, None)
+        .await
+        .expect("new proof after cooldown");
+    assert_eq!(recovered.source.as_deref(), Some("live"));
+    assert_eq!(portal.requests().len(), 6);
+    assert!(identity.requests().is_empty());
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_auth_post_outcome_never_gets_automatic_probe_retry() {
+    let root = LifecycleAuditRoot::new("ambiguous-auth-post");
+    let identity = FixtureServer::new(vec![unavailable()]);
+    let portal = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    let fence = r.identity.transport().replay_fence();
+    let transport = r.identity.transport();
+    transport
+        .send(
+            transport
+                .client()
+                .post(identity.base())
+                .body("synthetic-noncredential"),
+        )
+        .await
+        .unwrap();
+    r.record_recovery_result(
+        ServiceId::Info,
+        &Err("portal_resume_network".to_owned()),
+        fence,
+    );
+    assert!(!r.recovery.retry_at.contains_key(&ServiceId::Info));
+    assert_eq!(
+        r.recovery.failure_kinds[&ServiceId::Info],
+        lifecycle::RecoveryFailureKind::Unconfirmed
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_startup_offline_cookie_probe_can_recover_after_cooldown() {
+    let root = LifecycleAuditRoot::new("startup-probe-cooldown");
+    let device = current_resume_device(&root.0);
+    let cookies = CampusCookieStore::default();
+    cookies.add_cookie_str(
+        "seed=synthetic; Path=/",
+        &Url::parse("https://fixture.example/").unwrap(),
+    );
+    let snapshot = ResumeSnapshot::new("fixture-user", &cookies.snapshot_bytes().unwrap())
+        .unwrap()
+        .with_device_fingerprint(&device)
+        .unwrap();
+    crate::session_persistence::save_at_root(&root.0, &snapshot).unwrap();
+    let identity = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![unavailable(), lifecycle_cookie(), lifecycle_account()]);
+    let mut r = persistent_runtime(&root.0);
+    inject_webvpn_identity_config(
+        &mut r,
+        WebVpnIdentityConfig::new(portal.base(), oauth.base(), identity.base()).unwrap(),
+    );
+    r.resume_restored_session().await.unwrap();
+    assert!(!r.service_session_is_proven(ServiceId::Identity));
+    r.resume_restored_session().await.unwrap();
+    assert_eq!(portal.requests().len(), 1);
+    r.recovery.resume_retry_at = Some(std::time::Instant::now() - Duration::from_secs(1));
+    r.resume_restored_session().await.unwrap();
+    assert!(r.service_session_is_proven(ServiceId::Identity));
+    assert_eq!(portal.requests().len(), 3);
+    assert!(identity.requests().is_empty());
+}
+
+#[test]
+fn backend_repair_lifecycle_stale_logout_does_not_revoke_a_new_explicit_login() {
+    let root = LifecycleAuditRoot::new("stale-logout-new-login");
+    let old = crate::session_persistence::SessionLease::current(&root.0)
+        .unwrap()
+        .unwrap();
+    let new = crate::session_persistence::begin_explicit_authority(&root.0, "fixture-new").unwrap();
+    crate::session_persistence::revoke_authority(&root.0, Some(&old), Some("fixture-old")).unwrap();
+    assert!(new.is_current());
+    assert!(!old.is_current());
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_revoked_runtime_refuses_cached_and_live_reads() {
+    let root = LifecycleAuditRoot::new("revoked-reader");
+    lifecycle_audit_metadata(&root.0);
+    let mut r = persistent_runtime(&root.0);
+    let lease = r.recovery_lease.clone().unwrap();
+    crate::session_persistence::revoke_authority(&root.0, Some(&lease), Some("fixture-user"))
+        .unwrap();
+    assert_eq!(r.status().state, "signed_out");
+    assert!(r.cache_user_for_read().is_err());
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+}
+
+#[test]
+fn backend_repair_lifecycle_completed_factor_releases_only_interaction_failures() {
+    let root = LifecycleAuditRoot::new("completed-factor-gates");
+    let identity = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    for (service, kind) in [
+        (
+            ServiceId::Info,
+            lifecycle::RecoveryFailureKind::InteractionRequired,
+        ),
+        (
+            ServiceId::CampusCard,
+            lifecycle::RecoveryFailureKind::Unconfirmed,
+        ),
+    ] {
+        r.automatic_refresh_attempted.insert(service);
+        r.automatic_refresh_results
+            .insert(service, Err("synthetic-boundary".into()));
+        r.recovery.failure_kinds.insert(service, kind);
+    }
+    r.release_completed_interaction();
+    assert!(!r.service_recovery_context_exists(ServiceId::Info));
+    assert!(r.service_recovery_context_exists(ServiceId::CampusCard));
+}
+
+fn lifecycle_enable_saved(r: &mut CampusRuntime, root: &Path) {
+    lifecycle_audit_metadata(root);
+    r.stage = AcademicStage::Graduate;
+    r.stage_detected = true;
+    r.fingerprint = current_resume_device(root);
+    r.remember_credentials = true;
+    r.credentials_persisted = true;
+    r.credential_username = Some(user().username);
+}
+fn lifecycle_password_form() -> Reply {
+    Reply::html(&format!(
+        r#"<span id="sm2publicKey">{}</span><form action="/do/off/ui/auth/login/check"><input name="i_user"><input name="i_pass" type="password"></form>"#,
+        recovery_public_key()
+    ))
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_card_saved_password_recovers_two_independent_read_cycles() {
+    let root = LifecycleAuditRoot::new("card-two-password-cycles");
+    let accepted = || Reply::json(r#"{"success":true,"resultData":{"loginuser":"fixture-user"}}"#);
+    let denied = || Reply::json(r#"{"success":false,"resultData":null}"#);
+    let account = || {
+        Reply::json(
+            r#"{"success":true,"resultData":{"idserial":"fixture-user","username":"Fixture","departname":"Fixture","departid":1,"identifyeffectdate":"2026-09-18","validatevalue":"2027-09-18","baseAccount":{"balance":100},"cardInfos":[{"cardid":"fixture-card","accstatus":"0","lasttxdate":"","maxconstolamt":20000,"maxconsamt":5000}]}}"#,
+        )
+    };
+    let service = FixtureServer::new(vec![
+        denied(),
+        Reply::html("callback"),
+        accepted(),
+        account(),
+        lifecycle_unauthorized(),
+        denied(),
+        Reply::html("callback"),
+        accepted(),
+        account(),
+    ]);
+    let callback = || Reply {
+        status: 302,
+        headers: format!("Location: {}handoff\r\n", service.base()),
+        body: String::new(),
+    };
+    let identity = FixtureServer::new(vec![
+        lifecycle_password_form(),
+        callback(),
+        lifecycle_password_form(),
+        callback(),
+    ]);
+    let portal = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_enable_saved(&mut r, &root.0);
+    card(&mut r, &service);
+    for cycle in 0..2 {
+        if cycle > 0 {
+            fs::remove_file(campus_card_account_cache_path(
+                &r.cache_path,
+                &user().username,
+            ))
+            .unwrap();
+        }
+        let result = r
+            .load_campus_card_account_result()
+            .await
+            .expect("card original read recovers");
+        assert_eq!(result.source, "live");
+        assert!(r.service_session_is_proven(ServiceId::CampusCard));
+        assert!(r.primary_password.is_none());
+        assert!(
+            !r.recovery
+                .target_credentials
+                .contains(&ServiceSecondFactorTarget::CampusCard)
+        );
+    }
+    assert_eq!(
+        identity
+            .requests()
+            .iter()
+            .filter(|request| request.starts_with("POST "))
+            .count(),
+        2
+    );
+    assert_eq!(service.requests().len(), 9);
+    assert!(portal.requests().is_empty());
+    assert!(oauth.requests().is_empty());
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_electricity_saved_password_reaches_original_balance_read() {
+    let root = LifecycleAuditRoot::new("electricity-saved-boundary");
+    let balance = "<span id='Netweb_Home_electricity_DetailCtrl1_lblele'>12.50</span><span id='Netweb_Home_electricity_DetailCtrl1_lbltime'>2026-09-18 12:00:00</span>";
+    let portal = FixtureServer::new(vec![
+        lifecycle_unauthorized(),
+        Reply::html("callback"),
+        Reply::html(balance),
+    ]);
+    let mapped_path = Url::parse(ELECTRICITY_WEBVPN_BASE_URL)
+        .unwrap()
+        .path()
+        .to_owned();
+    let oauth = FixtureServer::new(vec![Reply {
+        status: 302,
+        headers: format!(
+            "Location: {}{}default.aspx\r\n",
+            portal.base().trim_end_matches('/'),
+            mapped_path
+        ),
+        body: String::new(),
+    }]);
+    let identity = FixtureServer::new(vec![
+        lifecycle_password_form(),
+        Reply {
+            status: 302,
+            headers: "Location: http://myhome.tsinghua.edu.cn/default.aspx?ticket=synthetic\r\n"
+                .into(),
+            body: String::new(),
+        },
+    ]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_enable_saved(&mut r, &root.0);
+    lifecycle_install_info(&mut r);
+    let result = r
+        .load_electricity_remainder_result()
+        .await
+        .expect("electricity original balance read recovers");
+    assert_eq!(result.source, "live");
+    assert!(r.electricity_service_is_proven());
+    assert!(r.primary_password.is_none());
+    assert!(
+        !r.recovery
+            .target_handoffs
+            .contains(&ServiceSecondFactorTarget::Electricity)
+    );
+    assert_eq!(
+        identity
+            .requests()
+            .iter()
+            .filter(|request| request.starts_with("POST "))
+            .count(),
+        1
+    );
+    assert_eq!(portal.requests().len(), 3);
+    assert_eq!(oauth.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_portal_rejected_password_revokes_opt_in_and_stops_recovery() {
+    let root = LifecycleAuditRoot::new("rejected-saved-password");
+    let identity = FixtureServer::new(vec![
+        lifecycle_password_form(),
+        lifecycle_password_form(),
+        Reply::html(
+            "<form><input name='i_user'><input name='i_pass' type='password'><div id='loginError'>用户名或密码错误</div></form>",
+        ),
+    ]);
+    let portal = FixtureServer::new(vec![lifecycle_unauthorized()]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_enable_saved(&mut r, &root.0);
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+    assert_eq!(r.status().state, "expired");
+    assert!(!r.status().automatic_recovery_enabled);
+    assert!(
+        crate::credential_store::load_at_root(&root.0, "fixture-user", &r.fingerprint)
+            .unwrap()
+            .is_none()
+    );
+    assert!(r.load_info_news(2, 10, None, None).await.is_err());
+    assert_eq!(
+        identity
+            .requests()
+            .iter()
+            .filter(|request| request.starts_with("POST "))
+            .count(),
+        1
+    );
+    assert_eq!(portal.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_stage_mismatch_never_submits_saved_password() {
+    let root = LifecycleAuditRoot::new("stage-mismatch-target");
+    let identity = FixtureServer::new(vec![lifecycle_password_form()]);
+    let portal = FixtureServer::new(vec![lifecycle_unauthorized()]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_enable_saved(&mut r, &root.0);
+    r.stage = AcademicStage::Undergraduate;
+    assert!(r.load_info_news(1, 10, None, None).await.is_err());
+    assert!(
+        identity
+            .requests()
+            .iter()
+            .all(|request| request.starts_with("GET "))
+    );
+    assert_eq!(r.status().state, "expired");
+}
+
+#[test]
+fn backend_repair_lifecycle_opt_out_revokes_recovery_locator_before_login_proof() {
+    let root = LifecycleAuditRoot::new("opt-out-before-login");
+    lifecycle_audit_metadata(&root.0);
+    let lease = crate::session_persistence::begin_explicit_authority_with_opt_in(
+        &root.0,
+        "fixture-user",
+        false,
+    )
+    .unwrap();
+    assert!(lease.is_current());
+    let restarted = persistent_runtime(&root.0);
+    assert!(!restarted.status().automatic_recovery_enabled);
+    assert!(!restarted.remember_credentials);
+}
+
+#[test]
+fn backend_repair_lifecycle_repeated_logout_without_lease_cannot_revoke_new_window() {
+    let root = LifecycleAuditRoot::new("repeat-logout-new-window");
+    lifecycle_audit_metadata(&root.0);
+    let mut old = persistent_runtime(&root.0);
+    old.logout().unwrap();
+    let new = crate::session_persistence::begin_explicit_authority(&root.0, "fixture-new").unwrap();
+    old.logout().unwrap();
+    assert!(new.is_current());
+}
+
+#[test]
+fn backend_repair_lifecycle_busy_session_lock_cannot_block_logout_or_revocation() {
+    use fs2::FileExt;
+    let root = LifecycleAuditRoot::new("busy-session-lock");
+    lifecycle_audit_metadata(&root.0);
+    let mut r = persistent_runtime(&root.0);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(root.0.join("campus-session-store-v1.lock"))
+        .unwrap();
+    lock.lock_exclusive().unwrap();
+    let status = r.logout().unwrap();
+    assert_eq!(status.state, "signed_out");
+    assert!(status.error.is_some());
+    assert!(
+        crate::session_persistence::SessionLease::current(&root.0)
+            .unwrap()
+            .is_none()
+    );
+    lock.unlock().unwrap();
+    assert!(
+        !persistent_runtime(&root.0)
+            .status()
+            .automatic_recovery_enabled
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn backend_repair_lifecycle_authority_symlink_and_corruption_fail_closed() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let root = LifecycleAuditRoot::new("authority-invalid");
+    let path = root.0.join("campus-auth-authority-v1.json");
+    let unrelated = root.0.join("unrelated-synthetic-file");
+    fs::write(&unrelated, b"synthetic untouched").unwrap();
+    symlink(&unrelated, &path).unwrap();
+    assert!(crate::session_persistence::SessionLease::current(&root.0).is_err());
+    assert_eq!(fs::read(&unrelated).unwrap(), b"synthetic untouched");
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, b"{}").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(crate::session_persistence::load_authorized_state(&root.0).is_err());
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_electricity_prefetch_keeps_proof_for_following_live_read() {
+    let root = LifecycleAuditRoot::new("electricity-prefetch-proof");
+    let balance = "<span id='Netweb_Home_electricity_DetailCtrl1_lblele'>12.50</span><span id='Netweb_Home_electricity_DetailCtrl1_lbltime'>2026-09-18 12:00:00</span>";
+    let portal = FixtureServer::new(vec![Reply::html(balance), Reply::html(balance)]);
+    let identity = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    lifecycle_install_info(&mut r);
+    for cycle in 0..2 {
+        if cycle > 0 {
+            fs::remove_file(electricity_remainder_cache_path(
+                &r.cache_path,
+                &user().username,
+            ))
+            .unwrap();
+        }
+        let result = r.load_electricity_remainder_result().await.unwrap();
+        assert_eq!(result.source, "live");
+        assert!(r.electricity_service_is_proven());
+    }
+    assert_eq!(portal.requests().len(), 2);
+    assert!(identity.requests().is_empty());
+    assert!(oauth.requests().is_empty());
+}
+
+#[test]
+fn backend_repair_lifecycle_terminal_login_reason_survives_cleared_business_error() {
+    let root = LifecycleAuditRoot::new("terminal-reason");
+    let identity = FixtureServer::new(vec![]);
+    let portal = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    r.require_identity_login("统一认证凭证已失效，请重新登录");
+    r.last_error = None; // A successful stale-cache presentation is not recovery.
+    assert_eq!(r.status().state, "expired");
+    assert_eq!(
+        r.status().error.as_deref(),
+        Some("统一认证凭证已失效，请重新登录")
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_nested_service_chain_shares_fresh_portal_account_proof() {
+    let root = LifecycleAuditRoot::new("nested-portal-proof");
+    let portal = FixtureServer::new(vec![
+        lifecycle_cookie(),
+        lifecycle_account(),
+        lifecycle_news(),
+    ]);
+    let identity = FixtureServer::new(vec![]);
+    let oauth = FixtureServer::new(vec![]);
+    let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+    // Model the INFO dependency of an already-entered Library recovery. The
+    // dependency must publish its fresh proof for the remaining root chain.
+    r.service_refresh_depth = 1;
+    r.refresh_nonacademic_service_after_expiry(ServiceId::Info)
+        .await
+        .unwrap();
+    assert_eq!(r.service_refresh_depth, 1);
+    assert_eq!(
+        r.current_recovery_portal_proof,
+        CurrentRecoveryPortalProof::CookieRevalidated
+    );
+    r.ensure_portal_bootstrap(&user()).await.unwrap();
+    assert_eq!(portal.requests().len(), 3);
+    assert!(identity.requests().is_empty());
+    assert!(oauth.requests().is_empty());
+}
+
+#[tokio::test]
+async fn backend_repair_lifecycle_unconfirmed_target_pages_never_open_saved_credentials() {
+    for target in [
+        ServiceSecondFactorTarget::CampusCard,
+        ServiceSecondFactorTarget::Electricity,
+    ] {
+        let root = LifecycleAuditRoot::new("unconfirmed-target-form");
+        // A public key alone is not proof that this response requests a
+        // password. Do not decrypt a saved record or POST from a generic page.
+        let identity = FixtureServer::new(vec![Reply::html(&format!(
+            "<span id='sm2publicKey'>{}</span>",
+            recovery_public_key()
+        ))]);
+        let portal = FixtureServer::new(vec![lifecycle_unauthorized()]);
+        let oauth = FixtureServer::new(vec![]);
+        let card_service =
+            FixtureServer::new(vec![Reply::json(r#"{"success":false,"resultData":null}"#)]);
+        let mut r = lifecycle_audit_runtime(&root.0, &identity, &portal, &oauth);
+        lifecycle_enable_saved(&mut r, &root.0);
+        if target == ServiceSecondFactorTarget::CampusCard {
+            card(&mut r, &card_service);
+            assert!(r.load_campus_card_account_result().await.is_err());
+        } else {
+            lifecycle_install_info(&mut r);
+            assert!(r.load_electricity_remainder_result().await.is_err());
+        }
+        assert!(!r.recovery.target_credentials.contains(&target));
+        assert_eq!(identity.requests().len(), 1);
+        assert!(
+            identity
+                .requests()
+                .iter()
+                .all(|request| request.starts_with("GET "))
+        );
+        assert!(oauth.requests().is_empty());
+        assert!(r.service_session_is_proven(ServiceId::Identity));
+    }
+}

@@ -182,6 +182,17 @@ mod registrar_auth;
 #[path = "runtime_followup_tests.rs"]
 mod followup_tests;
 
+#[path = "runtime_card_auth.rs"]
+mod card_auth;
+
+#[path = "runtime_validation_scope.rs"]
+mod validation_scope;
+use validation_scope::{LearnValidationEvidence, ValidationWorkspace};
+
+#[path = "runtime_lifecycle.rs"]
+mod lifecycle;
+use lifecycle::RecoveryLifecycle;
+
 #[cfg(any(feature = "terminal-check", test))]
 #[path = "cli_validation.rs"]
 pub mod cli_validation;
@@ -206,7 +217,7 @@ pub struct CampusRuntimeStatusDto {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum ServiceSecondFactorTarget {
     Portal,
     CampusCard,
@@ -2162,6 +2173,9 @@ pub struct CampusRuntime {
     // One initial target-auth chain per explicit login. Retain after failure
     // or cancellation so separate views cannot replay a consumed handoff.
     card_auth_attempted: bool,
+    terminal_interactive_auth: bool,
+    validation_workspace: Option<ValidationWorkspace>,
+    pending_card_password: Option<card_auth::CardPasswordBoundary>,
     usereg_adapter: Option<UseregAdapter>,
     usereg_pending: Option<UseregPendingLogin>,
     usereg_devices: Vec<UseregDevice>,
@@ -2178,6 +2192,8 @@ pub struct CampusRuntime {
     // private application directory. This avoids process-global environment
     // state while keeping all credential/session I/O inside Rust.
     persistence_root: PathBuf,
+    // Captured at construction/explicit login, never refreshed by a late read.
+    recovery_lease: Option<crate::session_persistence::SessionLease>,
     portal_bootstrapped: bool,
     // Set only when the current service-refresh chain revalidated Identity
     // from the existing Cookie jar. It is intentionally scoped to the
@@ -2189,6 +2205,7 @@ pub struct CampusRuntime {
     // A target-specific ticket may have been consumed even on cancellation.
     // Coalesce failure across dependent features until the next explicit login.
     registrar_handoff_failure: Option<&'static str>,
+    registrar_grade_handoff_failure: Option<&'static str>,
     service_second_factor: Option<PendingServiceSecondFactor>,
     portal_csrf: Option<crate::protocol::CsrfToken>,
     // Debug validation owns a finite request batch. Retain the authenticated
@@ -2211,6 +2228,7 @@ pub struct CampusRuntime {
     // both entries and can recover again after a later independent expiry.
     automatic_refresh_attempted: HashSet<ServiceId>,
     automatic_refresh_results: HashMap<ServiceId, Result<(), String>>,
+    recovery: RecoveryLifecycle,
     semester: String,
     semester_config: String,
     semester_first_day: Option<NaiveDate>,
@@ -2331,9 +2349,22 @@ pub fn create_backend_validation_runtime(
     // This path must be stable across runs and independent of report output.
     // Persist only a random device identifier, never App cookies or credentials.
     let fingerprint = terminal_device::resolve(Path::new(&device_cache_path))?;
-    let mut runtime =
-        CampusRuntime::new_auto_with_persistence(semester, graduate, device_cache_path, false)?;
+    let workspace = ValidationWorkspace::create(Path::new(&device_cache_path))?;
+    let mut runtime = CampusRuntime::new_with_stage_mode(
+        semester,
+        graduate,
+        workspace
+            .root()
+            .join("cache.json")
+            .to_string_lossy()
+            .into_owned(),
+        false,
+        true,
+        Some(workspace.root().to_path_buf()),
+    )?;
+    runtime.validation_workspace = Some(workspace);
     runtime.fingerprint = fingerprint;
+    runtime.terminal_interactive_auth = true;
     Ok(runtime)
 }
 
@@ -2533,41 +2564,19 @@ impl CampusRuntime {
         };
 
         let mut resume_storage_warning = None;
-        let resume_account_metadata = if persist_sessions {
-            match crate::session_persistence::load_account_metadata_at_root(&persistence_root) {
-                Ok(metadata) => metadata,
+        let (recovery_lease, resume_snapshot, resume_account_metadata) = if persist_sessions {
+            match crate::session_persistence::load_authorized_state(&persistence_root) {
+                Ok(state) => state,
                 Err(_) => {
                     resume_storage_warning = Some(
                         "THYou 本地恢复文件暂时不可读，自动续接已暂停，请检查应用数据目录权限"
                             .to_owned(),
                     );
-                    crate::session_persistence::record_resume_diagnostic_at(
-                        &persistence_root,
-                        "error",
-                    );
-                    None
+                    (None, None, None)
                 }
             }
         } else {
-            None
-        };
-        let resume_snapshot = if persist_sessions {
-            match crate::session_persistence::load_at_root(&persistence_root) {
-                Ok(snapshot) => snapshot,
-                Err(_) => {
-                    resume_storage_warning = Some(
-                        "THYou 本地恢复文件暂时不可读，自动续接已暂停，请检查应用数据目录权限"
-                            .to_owned(),
-                    );
-                    crate::session_persistence::record_resume_diagnostic_at(
-                        &persistence_root,
-                        "error",
-                    );
-                    None
-                }
-            }
-        } else {
-            None
+            (None, None, None)
         };
         let resume_snapshot = match resume_snapshot {
             Some(snapshot) if snapshot.device_fingerprint() != Some(fingerprint.as_str()) => {
@@ -2576,7 +2585,11 @@ impl CampusRuntime {
                 // format; discard only the snapshot and keep separately
                 // validated account metadata available for an explicit
                 // private-vault recovery.
-                let _ = crate::session_persistence::clear_session_at_root(&persistence_root);
+                if let Some(lease) = &recovery_lease {
+                    let _ = lease.with_current(|| {
+                        crate::session_persistence::clear_session_at_root(&persistence_root)
+                    });
+                }
                 crate::session_persistence::record_resume_diagnostic_at(
                     &persistence_root,
                     "rejected",
@@ -2595,7 +2608,11 @@ impl CampusRuntime {
                     // A corrupt/expired Cookie snapshot must not delete the
                     // separate account metadata that can locate an explicit
                     // private-vault opt-in for one recovery attempt.
-                    let _ = crate::session_persistence::clear_session_at_root(&persistence_root);
+                    if let Some(lease) = &recovery_lease {
+                        let _ = lease.with_current(|| {
+                            crate::session_persistence::clear_session_at_root(&persistence_root)
+                        });
+                    }
                     crate::session_persistence::record_resume_diagnostic_at(
                         &persistence_root,
                         "rejected",
@@ -2621,8 +2638,13 @@ impl CampusRuntime {
                 // Account metadata is not an authentication proof, but it can
                 // select a durable cache and a private-vault account.  A record
                 // from another device must not be allowed to do either.
-                let _ =
-                    crate::session_persistence::clear_account_metadata_at_root(&persistence_root);
+                if let Some(lease) = &recovery_lease {
+                    let _ = lease.with_current(|| {
+                        crate::session_persistence::clear_account_metadata_at_root(
+                            &persistence_root,
+                        )
+                    });
+                }
                 crate::session_persistence::record_resume_diagnostic_at(
                     &persistence_root,
                     "rejected",
@@ -2646,7 +2668,11 @@ impl CampusRuntime {
             // records form one recovery boundary and an inconsistency is
             // fail-closed.
             if resume_snapshot.is_some() {
-                let _ = crate::session_persistence::clear_session_at_root(&persistence_root);
+                if let Some(lease) = &recovery_lease {
+                    let _ = lease.with_current(|| {
+                        crate::session_persistence::clear_session_at_root(&persistence_root)
+                    });
+                }
             }
             (None, None)
         } else {
@@ -2660,7 +2686,11 @@ impl CampusRuntime {
                     // write.  Keep only the current-device metadata so an
                     // explicitly saved private credential can still recover that
                     // account; never expose the snapshot account to cache reads.
-                    let _ = crate::session_persistence::clear_session_at_root(&persistence_root);
+                    if let Some(lease) = &recovery_lease {
+                        let _ = lease.with_current(|| {
+                            crate::session_persistence::clear_session_at_root(&persistence_root)
+                        });
+                    }
                     crate::session_persistence::record_resume_diagnostic_at(
                         &persistence_root,
                         "rejected",
@@ -2694,6 +2724,9 @@ impl CampusRuntime {
             card_client: None,
             card_session: None,
             card_auth_attempted: false,
+            terminal_interactive_auth: false,
+            validation_workspace: None,
+            pending_card_password: None,
             usereg_adapter: None,
             usereg_pending: None,
             usereg_devices: Vec::new(),
@@ -2704,11 +2737,13 @@ impl CampusRuntime {
             trust_device_requested: false,
             persist_sessions,
             persistence_root,
+            recovery_lease,
             portal_bootstrapped: false,
             current_recovery_portal_proof: CurrentRecoveryPortalProof::None,
             service_refresh_depth: 0,
             portal_failure: None,
             registrar_handoff_failure: None,
+            registrar_grade_handoff_failure: None,
             service_second_factor: None,
             portal_csrf: None,
             live_validation_finished: false,
@@ -2717,6 +2752,7 @@ impl CampusRuntime {
             resume_account_metadata,
             automatic_refresh_attempted: HashSet::new(),
             automatic_refresh_results: HashMap::new(),
+            recovery: RecoveryLifecycle::default(),
             semester: semester.clone(),
             semester_config: semester,
             semester_first_day: None,
@@ -2823,6 +2859,23 @@ impl CampusRuntime {
     }
 
     pub fn status(&self) -> CampusRuntimeStatusDto {
+        if self.persist_sessions
+            && self
+                .recovery_lease
+                .as_ref()
+                .is_some_and(|lease| lease.check_current().is_ok_and(|current| !current))
+        {
+            return CampusRuntimeStatusDto {
+                state: "signed_out".to_owned(),
+                username: None,
+                second_factor_methods: Vec::new(),
+                masked_phone: None,
+                overview_available: false,
+                trusted_device_status: None,
+                automatic_recovery_enabled: false,
+                error: Some("登录会话已退出或被其他窗口替换，请重新登录".to_owned()),
+            };
+        }
         let snapshot = self
             .coordinator
             .registry()
@@ -2866,9 +2919,10 @@ impl CampusRuntime {
         // cannot accidentally reopen a previous account's cache.
         let cache_context_pending = snapshot.state == ServiceSessionState::Anonymous
             && self.resume_account_metadata.is_some();
-        let identity_state = if (snapshot.state == ServiceSessionState::Authenticated
-            && !self.service_session_is_proven(ServiceId::Identity)
-            && !restored_identity_pending)
+        let identity_state = if self.recovery.login_required
+            || (snapshot.state == ServiceSessionState::Authenticated
+                && !self.service_session_is_proven(ServiceId::Identity)
+                && !restored_identity_pending)
             || (snapshot.state == ServiceSessionState::RequiresSecondFactor
                 && !primary_challenge_current)
             || cache_context_pending
@@ -2924,8 +2978,10 @@ impl CampusRuntime {
                 .or_else(|| self.trusted_device_status.clone()),
             automatic_recovery_enabled,
             error: self
-                .last_error
-                .clone()
+                .recovery
+                .login_reason
+                .map(str::to_owned)
+                .or_else(|| self.last_error.clone())
                 .or_else(|| self.credential_storage_warning.clone()),
         }
     }
@@ -2954,6 +3010,16 @@ impl CampusRuntime {
                 return Ok(self.status());
             }
             self.allow_live_operation()?;
+            if self.resume_attempt == ResumeAttemptState::Consumed
+                && self
+                    .recovery
+                    .resume_retry_at
+                    .is_some_and(|at| at <= std::time::Instant::now())
+            {
+                self.resume_attempt = ResumeAttemptState::Ready;
+                self.recovery.resume_retry_at = None;
+                self.portal_failure = None;
+            }
             if !self.persist_sessions
                 || (!self.restored_session && self.resume_account_metadata.is_none())
                 || self.resume_attempt == ResumeAttemptState::Consumed
@@ -3018,7 +3084,14 @@ impl CampusRuntime {
             }
             self.apply_reference_academic_stage(&user);
 
-            if self.ensure_portal_bootstrap(&user).await.is_err() {
+            let witness = self.identity.transport().replay_fence();
+            if let Err(reason) = self.ensure_portal_bootstrap(&user).await {
+                if lifecycle::transient_proof_failure(&reason)
+                    && witness.permits_probe_retry(self.identity.transport())
+                {
+                    self.recovery.resume_retry_at =
+                        Some(std::time::Instant::now() + Duration::from_secs(60));
+                }
                 // A carried Cookie is allowed to fail once. If the probe
                 // classified the failure as an actual credential boundary,
                 // use the user's explicitly stored private credential for
@@ -3067,7 +3140,10 @@ impl CampusRuntime {
         user: &UserIdentity,
         bootstrap_portal: bool,
     ) -> Result<Option<CampusRuntimeStatusDto>, String> {
-        if self.credential_recovery_attempted {
+        if self.persist_sessions {
+            self.check_recovery_authority()?;
+        }
+        if self.recovery.login_required || self.credential_recovery_attempted {
             return Ok(None);
         }
         let credentials_were_explicitly_saved = (self.remember_credentials
@@ -3083,11 +3159,7 @@ impl CampusRuntime {
         }
         self.credential_recovery_attempted = true;
         self.private_credential_attempted = true;
-        let stored = match crate::credential_store::load_at_root(
-            &self.persistence_root,
-            &user.username,
-            &self.fingerprint,
-        ) {
+        let stored = match self.load_credential_for_current_authority(&user.username) {
             Ok(stored) => stored,
             Err(crate::credential_store::CredentialStoreError::Backend) => {
                 // No authentication request has been built or dispatched.
@@ -3225,12 +3297,31 @@ impl CampusRuntime {
                 return self.fail("请输入密码");
             }
             self.prepare_explicit_login(&username, &password)?;
+            if self.persist_sessions {
+                if recovery_only {
+                    self.check_recovery_authority()?;
+                } else {
+                    self.identity
+                        .transport()
+                        .disable_cookie_snapshot_persistence();
+                    self.recovery_lease = Some(
+                        crate::session_persistence::begin_explicit_authority_with_opt_in(
+                            &self.persistence_root,
+                            &username,
+                            remember_credentials,
+                        )
+                        .map_err(|_| {
+                            self.record_error("登录恢复权限暂时无法更新，请检查应用数据目录权限")
+                        })?,
+                    );
+                }
+            }
             // Opting out is an explicit revocation for this account. A
             // missing or unsupported store is harmless; a real backend
             // failure remains visible so the user is not told that revocation
             // was confirmed when it was not.
             let credential_clear_warning = if !remember_credentials {
-                match crate::credential_store::clear_at_root(&self.persistence_root, &username) {
+                match self.clear_credential_for_current_authority(&username) {
                     Ok(()) => None,
                     Err(_) => Some("THYou 私有凭证库暂时不可用，无法确认已取消自动续接".to_owned()),
                 }
@@ -3623,7 +3714,7 @@ impl CampusRuntime {
                 self.finish_portal_target(&user, target).await?;
             }
             ServiceSecondFactorTarget::Electricity => {
-                let flow = electricity_auth::ElectricityFlow::current();
+                let flow = self.configured_electricity_flow()?;
                 let client = self.identity.identity().client().clone();
                 let handoff =
                     electricity_auth::selected_target_checked(&client, &completed.response, &flow)
@@ -3651,6 +3742,7 @@ impl CampusRuntime {
             }
         }
         self.persist_resume_state(&user)?;
+        self.release_completed_interaction();
         self.last_error = None;
         Ok(self.status())
     }
@@ -3700,6 +3792,7 @@ impl CampusRuntime {
                 // signed-out state.
                 self.last_error = Some(error);
             }
+            self.release_completed_interaction();
             Ok(self.status())
         })
         .await
@@ -4614,7 +4707,10 @@ impl CampusRuntime {
                 self.invalidate_registrar_session();
                 return self.fail("教务服务会话未建立，请重新建立");
             }
-            let report = match source.list_grades(profile).await {
+            let report = match self
+                .read_registrar_grade_report(source.registrar(), profile)
+                .await
+            {
                 Ok(report) => report,
                 Err(error) => {
                     if error.is_session_expired(ServiceId::Registrar) {
@@ -4625,9 +4721,15 @@ impl CampusRuntime {
                             .is_ok()
                         {
                             if let Some(refreshed) = self.grades_source.clone() {
-                                match refreshed.list_grades(profile).await {
+                                match self
+                                    .read_registrar_grade_report(refreshed.registrar(), profile)
+                                    .await
+                                {
                                     Ok(report) => report,
-                                    Err(_) => {
+                                    Err(retry_error) => {
+                                        if retry_error.is_session_expired(ServiceId::Registrar) {
+                                            self.invalidate_service_session(ServiceId::Registrar);
+                                        }
                                         if let Some(payload) = cached.as_ref() {
                                             self.last_error = None;
                                             return Ok(fallback(payload));
@@ -4716,6 +4818,13 @@ impl CampusRuntime {
     /// The course identifier is validated by the Learn announcement adapter;
     /// no INFO news fallback or empty-success conversion is allowed.
     pub async fn load_learn_courses(&mut self) -> Result<LearnCourseListDto, String> {
+        self.read_learn_courses(true).await
+    }
+
+    async fn read_learn_courses(
+        &mut self,
+        allow_cached_display: bool,
+    ) -> Result<LearnCourseListDto, String> {
         crate::telemetry::observe("learn", "load_learn_courses", async {
             self.allow_live_operation()?;
             let mut user = match self.cache_user_for_read()? {
@@ -4729,7 +4838,7 @@ impl CampusRuntime {
             // first academic handoff; an ambiguous username or an explicit
             // selection still requires the stage-specific Registrar proof.
             let mut stale_cache: Option<LearnCourseListCachePayload> = None;
-            if self.stage_context_available_for_cache() {
+            if allow_cached_display && self.stage_context_available_for_cache() {
                 let configured_semester = self.semester_config.trim();
 
                 // `auto` does not yet know the semester-derived course-cache
@@ -4906,7 +5015,10 @@ impl CampusRuntime {
                             if let Some(refreshed) = self.learn_source.clone() {
                                 match self.fetch_live_learn_course_records(&refreshed).await {
                                     Ok(records) => records,
-                                    Err(_) => {
+                                    Err(retry_error) => {
+                                        if retry_error.is_session_expired(ServiceId::Learn) {
+                                            self.invalidate_service_session(ServiceId::Learn);
+                                        }
                                         if let Some(payload) =
                                             stale_cache.take().filter(|payload| {
                                                 payload.semester == self.semester
@@ -5282,7 +5394,10 @@ impl CampusRuntime {
                             if let Some(refreshed) = self.learn_source.clone() {
                                 match refreshed.list_learn_announcements(&course_id).await {
                                     Ok(announcements) => announcements,
-                                    Err(_) => {
+                                    Err(retry_error) => {
+                                        if retry_error.is_session_expired(ServiceId::Learn) {
+                                            self.invalidate_service_session(ServiceId::Learn);
+                                        }
                                         if let Some(payload) = stale_cache.take() {
                                             self.last_error = None;
                                             return Ok(map_learn_announcement_cache(
@@ -5597,7 +5712,10 @@ impl CampusRuntime {
                             if let Some(refreshed) = self.grades_source.clone() {
                                 match refreshed.list_undergraduate_exams().await {
                                     Ok(records) => records,
-                                    Err(_) => {
+                                    Err(retry_error) => {
+                                        if retry_error.is_session_expired(ServiceId::Registrar) {
+                                            self.invalidate_service_session(ServiceId::Registrar);
+                                        }
                                         if let Some(payload) = cached.as_ref() {
                                             self.last_error = None;
                                             return Ok(fallback(payload));
@@ -6915,7 +7033,11 @@ impl CampusRuntime {
                         Some("实时图书馆时段暂时不可用，当前显示已验证缓存".to_owned()),
                     ));
                 }
-                return self.fail("图书馆区域编号未通过已验证目录校验，请先刷新区域");
+                return Err(self.record_business_failure(
+                    "library",
+                    "library_read",
+                    "library_section_unconfirmed",
+                ));
             }
             self.library_area_tree_prefetch = None;
             let mut result = adapter.read_day_segments(section_id).await;
@@ -7560,7 +7682,14 @@ impl CampusRuntime {
                 }
             };
 
-            self.electricity_proof = value.1.take();
+            // A prefetched balance already installed its adapter-bound proof.
+            // `None` means no replacement proof, not permission to erase it.
+            if let Some(proof) = value.1.take() {
+                self.electricity_proof = Some(proof);
+            }
+            if !self.electricity_service_is_proven() {
+                return self.fail("电费服务会话证明未确认，请重新建立服务会话");
+            }
             let generated_at = Utc::now();
             let payload = ElectricityRemainderCachePayload {
                 account_scope: cache_account_scope(&user.username),
@@ -9477,9 +9606,45 @@ impl CampusRuntime {
                 "campus_card" => Some(ServiceId::CampusCard),
                 _ => None,
             };
+            if service == "electricity" {
+                self.recovery
+                    .target_handoffs
+                    .remove(&ServiceSecondFactorTarget::Electricity);
+                self.recovery
+                    .target_credentials
+                    .remove(&ServiceSecondFactorTarget::Electricity);
+            }
+            if service == "campus_card" {
+                self.pending_card_password = None;
+                self.recovery
+                    .target_credentials
+                    .remove(&ServiceSecondFactorTarget::CampusCard);
+            }
             if let Some(service) = retry_service {
-                self.automatic_refresh_attempted.remove(&service);
-                self.automatic_refresh_results.remove(&service);
+                // This &mut call starts only after any previous future released
+                // the runtime; discard a cancelled future's nesting marker.
+                self.service_refresh_depth = 0;
+                self.current_recovery_portal_proof = CurrentRecoveryPortalProof::None;
+                self.clear_automatic_refresh_state(service);
+                self.recovery.awaiting_business.remove(&service);
+                if matches!(
+                    service,
+                    ServiceId::Registrar | ServiceId::Library | ServiceId::Info | ServiceId::Learn
+                ) {
+                    self.clear_automatic_refresh_state(ServiceId::Info);
+                    self.recovery.awaiting_business.remove(&ServiceId::Info);
+                    self.portal_failure = None;
+                    self.private_credential_attempted = false;
+                }
+                if service == ServiceId::Registrar {
+                    self.clear_automatic_refresh_state(ServiceId::Learn);
+                    self.recovery.awaiting_business.remove(&ServiceId::Learn);
+                    self.registrar_handoff_failure = None;
+                    self.registrar_grade_handoff_failure = None;
+                }
+                if service == ServiceId::CampusCard {
+                    self.card_auth_attempted = false;
+                }
             }
 
             if self.service_needs_portal_bootstrap(service) {
@@ -9599,6 +9764,36 @@ impl CampusRuntime {
         adapter: &InfoSessionAdapter,
         portal_config: &WebVpnIdentityConfig,
     ) -> Result<(), String> {
+        if self.recovery.login_required {
+            return Err(self
+                .last_error
+                .clone()
+                .unwrap_or_else(|| "统一认证会话已过期，请重新登录".to_owned()));
+        }
+        if self.service_session_is_proven(ServiceId::Identity) {
+            return Ok(());
+        }
+        let service = ServiceId::Identity;
+        self.reopen_due_probe(service);
+        if let Some(result) = self.automatic_refresh_results.get(&service) {
+            return result.clone();
+        }
+        if !self.automatic_refresh_attempted.insert(service) {
+            return Err("统一认证续接结果尚未确认，请重新登录".to_owned());
+        }
+        let witness = self.identity.transport().replay_fence();
+        let result = self
+            .refresh_identity_after_expiry_inner(adapter, portal_config)
+            .await;
+        self.record_recovery_result(service, &result, witness);
+        result
+    }
+
+    async fn refresh_identity_after_expiry_inner(
+        &mut self,
+        adapter: &InfoSessionAdapter,
+        portal_config: &WebVpnIdentityConfig,
+    ) -> Result<(), String> {
         // A response received while Identity is expired must not refresh the
         // durable Cookie snapshot.  The writer is enabled again only after
         // the current portal/account proof promotes Identity below.
@@ -9691,7 +9886,13 @@ impl CampusRuntime {
         let status = self
             .recover_restored_session_with_private_credential(&user, false)
             .await?
-            .ok_or_else(|| "统一认证会话已过期，请重新登录".to_owned())?;
+            .ok_or_else(|| {
+                if self.resume_attempt == ResumeAttemptState::RetryableLocalFailure {
+                    "THYou 私有凭证库暂时不可用，请稍后重试".to_owned()
+                } else {
+                    self.require_identity_login("统一认证会话已过期，请重新登录")
+                }
+            })?;
         if status.state == "requires_second_factor" {
             return Err("统一认证自动续接需要交互认证，请在登录页完成验证".to_owned());
         }
@@ -9768,6 +9969,14 @@ impl CampusRuntime {
     /// account's cache in that situation could expose another user's data
     /// after a partial login/reset or a corrupted resume state.
     fn cache_user_for_read(&self) -> Result<Option<UserIdentity>, String> {
+        if self.persist_sessions
+            && self
+                .recovery_lease
+                .as_ref()
+                .is_some_and(|lease| lease.check_current().is_ok_and(|current| !current))
+        {
+            return Err("登录会话已退出或被其他窗口替换，请重新登录".to_owned());
+        }
         let identity = self
             .coordinator
             .registry()
@@ -9921,12 +10130,8 @@ impl CampusRuntime {
             || self.automatic_refresh_attempted.contains(&service)
             || self.automatic_refresh_results.contains_key(&service);
 
-        if context_exists {
-            self.refresh_academic_service_after_expiry(service).await?;
-        } else {
-            self.establish_service_session(service_name.to_owned())
-                .await?;
-        }
+        let _ = context_exists;
+        self.refresh_academic_service_after_expiry(service).await?;
         if self.service_session_is_proven(service) {
             Ok(())
         } else {
@@ -9937,6 +10142,8 @@ impl CampusRuntime {
     fn clear_automatic_refresh_state(&mut self, service: ServiceId) {
         self.automatic_refresh_attempted.remove(&service);
         self.automatic_refresh_results.remove(&service);
+        self.recovery.retry_at.remove(&service);
+        self.recovery.failure_kinds.remove(&service);
     }
 
     /// Rebuilds an academic service after the server explicitly reported that
@@ -9948,6 +10155,7 @@ impl CampusRuntime {
         &mut self,
         service: ServiceId,
     ) -> Result<(), String> {
+        self.reopen_due_probe(service);
         if let Some(result) = self.automatic_refresh_results.get(&service).cloned() {
             return match result {
                 Ok(()) if self.service_session_is_proven(service) => {
@@ -9961,6 +10169,7 @@ impl CampusRuntime {
         if !self.automatic_refresh_attempted.insert(service) {
             return Err("该服务正在续接或续接结果未确认，请稍后手动重试".to_owned());
         }
+        let witness = self.identity.transport().replay_fence();
         let is_root_service_refresh = self.service_refresh_depth == 0;
         self.service_refresh_depth = self.service_refresh_depth.saturating_add(1);
         let result = self
@@ -9972,12 +10181,7 @@ impl CampusRuntime {
             // into a later, unrelated service expiry.
             self.current_recovery_portal_proof = CurrentRecoveryPortalProof::None;
         }
-        if result.is_ok() && self.service_session_is_proven(service) {
-            self.clear_automatic_refresh_state(service);
-        } else {
-            self.automatic_refresh_results
-                .insert(service, result.clone());
-        }
+        self.record_recovery_result(service, &result, witness);
         result
     }
 
@@ -10046,6 +10250,7 @@ impl CampusRuntime {
         ) {
             return Err("该服务不支持自动续接".to_owned());
         }
+        self.reopen_due_probe(service);
         if let Some(result) = self.automatic_refresh_results.get(&service).cloned() {
             return match result {
                 Ok(()) if self.service_session_is_proven(service) => {
@@ -10059,6 +10264,7 @@ impl CampusRuntime {
         if !self.automatic_refresh_attempted.insert(service) {
             return Err("该服务正在续接或续接结果未确认，请稍后手动重试".to_owned());
         }
+        let witness = self.identity.transport().replay_fence();
         let is_root_service_refresh = self.service_refresh_depth == 0;
         self.service_refresh_depth = self.service_refresh_depth.saturating_add(1);
         let result = self
@@ -10070,12 +10276,7 @@ impl CampusRuntime {
             // into a later, unrelated service expiry.
             self.current_recovery_portal_proof = CurrentRecoveryPortalProof::None;
         }
-        if result.is_ok() && self.service_session_is_proven(service) {
-            self.clear_automatic_refresh_state(service);
-        } else {
-            self.automatic_refresh_results
-                .insert(service, result.clone());
-        }
+        self.record_recovery_result(service, &result, witness);
         result
     }
 
@@ -10137,7 +10338,7 @@ impl CampusRuntime {
     }
 
     pub fn logout(&mut self) -> Result<CampusRuntimeStatusDto, String> {
-        if let Some(username) = self
+        let username = self
             .coordinator
             .registry()
             .snapshot_for(ServiceId::Identity)
@@ -10146,23 +10347,33 @@ impl CampusRuntime {
             .or_else(|| {
                 self.resume_account_metadata
                     .as_ref()
-                    .map(|metadata| metadata.username.clone())
+                    .map(|m| m.username.clone())
             })
-        {
-            let _ = crate::credential_store::clear_at_root(&self.persistence_root, &username);
-        }
-        if self.persist_sessions {
-            let _ = crate::session_persistence::clear_at_root(&self.persistence_root);
-        }
+            .or_else(|| self.credential_username.clone());
+        // End the in-memory session and disable its writer before filesystem
+        // I/O. Keep the captured lease so stale instances cannot attach to a
+        // newer login, and never let cleanup failure retain live credentials.
         self.reset_sessions();
-        self.resume_account_metadata = None;
-        self.remember_credentials = false;
-        self.credentials_persisted = false;
-        self.private_credential_attempted = false;
-        self.credential_username = None;
-        self.credential_recovery_attempted = false;
-        self.trusted_device_status = None;
-        self.last_error = None;
+        let revoked = if self.persist_sessions {
+            crate::session_persistence::revoke_authority(
+                &self.persistence_root,
+                self.recovery_lease.as_ref(),
+                username.as_deref(),
+            )
+        } else {
+            username
+                .as_deref()
+                .map(|name| crate::credential_store::clear_at_root(&self.persistence_root, name))
+                .transpose()
+                .map(|_| ())
+                .map_err(|_| "credential cleanup failed".to_owned())
+        };
+        // The current runtime has already logged out. The durable tombstone
+        // suppresses surviving files; physical cleanup errors remain visible.
+        self.recovery_lease = None;
+        self.last_error = revoked
+            .err()
+            .map(|_| "当前会话已退出，但本地凭证清理未完整完成，请检查应用数据目录权限".to_owned());
         Ok(self.status())
     }
 
@@ -10330,6 +10541,11 @@ impl CampusRuntime {
             }
         }
         let result = self.ensure_portal_bootstrap_inner(user).await;
+        if result.is_ok() && self.service_refresh_depth > 0 {
+            // Share this just-verified portal with nested Learn/Registrar or
+            // INFO/Library recovery in the SAME root chain, never a later one.
+            self.current_recovery_portal_proof = CurrentRecoveryPortalProof::CookieRevalidated;
+        }
         self.portal_failure = match &result {
             Ok(()) => None,
             Err(reason) => Some((std::time::Instant::now(), reason.clone())),
@@ -10390,41 +10606,61 @@ impl CampusRuntime {
                 .pause_for_service_second_factor(ServiceSecondFactorTarget::Portal)
                 .await;
         }
+        let mut boundary_password = None;
+        let mut trusted_boundary_consumed = false;
         if self.primary_password.is_none() {
-            let Some(boundary) = crate::portal_resume::recovery_boundary(&reason) else {
-                trace_session_reuse("webvpn", "no_reauthentication");
-                return if portal_reason_requires_interactive_auth(&reason) {
-                    Err(self.record_error("WebVPN 门户需要交互认证，已保留其他会话"))
+            let recovery_result =
+                if let Some(boundary) = crate::portal_resume::recovery_boundary(&reason) {
+                    trusted_boundary_consumed = true;
+                    crate::portal_resume::recover_boundary(
+                        self.identity.identity(),
+                        &self.fingerprint,
+                        portal_config,
+                        INFO_TARGET_PREFIX,
+                        boundary,
+                    )
+                    .await
+                    .map_err(str::to_owned)
                 } else {
-                    Err(reason)
+                    Err(reason.clone())
                 };
+            let current_reason = match recovery_result {
+                Ok(()) => match self
+                    .probe_existing_portal_with_adapter_and_config(
+                        user,
+                        false,
+                        adapter,
+                        portal_config,
+                    )
+                    .await
+                {
+                    Ok(()) => return Ok(()),
+                    Err(current) => current,
+                },
+                Err(current) => current,
             };
-            let recovery_result = crate::portal_resume::recover_boundary(
-                self.identity.identity(),
-                &self.fingerprint,
-                portal_config,
-                INFO_TARGET_PREFIX,
-                boundary,
-            )
-            .await;
-            if let Err(reason) = recovery_result {
-                self.portal_password_required =
-                    portal_recovery_error_allows_private_credential(reason);
-                return Err(reason.to_owned());
+            if current_reason == "portal_resume_second_factor_required" {
+                return self
+                    .pause_for_service_second_factor(ServiceSecondFactorTarget::Portal)
+                    .await;
             }
-            let result = self
-                .probe_existing_portal_with_adapter_and_config(user, false, adapter, portal_config)
-                .await;
-            if let Err(reason) = &result {
-                // The first boundary was consumed by the trusted continuation.
-                // Reclassify from the current proof attempt; do not let an
-                // earlier login-shaped response authorize password replay after
-                // this probe actually failed with an outage or ambiguity.
-                self.portal_password_required = portal_probe_requires_login(reason);
+            self.portal_password_required =
+                portal_recovery_error_allows_private_credential(&current_reason)
+                    || portal_probe_requires_login(&current_reason);
+            if !self.portal_password_required {
+                // The last result, not the earlier login marker, controls
+                // credential permission. An outage/unknown handoff stays final.
+                return Err(current_reason);
             }
-            return result;
+            boundary_password = self.load_private_credential_for_boundary(&user.username);
+            if boundary_password.is_none() {
+                if self.credential_storage_warning.is_some() && !self.private_credential_attempted {
+                    return Err(self.record_error("THYou 私有凭证库暂时不可用，请稍后重试"));
+                }
+                return Err(self.require_identity_login("统一认证会话已过期，请重新登录"));
+            }
         }
-        if !portal_probe_requires_login(&reason) {
+        if !self.portal_password_required {
             trace_session_reuse("webvpn", "no_reauthentication");
             return Err(reason);
         }
@@ -10438,14 +10674,15 @@ impl CampusRuntime {
             .map_err(|_| self.record_error("WebVPN 门户网络连接失败，请稍后重试"))?;
         let identity_client = self.identity.identity().client().clone();
         let mut trusted_continued = false;
-        if portal_target_from_identity_evidence(
-            &identity_client,
-            &page.final_url,
-            page.status,
-            page.redirect_location.as_ref(),
-            page.body(),
-        )
-        .is_none()
+        if !trusted_boundary_consumed
+            && portal_target_from_identity_evidence(
+                &identity_client,
+                &page.final_url,
+                page.status,
+                page.redirect_location.as_ref(),
+                page.body(),
+            )
+            .is_none()
         {
             if let Some(continuation) = self
                 .identity
@@ -10495,23 +10732,18 @@ impl CampusRuntime {
                     .pause_for_service_second_factor(ServiceSecondFactorTarget::Portal)
                     .await;
             }
+            if !evidence.has_login_form {
+                return self.fail("WebVPN 门户登录页格式异常，请稍后重试");
+            }
             let public_key = evidence
                 .sm2_public_key
                 .ok_or_else(|| self.record_error("WebVPN 门户登录页格式异常，请稍后重试"))?
                 .value;
-            let password = match self.primary_password.clone() {
-                Some(password) => password,
-                None => match self.load_private_credential_for_boundary(&user.username) {
-                    Some(password) => password,
-                    None => {
-                        // A target app requiring interaction does not prove
-                        // that every other service's restored session is
-                        // invalid. A remembered password is consulted only at
-                        // this explicit credential boundary and only once.
-                        return Err(self.record_error("WebVPN 门户需要交互认证，已保留其他会话"));
-                    }
-                },
-            };
+            let password = self
+                .primary_password
+                .clone()
+                .or(boundary_password)
+                .ok_or_else(|| self.require_identity_login("统一认证会话已过期，请重新登录"))?;
             let wire_password = encrypt_password(&password, &public_key)
                 .map_err(|_| self.record_error("WebVPN 门户登录加密失败，请稍后重试"))?;
             let input = portal_roam_login_input(&user.username, &wire_password, &self.fingerprint);
@@ -10529,6 +10761,16 @@ impl CampusRuntime {
                 return self
                     .pause_for_service_second_factor(ServiceSecondFactorTarget::Portal)
                     .await;
+            }
+            if response_page
+                .failure
+                .as_ref()
+                .is_some_and(|failure| failure.reason == LoginFailureReason::InvalidCredentials)
+            {
+                self.record_identity_session_error(IdentitySessionError::LoginFailed {
+                    reason: LoginFailureReason::InvalidCredentials,
+                });
+                return Err(self.require_identity_login("统一认证凭证已失效，请重新登录"));
             }
             if response_page
                 .failure
@@ -10571,8 +10813,21 @@ impl CampusRuntime {
         portal_config: &WebVpnIdentityConfig,
     ) -> Result<(), String> {
         debug_portal_handoff("selected-target", None, &target, None);
+        let info_origin = Url::parse(INFO_DIRECT_ORIGIN)
+            .map_err(|_| self.record_error("WebVPN 门户目标配置无效"))?;
         let oauth =
-            portal_oauth_redirect_url(&target).map_err(|message| self.record_error(message))?;
+            if crate::portal_resume::validated_info_broker(&target, portal_config, &info_origin) {
+                target.clone()
+            } else if same_origin(&target, &info_origin)
+                && target.username().is_empty()
+                && target.password().is_none()
+                && target.fragment().is_none()
+            {
+                crate::portal_resume::broker_target(portal_config, target.clone())
+                    .map_err(|_| self.record_error("WebVPN 门户目标跳转被拒绝，请稍后重试"))?
+            } else {
+                return self.fail("WebVPN 门户目标跳转被拒绝，请稍后重试");
+            };
         crate::portal_resume::navigate_portal_target(
             self.identity.identity(),
             &self.fingerprint,
@@ -10735,7 +10990,28 @@ impl CampusRuntime {
         Ok(())
     }
 
+    fn check_recovery_authority(&self) -> Result<(), String> {
+        if !self.persist_sessions {
+            return Ok(());
+        }
+        match self.recovery_lease.as_ref() {
+            Some(lease) if lease.belongs_to(&self.persistence_root) => {
+                match lease.check_current() {
+                    Ok(true) => Ok(()),
+                    Ok(false) => Err("登录会话已退出或被其他窗口替换，请重新登录".to_owned()),
+                    Err(_) => Err("登录恢复权限暂时不可读，已暂停在线请求，请稍后重试".to_owned()),
+                }
+            }
+            // Signed-out constructors have no authority to make network reads.
+            None => Err("请先完成统一认证".to_owned()),
+            Some(_) => Err("登录恢复权限与当前应用目录不一致，请重新登录".to_owned()),
+        }
+    }
+
     fn allow_live_operation(&self) -> Result<(), String> {
+        if self.persist_sessions && self.recovery_lease.is_some() {
+            self.check_recovery_authority()?;
+        }
         if self.live_validation_finished {
             return Err(self
                 .last_error
@@ -10814,6 +11090,11 @@ impl CampusRuntime {
             let _ = crate::live_validation::save(ledger);
             return;
         }
+        let mut learn_course_evidence: Option<LearnValidationEvidence> = None;
+        // A selected homework-only retry still needs a new course selector;
+        // a historical course pass is not runtime data. Do not repeat a
+        // course fetch that already failed earlier in THIS batch.
+        let courses_selected_in_batch = ledger.should_run("learn_courses");
         let mut learn_session: Option<Result<(), String>> = None;
         let mut registrar_session: Option<Result<(), String>> = None;
         let mut info_session: Option<Result<(), String>> = None;
@@ -10838,7 +11119,9 @@ impl CampusRuntime {
             };
             let result = async {
                 prerequisite?;
-                self.load_learn_courses().await.map(|_| ())
+                let evidence = self.capture_validation_learn_courses().await?;
+                learn_course_evidence = Some(evidence);
+                Ok::<(), String>(())
             }
             .await;
             ledger.record("learn_courses", result);
@@ -10869,32 +11152,15 @@ impl CampusRuntime {
             };
             let result = async {
                 prerequisite?;
-                let source = self
-                    .learn_source
-                    .clone()
-                    .ok_or_else(|| String::from("learning source is not available"))?;
-                let courses = self.learn_course_records.clone().ok_or_else(|| {
-                    String::from("course response prerequisite became unavailable")
-                })?;
-                let csrf = self
-                    .coordinator
-                    .bound_csrf(ServiceId::Learn)
-                    .ok_or_else(|| String::from("learning prerequisite became unavailable"))?;
-                let mut todos = LearnTodoSource::new(
-                    source.learn().clone(),
-                    source.registrar().transport().clone(),
-                    LearnTodoConfig::new(self.semester.clone()).with_language("zh"),
-                )
-                .map_err(|_| String::from("learning todo configuration unavailable"))?
-                .with_proven_courses(courses);
-                todos
-                    .with_csrf(csrf, "_csrf")
-                    .map_err(|_| String::from("learning prerequisite became unavailable"))?;
-                todos
-                    .list_todos(TodoFilter::default())
+                if learn_course_evidence.is_none() && !courses_selected_in_batch {
+                    learn_course_evidence = Some(self.capture_validation_learn_courses().await?);
+                }
+                let evidence = learn_course_evidence
+                    .as_ref()
+                    .ok_or("course_evidence_unavailable")?;
+                self.read_validation_learn_todos(evidence, false)
                     .await
                     .map(|_| ())
-                    .map_err(|error| self.record_error(format!("learn todo validation: {error}")))
             }
             .await;
             ledger.record("learn_todos", result);
@@ -11312,13 +11578,14 @@ impl CampusRuntime {
                 .refresh_nonacademic_service_after_expiry(ServiceId::Info)
                 .await;
         }
-        self.ensure_portal_bootstrap(user).await?;
-        self.ensure_info_session(user).await
+        self.refresh_nonacademic_service_after_expiry(ServiceId::Info)
+            .await
     }
 
     fn info_session_context_exists(&self) -> bool {
         self.info_adapter.is_some()
             || self.info_roaming_url.is_some()
+            || self.service_recovery_context_exists(ServiceId::Info)
             || self
                 .coordinator
                 .registry()
@@ -11335,6 +11602,7 @@ impl CampusRuntime {
             return Ok(());
         }
         let context_exists = self.library_adapter.is_some()
+            || self.service_recovery_context_exists(ServiceId::Library)
             || self
                 .coordinator
                 .registry()
@@ -11480,8 +11748,8 @@ impl CampusRuntime {
     }
 
     async fn ensure_electricity_session(&mut self, user: &UserIdentity) -> Result<(), String> {
-        self.ensure_electricity_with_flow(user, &electricity_auth::ElectricityFlow::current())
-            .await
+        let flow = self.configured_electricity_flow()?;
+        self.ensure_electricity_with_flow(user, &flow).await
     }
 
     async fn establish_electricity_read_at(&mut self, base: Url) -> Result<(), String> {
@@ -11519,6 +11787,7 @@ impl CampusRuntime {
         // the shared bounded refresh gate; directly starting a fresh library
         // handoff here would let repeated stale-cache reads replay it.
         let library_context_exists = self.library_adapter.is_some()
+            || self.service_recovery_context_exists(ServiceId::Library)
             || self
                 .coordinator
                 .registry()
@@ -11528,7 +11797,9 @@ impl CampusRuntime {
         if library_context_exists {
             return self.ensure_library_reader_session().await;
         }
-        self.establish_info_and_library_fresh(user).await
+        let _ = user;
+        self.refresh_nonacademic_service_after_expiry(ServiceId::Library)
+            .await
     }
 
     /// Establish INFO and the Library read capability for a first-ever
@@ -11677,17 +11948,7 @@ impl CampusRuntime {
                 trace_session_reuse("campus_card", "cookies_verified");
                 return Ok(());
             }
-            Err(reason)
-                if card_probe_allows_initial_handoff(&reason)
-                    && self.primary_password.is_none() =>
-            {
-                trace_session_reuse("campus_card", "interactive_auth_required");
-                return self.fail("校园卡需要交互认证，已保留其他会话");
-            }
-            Err(reason)
-                if card_probe_allows_initial_handoff(&reason)
-                    && self.primary_password.is_some() =>
-            {
+            Err(reason) if card_probe_allows_initial_handoff(&reason) => {
                 // A negatively acknowledged *session probe* is not proof of
                 // expiry and never becomes success here. Reference card.ts
                 // attempts initial target SSO after this failed validity read.
@@ -11781,6 +12042,14 @@ impl CampusRuntime {
                     .pause_for_service_second_factor(ServiceSecondFactorTarget::CampusCard)
                     .await;
             }
+            if !page_evidence.has_login_form
+                || page_evidence
+                    .failure
+                    .as_ref()
+                    .is_some_and(|failure| failure.reason != LoginFailureReason::Generic)
+            {
+                return self.fail("服务会话自动续接未完成，请重新建立服务会话");
+            }
             let public_key = match page_evidence.sm2_public_key {
                 Some(public_key) => public_key.value,
                 None => {
@@ -11788,49 +12057,24 @@ impl CampusRuntime {
                         .record_card_session_error("campus card identity page has no public key"));
                 }
             };
+            if self.primary_password.is_none()
+                && !self.saved_credential_opt_in_matches(user)
+                && self.terminal_interactive_auth
+                && !self.persist_sessions
+            {
+                self.pending_card_password = Some(card_auth::CardPasswordBoundary::new(
+                    user.clone(),
+                    public_key,
+                    card_origin.clone(),
+                ));
+                return self.fail("campus_card_password_required");
+            }
             let password = match self.primary_password.clone() {
                 Some(password) => password,
-                None => return self.fail("校园卡需要交互认证，已保留其他会话"),
+                None => self.load_target_credential(user, ServiceSecondFactorTarget::CampusCard)?,
             };
-            let wire_password = encrypt_password(&password, &public_key).map_err(|error| {
-                self.record_card_session_error(format!("campus card identity crypto: {error}"))
-            })?;
-            // Card uses the same five-field service-roam contract as the
-            // portal reference. Primary-login/device-registration options
-            // must not leak into a separate target-app credential request.
-            let input = portal_roam_login_input(&user.username, &wire_password, &self.fingerprint);
-            let response = self
-                .identity
-                .identity()
-                .submit_login_for_app_id(
-                    CAMPUS_CARD_SSO_TARGET.split('/').next().unwrap_or_default(),
-                    input,
-                )
-                .await
-                .map_err(|error| {
-                    self.record_card_session_error(format!("campus card identity login: {error}"))
-                })?;
-
-            let response_page = identity_client.parse_login_page(response.body());
-            if response_page.second_factor_marker.is_some() {
-                return self
-                    .pause_for_service_second_factor(ServiceSecondFactorTarget::CampusCard)
-                    .await;
-            }
-            if response.body().contains("用户名或密码错误")
-                || response.body().contains("账号或密码错误")
-            {
-                return Err(self.record_card_session_error("校园卡统一认证失败，请检查账号或密码"));
-            }
-            card_target_from_identity_evidence(
-                &identity_client,
-                &response.final_url,
-                response.status,
-                response.redirect_location.as_ref(),
-                response.body(),
-                &card_origin,
-            )
-            .ok_or_else(|| self.record_card_session_error("校园卡统一认证未返回服务跳转"))?
+            self.submit_card_target_password(user, password, public_key)
+                .await?
         };
         self.finish_card_handoff(user, handoff).await
     }
@@ -11912,6 +12156,9 @@ impl CampusRuntime {
         self.card_session = Some(session);
         tracing::info!(target:"thyou::auth",event="card_session_probe",service="campus_card",business_stage,reason="verified",outcome="success");
         if self.service_session_is_proven(ServiceId::CampusCard) {
+            self.recovery
+                .target_credentials
+                .remove(&ServiceSecondFactorTarget::CampusCard);
             Ok(())
         } else {
             Err(self.record_card_session_error("校园卡服务会话建立状态未确认"))
@@ -12323,6 +12570,109 @@ impl CampusRuntime {
         )
     }
 
+    /// Discover a real seat section from the verified library -> floor ->
+    /// date-specific section tree. Keep the provenance in THIS runtime so the
+    /// subsequent areadays guard does not reject our own confirmed selector.
+    async fn discover_library_sample_section(
+        &mut self,
+        libraries: &[crate::library_read::LibraryAreaDto],
+        day: &str,
+    ) -> Result<Option<u64>, String> {
+        if !self.service_session_is_proven(ServiceId::Library) {
+            return self.fail("图书馆服务会话未建立");
+        }
+        let mut requests_left = 24usize;
+        for library in libraries
+            .iter()
+            .filter(|node| node.is_valid != Some(false))
+            .take(10)
+        {
+            if !self.library_section_ids.contains(&library.id) {
+                return Err(self.record_business_failure(
+                    "library",
+                    "library_read",
+                    "library_section_unconfirmed",
+                ));
+            }
+            if requests_left == 0 {
+                return Err(self.record_business_failure(
+                    "library",
+                    "library_read",
+                    "library_sample_budget_exhausted",
+                ));
+            }
+            requests_left -= 1;
+            let floors = self
+                .library_adapter
+                .as_ref()
+                .ok_or("library_adapter_missing")?
+                .read_area_children(library.id)
+                .await;
+            let mut floors = self.accept_library_discovery(floors)?;
+            floors.areas.sort_by_key(|area| area.id);
+            self.extend_library_section_ids(&floors.areas);
+            for floor in floors
+                .areas
+                .iter()
+                .filter(|node| node.is_valid != Some(false))
+                .take(8)
+            {
+                if requests_left == 0 {
+                    return Err(self.record_business_failure(
+                        "library",
+                        "library_read",
+                        "library_sample_budget_exhausted",
+                    ));
+                }
+                requests_left -= 1;
+                let sections = self
+                    .library_adapter
+                    .as_ref()
+                    .ok_or("library_adapter_missing")?
+                    .read_area_for_day(floor.id, day)
+                    .await;
+                let mut sections = self.accept_library_discovery(sections)?;
+                sections.areas.sort_by_key(|area| area.id);
+                self.extend_library_section_ids(&sections.areas);
+                if let Some(section) = sections
+                    .areas
+                    .iter()
+                    .find(|node| node.is_valid != Some(false))
+                {
+                    return Ok(Some(section.id));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn accept_library_discovery(
+        &mut self,
+        result: Result<
+            crate::library_read::LibraryAreaTreeDto,
+            crate::library_read::LibraryAdapterError,
+        >,
+    ) -> Result<crate::library_read::LibraryAreaTreeDto, String> {
+        result.map_err(|error| {
+            if error.is_session_expired() {
+                self.invalidate_service_session(ServiceId::Library);
+            }
+            self.record_business_failure("library", "library_read", error.diagnostic_code())
+        })
+    }
+
+    fn extend_library_section_ids(&mut self, areas: &[crate::library_read::LibraryAreaDto]) {
+        fn visit(areas: &[crate::library_read::LibraryAreaDto], ids: &mut HashSet<u64>) {
+            for area in areas {
+                if area.id > 0 && area.is_valid != Some(false) {
+                    ids.insert(area.id);
+                    visit(&area.child_areas, ids);
+                }
+            }
+        }
+        visit(areas, &mut self.library_section_ids);
+    }
+
     fn remember_library_section_ids(&mut self, areas: &[crate::library_read::LibraryAreaDto]) {
         fn visit(areas: &[crate::library_read::LibraryAreaDto], ids: &mut HashSet<u64>) {
             for area in areas {
@@ -12371,6 +12721,7 @@ impl CampusRuntime {
     /// separate handoff: an expired Learn request must not erase a registrar
     /// session that has already been proved and can still serve grades.
     fn invalidate_learn_session(&mut self) {
+        self.invalidate_pending_business_recovery(ServiceId::Learn);
         if self
             .coordinator
             .registry()
@@ -12394,6 +12745,7 @@ impl CampusRuntime {
     /// Registrar request must leave the independently verified Learn source
     /// available for courses and announcements.
     fn invalidate_registrar_session(&mut self) {
+        self.invalidate_pending_business_recovery(ServiceId::Registrar);
         if self
             .coordinator
             .registry()
@@ -12412,6 +12764,7 @@ impl CampusRuntime {
     /// proves that its adapter/session is no longer trustworthy. The next
     /// explicit service-session action must perform the handoff again.
     fn invalidate_service_session(&mut self, service: ServiceId) {
+        self.invalidate_pending_business_recovery(service);
         match service {
             ServiceId::Learn => {
                 self.invalidate_learn_session();
@@ -12506,6 +12859,14 @@ impl CampusRuntime {
     }
 
     fn service_session_is_proven(&self, service: ServiceId) -> bool {
+        if self.persist_sessions
+            && self
+                .recovery_lease
+                .as_ref()
+                .is_some_and(|lease| !lease.is_current())
+        {
+            return false;
+        }
         // A Cookie snapshot restored at process start is only a resume
         // candidate.  Until the current portal/account proof completes, it
         // must not authorize any live request or downstream handoff.
@@ -12826,11 +13187,19 @@ impl CampusRuntime {
                 // primary-auth failure that revokes this account's opt-in
                 // private record. Failure to remove it is intentionally
                 // visible as a storage warning rather than silently claimed.
-                if crate::credential_store::clear_at_root(&self.persistence_root, &username)
+                if self
+                    .clear_credential_for_current_authority(&username)
                     .is_err()
                 {
                     self.credential_storage_warning =
                         Some("THYou 私有凭证库暂时不可用，无法确认已清理失效凭证".to_owned());
+                    if self.persist_sessions {
+                        let _ = crate::session_persistence::revoke_authority(
+                            &self.persistence_root,
+                            self.recovery_lease.as_ref(),
+                            None,
+                        );
+                    }
                 } else if let Some(metadata) = self
                     .resume_account_metadata
                     .as_ref()
@@ -12843,18 +13212,34 @@ impl CampusRuntime {
                     // proved invalid.
                     let metadata = metadata.with_credentials_saved(false);
                     if self.persist_sessions
-                        && crate::session_persistence::save_account_metadata_at_root(
-                            &self.persistence_root,
-                            &metadata,
-                        )
-                        .is_err()
+                        && self
+                            .recovery_lease
+                            .as_ref()
+                            .ok_or_else(|| "session authority missing".to_owned())
+                            .and_then(|lease| {
+                                lease.with_current(|| {
+                                    crate::session_persistence::save_account_metadata_at_root(
+                                        &self.persistence_root,
+                                        &metadata,
+                                    )
+                                })
+                            })
+                            .is_err()
                     {
                         self.credential_storage_warning =
                             Some("THYou 私有凭证库已清理，但账号恢复状态更新失败".to_owned());
+                        let _ = crate::session_persistence::revoke_authority(
+                            &self.persistence_root,
+                            self.recovery_lease.as_ref(),
+                            None,
+                        );
                     }
                     self.resume_account_metadata = Some(metadata);
                 }
             }
+        }
+        if credentials_are_explicitly_rejected {
+            self.require_identity_login("统一认证凭证已失效，请重新登录");
         }
         self.record_primary_auth_error(error)
     }
@@ -12867,12 +13252,17 @@ impl CampusRuntime {
             return None;
         }
         self.private_credential_attempted = true;
-        match crate::credential_store::load_at_root(
-            &self.persistence_root,
-            username,
-            &self.fingerprint,
-        ) {
-            Ok(Some(stored)) => Some(stored.password),
+        match self.load_credential_for_current_authority(username) {
+            Ok(Some(stored)) => {
+                if stored.stage.is_some_and(|stage| {
+                    self.stage_context_available_for_cache() && stage != self.stage
+                }) {
+                    self.credential_storage_warning =
+                        Some("本地凭证与学段恢复信息不一致，请重新登录确认学段".to_owned());
+                    return None;
+                }
+                Some(stored.password)
+            }
             Ok(None) => None,
             Err(crate::credential_store::CredentialStoreError::Backend) => {
                 // This boundary has not submitted a password yet.  A
@@ -12902,14 +13292,7 @@ impl CampusRuntime {
         let stage = self
             .stage_context_available_for_cache()
             .then_some(self.stage);
-        match crate::credential_store::save_at_root_with_stage_selection(
-            &self.persistence_root,
-            &user.username,
-            password,
-            stage,
-            &self.fingerprint,
-            self.stage_selection_explicit,
-        ) {
+        match self.save_credential_for_current_authority(&user.username, password, stage) {
             Ok(()) => {
                 self.credential_storage_warning = None;
                 self.credentials_persisted = true;
@@ -12935,17 +13318,27 @@ impl CampusRuntime {
         {
             return Err(self.record_error("统一认证会话尚未通过当前证明，不能保存恢复状态"));
         }
+        if self.recovery_lease.is_none() {
+            self.recovery_lease =
+                crate::session_persistence::SessionLease::current(&self.persistence_root)?;
+        }
+        self.check_recovery_authority()?;
+        let lease = self
+            .recovery_lease
+            .clone()
+            .ok_or_else(|| "请先完成统一认证".to_owned())?;
         // From this point the current Runtime has an account-bound live
         // Identity proof.  Enable the transport hook before reading the
         // current Cookie jar so later responses are persisted even if their
         // business body fails to parse.
         self.identity
             .transport()
-            .enable_cookie_snapshot_persistence(
+            .enable_cookie_snapshot_persistence_with_lease(
                 &self.persistence_root,
                 &user.username,
                 &self.fingerprint,
                 self.portal_bootstrapped,
+                lease.clone(),
             )
             .map_err(|_| self.record_error("登录状态 Cookie 保存边界无效"))?;
         let cookies = self
@@ -12970,11 +13363,13 @@ impl CampusRuntime {
             self.stage_selection_explicit,
         )
         .map_err(|_| String::from("账号恢复元数据无效"))?;
-        let persistence_result = crate::session_persistence::save_resume_state_at_root(
-            &self.persistence_root,
-            &snapshot,
-            &metadata,
-        );
+        let persistence_result = lease.with_current(|| {
+            crate::session_persistence::save_resume_state_at_root(
+                &self.persistence_root,
+                &snapshot,
+                &metadata,
+            )
+        });
         if persistence_result.is_err() {
             // Do not let a failed paired commit leave the response-level
             // Cookie writer active. It would otherwise recreate a session
@@ -13000,6 +13395,7 @@ impl CampusRuntime {
     /// has already been verified by its adapter/parser, so a snapshot write
     /// failure is best effort and only emits a fixed, non-sensitive warning.
     fn persist_resume_state_after_live_read(&mut self, user: &UserIdentity, service: &'static str) {
+        self.finish_business_recovery(service);
         if !self.persist_sessions {
             return;
         }
@@ -13058,6 +13454,7 @@ impl CampusRuntime {
             .then(|| self.resume_account_metadata.clone())
             .flatten();
         let recovery_credentials_persisted = recovery_only && self.credentials_persisted;
+        let recovery_lifecycle = recovery_only.then(|| self.recovery.clone());
 
         if self.persist_sessions {
             // A login attempt is not yet a successful account boundary. Drop
@@ -13067,12 +13464,19 @@ impl CampusRuntime {
             // account. A transient network, portal, or captcha failure must
             // not make the next process lose its only automatic-recovery
             // locator.
-            let _ = crate::session_persistence::clear_session_at_root(&self.persistence_root);
+            if recovery_only {
+                if let Some(lease) = &self.recovery_lease {
+                    let _ = lease.with_current(|| {
+                        crate::session_persistence::clear_session_at_root(&self.persistence_root)
+                    });
+                }
+            }
         }
         self.reset_sessions();
         if recovery_only {
             self.automatic_refresh_attempted = recovery_refresh_attempted;
             self.automatic_refresh_results = recovery_refresh_results;
+            self.recovery = recovery_lifecycle.unwrap_or_default();
             self.resume_account_metadata = recovery_resume_metadata;
             // The password came from an already explicit private-vault opt-in.
             // Keeping this boolean does not retain the password and lets a
@@ -13090,6 +13494,7 @@ impl CampusRuntime {
     }
 
     fn reset_sessions(&mut self) {
+        self.recovery = RecoveryLifecycle::default();
         self.automatic_refresh_attempted.clear();
         self.automatic_refresh_results.clear();
         for service in [
@@ -13139,6 +13544,7 @@ impl CampusRuntime {
         self.card_client = None;
         self.card_session = None;
         self.card_auth_attempted = false;
+        self.pending_card_password = None;
         self.usereg_adapter = None;
         self.usereg_pending = None;
         self.usereg_devices.clear();
@@ -13162,6 +13568,7 @@ impl CampusRuntime {
         self.portal_password_required = false;
         self.portal_failure = None;
         self.registrar_handoff_failure = None;
+        self.registrar_grade_handoff_failure = None;
         self.service_second_factor = None;
         self.portal_csrf = None;
         self.resume_account_metadata = None;
@@ -15173,6 +15580,39 @@ fn account_cache_path(base: &Path, username: &str) -> PathBuf {
 }
 
 fn public_error(error: String) -> String {
+    let reason = crate::telemetry::diagnostic_reason(&error);
+    if reason.starts_with("registrar_grade_") {
+        return format!("教务成绩读取未通过验证，请查看诊断（{reason}）");
+    }
+    if reason == "library_section_unconfirmed" || reason == "library_sample_budget_exhausted" {
+        return format!("图书馆区域目录未确认，请刷新区域（{reason}）");
+    }
+    if reason.starts_with("campus_card_password_") {
+        return format!("校园卡需要当前账号的交互认证（{reason}）");
+    }
+
+    for message in [
+        "当前会话已退出，但本地凭证清理未完整完成，请检查应用数据目录权限",
+        "登录会话已退出或被其他窗口替换，请重新登录",
+        "统一认证会话已过期，请重新登录",
+        "统一认证凭证已失效，请重新登录",
+        "统一认证自动续接需要交互认证，请在登录页完成验证",
+        "THYou 私有凭证库暂时不可用，请稍后重试",
+    ] {
+        if error == message {
+            return message.to_owned();
+        }
+    }
+    // Map only the fixed service-recovery wrappers. Storage/opt-in warnings
+    // are not authentication failures and must retain their original category.
+    if error.starts_with("服务会话自动续接")
+        || error.contains("自动续接失败:")
+        || error.contains("自动续接后仍")
+        || error.contains("已过期，自动续接未完成")
+    {
+        return "服务会话自动续接未完成，请重新建立服务会话".to_owned();
+    }
+
     let normalized = error.to_ascii_lowercase();
     for (needle, message) in [
         (

@@ -109,3 +109,31 @@ Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cooki
 `--include-usereg` 包含可选的网络自助登录；有效数字学号会按 Reference 的第 5 位自动判断本科/研究生，`--graduate` 只在无法按该规则判断时提供研究生偏好；`--case` 可限定检查项及依赖。
 
 完整使用说明、日志配置、测试范围和中断边界：`docs/observability-and-terminal-check-20260918.md`。
+
+## 离线凭证生命周期专项回归
+
+```bash
+# 只看计划，不登录
+./backend-check.command --lifecycle --plan
+
+# Rust + Flutter：只执行新增或失败项
+./backend-check.command --lifecycle
+
+# 区分当前源码与历史通过证据
+./backend-check.command --lifecycle --status
+```
+
+该入口使用 loopback HTTP 和合成 Gateway，覆盖会话过期、保存凭证恢复、失败去重、二次认证导航、退出撤销及旧请求失效，不读取真实应用凭证。需要明确重验源码已变化的本地项时可加 `--current`；`--rust-only`、`--flutter-only` 用于定向检查。原终端真实只读验收保留，不能用它的新登录功能检查替代生命周期回归。
+
+实现边界、测试矩阵与复验记录见 `docs/credential-lifecycle-repair-20260921.md`。
+
+
+### 环境变量授权的只读验收
+
+为非交互运行显式设置 `THYOU_USERNAME` / `THYOU_PASSWORD` 后，执行：
+
+```bash
+./backend-check.command --credentials-env --yes --case registrar_grades
+```
+
+也支持 `--retry-failed`。凭证不进入构建工具、源码或报告；需要二次认证时停止，不自动发送验证码。默认交互方式保持不变。设备信任和校园卡目标密码分别需要 `--trust-device`、`--allow-target-password` 的额外授权。详细说明见 `docs/observability-and-terminal-check-20260918.md`。

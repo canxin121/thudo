@@ -2,7 +2,10 @@ use std::{
     fmt,
     io::{BufReader, Cursor},
     path::Path,
-    sync::{Arc, RwLock},
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -30,6 +33,7 @@ pub struct CampusCookieStore {
 /// use the same Cookie snapshot writer.
 #[derive(Clone)]
 struct CookieSnapshotWriter {
+    lease: crate::session_persistence::SessionLease,
     root: std::path::PathBuf,
     username: String,
     device_fingerprint: String,
@@ -471,10 +475,24 @@ impl fmt::Debug for TransportError {
     }
 }
 
+/// A witness for one recovery attempt. A changed transport (primary login
+/// reset) or a potentially one-shot dispatch prevents automatic replay.
+pub(crate) struct ReplayFence {
+    counter: Arc<AtomicU64>,
+    value: u64,
+}
+impl ReplayFence {
+    pub(crate) fn permits_probe_retry(&self, transport: &CampusHttpTransport) -> bool {
+        Arc::ptr_eq(&self.counter, &transport.replay_counter)
+            && self.counter.load(Ordering::Relaxed) == self.value
+    }
+}
+
 pub struct CampusHttpTransport {
     client: Client,
     cookie_jar: Arc<CampusCookieStore>,
     cookie_snapshot_writer: Arc<RwLock<Option<CookieSnapshotWriter>>>,
+    replay_counter: Arc<AtomicU64>,
     timeout: Duration,
 }
 
@@ -484,6 +502,7 @@ impl Clone for CampusHttpTransport {
             client: self.client.clone(),
             cookie_jar: Arc::clone(&self.cookie_jar),
             cookie_snapshot_writer: Arc::clone(&self.cookie_snapshot_writer),
+            replay_counter: Arc::clone(&self.replay_counter),
             timeout: self.timeout,
         }
     }
@@ -524,8 +543,37 @@ impl CampusHttpTransport {
             client,
             cookie_jar,
             cookie_snapshot_writer: Arc::new(RwLock::new(None)),
+            replay_counter: Arc::new(AtomicU64::new(0)),
             timeout,
         })
+    }
+
+    pub(crate) fn replay_fence(&self) -> ReplayFence {
+        ReplayFence {
+            counter: Arc::clone(&self.replay_counter),
+            value: self.replay_counter.load(Ordering::Relaxed),
+        }
+    }
+
+    fn record_potentially_consuming_dispatch(&self, request: &reqwest::Request) {
+        let path = request.url().path();
+        let consuming = !matches!(*request.method(), Method::GET | Method::HEAD)
+            || request
+                .url()
+                .query_pairs()
+                .any(|(key, _)| matches!(key.as_ref(), "ticket" | "code" | "SAMLResponse"))
+            || [
+                "checkSingle",
+                "redirect2Jsp",
+                "onlineAppRedirect",
+                "/thu-oauth/",
+                "/lb-auth/",
+            ]
+            .iter()
+            .any(|part| path.contains(part));
+        if consuming {
+            self.replay_counter.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     pub fn client(&self) -> &Client {
@@ -551,6 +599,28 @@ impl CampusHttpTransport {
         device_fingerprint: &str,
         portal_bootstrap_completed: bool,
     ) -> Result<(), String> {
+        let lease = crate::session_persistence::SessionLease::current(root)?
+            .ok_or_else(|| "session authority revoked".to_owned())?;
+        self.enable_cookie_snapshot_persistence_with_lease(
+            root,
+            username,
+            device_fingerprint,
+            portal_bootstrap_completed,
+            lease,
+        )
+    }
+
+    pub(crate) fn enable_cookie_snapshot_persistence_with_lease(
+        &self,
+        root: &Path,
+        username: &str,
+        device_fingerprint: &str,
+        portal_bootstrap_completed: bool,
+        lease: crate::session_persistence::SessionLease,
+    ) -> Result<(), String> {
+        if !lease.belongs_to(root) || !lease.is_current() {
+            return Err("session authority revoked".to_owned());
+        }
         // Validate the same account/device boundary used by the encrypted
         // session file before installing the writer.  The sample payload is
         // never written; it only reuses the persistence type's validation.
@@ -561,6 +631,7 @@ impl CampusHttpTransport {
             return Err(String::from("resume session root must be absolute"));
         }
         let writer = CookieSnapshotWriter {
+            lease,
             root: root.to_owned(),
             username: username.trim().to_owned(),
             device_fingerprint: device_fingerprint.to_owned(),
@@ -610,7 +681,9 @@ impl CampusHttpTransport {
                     .with_device_fingerprint(&writer.device_fingerprint)?;
             let mut snapshot = snapshot;
             snapshot.portal_bootstrap_completed = writer.portal_bootstrap_completed;
-            crate::session_persistence::save_at_root(&writer.root, &snapshot)
+            writer
+                .lease
+                .with_current(|| crate::session_persistence::save_at_root(&writer.root, &snapshot))
         })();
         if result.is_err() {
             tracing::warn!(
@@ -700,6 +773,7 @@ impl CampusHttpTransport {
         let mut trace = crate::telemetry::HttpTrace::begin(&request);
         if crate::request_gate::is_loopback(request.url()) {
             trace.dispatched();
+            self.record_potentially_consuming_dispatch(&request);
             let result = client.execute(request).await;
             trace.finish(&result);
             if result.is_ok() {
@@ -710,6 +784,7 @@ impl CampusHttpTransport {
         let gate = crate::request_gate::campus_request_gate();
         let mut permit = gate.acquire().await;
         trace.dispatched();
+        self.record_potentially_consuming_dispatch(&request);
         let result = client.execute(request).await;
         trace.finish(&result);
         let response = result?;

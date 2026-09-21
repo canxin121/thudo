@@ -74,6 +74,11 @@ bool isServiceSessionProblem(String message) {
     '请先登录校园网',
     '请重新登录校园网',
     '统一认证自动续接需要交互认证',
+    '统一认证已过期',
+    '统一认证会话已过期',
+    '统一认证凭证已失效',
+    '服务会话自动续接未完成',
+    '请重新建立服务会话',
   ];
   return markers.any(normalized.contains);
 }

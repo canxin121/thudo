@@ -1,5 +1,9 @@
-//! Human-operated terminal entry point. Never accepts credentials in argv,
-//! environment variables, redirected stdin, or a persisted session file.
+//! Explicitly authorized terminal entry point. Interactive by default; an
+//! opt-in environment mode consumes credentials before any runtime threads.
+//! Credentials are never accepted in argv, redirected stdin or session files.
+#[path = "terminal_check/env_auth.rs"]
+mod env_auth;
+use env_auth::EnvironmentCredentials;
 use std::{
     fs::{self, OpenOptions},
     io::{self, IsTerminal, Write},
@@ -23,8 +27,18 @@ struct Options {
     status: bool,
     cases: Vec<String>,
     retry_report: Option<PathBuf>,
+    credentials_env: bool,
+    yes: bool,
+    trust_device: bool,
+    allow_target_password: bool,
 }
 fn usage() {
+    println!(
+        "环境变量登录（明确授权才运行）：\n  --credentials-env --yes  从 THYOU_USERNAME / THYOU_PASSWORD 读取本轮凭证\n  --trust-device           另行授权登记当前终端设备；已信任设备通常不需要\n  --allow-target-password  另行授权校园卡目标表单使用一次密码\n需要验证码或其他交互时停止，不自动发码；环境变量不会传给构建工具。\n"
+    );
+    println!(
+        "离线凭证生命周期回归：./backend-check.command --lifecycle [--plan|--status|--current]\n该模式不登录、不读取 App 凭证；下面的真实验收不替代生命周期回归。\n"
+    );
     println!(
         "THYou 终端真实只读验收\n\n用法：./backend-check.command [选项]\n  --plan              只显示测试计划，不登录\n  --status            显示最近一轮脱敏报告，不登录\n  --case NAME         仅测试指定项（可重复，自动包含依赖）\n  --graduate          学号无法按 Reference 规则判断时优先研究生；有效数字学号按第 5 位自动判断\n  --include-usereg    包含网络自助登录及账户/余额/设备读取\n  --log FILTER        info/debug/trace 或 debug,http=trace,auth=info\n  --output DIR        私有日志/报告根目录，默认 .local/backend-check\n\n每次手动确认后建立新的内存会话；本轮每项最多一次，不恢复 Cookie。\n验证码方式由真实挑战提供，发送必须再次由你确认。不会自动登录校园网或断开设备。\n"
     );
@@ -42,6 +56,10 @@ fn parse() -> Result<Option<Options>, &'static str> {
         status: false,
         cases: vec![],
         retry_report: None,
+        credentials_env: false,
+        yes: false,
+        trust_device: false,
+        allow_target_password: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -54,6 +72,10 @@ fn parse() -> Result<Option<Options>, &'static str> {
             "--status" => o.status = true,
             "--graduate" => o.graduate = true,
             "--include-usereg" => o.usereg = true,
+            "--credentials-env" => o.credentials_env = true,
+            "--yes" => o.yes = true,
+            "--trust-device" => o.trust_device = true,
+            "--allow-target-password" => o.allow_target_password = true,
             "--output" => o.output = PathBuf::from(args.next().ok_or("missing_output")?),
             "--log" => o.log = args.next().ok_or("missing_log_filter")?,
             "--case" => o.cases.push(args.next().ok_or("missing_case")?),
@@ -69,6 +91,15 @@ fn parse() -> Result<Option<Options>, &'static str> {
     if o.retry_report.is_some() && (!o.cases.is_empty() || o.status) {
         return Err("conflicting_retry_mode");
     }
+    if !o.credentials_env && (o.yes || o.trust_device || o.allow_target_password) {
+        return Err("environment_mode_required");
+    }
+    if o.credentials_env && !(o.plan || o.status) && !o.yes {
+        return Err("environment_confirmation_required");
+    }
+    if o.credentials_env && o.usereg && !(o.plan || o.status) {
+        return Err("environment_auth_interaction_required");
+    }
     if !o.output.is_absolute() {
         o.output = std::env::current_dir()
             .map_err(|_| "working_directory_unavailable")?
@@ -82,6 +113,7 @@ fn parse() -> Result<Option<Options>, &'static str> {
 struct Console {
     directory: PathBuf,
     captcha: Option<PathBuf>,
+    credentials: Option<EnvironmentCredentials>,
 }
 
 /// Disable echo before the visible prompt, not only before the first read.
@@ -138,6 +170,9 @@ impl UserPrompts for Console {
         );
     }
     fn secret(&mut self, label: &'static str) -> Result<String, String> {
+        if let Some(credentials) = self.credentials.as_mut() {
+            return credentials.secret(label);
+        }
         #[cfg(unix)]
         let _echo_guard =
             PromptEchoGuard::new().map_err(|_| "terminal_echo_control_unavailable")?;
@@ -150,6 +185,9 @@ impl UserPrompts for Console {
         Ok(value.to_string())
     }
     fn confirm(&mut self, label: &'static str) -> Result<bool, String> {
+        if let Some(credentials) = self.credentials.as_ref() {
+            return credentials.confirm(label);
+        }
         print!("{label} [y/N] ");
         io::stdout().flush().map_err(|_| "terminal_unavailable")?;
         let mut line = String::new();
@@ -163,6 +201,10 @@ impl UserPrompts for Console {
         Ok(matches!(line.trim(), "y" | "Y" | "yes" | "YES"))
     }
     fn choose_factor(&mut self, methods: &[String]) -> Result<String, String> {
+        if self.credentials.is_some() {
+            eprintln!("学校要求二次认证；环境变量模式已停止，没有自动发送或提交验证码。");
+            return Err("environment_auth_interaction_required".into());
+        }
         let allowed = methods
             .iter()
             .filter(|m| matches!(m.as_str(), "wechat" | "mobile" | "sms" | "totp"))
@@ -196,6 +238,9 @@ impl UserPrompts for Console {
             .ok_or_else(|| "factor_selection_invalid".into())
     }
     fn show_captcha(&mut self, bytes: &[u8], content_type: &str) -> Result<(), String> {
+        if self.credentials.is_some() {
+            return Err("environment_auth_interaction_required".into());
+        }
         self.clear_captcha();
         let suffix = match content_type.split(';').next().unwrap_or("") {
             "image/png" => "png",
@@ -330,7 +375,19 @@ fn main() -> ExitCode {
     }));
     match entry() {
         Ok(code) => ExitCode::from(code),
-        Err(_) => {
+        Err(reason) => {
+            if matches!(
+                reason.as_str(),
+                "environment_credentials_invalid"
+                    | "environment_credentials_missing"
+                    | "environment_mode_required"
+                    | "environment_confirmation_required"
+                    | "environment_auth_interaction_required"
+            ) {
+                eprintln!(
+                    "环境变量验收未启动：{reason}；需要 --credentials-env --yes 以及有效的 THYOU_USERNAME / THYOU_PASSWORD。"
+                );
+            }
             eprintln!(
                 "验证器安全停止：输入、配置或输出写入失败。没有自动重试；检查已有日志和 report.json。"
             );
@@ -377,10 +434,25 @@ fn entry() -> Result<u8, String> {
         status(&o.output)?;
         return Ok(0);
     }
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+    if !o.credentials_env && (!io::stdin().is_terminal() || !io::stdout().is_terminal()) {
         eprintln!("必须由用户在交互终端运行；拒绝管道输入、密码参数和无人值守登录。");
         return Ok(2);
     }
+    if o.credentials_env && o.usereg {
+        return Err("environment_auth_interaction_required".into());
+    }
+    let credentials = if o.credentials_env {
+        // SAFETY: synchronous entry before the logger and Tokio are created;
+        // no runtime threads or spawned environment readers exist yet.
+        Some(
+            unsafe {
+                EnvironmentCredentials::take_from_process(o.trust_device, o.allow_target_password)
+            }
+            .map_err(str::to_owned)?,
+        )
+    } else {
+        None
+    };
     telemetry::private_dir(&o.output).map_err(|_| "output_directory_not_private")?;
     // Lock identity follows this verifier executable, not --output: choosing
     // another report directory must not create a parallel real-test process.
@@ -409,6 +481,7 @@ fn entry() -> Result<u8, String> {
     let mut console = Console {
         directory: o.output.clone(),
         captcha: None,
+        credentials,
     };
     println!(
         "THYou 后端真实只读验收\n这是新一轮用户主动验收：不会导入 App 会话，不自动重登，不进行支付/预约/选退课/断网。旧报告不会冒充本次通过。"

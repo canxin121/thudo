@@ -12,6 +12,7 @@ import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/second_factor_page.dart';
+import 'features/auth/session_lifecycle_observer.dart';
 import 'features/learn_announcements/learn_announcements_page.dart';
 import 'features/overview/overview_data.dart';
 import 'features/registrar/registrar_read_pages.dart';
@@ -44,6 +45,12 @@ final serviceCatalogRepositoryProvider = Provider<ServiceCatalogRepository>((
     },
   );
 });
+
+void _synchronizeServiceSession(WidgetRef ref) {
+  if (!ref.context.mounted) return;
+  ref.invalidate(serviceCatalogRepositoryProvider);
+  unawaited(ref.read(campusAuthProvider.notifier).synchronizeFromRuntime());
+}
 
 /// Concrete Flutter-side destinations for the capabilities in the Rust
 /// service catalog. Keeping this table pure makes it auditable in tests and
@@ -342,7 +349,18 @@ class ThyouApp extends ConsumerWidget {
           (old.isAuthenticated || old.requiresSecondFactor) &&
           !current.isAuthenticated &&
           !current.requiresSecondFactor;
-      if (changedAccount || endedSession) {
+      final enteredVerification =
+          !old.requiresSecondFactor && current.requiresSecondFactor;
+      final beganAuthenticatedSession =
+          !old.isAuthenticated && current.isAuthenticated;
+      if (changedAccount || endedSession || beganAuthenticatedSession) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          ref.invalidate(overviewProvider);
+          ref.invalidate(serviceCatalogRepositoryProvider);
+        });
+      }
+      if (changedAccount || endedSession || enteredVerification) {
         // Rebuilding MaterialApp.home alone leaves pushed feature pages
         // above the new login/account screen. Dispose those page instances
         // and their loaded data without making any additional API request.
@@ -377,7 +395,14 @@ class ThyouApp extends ConsumerWidget {
         data: theme,
         platform: platform,
         child: FTooltipGroup(
-          child: FToaster(child: child ?? const SizedBox.shrink()),
+          child: FToaster(
+            child: SessionLifecycleObserver(
+              onResume: () => ref
+                  .read(campusAuthProvider.notifier)
+                  .synchronizeFromRuntime(),
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
         ),
       ),
       home: home,
@@ -695,7 +720,7 @@ class ThyouApp extends ConsumerWidget {
         repository: repository,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
       ),
     );
   }
@@ -715,7 +740,7 @@ class ThyouApp extends ConsumerWidget {
         repository: repository,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
       ),
     );
   }
@@ -736,7 +761,7 @@ class ThyouApp extends ConsumerWidget {
         ).then((runtime) => runtime.loadUseregAccount()),
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () => unawaited(_showUseregLoginDialog(context, ref)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, account) => _WorkspaceFacts(
           headline: account.username,
           caption: _displayWireStatus(account.status),
@@ -770,7 +795,7 @@ class ThyouApp extends ConsumerWidget {
         ).then((runtime) => runtime.loadUseregBalance()),
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () => unawaited(_showUseregLoginDialog(context, ref)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, balance) => _WorkspaceFacts(
           headline: balance.accountBalance,
           caption: '网络账户余额',
@@ -878,7 +903,7 @@ class ThyouApp extends ConsumerWidget {
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, payload) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1009,7 +1034,8 @@ class ThyouApp extends ConsumerWidget {
               throw StateError('统一认证已过期，当前显示已验证缓存');
             }
             if (current.state == 'requires_second_factor') {
-              _returnToAuthenticationFlow(ref);
+              _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+              ref.read(campusAuthProvider.notifier).updateFromStatus(current);
               throw StateError('统一认证自动续接需要交互认证，请完成当前验证');
             }
           }
@@ -1017,7 +1043,8 @@ class ThyouApp extends ConsumerWidget {
             service: service.id,
           );
           if (result.state == 'requires_second_factor') {
-            _returnToAuthenticationFlow(ref);
+            _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+            ref.read(campusAuthProvider.notifier).updateFromStatus(result);
             throw StateError('统一认证自动续接需要交互认证，请完成当前验证');
           }
           if (result.state == 'expired' && result.username != null) {
@@ -1041,7 +1068,7 @@ class ThyouApp extends ConsumerWidget {
           return actual;
         },
         errorMessage: _serviceActionErrorMessage,
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, actual) => Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1331,6 +1358,7 @@ class ThyouApp extends ConsumerWidget {
         void onSessionExpired() {
           unawaited(_establishServiceSession(context, ref, service));
         }
+
         if (sourceAware != null) {
           return ServiceActionDialog<LibraryAreaTreeResult>(
             title: '图书馆区域',
@@ -1344,7 +1372,7 @@ class ThyouApp extends ConsumerWidget {
             // live-looking empty dialog.
             errorMessage: _serviceActionErrorMessage,
             onSessionExpired: onSessionExpired,
-            onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+            onError: (_) => _synchronizeServiceSession(ref),
             contentBuilder: (_, result) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1370,7 +1398,7 @@ class ThyouApp extends ConsumerWidget {
           emptyMessage: '当前没有可查询的区域',
           errorMessage: _serviceActionErrorMessage,
           onSessionExpired: onSessionExpired,
-          onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+          onError: (_) => _synchronizeServiceSession(ref),
           contentBuilder: (_, tree) => buildAreaList(tree.areas),
         );
       },
@@ -1410,8 +1438,7 @@ class ThyouApp extends ConsumerWidget {
       context: context,
       builder: (_) => _LibrarySeatDialog(
         runtimeFuture: _readRuntime(ref),
-        onSessionChanged: () =>
-            ref.invalidate(serviceCatalogRepositoryProvider),
+        onSessionChanged: () => _synchronizeServiceSession(ref),
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
       ),
@@ -1427,8 +1454,7 @@ class ThyouApp extends ConsumerWidget {
       context: context,
       builder: (_) => _LibrarySocketStatusDialog(
         runtimeFuture: _readRuntime(ref),
-        onSessionChanged: () =>
-            ref.invalidate(serviceCatalogRepositoryProvider),
+        onSessionChanged: () => _synchronizeServiceSession(ref),
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
       ),
@@ -1444,8 +1470,7 @@ class ThyouApp extends ConsumerWidget {
       context: context,
       builder: (_) => _ClassroomDialog(
         runtimeFuture: _readClassroomRuntime(ref),
-        onSessionChanged: () =>
-            ref.invalidate(serviceCatalogRepositoryProvider),
+        onSessionChanged: () => _synchronizeServiceSession(ref),
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
       ),
@@ -1491,7 +1516,7 @@ class ThyouApp extends ConsumerWidget {
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, display) => _WorkspaceElectricityRemainder(
           remainder: display.remainder,
           source: display.source,
@@ -1544,7 +1569,7 @@ class ThyouApp extends ConsumerWidget {
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, display) => _WorkspaceElectricityHistory(
           history: display.history,
           source: display.source,
@@ -1567,6 +1592,7 @@ class ThyouApp extends ConsumerWidget {
         void onSessionExpired() {
           unawaited(_establishServiceSession(context, ref, service));
         }
+
         return FutureBuilder<CampusReadRuntimeGateway>(
           future: _readRuntime(ref),
           builder: (context, snapshot) {
@@ -1593,8 +1619,7 @@ class ThyouApp extends ConsumerWidget {
                 ),
                 errorMessage: _serviceActionErrorMessage,
                 onSessionExpired: onSessionExpired,
-                onError: (_) =>
-                    ref.invalidate(serviceCatalogRepositoryProvider),
+                onError: (_) => _synchronizeServiceSession(ref),
                 contentBuilder: (_, result) =>
                     _WorkspaceCampusCardAccount(result: result),
               );
@@ -1606,7 +1631,7 @@ class ThyouApp extends ConsumerWidget {
               load: runtime.loadCampusCardAccount,
               errorMessage: _serviceActionErrorMessage,
               onSessionExpired: onSessionExpired,
-              onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+              onError: (_) => _synchronizeServiceSession(ref),
               contentBuilder: (_, account) => _WorkspaceFacts(
                 headline: _formatCents(account.balanceCents),
                 caption: '账户余额',
@@ -1678,7 +1703,7 @@ class ThyouApp extends ConsumerWidget {
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
-        onError: (_) => ref.invalidate(serviceCatalogRepositoryProvider),
+        onError: (_) => _synchronizeServiceSession(ref),
         contentBuilder: (_, display) => _WorkspaceTransactionReport(
           report: display.report,
           source: display.source,
@@ -1704,7 +1729,7 @@ class ThyouApp extends ConsumerWidget {
     // A failed read can also mean that Rust expired the service session. Ask
     // the catalog to re-read its coarse state before showing the sanitized
     // error, so the next detail view cannot keep advertising stale actions.
-    ref.invalidate(serviceCatalogRepositoryProvider);
+    _synchronizeServiceSession(ref);
     _showMessage(_serviceActionErrorMessage(error));
   }
 
