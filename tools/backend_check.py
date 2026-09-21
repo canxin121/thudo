@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Build and enter the Rust terminal verifier. Never read or relay credentials."""
+from pathlib import Path
+import fcntl
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import termios
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = ROOT / 'build/macos/Build/Intermediates.noindex/Pods.build/Debug/thyou_core.build'
+STATE = ROOT / '.local/backend-check-build'
+
+def source_revision() -> str:
+    """Fingerprint compiled Rust and embedded source-owned JSON policies."""
+    digest = hashlib.sha256()
+    inputs = sorted(path for path in (ROOT/'rust/src').rglob('*')
+                    if path.is_file() and path.suffix in {'.rs', '.json'})
+    for path in inputs + [ROOT/'rust/Cargo.toml', ROOT/'rust/Cargo.lock']:
+        digest.update(str(path.relative_to(ROOT)).encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    build_only = args == ['--build-only']
+    if '--build-only' in args and not build_only:
+        print('--build-only cannot be combined with real-test options.', file=sys.stderr)
+        return 2
+    if not build_only and not any(arg in args for arg in ['--help', '-h', '--plan', '--status']):
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            print('请在你自己的交互终端运行；本命令不接受管道密码。', file=sys.stderr)
+            return 2
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if STATE.is_symlink():
+        raise OSError('Unsafe build directory')
+    with (STATE / 'build.lock').open('a+') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print('已有后端验收构建正在进行；未启动新进程。', file=sys.stderr)
+            return 2
+        host = next(line[6:] for line in subprocess.check_output(['rustc', '-vV'], text=True).splitlines() if line.startswith('host: '))
+        command = ['cargo', 'build', '--offline', '--locked', '--manifest-path', str(ROOT/'rust/Cargo.toml'),
+                   '--bin', 'thyou-check', '--features', 'terminal-check', '--target', host, '--target-dir', str(TARGET)]
+        print('检查并构建当前版本的 Rust 验收程序（不会在构建时登录）…', flush=True)
+        revision = source_revision()
+        environment = os.environ.copy()
+        environment['THYOU_BUILD_REVISION'] = revision
+        with (STATE/'build.log').open('w') as log:
+            result = subprocess.run(command, cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=1200)
+        (STATE/'build-result.json').write_text(json.dumps({'returncode': result.returncode, 'target': host, 'source_revision': revision}, indent=2)+'\n')
+        if result.returncode:
+            print('构建失败，未运行旧二进制。详情：'+str(STATE/'build.log'), file=sys.stderr)
+            return 2
+        if build_only:
+            print('构建完成；未登录或发起真实请求。')
+            return 0
+    binary = TARGET / host / 'debug' / ('thyou-check.exe' if os.name == 'nt' else 'thyou-check')
+    env = os.environ.copy()
+    env['THYOU_REQUEST_INTERVAL_MS'] = '3000'
+    # Rust owns all prompts and credentials directly on the inherited TTY.
+    # Preserve terminal flags, not input: even a killed/crashed verifier must
+    # not leave the user's shell with echo disabled or an orphaned login.
+    original_terminal = termios.tcgetattr(sys.stdin.fileno()) if sys.stdin.isatty() else None
+    process = subprocess.Popen([str(binary), *args], cwd=ROOT, env=env)
+    try:
+        return process.wait()
+    except KeyboardInterrupt:
+        try:
+            process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        print('\n已中止：不会继续登录或重试。未完成的检查不算通过。', file=sys.stderr)
+        return 130
+    finally:
+        if original_terminal is not None:
+            try:
+                termios.tcsetattr(sys.stdin.fileno(), termios.TCSANOW, original_terminal)
+            except termios.error:
+                print('终端属性恢复失败，可在终端执行 stty sane。', file=sys.stderr)
+
+if __name__ == '__main__':
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print('\n用户中止；没有自动重试。', file=sys.stderr)
+        raise SystemExit(130)
+    except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
+        print('验收启动器安全停止；请检查构建日志。', file=sys.stderr)
+        raise SystemExit(2)

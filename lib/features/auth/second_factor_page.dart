@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+
+import '../../core/core.dart';
+import '../../state/campus_auth_controller.dart';
+
+class SecondFactorPage extends StatefulWidget {
+  const SecondFactorPage({
+    super.key,
+    required this.state,
+    required this.onSendCode,
+    required this.onComplete,
+    required this.onLogout,
+    this.onRetry,
+  });
+
+  final CampusAuthState state;
+  final Future<void> Function(String method) onSendCode;
+  final Future<void> Function(String method, String code) onComplete;
+  final VoidCallback onLogout;
+  final VoidCallback? onRetry;
+
+  @override
+  State<SecondFactorPage> createState() => _SecondFactorPageState();
+}
+
+class _SecondFactorPageState extends State<SecondFactorPage> {
+  late String? _selectedMethod;
+  late final TextEditingController _codeController;
+  String? _inputError;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedMethod = _firstMethod(widget.state.secondFactorMethods);
+    _codeController = TextEditingController();
+  }
+
+  @override
+  void didUpdateWidget(covariant SecondFactorPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final methods = widget.state.secondFactorMethods;
+    if (_selectedMethod == null || !methods.contains(_selectedMethod)) {
+      _selectedMethod = _firstMethod(methods);
+    }
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  String get _method => _selectedMethod ?? '';
+
+  Future<void> _complete() async {
+    if (_method.isEmpty) {
+      return;
+    }
+    final code = _codeController.text.trim();
+    if (code.isEmpty) {
+      setState(() => _inputError = '请输入验证码');
+      return;
+    }
+    setState(() => _inputError = null);
+    await widget.onComplete(_method, code);
+  }
+
+  Future<void> _sendCode() async {
+    if (_method.isEmpty) {
+      return;
+    }
+    setState(() => _inputError = null);
+    await widget.onSendCode(_method);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ThyouThemeExtension.of(context);
+    final methods = widget.state.secondFactorMethods;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+
+    return Scaffold(
+      backgroundColor: colors.canvas,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? ThyouSpacing.lg : ThyouSpacing.xxxl,
+            vertical: compact ? ThyouSpacing.lg : ThyouSpacing.xxl,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: ThyouSurface(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? ThyouSpacing.lg : ThyouSpacing.xxl,
+                  vertical: compact ? ThyouSpacing.xl : ThyouSpacing.xxl,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('完成二次验证', style: theme.textTheme.headlineMedium),
+                    const SizedBox(height: ThyouSpacing.xs),
+                    Text(
+                      widget.state.username == null
+                          ? '请选择验证方式继续'
+                          : '${widget.state.username} 需要额外验证',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (widget.state.maskedPhone != null) ...[
+                      const SizedBox(height: ThyouSpacing.xs),
+                      Text(
+                        '绑定手机：${widget.state.maskedPhone}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (widget.state.error != null) ...[
+                      const SizedBox(height: ThyouSpacing.lg),
+                      _SecondFactorMessage(message: widget.state.error!),
+                    ],
+                    if (_inputError case final message?) ...[
+                      const SizedBox(height: ThyouSpacing.md),
+                      _SecondFactorMessage(message: message),
+                    ],
+                    const SizedBox(height: ThyouSpacing.xl),
+                    if (methods.isEmpty)
+                      Text('当前没有可用的验证方式', style: theme.textTheme.bodyMedium)
+                    else ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: _selectedMethod,
+                        decoration: const InputDecoration(
+                          labelText: '验证方式',
+                          prefixIcon: Icon(Icons.devices_other_outlined),
+                        ),
+                        items: [
+                          for (final method in methods)
+                            DropdownMenuItem(
+                              value: method,
+                              child: Text(_methodLabel(method)),
+                            ),
+                        ],
+                        onChanged: widget.state.isBusy
+                            ? null
+                            : (value) =>
+                                  setState(() => _selectedMethod = value),
+                      ),
+                      const SizedBox(height: ThyouSpacing.md),
+                      if (_method != 'totp')
+                        SizedBox(
+                          width: double.infinity,
+                          child: FButton(
+                            variant: .outline,
+                            onPress: widget.state.isBusy || _method.isEmpty
+                                ? null
+                                : _sendCode,
+                            child: const Text('发送验证码'),
+                          ),
+                        ),
+                      const SizedBox(height: ThyouSpacing.md),
+                      TextField(
+                        controller: _codeController,
+                        enabled: !widget.state.isBusy,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _complete(),
+                        onChanged: (_) {
+                          if (_inputError != null) {
+                            setState(() => _inputError = null);
+                          }
+                        },
+                        decoration: const InputDecoration(
+                          labelText: '验证码',
+                          hintText: '输入收到的验证码',
+                          prefixIcon: Icon(Icons.password_outlined),
+                        ),
+                      ),
+                      const SizedBox(height: ThyouSpacing.xl),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FButton(
+                          onPress: widget.state.isBusy || _method.isEmpty
+                              ? null
+                              : _complete,
+                          size: .lg,
+                          child: widget.state.isBusy
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('完成验证'),
+                        ),
+                      ),
+                    ],
+                    if (methods.isEmpty && widget.onRetry != null) ...[
+                      const SizedBox(height: ThyouSpacing.md),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FButton(
+                          variant: .outline,
+                          onPress: widget.state.isBusy ? null : widget.onRetry,
+                          child: const Text('重新读取认证状态'),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: ThyouSpacing.md),
+                    Center(
+                      child: TextButton(
+                        onPressed: widget.state.isBusy ? null : widget.onLogout,
+                        child: const Text('返回登录'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _methodLabel(String method) {
+  return switch (method) {
+    'sms' || 'mobile' => '短信验证码',
+    'totp' => '验证器动态码',
+    'wechat' => '微信验证',
+    _ => '其他验证方式',
+  };
+}
+
+String? _firstMethod(List<String> methods) {
+  return methods.isEmpty ? null : methods.first;
+}
+
+class _SecondFactorMessage extends StatelessWidget {
+  const _SecondFactorMessage({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThyouThemeExtension.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: ThyouSpacing.md,
+        vertical: ThyouSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: colors.danger.withValues(alpha: 0.08),
+        borderRadius: ThyouRadius.medium,
+        border: Border.all(color: colors.danger.withValues(alpha: 0.2)),
+      ),
+      child: Text(
+        message,
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: colors.danger),
+      ),
+    );
+  }
+}

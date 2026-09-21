@@ -1,0 +1,680 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:thyou/data/service_catalog_repository.dart';
+import 'package:thyou/features/services/service_catalog_page.dart';
+import 'package:thyou/features/services/service_detail_page.dart';
+import 'package:thyou/features/services/service_models.dart';
+
+import 'overview_data.dart';
+import 'overview_theme.dart';
+import 'pages/overview_destination_pages.dart';
+import 'widgets/overview_cards.dart';
+import 'widgets/overview_components.dart';
+import 'widgets/overview_navigation.dart';
+import 'widgets/overview_states.dart';
+
+const _overviewStackBreakpoint = 840.0;
+const _overviewSidebarBreakpoint = 1100.0;
+
+class OverviewPage extends StatefulWidget {
+  const OverviewPage({
+    super.key,
+    this.data = const OverviewData(),
+    this.accountLabel,
+    this.cacheOnly = false,
+    this.sectionErrors,
+    this.onRetry,
+    this.onNotifications,
+    this.onSchedule,
+    this.onTodos,
+    this.onServices,
+    this.onServiceAction,
+    this.serviceCatalogRepository,
+    this.onLogout,
+    this.onRequestLogin,
+    this.schedulePageBuilder,
+    this.coursesPageBuilder,
+  });
+
+  final OverviewData data;
+  final String? accountLabel;
+  final bool cacheOnly;
+  final OverviewSectionErrors? sectionErrors;
+  final VoidCallback? onRetry;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onSchedule;
+  final VoidCallback? onTodos;
+  final VoidCallback? onServices;
+  final void Function(ServiceItem service, ServiceAction action)?
+  onServiceAction;
+  final ServiceCatalogRepository? serviceCatalogRepository;
+  final VoidCallback? onLogout;
+  final VoidCallback? onRequestLogin;
+  final WidgetBuilder? schedulePageBuilder;
+  final WidgetBuilder? coursesPageBuilder;
+
+  @override
+  State<OverviewPage> createState() => _OverviewPageState();
+}
+
+class _OverviewPageState extends State<OverviewPage>
+    with WidgetsBindingObserver {
+  int _selectedIndex = 0;
+  late List<bool> _todoCompletion;
+  late ServiceCatalogState _homepageServiceState;
+  var _serviceCatalogLoadGeneration = 0;
+  bool _wasBackgrounded = false;
+  DateTime? _lastForegroundRefresh;
+
+  static const _foregroundRefreshCooldown = Duration(seconds: 30);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _resetTodoCompletion();
+    _homepageServiceState = _initialServiceCatalogState();
+    if (widget.serviceCatalogRepository != null) {
+      _loadHomepageServiceCatalog();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _wasBackgrounded = true;
+      return;
+    }
+    if (state != AppLifecycleState.resumed || !_wasBackgrounded) return;
+    _wasBackgrounded = false;
+
+    final now = DateTime.now();
+    final previous = _lastForegroundRefresh;
+    if (previous != null &&
+        now.difference(previous) < _foregroundRefreshCooldown) {
+      return;
+    }
+    _lastForegroundRefresh = now;
+
+    // The callback is owned by the app boundary and ultimately calls the Rust
+    // overview reader.  This lifecycle hook never performs HTTP or handoff in
+    // Flutter.  The Rust reader decides whether a fresh cache can satisfy it,
+    // whether a stale value gets one bounded live refresh, or whether an
+    // explicit source error must remain visible.
+    widget.onRetry?.call();
+    if (widget.serviceCatalogRepository != null) {
+      unawaited(_loadHomepageServiceCatalog());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant OverviewPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.data != widget.data) {
+      _resetTodoCompletion();
+    }
+    if (oldWidget.serviceCatalogRepository != widget.serviceCatalogRepository) {
+      _serviceCatalogLoadGeneration++;
+      _homepageServiceState = _initialServiceCatalogState();
+      if (widget.serviceCatalogRepository != null) {
+        _loadHomepageServiceCatalog();
+      }
+    }
+  }
+
+  ServiceCatalogState _initialServiceCatalogState() {
+    return widget.serviceCatalogRepository == null
+        ? const ServiceCatalogState.error('服务目录未配置，无法确认可用能力')
+        : const ServiceCatalogState.loading();
+  }
+
+  Future<void> _loadHomepageServiceCatalog() async {
+    final repository = widget.serviceCatalogRepository;
+    if (repository == null) {
+      return;
+    }
+
+    final generation = ++_serviceCatalogLoadGeneration;
+    if (mounted) {
+      setState(
+        () => _homepageServiceState = const ServiceCatalogState.loading(),
+      );
+    }
+    try {
+      final services = await repository.load();
+      if (!mounted || generation != _serviceCatalogLoadGeneration) {
+        return;
+      }
+      setState(
+        () => _homepageServiceState = ServiceCatalogState.ready(services),
+      );
+    } on Object catch (error) {
+      if (!mounted || generation != _serviceCatalogLoadGeneration) {
+        return;
+      }
+      setState(
+        () => _homepageServiceState = ServiceCatalogState.error(
+          serviceCatalogErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  void _retryHomepageServices() {
+    widget.onRetry?.call();
+    if (widget.serviceCatalogRepository != null) {
+      _loadHomepageServiceCatalog();
+    }
+  }
+
+  void _resetTodoCompletion() {
+    _todoCompletion = [for (final item in widget.data.todos) item.isCompleted];
+  }
+
+  void _selectDestination(int index) {
+    if (_selectedIndex == index) {
+      return;
+    }
+    setState(() => _selectedIndex = index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sectionErrors = _effectiveSectionErrors();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showSidebar = constraints.maxWidth >= _overviewSidebarBreakpoint;
+        final visibleIndex =
+            _selectedIndex >= 0 && _selectedIndex < overviewDestinations.length
+            ? _selectedIndex
+            : 0;
+
+        return PopScope<void>(
+          canPop: visibleIndex == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && visibleIndex != 0) {
+              _selectDestination(0);
+            }
+          },
+          child: Semantics(
+            container: true,
+            namesRoute: true,
+            label: overviewDestinations[visibleIndex].label,
+            child: Scaffold(
+              backgroundColor: ThyouColors.background,
+              body: Row(
+                children: [
+                  if (showSidebar)
+                    OverviewSidebar(
+                      selectedIndex: visibleIndex,
+                      accountLabel: widget.accountLabel,
+                      onSelected: _selectDestination,
+                    ),
+                  Expanded(
+                    child: SafeArea(
+                      top: true,
+                      bottom: showSidebar,
+                      child: visibleIndex == 0
+                          ? _OverviewContent(
+                              data: widget.data,
+                              sectionErrors: sectionErrors,
+                              todoCompletion: _todoCompletion,
+                              // Todo completion has no Rust write capability.
+                              // Keep the checkbox read-only until such a
+                              // capability is exposed and verified.
+                              onTodoChanged: null,
+                              onRetry: widget.onRetry,
+                              onNotifications: widget.onNotifications,
+                              onSchedule:
+                                  widget.onSchedule ??
+                                  () => _selectDestination(1),
+                              onTodos: widget.onTodos,
+                              onServices:
+                                  widget.onServices ??
+                                  () => _selectDestination(3),
+                              catalogServiceState: _homepageServiceState,
+                              hasServiceCatalogRepository:
+                                  widget.serviceCatalogRepository != null,
+                              onCatalogServiceTap: (service) =>
+                                  _openServiceDetail(context, service),
+                              onServiceCatalogRetry: _retryHomepageServices,
+                              onLogout: widget.onLogout,
+                            )
+                          : _destinationPage(
+                              context,
+                              visibleIndex,
+                              sectionErrors,
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+              bottomNavigationBar: showSidebar
+                  ? null
+                  : OverviewBottomNavigation(
+                      selectedIndex: visibleIndex,
+                      onSelected: _selectDestination,
+                    ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  OverviewSectionErrors _effectiveSectionErrors() {
+    final supplied = widget.sectionErrors ?? widget.data.sectionErrors;
+    if (widget.data.isLoading || widget.data.source != OverviewSource.unknown) {
+      return supplied;
+    }
+
+    // The authenticated shell may stay mounted while the Rust overview
+    // request fails.  Its empty shell value is deliberately marked as
+    // unavailable here so empty lists cannot look like a successful response.
+    return OverviewSectionErrors(
+      courses: supplied.courses ?? '概览数据未确认',
+      schedule: supplied.schedule ?? '概览数据未确认',
+      todos: supplied.todos ?? '概览数据未确认',
+      services: supplied.services,
+      updates: supplied.updates,
+    );
+  }
+
+  Widget _destinationPage(
+    BuildContext context,
+    int index,
+    OverviewSectionErrors sectionErrors,
+  ) {
+    return switch (index) {
+      1 =>
+        widget.schedulePageBuilder?.call(context) ??
+            SchedulePage(
+              data: widget.data,
+              sectionErrors: sectionErrors,
+              onRetry: widget.onRetry,
+            ),
+      2 =>
+        widget.coursesPageBuilder?.call(context) ??
+            CoursesPage(
+              data: widget.data,
+              sectionErrors: sectionErrors,
+              onRetry: widget.onRetry,
+            ),
+      3 => ServiceCatalogPage(
+        state: _serviceCatalogState(sectionErrors),
+        repository: widget.serviceCatalogRepository,
+        onBack: () => _selectDestination(0),
+        onRetry: widget.onRetry,
+        onServiceTap: (service) {
+          _openServiceDetail(context, service);
+        },
+      ),
+      4 => SettingsPage(
+        data: widget.data,
+        accountLabel: widget.accountLabel,
+        onLogout: widget.onLogout,
+      ),
+      _ => _SectionPlaceholder(destination: overviewDestinations[index]),
+    };
+  }
+
+  ServiceCatalogState _serviceCatalogState(
+    OverviewSectionErrors sectionErrors,
+  ) {
+    if (widget.serviceCatalogRepository == null) {
+      return ServiceCatalogState.error(
+        sectionErrors.services ?? '服务目录未配置，无法确认可用能力',
+      );
+    }
+    if (widget.data.isLoading) {
+      return const ServiceCatalogState.loading();
+    }
+    final error = sectionErrors.services;
+    if (error != null) {
+      return ServiceCatalogState.error(error);
+    }
+    return const ServiceCatalogState.error('服务目录尚未加载');
+  }
+
+  void _openServiceDetail(BuildContext context, ServiceItem service) {
+    final serviceIsUsable =
+        service.status == ServiceStatus.available ||
+        service.status == ServiceStatus.degraded;
+    final requiresPrimaryAuthentication =
+        service.availability == 'requires_authentication' ||
+        service.resolvedStatusLabel == '需登录';
+    // A proven service can open its full workspace directly. A service that
+    // still needs the primary identity login keeps its detail action visible;
+    // service-session and second-factor flows use the workspace because that
+    // page owns the explicit connection and verification handoff.
+    if (widget.onServiceAction != null &&
+        (serviceIsUsable || !requiresPrimaryAuthentication)) {
+      widget.onServiceAction!(
+        service,
+        const ServiceAction(id: 'open_page', label: '打开功能'),
+      );
+      return;
+    }
+    final theme = FTheme.of(context);
+    final platform = FAdaptiveScope.of(context);
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (detailContext) => Semantics(
+          container: true,
+          namesRoute: true,
+          label: '${service.title}详情',
+          child: FTheme(
+            data: theme,
+            platform: platform,
+            child: ServiceDetailPage.fromService(
+              service: service,
+              onBack: () => Navigator.of(detailContext).maybePop(),
+              onAction: widget.onServiceAction == null
+                  ? null
+                  : (action) => widget.onServiceAction!(service, action),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OverviewContent extends StatelessWidget {
+  const _OverviewContent({
+    required this.data,
+    required this.sectionErrors,
+    required this.todoCompletion,
+    required this.onTodoChanged,
+    required this.onRetry,
+    required this.onNotifications,
+    required this.onSchedule,
+    required this.onTodos,
+    required this.onServices,
+    required this.catalogServiceState,
+    required this.hasServiceCatalogRepository,
+    required this.onCatalogServiceTap,
+    required this.onServiceCatalogRetry,
+    required this.onLogout,
+  });
+
+  final OverviewData data;
+  final OverviewSectionErrors sectionErrors;
+  final List<bool> todoCompletion;
+  final void Function(int index, bool value)? onTodoChanged;
+  final VoidCallback? onRetry;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onSchedule;
+  final VoidCallback? onTodos;
+  final VoidCallback? onServices;
+  final ServiceCatalogState catalogServiceState;
+  final bool hasServiceCatalogRepository;
+  final ValueChanged<ServiceItem>? onCatalogServiceTap;
+  final VoidCallback? onServiceCatalogRetry;
+  final VoidCallback? onLogout;
+
+  String? get _catalogErrorMessage {
+    final state = catalogServiceState;
+    return state is ServiceCatalogErrorState ? state.message : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrow = constraints.maxWidth < _overviewStackBreakpoint;
+        final horizontalPadding = narrow ? 20.0 : 36.0;
+
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            narrow ? 24 : 34,
+            horizontalPadding,
+            narrow ? 28 : 40,
+          ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: ThyouMetrics.pageMaxWidth,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _OverviewHeader(
+                      data: data,
+                      isLoading: data.isLoading,
+                      onNotifications: onNotifications,
+                      onLogout: onLogout,
+                    ),
+                    SizedBox(height: narrow ? 24 : 30),
+                    if (narrow)
+                      Column(
+                        children: [
+                          TodayCoursesCard(
+                            courses: data.courses,
+                            source: data.source,
+                            isLoading: data.isLoading,
+                            errorMessage: sectionErrors.schedule,
+                            onRetry: onRetry,
+                            onViewAll: onSchedule,
+                          ),
+                          const SizedBox(height: 16),
+                          TodoCard(
+                            items: data.todos,
+                            completed: todoCompletion,
+                            source: data.source,
+                            isLoading: data.isLoading,
+                            errorMessage: sectionErrors.todos,
+                            onRetry: onRetry,
+                            onChanged: onTodoChanged,
+                            onViewAll: onTodos,
+                          ),
+                        ],
+                      )
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 7,
+                            child: TodayCoursesCard(
+                              courses: data.courses,
+                              source: data.source,
+                              isLoading: data.isLoading,
+                              errorMessage: sectionErrors.schedule,
+                              onRetry: onRetry,
+                              onViewAll: onSchedule,
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(
+                            flex: 5,
+                            child: TodoCard(
+                              items: data.todos,
+                              completed: todoCompletion,
+                              source: data.source,
+                              isLoading: data.isLoading,
+                              errorMessage: sectionErrors.todos,
+                              onRetry: onRetry,
+                              onChanged: onTodoChanged,
+                              onViewAll: onTodos,
+                            ),
+                          ),
+                        ],
+                      ),
+                    SizedBox(height: narrow ? 26 : 30),
+                    CampusServicesSection(
+                      catalogServices:
+                          hasServiceCatalogRepository &&
+                              catalogServiceState is ServiceCatalogReadyState
+                          ? (catalogServiceState as ServiceCatalogReadyState)
+                                .services
+                          : null,
+                      isLoading:
+                          data.isLoading ||
+                          (hasServiceCatalogRepository &&
+                              catalogServiceState
+                                  is ServiceCatalogLoadingState),
+                      errorMessage:
+                          sectionErrors.services ??
+                          (hasServiceCatalogRepository
+                              ? _catalogErrorMessage
+                              : null),
+                      onRetry: onServiceCatalogRetry ?? onRetry,
+                      onCatalogServiceTap: onCatalogServiceTap,
+                      onViewAll: onServices,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _OverviewHeader extends StatelessWidget {
+  const _OverviewHeader({
+    required this.data,
+    required this.isLoading,
+    required this.onNotifications,
+    required this.onLogout,
+  });
+
+  final OverviewData data;
+  final bool isLoading;
+  final VoidCallback? onNotifications;
+  final VoidCallback? onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: isLoading
+              ? const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ThyouSkeletonBox(width: 112, height: 36),
+                    SizedBox(height: 12),
+                    ThyouSkeletonBox(width: 220, height: 16),
+                    SizedBox(height: 7),
+                    ThyouSkeletonBox(width: 132, height: 14),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('概览', style: Theme.of(context).textTheme.displaySmall),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${data.greeting}  ·  ${_formatToday(DateTime.now())}',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      data.semesterLabel,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(width: 16),
+        Row(
+          children: [
+            if (onNotifications != null)
+              IconButton(
+                tooltip: '通知',
+                onPressed: onNotifications,
+                style: IconButton.styleFrom(
+                  backgroundColor: ThyouColors.surface,
+                  foregroundColor: ThyouColors.muted,
+                  side: const BorderSide(color: ThyouColors.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.notifications_none_outlined, size: 20),
+              ),
+            if (onNotifications != null) const SizedBox(width: 10),
+            if (onLogout != null)
+              IconButton(
+                tooltip: '退出登录',
+                onPressed: onLogout,
+                style: IconButton.styleFrom(
+                  backgroundColor: ThyouColors.surface,
+                  foregroundColor: ThyouColors.muted,
+                  side: const BorderSide(color: ThyouColors.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.logout_outlined, size: 20),
+              ),
+            if (onLogout != null) const SizedBox(width: 10),
+            if (isLoading)
+              const ThyouSkeletonBox(width: 42, height: 42, radius: 21)
+            else
+              const CircleAvatar(
+                radius: 21,
+                backgroundColor: ThyouColors.primary,
+                child: Text(
+                  'Y',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionPlaceholder extends StatelessWidget {
+  const _SectionPlaceholder({required this.destination});
+
+  final OverviewDestination destination;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: ThyouSurface(
+            padding: const EdgeInsets.fromLTRB(28, 14, 28, 14),
+            child: ThyouEmptyState(
+              icon: destination.selectedIcon,
+              title: '${destination.label}还没有内容',
+              message: '稍后再来看看',
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatToday(DateTime date) {
+  const weekdays = <String>['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+  return '${date.month}月${date.day}日 · ${weekdays[date.weekday - 1]}';
+}

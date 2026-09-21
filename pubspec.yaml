@@ -1,0 +1,32 @@
+name: thyou
+description: "A cross-platform Tsinghua campus workspace powered by Flutter and Rust."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.4.3
+  flutter_rust_bridge: 2.13.0
+  freezed_annotation: ^3.1.0
+  forui: ^0.25.0
+  go_router: ^18.0.1
+  intl: ^0.20.2
+  thyou_core:
+    path: rust_builder
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  build_runner: ^2.10.4
+  freezed: ^3.2.3
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

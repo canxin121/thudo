@@ -1,0 +1,163 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thyou/features/services/widgets/service_action_views.dart';
+import 'package:thyou/state/service_action_state.dart';
+
+void main() {
+  test('recognizes the service-session errors returned by each adapter', () {
+    for (final message in const [
+      '网络自助服务会话未建立，请重试',
+      '校园网服务会话未建立，请先登录校园网',
+      '校园卡服务会话已过期，请重新建立',
+      'INFO 服务会话未建立，请先建立服务会话',
+      '统一认证自动续接需要交互认证，请完成当前验证',
+    ]) {
+      expect(isServiceSessionProblem(message), isTrue, reason: message);
+    }
+    expect(isServiceSessionProblem('服务会话结果未确认，请重试'), isFalse);
+    expect(isServiceSessionProblem('请求参数无效'), isFalse);
+  });
+
+  testWidgets('keeps the first real request in a visible loading state', (
+    tester,
+  ) async {
+    final result = Completer<int>();
+    await tester.pumpWidget(
+      _host(
+        ServiceActionDialog<int>(
+          title: '真实读取',
+          load: () => result.future,
+          contentBuilder: (_, value) => Text('结果 $value'),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(ServiceActionLoadingView), findsOneWidget);
+    expect(find.text('真实读取'), findsOneWidget);
+
+    result.complete(7);
+    await tester.pumpAndSettle();
+
+    expect(find.text('结果 7'), findsOneWidget);
+    expect(find.byType(ServiceActionLoadingView), findsNothing);
+  });
+
+  testWidgets('distinguishes an authenticated empty result from an error', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        ServiceActionDialog<List<int>>(
+          title: '真实列表',
+          load: () async => const <int>[],
+          isEmpty: (value) => value.isEmpty,
+          emptyTitle: '没有记录',
+          emptyMessage: '服务已确认没有记录',
+          contentBuilder: (_, value) => Text('不应显示 ${value.length}'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ServiceActionEmptyView), findsOneWidget);
+    expect(find.text('服务已确认没有记录'), findsOneWidget);
+    expect(find.textContaining('不应显示'), findsNothing);
+    expect(find.byType(ServiceActionErrorView), findsNothing);
+  });
+
+  testWidgets('shows a session-expired error and retries the same action', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _host(
+        ServiceActionDialog<int>(
+          title: '图书馆',
+          load: () async {
+            calls++;
+            if (calls == 1) {
+              throw StateError('图书馆服务会话已过期，请重新建立');
+            }
+            return 3;
+          },
+          errorMessage: (error) =>
+              error.toString().replaceFirst('Bad state: ', ''),
+          contentBuilder: (_, value) => Text('座位 $value'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(calls, 1);
+    expect(find.byType(ServiceActionErrorView), findsOneWidget);
+    expect(find.text('服务会话需要重新建立'), findsOneWidget);
+    expect(find.text('图书馆服务会话已过期，请重新建立'), findsOneWidget);
+
+    await tester.tap(find.text('重试').first);
+    await tester.pumpAndSettle();
+
+    expect(calls, 2);
+    expect(find.text('座位 3'), findsOneWidget);
+    expect(find.byType(ServiceActionErrorView), findsNothing);
+  });
+
+  testWidgets('offers the real session recovery callback', (tester) async {
+    var recoveryCalls = 0;
+    await tester.pumpWidget(
+      _host(
+        ServiceActionDialog<int>(
+          title: '图书馆',
+          load: () async => throw StateError('图书馆服务会话已过期，请重新建立'),
+          errorMessage: (error) =>
+              error.toString().replaceFirst('Bad state: ', ''),
+          onSessionExpired: () => recoveryCalls++,
+          contentBuilder: (_, value) => Text('座位 $value'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('重新建立会话'), findsOneWidget);
+    await tester.tap(find.text('重新建立会话'));
+    await tester.pumpAndSettle();
+
+    expect(recoveryCalls, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('keeps an explicit initial error until the user retries', (
+    tester,
+  ) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _host(
+        ServiceActionDialog<int>(
+          title: '服务会话',
+          initialMessage: '服务会话已过期，请重新建立',
+          load: () async {
+            calls += 1;
+            return 8;
+          },
+          contentBuilder: (_, value) => Text('结果 $value'),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(calls, 0);
+    expect(find.byType(ServiceActionErrorView), findsOneWidget);
+    expect(find.text('服务会话已过期，请重新建立'), findsOneWidget);
+
+    await tester.tap(find.text('重试').first);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.text('结果 8'), findsOneWidget);
+  });
+}
+
+Widget _host(Widget child) {
+  return MaterialApp(home: child);
+}

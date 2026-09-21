@@ -1,0 +1,375 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:thyou/features/overview/overview_data.dart';
+import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+
+typedef CampusOverviewLoader =
+    Future<campus_api.CampusOverviewFacadeDto> Function({required String date});
+
+class OverviewRepositoryException implements Exception {
+  const OverviewRepositoryException(this.reason);
+
+  final OverviewRepositoryFailure reason;
+
+  @override
+  String toString() => 'OverviewRepositoryException($reason)';
+}
+
+enum OverviewRepositoryFailure {
+  loaderNotConfigured,
+  sourceError,
+  missingOverview,
+  invalidSource,
+  invalidStatus,
+  invalidPayload,
+  dateMismatch,
+}
+
+class OverviewRepository {
+  const OverviewRepository({this.loader});
+
+  final CampusOverviewLoader? loader;
+
+  Future<OverviewData> load() async {
+    final loadPayload = loader;
+    if (loadPayload == null) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.loaderNotConfigured,
+      );
+    }
+    final requestedDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final payload = await loadPayload(date: requestedDate);
+    try {
+      return _fromFacade(payload, requestedDate: requestedDate);
+    } on OverviewRepositoryException {
+      rethrow;
+    } on Object {
+      // A malformed timestamp or record must remain an explicit repository
+      // failure. Letting a FormatException escape would make the controller's
+      // generic error path indistinguishable from a transport failure.
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+  }
+
+  OverviewData _fromFacade(
+    campus_api.CampusOverviewFacadeDto payload, {
+    required String requestedDate,
+  }) {
+    final source = switch (payload.source) {
+      'live' => OverviewSource.live,
+      'cache' => OverviewSource.cache,
+      // The legacy bridge exposes a deterministic demo endpoint.  It is not
+      // a source-backed application response and must never reach the real
+      // overview flow.
+      'demo' => throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidSource,
+      ),
+      _ => throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidSource,
+      ),
+    };
+    final freshness = switch (payload.status) {
+      'ready' => OverviewFreshness.ready,
+      'stale' => OverviewFreshness.stale,
+      'error' => throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.sourceError,
+      ),
+      _ => throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidStatus,
+      ),
+    };
+    if (source == OverviewSource.live && freshness != OverviewFreshness.ready) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidStatus,
+      );
+    }
+    if (payload.error != null) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.sourceError,
+      );
+    }
+    final overview = payload.overview;
+    if (overview == null) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.missingOverview,
+      );
+    }
+    if (payload.requestedDate != requestedDate ||
+        payload.requestedDate != overview.date) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.dateMismatch,
+      );
+    }
+
+    _validateOverview(overview);
+
+    return _fromRust(
+      overview,
+      source: source,
+      freshness: freshness,
+      sectionErrors: _sectionErrors(payload.sectionErrors),
+    );
+  }
+
+  void _validateOverview(campus_api.CampusOverviewDto payload) {
+    if (!_isIsoDate(payload.date) || payload.generatedAt.trim().isEmpty) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    if (!_isTimestamp(payload.generatedAt)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    if (payload.semester != null &&
+        !_isSafeText(payload.semester!.trim(), allowEmpty: false)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+
+    final scheduleIds = <String>{};
+    var courseScheduleCount = 0;
+    for (final item in payload.todaySchedule) {
+      _validateSchedule(item);
+      if (!scheduleIds.add(item.id.trim())) {
+        throw const OverviewRepositoryException(
+          OverviewRepositoryFailure.invalidPayload,
+        );
+      }
+      if (item.kind == 'course') {
+        courseScheduleCount++;
+      }
+    }
+    if (payload.courseCount < courseScheduleCount) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+
+    final todoIds = <String>{};
+    var openTodoCount = 0;
+    for (final item in payload.upcomingTodos) {
+      _validateTodo(item);
+      if (!todoIds.add(item.id.trim())) {
+        throw const OverviewRepositoryException(
+          OverviewRepositoryFailure.invalidPayload,
+        );
+      }
+      if (item.status == 'pending' || item.status == 'in_progress') {
+        openTodoCount++;
+      }
+    }
+    if (payload.pendingTodoCount < openTodoCount ||
+        payload.pendingTodoCount + payload.completedTodoCount <
+            payload.upcomingTodos.length) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+
+    final nextSchedule = payload.nextSchedule;
+    if (nextSchedule != null) {
+      _validateSchedule(nextSchedule);
+    }
+  }
+
+  void _validateSchedule(campus_api.CampusScheduleDto item) {
+    const kinds = {'course', 'exam', 'event', 'deadline', 'reminder'};
+    if (!_isSafeText(item.id) ||
+        !_isSafeText(item.title) ||
+        !kinds.contains(item.kind) ||
+        !_isTimestamp(item.startsAt)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    final endsAt = item.endsAt;
+    if (endsAt != null) {
+      final start = _parseTimestamp(item.startsAt);
+      final end = _parseTimestamp(endsAt);
+      if (start == null || end == null || end.isBefore(start)) {
+        throw const OverviewRepositoryException(
+          OverviewRepositoryFailure.invalidPayload,
+        );
+      }
+    }
+    if (item.location != null && !_isSafeText(item.location!)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    if (item.courseId != null && !_isSafeText(item.courseId!)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    if (item.description != null &&
+        !_isSafeText(item.description!.trim(), allowEmpty: true)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+  }
+
+  void _validateTodo(campus_api.CampusTodoDto item) {
+    const statuses = {'pending', 'in_progress'};
+    const priorities = {'low', 'normal', 'high', 'urgent'};
+    if (!_isSafeText(item.id) ||
+        !_isSafeText(item.title) ||
+        !statuses.contains(item.status) ||
+        !priorities.contains(item.priority) ||
+        !_isTimestamp(item.createdAt) ||
+        !_isTimestamp(item.updatedAt)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    final dueAt = item.dueAt;
+    if (dueAt != null && !_isTimestamp(dueAt)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    if (item.courseId != null && !_isSafeText(item.courseId!)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+    if (item.description != null &&
+        !_isSafeText(item.description!.trim(), allowEmpty: true)) {
+      throw const OverviewRepositoryException(
+        OverviewRepositoryFailure.invalidPayload,
+      );
+    }
+  }
+
+  bool _isIsoDate(String value) {
+    final trimmed = value.trim();
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(trimmed)) {
+      return false;
+    }
+    final parsed = DateTime.tryParse(trimmed);
+    return parsed != null && DateFormat('yyyy-MM-dd').format(parsed) == trimmed;
+  }
+
+  bool _isSafeText(String value, {bool allowEmpty = false}) {
+    final trimmed = value.trim();
+    return (allowEmpty || trimmed.isNotEmpty) &&
+        !value.contains(RegExp(r'[\u0000-\u001F\u007F]'));
+  }
+
+  bool _isTimestamp(String value) => _parseTimestamp(value) != null;
+
+  DateTime? _parseTimestamp(String value) {
+    final trimmed = value.trim();
+    if (!trimmed.contains('T') ||
+        !RegExp(r'(?:Z|[+-]\d{2}:?\d{2})$').hasMatch(trimmed)) {
+      return null;
+    }
+    return DateTime.tryParse(trimmed);
+  }
+
+  OverviewData _fromRust(
+    campus_api.CampusOverviewDto payload, {
+    required OverviewSource source,
+    required OverviewFreshness freshness,
+    OverviewSectionErrors sectionErrors = const OverviewSectionErrors(),
+  }) {
+    final schedule = payload.todaySchedule
+        .where((item) => item.kind == 'course')
+        .map(_courseFromSchedule)
+        .toList(growable: false);
+    final todos = payload.upcomingTodos
+        .map(_todoFromRust)
+        .toList(growable: false);
+    final semester = payload.semester;
+    return OverviewData(
+      greeting: '早上好，同学',
+      semesterLabel: semester == null ? '校园生活 · 今日' : _semesterLabel(semester),
+      source: source,
+      freshness: freshness,
+      courses: schedule,
+      todos: todos,
+      sectionErrors: sectionErrors,
+    );
+  }
+
+  OverviewSectionErrors _sectionErrors(
+    campus_api.CampusOverviewSectionErrorsDto? payload,
+  ) {
+    if (payload == null) {
+      return const OverviewSectionErrors();
+    }
+    return OverviewSectionErrors(
+      courses: _sectionError(payload.courses),
+      schedule: _sectionError(payload.schedule),
+      todos: _sectionError(payload.todos),
+      services: _sectionError(payload.services),
+      updates: _sectionError(payload.updates),
+    );
+  }
+
+  String? _sectionError(String? code) {
+    return code == null ? null : '请稍后再试';
+  }
+
+  Course _courseFromSchedule(campus_api.CampusScheduleDto item) {
+    final start = DateTime.parse(item.startsAt).toLocal();
+    final end = item.endsAt == null
+        ? start.add(const Duration(minutes: 95))
+        : DateTime.parse(item.endsAt!).toLocal();
+    return Course(
+      startTime: DateFormat('HH:mm').format(start),
+      endTime: DateFormat('HH:mm').format(end),
+      title: item.title,
+      location: item.location ?? '待确认地点',
+      accent: _courseAccent(item.title),
+      isCurrent: _isCurrent(start, end),
+    );
+  }
+
+  TodoItem _todoFromRust(campus_api.CampusTodoDto item) {
+    final dueAt = item.dueAt;
+    return TodoItem(
+      title: item.title,
+      dueLabel: dueAt == null
+          ? '未设置截止时间'
+          : DateFormat('今天 HH:mm').format(DateTime.parse(dueAt).toLocal()),
+      isCompleted: item.status == 'completed' || item.status == 'archived',
+    );
+  }
+
+  bool _isCurrent(DateTime start, DateTime end) {
+    final now = DateTime.now();
+    return !now.isBefore(start) && now.isBefore(end);
+  }
+
+  String _semesterLabel(String semester) {
+    final parts = semester.split('-');
+    if (parts.length != 2) {
+      return semester;
+    }
+    final season = switch (parts[1]) {
+      'spring' => '春季学期',
+      'fall' => '秋季学期',
+      _ => parts[1],
+    };
+    return '${parts[0]} · $season';
+  }
+
+  static const _courseAccents = [
+    Color(0xFF2D8D72),
+    Color(0xFF3C6EA8),
+    Color(0xFFB77724),
+    Color(0xFF7164A6),
+  ];
+
+  Color _courseAccent(String title) {
+    final hash = title.runes.fold<int>(0, (value, rune) => value + rune);
+    return _courseAccents[hash % _courseAccents.length];
+  }
+}

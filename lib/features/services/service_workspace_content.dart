@@ -1,0 +1,1608 @@
+part of '../../app.dart';
+
+Widget _buildCampusWorkspace(
+  WidgetRef ref,
+  String serviceId, {
+  ServiceItem? initialService,
+  String? initialFeature,
+  bool embedded = false,
+}) => ServiceWorkspacePage(
+  serviceId: serviceId,
+  initialService: initialService,
+  initialFeature: initialFeature,
+  embedded: embedded,
+  loadCatalog: () => ref.read(serviceCatalogRepositoryProvider).load(),
+  connect: (service) => _connectWorkspace(ref, service),
+  buildFeature: (context, service, feature, recover, changed) =>
+      _WorkspaceRuntime(
+        future: ref.read(campusRuntimeProvider.future),
+        builder: (gateway) => _workspaceFeature(
+          context,
+          gateway,
+          service,
+          feature,
+          recover,
+          changed,
+        ),
+      ),
+);
+
+Future<void> _openCampusWorkspace(
+  WidgetRef ref,
+  String serviceId, {
+  ServiceItem? initialService,
+  String? initialFeature,
+}) async {
+  final navigator = ThyouApp._navigatorKey.currentState;
+  if (navigator == null) return;
+  await navigator.push<void>(
+    MaterialPageRoute<void>(
+      settings: RouteSettings(
+        name: '/services/$serviceId/${initialFeature ?? ''}',
+      ),
+      builder: (_) => _buildCampusWorkspace(
+        ref,
+        serviceId,
+        initialService: initialService,
+        initialFeature: initialFeature,
+      ),
+    ),
+  );
+}
+
+Future<void> _connectWorkspace(WidgetRef ref, ServiceItem service) async {
+  final context = ThyouApp._navigatorKey.currentContext;
+  if (context == null) return;
+  final gateway = await ref.read(campusRuntimeProvider.future);
+  if (!context.mounted) return;
+  if (service.id == 'tunet') {
+    await const ThyouApp()._showTunetLoginDialog(context, ref);
+    return;
+  }
+  if (service.id == 'usereg') {
+    await const ThyouApp()._showUseregLoginDialog(context, ref);
+    return;
+  }
+  final initial = await gateway.status();
+  if (!context.mounted) return;
+  if (initial.state != 'authenticated' &&
+      initial.state != 'requires_second_factor') {
+    if (initial.state == 'expired' && initial.username != null) {
+      const ThyouApp()._returnToCacheShell(ref, initial);
+      return;
+    }
+    const ThyouApp()._returnToAuthenticationFlow(ref);
+    return;
+  }
+  Object? connectionError;
+  if (initial.state != 'requires_second_factor') {
+    try {
+      if (gateway is! CampusServiceSessionRuntimeGateway) {
+        throw UnsupportedError('当前 runtime 没有服务会话能力');
+      }
+      await (gateway as CampusServiceSessionRuntimeGateway)
+          .establishServiceSession(service: service.id);
+    } on Object catch (error) {
+      connectionError = error;
+    }
+  }
+  final status = await gateway.status();
+  if (!context.mounted) return;
+  if (status.state == 'expired' && status.username != null) {
+    const ThyouApp()._returnToCacheShell(ref, status);
+    return;
+  }
+  if (status.state == 'requires_second_factor') {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/services/verification'),
+        builder: (_) => _WorkspaceVerificationPage(
+          gateway: gateway,
+          initial: status,
+          onLogout: () => ref.read(campusAuthProvider.notifier).logout(),
+          onRestart: () => const ThyouApp()._returnToAuthenticationFlow(ref),
+        ),
+      ),
+    );
+  } else if (connectionError != null) {
+    throw StateError(runtimeErrorMessage(connectionError));
+  }
+  ref.invalidate(serviceCatalogRepositoryProvider);
+  final actual = await ref.read(serviceCatalogRepositoryProvider).load();
+  final updated = actual.where((item) => item.id == service.id).firstOrNull;
+  if (updated == null ||
+      (updated.status != ServiceStatus.available &&
+          updated.status != ServiceStatus.degraded)) {
+    throw StateError('服务会话结果未确认');
+  }
+  // The shell overview is a separate cache-backed projection. Refresh it
+  // after a confirmed handoff so the home surface can expose the newly
+  // available service without making the workspace replay its reader.
+  ref.invalidate(overviewProvider);
+}
+
+class _WorkspaceVerificationPage extends StatefulWidget {
+  const _WorkspaceVerificationPage({
+    required this.gateway,
+    required this.initial,
+    required this.onLogout,
+    required this.onRestart,
+  });
+  final CampusRuntimeGateway gateway;
+  final CampusRuntimeStatus initial;
+  final Future<void> Function() onLogout;
+  final VoidCallback onRestart;
+  @override
+  State<_WorkspaceVerificationPage> createState() =>
+      _WorkspaceVerificationPageState();
+}
+
+class _WorkspaceVerificationPageState
+    extends State<_WorkspaceVerificationPage> {
+  late CampusRuntimeStatus _status = widget.initial;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _operate(
+    Future<CampusRuntimeStatus> Function() operation,
+  ) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final status = await operation();
+      if (!mounted) return;
+      setState(() => _status = status);
+      if (status.state == 'authenticated') Navigator.of(context).pop();
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = runtimeErrorMessage(error));
+      try {
+        final status = await widget.gateway.status();
+        if (mounted) setState(() => _status = status);
+      } on Object {
+        /* Keep the explicit error; never invent a success. */
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('服务验证')),
+    body:
+        _status.state != 'requires_second_factor' &&
+            _status.state != 'authenticated'
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.lock_clock_outlined, size: 48),
+                  const SizedBox(height: 16),
+                  Text(
+                    _error ?? '本次验证已经结束，请重新登录后继续。',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: widget.onRestart,
+                    child: const Text('返回登录'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : SecondFactorPage(
+            state: CampusAuthState.fromStatus(
+              _status,
+            ).copyWith(isBusy: _busy, error: _error),
+            onSendCode: (method) => _operate(
+              () => widget.gateway.sendSecondFactorCode(method: method),
+            ),
+            onComplete: (method, code) => _operate(
+              () => widget.gateway.completeSecondFactor(
+                method: method,
+                verificationCode: code,
+              ),
+            ),
+            onRetry: () => unawaited(_operate(widget.gateway.status)),
+            onLogout: () async {
+              await widget.onLogout();
+              if (context.mounted) {
+                Navigator.of(context).popUntil((route) => route.isFirst);
+              }
+            },
+          ),
+  );
+}
+
+class _WorkspaceRuntime extends StatelessWidget {
+  const _WorkspaceRuntime({required this.future, required this.builder});
+  final Future<CampusRuntimeGateway> future;
+  final Widget Function(CampusRuntimeGateway gateway) builder;
+  @override
+  Widget build(BuildContext context) => FutureBuilder<CampusRuntimeGateway>(
+    future: future,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return ServiceActionErrorView(
+          message: runtimeErrorMessage(snapshot.error!),
+          onRetry: () => Navigator.of(context).maybePop(),
+        );
+      }
+      if (!snapshot.hasData) return const ServiceActionLoadingView();
+      return builder(snapshot.requireData);
+    },
+  );
+}
+
+Widget _workspaceFeature(
+  BuildContext context,
+  CampusRuntimeGateway gateway,
+  ServiceItem service,
+  ServiceFeature feature,
+  VoidCallback recover,
+  VoidCallback changed,
+) {
+  final key = feature.key;
+  void error(Object _) => changed();
+  if (service.id == 'learn' &&
+      key == 'read_schedule' &&
+      gateway is SemesterScheduleRuntimeGateway) {
+    return _WorkspaceSchedule(gateway: gateway, recover: recover);
+  }
+  if (service.id == 'learn' && gateway is LearnAnnouncementsRuntimeGateway) {
+    if (key == 'read_courses') {
+      return ServiceActionDialog<LearnCourseList>(
+        title: '我的课程',
+        load: () async {
+          final learn = gateway as LearnAnnouncementsRuntimeGateway;
+          final payload = learn is LearnCourseListRuntimeGateway
+              ? await (learn as LearnCourseListRuntimeGateway)
+                    .loadLearnCourseList()
+              : learnCourseListFromLegacy(await learn.loadLearnCourses());
+          return validateLearnCourseList(payload);
+        },
+        errorMessage: _serviceActionErrorMessage,
+        onError: error,
+        onSessionExpired: recover,
+        contentBuilder: (_, payload) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _WorkspaceProvenanceNotice(
+              source: payload.source,
+              status: payload.status,
+              prefix: '课程列表',
+              generatedAt: payload.generatedAt,
+              error: payload.error,
+            ),
+            Expanded(
+              child: payload.courses.isEmpty
+                  ? const ServiceActionEmptyView(
+                      title: '当前学期没有课程',
+                      message: '网络学堂已确认当前学期没有可显示的课程',
+                    )
+                  : _WorkspaceCourses(
+                      courses: payload.courses,
+                      onOpen: (course) => showServicePage<void>(
+                        context: context,
+                        builder: (_) => LearnAnnouncementsDialog(
+                          gatewayFuture: Future.value(
+                            gateway as LearnAnnouncementsRuntimeGateway,
+                          ),
+                          initialCourseId: course.courseId,
+                          onSessionExpired: recover,
+                          onRequestError: error,
+                        ),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (key == 'read_announcements') {
+      return LearnAnnouncementsDialog(
+        gatewayFuture: Future.value(
+          gateway as LearnAnnouncementsRuntimeGateway,
+        ),
+        onSessionExpired: recover,
+        onRequestError: error,
+      );
+    }
+  }
+  if (service.id == 'registrar' && gateway is RegistrarRuntimeGateway) {
+    final repository = RegistrarReadRepository(
+      gateway: gateway as RegistrarRuntimeGateway,
+    );
+    if (key == 'read_grades') {
+      return ServiceActionDialog<RegistrarGradeReport>(
+        title: '成绩查询',
+        load: repository.loadGrades,
+        errorMessage: registrarErrorMessage,
+        onError: error,
+        onSessionExpired: recover,
+        contentBuilder: (context, report) => report.courses.isEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _WorkspaceProvenanceNotice(
+                    source: report.source ?? 'live',
+                    status: report.status ?? 'ready',
+                    prefix: '成绩',
+                    generatedAt: report.generatedAt,
+                    error: report.error,
+                  ),
+                  const Expanded(
+                    child: ServiceActionEmptyView(
+                      title: '暂无成绩记录',
+                      message: '教务页面已确认当前账户没有可显示的成绩',
+                    ),
+                  ),
+                ],
+              )
+            : _WorkspaceGrades(report: report),
+      );
+    }
+    if (key == 'read_exams') {
+      return RegistrarExamsActionDialog(
+        repository: repository,
+        onSessionExpired: recover,
+        onError: error,
+      );
+    }
+  }
+  if (service.id == 'info' && gateway is InfoNewsRuntimeGateway) {
+    return _InfoNewsDialog(
+      gatewayFuture: Future.value(gateway as InfoNewsRuntimeGateway),
+      onSessionExpired: recover,
+      onRequestError: error,
+    );
+  }
+  if (service.id == 'classroom' && gateway is ClassroomRuntimeGateway) {
+    return _ClassroomDialog(
+      runtimeFuture: Future.value(gateway as ClassroomRuntimeGateway),
+      onSessionChanged: changed,
+      onSessionExpired: recover,
+    );
+  }
+  if (service.id == 'library' && gateway is CampusReadRuntimeGateway) {
+    if (key == 'read_library_seats') {
+      return _LibrarySeatDialog(
+        runtimeFuture: Future.value(gateway as CampusReadRuntimeGateway),
+        onSessionChanged: changed,
+        onSessionExpired: recover,
+      );
+    }
+    if (key == 'read_library_socket_status') {
+      return _LibrarySocketStatusDialog(
+        runtimeFuture: Future.value(gateway as CampusReadRuntimeGateway),
+        onSessionChanged: changed,
+        onSessionExpired: recover,
+      );
+    }
+    if (key == 'read_library_areas') {
+      final sourceAware = gateway is LibraryDirectoryResultRuntimeGateway
+          ? gateway as LibraryDirectoryResultRuntimeGateway
+          : null;
+      if (sourceAware != null) {
+        return ServiceActionDialog<LibraryAreaTreeResult>(
+          title: '场馆与区域',
+          load: () async => validateLibraryAreaTreeResult(
+            await sourceAware.loadLibraryAreaTreeResult(),
+          ),
+          // Do not route a source-aware empty payload through the generic
+          // empty state: that would hide cache/stale provenance and make an
+          // outage-backed empty directory look like a current live result.
+          errorMessage: _serviceActionErrorMessage,
+          onError: error,
+          onSessionExpired: recover,
+          contentBuilder: (context, result) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _WorkspaceProvenanceNotice(
+                source: result.source,
+                status: result.status,
+                prefix: '区域目录',
+                generatedAt: result.generatedAt,
+                error: result.error,
+              ),
+              Expanded(
+                child: result.areas.isEmpty
+                    ? const ServiceActionEmptyView(
+                        title: '当前没有开放区域',
+                        message: '图书馆服务已确认当前没有可显示的开放区域',
+                      )
+                    : ListView(
+                        children: [
+                          for (final area in result.areas)
+                            _WorkspaceArea(area: area),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        );
+      }
+      return ServiceActionDialog<LibraryAreaTree>(
+        title: '场馆与区域',
+        load: (gateway as CampusReadRuntimeGateway).loadLibraryAreaTree,
+        isEmpty: (tree) => tree.areas.isEmpty,
+        emptyTitle: '当前没有开放区域',
+        errorMessage: _serviceActionErrorMessage,
+        onError: error,
+        onSessionExpired: recover,
+        contentBuilder: (_, tree) => ListView(
+          children: [for (final area in tree.areas) _WorkspaceArea(area: area)],
+        ),
+      );
+    }
+  }
+  if (service.id == 'campus_card' && gateway is CampusReadRuntimeGateway) {
+    if (key == 'read_card_transactions') {
+      return _WorkspaceCardTransactions(
+        gateway: gateway as CampusReadRuntimeGateway,
+        recover: recover,
+        changed: changed,
+      );
+    }
+    final legacy = gateway as CampusReadRuntimeGateway;
+    final sourceAware = gateway is CampusCardAccountResultRuntimeGateway
+        ? gateway as CampusCardAccountResultRuntimeGateway
+        : null;
+    if (sourceAware != null) {
+      return ServiceActionDialog<CampusCardAccountResult>(
+        title: '我的校园卡',
+        load: () async => validateCampusCardAccountResult(
+          await sourceAware.loadCampusCardAccountResult(),
+        ),
+        errorMessage: _serviceActionErrorMessage,
+        onError: error,
+        onSessionExpired: recover,
+        contentBuilder: (_, result) =>
+            _WorkspaceCampusCardAccount(result: result),
+      );
+    }
+    return ServiceActionDialog<CampusCardAccount>(
+      title: '我的校园卡',
+      load: legacy.loadCampusCardAccount,
+      errorMessage: _serviceActionErrorMessage,
+      onError: error,
+      onSessionExpired: recover,
+      contentBuilder: (_, account) => _WorkspaceFacts(
+        headline: _formatCents(account.balanceCents),
+        caption: '账户余额',
+        statusLabel: account.cardStatus,
+        supportingLabel: account.validUntil.trim().isEmpty
+            ? null
+            : '有效期至 ${account.validUntil.trim()}',
+        facts: {
+          '持卡人': account.displayName,
+          '院系': account.departmentName,
+          '日限额': _formatCents(account.dailyLimitCents),
+          '单笔限额': _formatCents(account.oneTimeLimitCents),
+          '开卡日期': account.effectiveAt,
+          '有效期': account.validUntil,
+          '最近交易': account.lastTransactionAt,
+        },
+      ),
+    );
+  }
+  if (service.id == 'electricity' && gateway is ElectricityRuntimeGateway) {
+    if (key == 'read_electricity_remainder') {
+      return ServiceActionDialog<_ElectricityRemainderDisplay>(
+        title: '宿舍电费',
+        load: () async {
+          final legacy = gateway as ElectricityRuntimeGateway;
+          final sourceAware =
+              gateway is ElectricityRemainderResultRuntimeGateway
+              ? gateway as ElectricityRemainderResultRuntimeGateway
+              : null;
+          if (sourceAware != null) {
+            final result = validateElectricityRemainderResult(
+              await sourceAware.loadElectricityRemainderResult(),
+            );
+            return _ElectricityRemainderDisplay(
+              remainder: ElectricityRemainder(
+                remainder: result.remainder,
+                updateTime: result.updateTime,
+              ),
+              source: result.source,
+              status: result.status,
+              generatedAt: result.generatedAt,
+              error: result.error,
+            );
+          }
+          return _ElectricityRemainderDisplay(
+            remainder: await legacy.loadElectricityRemainder(),
+          );
+        },
+        errorMessage: _serviceActionErrorMessage,
+        onError: error,
+        onSessionExpired: recover,
+        contentBuilder: (_, data) => _WorkspaceElectricityRemainder(
+          remainder: data.remainder,
+          source: data.source,
+          status: data.status,
+          generatedAt: data.generatedAt,
+          error: data.error,
+        ),
+      );
+    }
+    if (gateway is ElectricityPaymentHistoryResultRuntimeGateway) {
+      final sourceAware =
+          gateway as ElectricityPaymentHistoryResultRuntimeGateway;
+      return ServiceActionDialog<ElectricityPaymentHistoryResult>(
+        title: '缴费记录',
+        load: () async => validateElectricityPaymentHistoryResult(
+          await sourceAware.loadElectricityPaymentHistoryResult(),
+        ),
+        errorMessage: _serviceActionErrorMessage,
+        onError: error,
+        onSessionExpired: recover,
+        contentBuilder: (_, data) => _WorkspaceElectricityHistory(
+          history: ElectricityPaymentHistory(
+            records: data.records,
+            empty: data.empty,
+          ),
+          source: data.source,
+          status: data.status,
+          generatedAt: data.generatedAt,
+          error: data.error,
+        ),
+      );
+    }
+    return ServiceActionDialog<ElectricityPaymentHistory>(
+      title: '缴费记录',
+      load:
+          (gateway as ElectricityRuntimeGateway).loadElectricityPaymentHistory,
+      isEmpty: (data) => data.empty && data.records.isEmpty,
+      emptyTitle: '暂无缴费记录',
+      errorMessage: _serviceActionErrorMessage,
+      onError: error,
+      onSessionExpired: recover,
+      contentBuilder: (_, data) => _WorkspaceElectricityHistory(history: data),
+    );
+  }
+  if (gateway is NetworkRuntimeGateway) {
+    if (service.id == 'tunet') {
+      return _TunetStatusDialog(
+        runtimeFuture: Future.value(gateway as NetworkRuntimeGateway),
+        allowDisconnect: service.capabilities.contains('disconnect_network'),
+        onChanged: changed,
+        onSessionExpired: recover,
+      );
+    }
+    if (service.id == 'usereg') {
+      if (key == 'manage_online_devices') {
+        return _UseregDevicesDialog(
+          runtimeFuture: Future.value(gateway as NetworkRuntimeGateway),
+          onChanged: changed,
+          onSessionExpired: recover,
+        );
+      }
+      if (key == 'read_network_balance') {
+        return ServiceActionDialog<UseregBalance>(
+          title: '用量与余额',
+          load: (gateway as NetworkRuntimeGateway).loadUseregBalance,
+          errorMessage: _serviceActionErrorMessage,
+          onError: error,
+          onSessionExpired: recover,
+          contentBuilder: (_, data) => _WorkspaceFacts(
+            headline: data.accountBalance,
+            caption: '网络账户余额',
+            supportingLabel: data.settlementDate.trim().isEmpty
+                ? null
+                : '下次结算 ${data.settlementDate.trim()}',
+            facts: {
+              '套餐': data.productName,
+              '已用流量': data.usedBytes,
+              '已用时长': data.usedSeconds,
+              '结算日期': data.settlementDate,
+            },
+          ),
+        );
+      }
+      return ServiceActionDialog<UseregAccount>(
+        title: '网络账户',
+        load: (gateway as NetworkRuntimeGateway).loadUseregAccount,
+        errorMessage: _serviceActionErrorMessage,
+        onError: error,
+        onSessionExpired: recover,
+        contentBuilder: (_, data) => _WorkspaceFacts(
+          headline: data.username,
+          caption: _displayWireStatus(data.status),
+          statusLabel: _displayWireStatus(data.status),
+          supportingLabel: data.location.trim().isEmpty
+              ? null
+              : data.location.trim(),
+          facts: {
+            '姓名': data.realName,
+            '用户组': data.userGroup,
+            '允许设备数': '${data.allowedDevices}',
+            '邮箱': data.contactEmail,
+            '电话': data.contactPhone,
+            '位置': data.location,
+          },
+        ),
+      );
+    }
+  }
+  return const ServiceActionEmptyView(
+    title: '此功能暂未开放',
+    message: '当前没有可用的数据入口，请稍后再试。',
+  );
+}
+
+class _WorkspaceFacts extends StatelessWidget {
+  const _WorkspaceFacts({
+    required this.headline,
+    required this.caption,
+    required this.facts,
+    this.statusLabel,
+    this.supportingLabel,
+  });
+  final String headline;
+  final String caption;
+  final Map<String, String?> facts;
+  final String? statusLabel;
+  final String? supportingLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 12),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      caption,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  if (statusLabel?.trim().isNotEmpty == true) ...[
+                    const SizedBox(width: 8),
+                    _WorkspaceStatusPill(
+                      label: _displayWireStatus(statusLabel!.trim()),
+                      positive: _isPositiveStatus(statusLabel!),
+                      warning: !_isPositiveStatus(statusLabel!),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 5),
+              SelectableText(
+                headline,
+                style: theme.textTheme.displaySmall?.copyWith(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (supportingLabel?.trim().isNotEmpty == true) ...[
+                const SizedBox(height: 4),
+                Text(
+                  supportingLabel!.trim(),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 860
+                ? 3
+                : constraints.maxWidth >= 520
+                ? 2
+                : 1;
+            final gap = 10.0;
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final fact in facts.entries)
+                  SizedBox(
+                    width: width,
+                    child: _FactTile(label: fact.key, value: fact.value),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _WorkspaceCampusCardAccount extends StatelessWidget {
+  const _WorkspaceCampusCardAccount({required this.result});
+
+  final CampusCardAccountResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final account = result.account;
+    final generatedAt = result.generatedAt.trim();
+    final cacheError = result.error?.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WorkspaceProvenanceNotice(
+          source: result.source,
+          status: result.status,
+          prefix: '校园卡余额',
+          generatedAt: generatedAt,
+          error: result.status.trim() == 'stale' ? cacheError : null,
+        ),
+        Expanded(
+          child: _WorkspaceFacts(
+            headline: _formatCents(account.balanceCents),
+            caption: '账户余额',
+            statusLabel: account.cardStatus,
+            supportingLabel: account.validUntil.trim().isEmpty
+                ? null
+                : '有效期至 ${account.validUntil.trim()}',
+            facts: {
+              '持卡人': account.displayName,
+              '院系': account.departmentName,
+              '日限额': _formatCents(account.dailyLimitCents),
+              '单笔限额': _formatCents(account.oneTimeLimitCents),
+              '开卡日期': account.effectiveAt,
+              '有效期': account.validUntil,
+              '最近交易': account.lastTransactionAt,
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+bool _isPositiveStatus(String value) {
+  final normalized = value.trim().toLowerCase();
+  return normalized.isNotEmpty &&
+      (normalized.contains('正常') ||
+          normalized.contains('有效') ||
+          normalized.contains('已更新') ||
+          normalized.contains('已确认') ||
+          normalized.contains('在线') ||
+          normalized.contains('success') ||
+          normalized.contains('verified') ||
+          normalized.contains('positive') ||
+          normalized.contains('active'));
+}
+
+class _FactTile extends StatelessWidget {
+  const _FactTile({required this.label, required this.value});
+
+  final String label;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = value?.trim();
+    return ThyouSurface(
+      tone: ThyouSurfaceTone.subtle,
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            text == null || text.isEmpty ? '未提供' : text,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceArea extends StatefulWidget {
+  const _WorkspaceArea({required this.area});
+  final LibraryArea area;
+
+  @override
+  State<_WorkspaceArea> createState() => _WorkspaceAreaState();
+}
+
+class _WorkspaceAreaState extends State<_WorkspaceArea> {
+  late bool _expanded = widget.area.childAreas.isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final area = widget.area;
+    final available = area.availableCount?.toInt();
+    final total = area.totalCount?.toInt();
+    final children = area.childAreas;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: ThyouSurface(
+        padding: EdgeInsets.zero,
+        child: Column(
+          children: [
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: children.isEmpty
+                    ? null
+                    : () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _WorkspaceAvailabilitySummary(
+                          label: area.name,
+                          available: available,
+                          total: total,
+                          icon: children.isEmpty
+                              ? Icons.menu_book_outlined
+                              : Icons.local_library_outlined,
+                        ),
+                      ),
+                      if (children.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        AnimatedRotation(
+                          turns: _expanded ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_expanded && children.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                padding: const EdgeInsets.only(left: 12, top: 12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      color: theme.colorScheme.tertiary.withValues(alpha: 0.3),
+                      width: 2,
+                    ),
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    for (final child in children) _WorkspaceArea(area: child),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkspaceCourses extends StatefulWidget {
+  const _WorkspaceCourses({required this.courses, required this.onOpen});
+  final List<LearnCourse> courses;
+  final void Function(LearnCourse)? onOpen;
+  @override
+  State<_WorkspaceCourses> createState() => _WorkspaceCoursesState();
+}
+
+class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final courses = widget.courses
+        .where(
+          (course) =>
+              '${course.title} ${course.courseCode ?? ''} ${course.instructor ?? ''}'
+                  .toLowerCase()
+                  .contains(_query.toLowerCase()),
+        )
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const ValueKey('course-search'),
+                onChanged: (value) => setState(() => _query = value),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: '搜索课程、课程号或教师',
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: ThyouRadius.pillRadius,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                child: Text(
+                  '${courses.length}/${widget.courses.length}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          _query.trim().isEmpty
+              ? '本学期课程 · 点击课程查看公告'
+              : '匹配到 ${courses.length} 门课程',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: courses.isEmpty
+              ? const Center(child: Text('没有匹配的课程'))
+              : LayoutBuilder(
+                  builder: (context, constraints) => GridView.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: constraints.maxWidth >= 1050
+                          ? 3
+                          : constraints.maxWidth >= 660
+                          ? 2
+                          : 1,
+                      mainAxisExtent: 188,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 14,
+                    ),
+                    itemCount: courses.length,
+                    itemBuilder: (_, index) {
+                      final course = courses[index];
+                      final accent = <Color>[
+                        scheme.primary,
+                        scheme.secondary,
+                        scheme.tertiary,
+                      ][course.courseId.hashCode.abs() % 3];
+                      return ThyouSurface(
+                        onTap: widget.onOpen == null
+                            ? null
+                            : () => widget.onOpen!(course),
+                        padding: const EdgeInsets.fromLTRB(17, 16, 17, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 4,
+                                  height: 30,
+                                  decoration: BoxDecoration(
+                                    color: accent,
+                                    borderRadius: ThyouRadius.pillRadius,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    course.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_outward_rounded,
+                                  size: 17,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
+                            if (course.courseCode?.trim().isNotEmpty == true)
+                              _CourseMetaLine(
+                                icon: Icons.tag_outlined,
+                                text: course.courseCode!,
+                              ),
+                            if (course.instructor?.trim().isNotEmpty == true)
+                              _CourseMetaLine(
+                                icon: Icons.person_outline,
+                                text: course.instructor!,
+                              ),
+                            if (course.semester?.trim().isNotEmpty == true)
+                              _CourseMetaLine(
+                                icon: Icons.calendar_today_outlined,
+                                text: course.semester!,
+                              ),
+                            const SizedBox(height: 8),
+                            if (widget.onOpen != null)
+                              Text(
+                                '查看课程公告',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: accent,
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CourseMetaLine extends StatelessWidget {
+  const _CourseMetaLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 14,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceGrades extends StatefulWidget {
+  const _WorkspaceGrades({required this.report});
+  final RegistrarGradeReport report;
+  @override
+  State<_WorkspaceGrades> createState() => _WorkspaceGradesState();
+}
+
+class _WorkspaceGradesState extends State<_WorkspaceGrades> {
+  String _query = '';
+  String? _semester;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final stageLabel = widget.report.stage.trim() == 'graduate' ? '研究生' : '本科生';
+    final semesters =
+        widget.report.courses.map((row) => row.semester).toSet().toList()
+          ..sort();
+    final rows = widget.report.courses
+        .where(
+          (row) =>
+              (_semester == null || row.semester == _semester) &&
+              row.courseName.toLowerCase().contains(_query.toLowerCase()),
+        )
+        .toList();
+    final graded = rows.where((row) => row.gradePoint != null).toList();
+    final average = graded.isEmpty
+        ? null
+        : graded.map((row) => row.gradePoint!).reduce((a, b) => a + b) /
+              graded.length;
+    final credits = rows.fold<double>(0, (sum, row) => sum + row.credit);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.report.source != null && widget.report.status != null)
+          _WorkspaceProvenanceNotice(
+            source: widget.report.source!,
+            status: widget.report.status!,
+            prefix: '成绩',
+            generatedAt: widget.report.generatedAt,
+            error: widget.report.error,
+          ),
+        Row(
+          children: [
+            Icon(Icons.school_outlined, size: 18, color: scheme.primary),
+            const SizedBox(width: 7),
+            Text(
+              '$stageLabel成绩',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '${widget.report.courses.length} 门课程',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            SizedBox(
+              width: 260,
+              child: TextField(
+                key: const ValueKey('grade-search'),
+                onChanged: (v) => setState(() => _query = v),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: '搜索课程成绩',
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 240,
+              child: DropdownButtonFormField<String>(
+                initialValue: _semester,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '学期'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('全部学期')),
+                  for (final value in semesters)
+                    DropdownMenuItem(value: value, child: Text(value)),
+                ],
+                onChanged: (v) => setState(() => _semester = v),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _GradeMetric(
+              label: '已显示课程',
+              value: '${rows.length}',
+              icon: Icons.menu_book_outlined,
+            ),
+            _GradeMetric(
+              label: '学分',
+              value: credits.toStringAsFixed(1),
+              icon: Icons.workspace_premium_outlined,
+            ),
+            _GradeMetric(
+              label: '平均绩点',
+              value: average == null ? '—' : average.toStringAsFixed(2),
+              icon: Icons.insights_outlined,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          '${rows.length} 门课程 · ${_semester ?? '全部学期'}',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: rows.isEmpty
+              ? const Center(child: Text('没有匹配的成绩'))
+              : ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) {
+                    final row = rows[i];
+                    final color = _gradeColor(context, row.grade);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: ThyouSurface(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: Row(
+                          children: [
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.13),
+                                borderRadius: ThyouRadius.medium,
+                              ),
+                              child: SizedBox(
+                                width: 58,
+                                height: 52,
+                                child: Center(
+                                  child: Text(
+                                    row.grade,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      color: color,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    row.courseName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    '${row.semester} · ${_formatCredit(row.credit)} 学分 · 绩点 ${row.gradePoint?.toStringAsFixed(2) ?? '—'}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GradeMetric extends StatelessWidget {
+  const _GradeMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: ThyouRadius.medium,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: scheme.primary),
+            const SizedBox(width: 9),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: Theme.of(context).textTheme.labelSmall),
+                const SizedBox(height: 2),
+                Text(value, style: Theme.of(context).textTheme.titleMedium),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _formatCredit(double credit) {
+  return credit == credit.roundToDouble()
+      ? credit.toInt().toString()
+      : credit.toStringAsFixed(1);
+}
+
+Color _gradeColor(BuildContext context, String grade) {
+  final scheme = Theme.of(context).colorScheme;
+  final normalized = grade.trim().toUpperCase();
+  if (normalized == 'F' || normalized == 'D' || normalized == 'W') {
+    return scheme.error;
+  }
+  if (normalized == 'A+' || normalized == 'A') return scheme.primary;
+  if (normalized == 'P' || normalized == 'EX') {
+    return ThyouThemeExtension.of(context).success;
+  }
+  return scheme.tertiary;
+}
+
+class _WorkspaceCardTransactions extends StatefulWidget {
+  const _WorkspaceCardTransactions({
+    required this.gateway,
+    required this.recover,
+    required this.changed,
+  });
+  final CampusReadRuntimeGateway gateway;
+  final VoidCallback recover;
+  final VoidCallback changed;
+  @override
+  State<_WorkspaceCardTransactions> createState() =>
+      _WorkspaceCardTransactionsState();
+}
+
+class _WorkspaceCardTransactionsState
+    extends State<_WorkspaceCardTransactions> {
+  late DateTime _end = DateUtils.dateOnly(
+    DateTime.now().toUtc().add(const Duration(hours: 8)),
+  );
+  late DateTime _start = _end.subtract(const Duration(days: 6));
+  int _revision = 0;
+  String? _inputError;
+  Future<void> _chooseRange() async {
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200),
+      initialDateRange: DateTimeRange(start: _start, end: _end),
+      helpText: '选择交易日期（最多31天）',
+    );
+    if (!mounted || range == null) return;
+    if (range.end.difference(range.start).inDays > 30) {
+      setState(() => _inputError = '单次最多查询31天，请缩小日期范围。');
+      return;
+    }
+    setState(() {
+      _start = range.start;
+      _end = range.end;
+      _revision++;
+      _inputError = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final startDate = _dateText(_start);
+    final endDate = _dateText(_end);
+    final sourceAware =
+        widget.gateway is CampusCardTransactionsResultRuntimeGateway
+        ? widget.gateway as CampusCardTransactionsResultRuntimeGateway
+        : null;
+    final dialog = sourceAware == null
+        ? ServiceActionDialog<CampusCardTransactionReport>(
+            key: ValueKey('card-transactions-$_revision'),
+            title: '交易明细',
+            load: () => widget.gateway.loadCampusCardTransactions(
+              startDate: startDate,
+              endDate: endDate,
+            ),
+            isEmpty: (r) => r.transactions.isEmpty,
+            emptyTitle: '该日期范围没有交易',
+            errorMessage: _serviceActionErrorMessage,
+            onError: (_) => widget.changed(),
+            onSessionExpired: widget.recover,
+            contentBuilder: (_, report) =>
+                _WorkspaceTransactionReport(report: report),
+          )
+        : ServiceActionDialog<CampusCardTransactionsResult>(
+            key: ValueKey('card-transactions-$_revision'),
+            title: '交易明细',
+            load: () async => validateCampusCardTransactionsResult(
+              await sourceAware.loadCampusCardTransactionsResult(
+                startDate: startDate,
+                endDate: endDate,
+              ),
+              startDate: startDate,
+              endDate: endDate,
+            ),
+            errorMessage: _serviceActionErrorMessage,
+            onError: (_) => widget.changed(),
+            onSessionExpired: widget.recover,
+            contentBuilder: (_, result) => _WorkspaceTransactionReport(
+              report: CampusCardTransactionReport(
+                transactions: result.transactions,
+              ),
+              source: result.source,
+              status: result.status,
+              generatedAt: result.generatedAt,
+              error: result.error,
+            ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('card-date-range'),
+                onPressed: _chooseRange,
+                icon: const Icon(Icons.date_range),
+                label: Text('$startDate 至 $endDate'),
+              ),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _start = _end.subtract(const Duration(days: 29));
+                    _revision++;
+                    _inputError = null;
+                  });
+                },
+                child: const Text('最近30天'),
+              ),
+              if (_inputError != null)
+                Text(
+                  _inputError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+        Expanded(child: dialog),
+      ],
+    );
+  }
+}
+
+class _WorkspaceSchedule extends StatelessWidget {
+  const _WorkspaceSchedule({required this.gateway, required this.recover});
+
+  final CampusRuntimeGateway gateway;
+  final VoidCallback recover;
+
+  @override
+  Widget build(BuildContext context) {
+    if (gateway case final SemesterScheduleRuntimeGateway schedule) {
+      return SemesterSchedulePage(gateway: schedule, onSessionExpired: recover);
+    }
+    return const Center(child: Text('学期课表暂时无法使用，请更新应用后重试'));
+  }
+}
+
+Widget _buildScheduleWorkspace(WidgetRef ref, {bool embedded = false}) =>
+    Scaffold(
+      appBar: AppBar(
+        title: const Text('课表'),
+        automaticallyImplyLeading: !embedded,
+      ),
+      body: ServicePageScope(
+        child: _WorkspaceRuntime(
+          future: ref.read(campusRuntimeProvider.future),
+          builder: (gateway) => _WorkspaceSchedule(
+            gateway: gateway,
+            recover: () => unawaited(_openCampusWorkspace(ref, 'registrar')),
+          ),
+        ),
+      ),
+    );
+
+Future<void> _openTodosWorkspace(WidgetRef ref) async {
+  final context = ThyouApp._navigatorKey.currentContext;
+  if (context == null) return;
+  await showServicePage<void>(
+    context: context,
+    builder: (_) => ServiceActionDialog<OverviewData>(
+      title: '待办事项',
+      load: () => ref.read(overviewRepositoryProvider).load(),
+      errorMessage: _serviceActionErrorMessage,
+      contentBuilder: (_, data) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _WorkspaceMetricStrip(
+            items: [
+              _WorkspaceMetricData(
+                label: '待办总数',
+                value: '${data.todos.length}',
+                icon: Icons.checklist_outlined,
+              ),
+              _WorkspaceMetricData(
+                label: '未完成',
+                value:
+                    '${data.todos.where((item) => !item.isCompleted).length}',
+                icon: Icons.pending_actions_outlined,
+                accent: Theme.of(context).colorScheme.tertiary,
+              ),
+              _WorkspaceMetricData(
+                label: '已完成',
+                value: '${data.todos.where((item) => item.isCompleted).length}',
+                icon: Icons.task_alt_outlined,
+                accent: ThyouThemeExtension.of(context).success,
+              ),
+            ],
+          ),
+          if (data.sectionErrors.todos != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(data.sectionErrors.todos!),
+            ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: data.todos.isEmpty
+                ? Center(
+                    child: Text(
+                      data.sectionErrors.todos == null
+                          ? '当前没有待办事项'
+                          : '待办读取未完成，请刷新',
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: data.todos.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 9),
+                    itemBuilder: (_, i) {
+                      final item = data.todos[i];
+                      return _WorkspaceRecordCard(
+                        icon: item.isCompleted
+                            ? Icons.check_circle_outline
+                            : Icons.pending_actions_outlined,
+                        title: item.title,
+                        subtitle: item.dueLabel,
+                        trailing: item.isCompleted ? '已完成' : '待处理',
+                        trailingColor: item.isCompleted
+                            ? ThyouThemeExtension.of(context).success
+                            : Theme.of(context).colorScheme.tertiary,
+                        badge: _WorkspaceStatusPill(
+                          label: item.isCompleted ? '已完成' : '待处理',
+                          positive: item.isCompleted,
+                          warning: !item.isCompleted,
+                          icon: item.isCompleted
+                              ? Icons.check_circle_outline
+                              : Icons.schedule_outlined,
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
