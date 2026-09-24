@@ -2,6 +2,7 @@
 """Build and enter the Rust verifier. Explicit env credentials go only to Rust,
 never to Cargo, compiler helpers, reports, argv or a persistence file."""
 from pathlib import Path
+from tsinghua_kit_source import rust_root
 import fcntl
 import hashlib
 import json
@@ -12,16 +13,17 @@ import termios
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / 'build/macos/Build/Intermediates.noindex/Pods.build/Debug/thyou_core.build'
+TARGET = ROOT / 'build/macos/Build/Intermediates.noindex/Pods.build/Debug/tsinghua_kit.build'
 STATE = ROOT / '.local/backend-check-build'
 
 def source_revision() -> str:
     """Fingerprint compiled Rust and embedded source-owned JSON policies."""
     digest = hashlib.sha256()
-    inputs = sorted(path for path in (ROOT/'rust/src').rglob('*')
+    source = rust_root()
+    inputs = sorted(path for path in (source/'src').rglob('*')
                     if path.is_file() and path.suffix in {'.rs', '.json'})
-    for path in inputs + [ROOT/'rust/Cargo.toml', ROOT/'rust/Cargo.lock']:
-        digest.update(str(path.relative_to(ROOT)).encode())
+    for path in inputs + [source/'Cargo.toml', source/'Cargo.lock']:
+        digest.update(str(path.relative_to(source.parent)).encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -73,8 +75,9 @@ def main() -> int:
             print('已有后端验收构建正在进行；未启动新进程。', file=sys.stderr)
             return 2
         host = next(line[6:] for line in subprocess.check_output(['rustc', '-vV'], text=True).splitlines() if line.startswith('host: '))
-        command = ['cargo', 'build', '--offline', '--locked', '--manifest-path', str(ROOT/'rust/Cargo.toml'),
-                   '--bin', 'thyou-check', '--features', 'terminal-check', '--target', host, '--target-dir', str(TARGET)]
+        manifest = rust_root() / 'Cargo.toml'
+        command = ['cargo', 'build', '--offline', '--locked', '--manifest-path', str(manifest),
+                   '--bin', 'tsinghua-kit-check', '--features', 'terminal-check', '--target', host, '--target-dir', str(TARGET)]
         print('检查并构建当前版本的 Rust 验收程序（不会在构建时登录）…', flush=True)
         revision = source_revision()
         environment = os.environ.copy()
@@ -92,7 +95,7 @@ def main() -> int:
         if build_only:
             print('构建完成；未登录或发起真实请求。')
             return 0
-    binary = TARGET / host / 'debug' / ('thyou-check.exe' if os.name == 'nt' else 'thyou-check')
+    binary = TARGET / host / 'debug' / ('tsinghua-kit-check.exe' if os.name == 'nt' else 'tsinghua-kit-check')
     env = runtime_environment(os.environ, runtime_credentials)
     runtime_credentials.clear()
     # Rust owns all prompts and credentials directly on the inherited TTY.
@@ -129,6 +132,6 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         print('\n用户中止；没有自动重试。', file=sys.stderr)
         raise SystemExit(130)
-    except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
+    except (OSError, ValueError, RuntimeError, StopIteration, subprocess.SubprocessError):
         print('验收启动器安全停止；请检查构建日志。', file=sys.stderr)
         raise SystemExit(2)

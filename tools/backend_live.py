@@ -2,7 +2,7 @@
 """Single-process fresh-login backend verification; never exports credentials.
 
 Use --status to inspect the sanitized ledger without compiling or logging in.
-Real requests are paced by Rust CampusHttpTransport (at least three seconds).
+Real requests pass through Rust CampusHttpTransport and its shared request gate.
 """
 from __future__ import annotations
 
@@ -12,12 +12,13 @@ import getpass
 import json
 import os
 from pathlib import Path
+from tsinghua_kit_source import rust_root
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".local/backend-live-fresh"
-TARGET = ROOT / "build/macos/Build/Intermediates.noindex/Pods.build/Debug/thyou_core.build"
+TARGET = ROOT / "build/macos/Build/Intermediates.noindex/Pods.build/Debug/tsinghua_kit.build"
 CASES = (
     "identity_session", "portal_bootstrap", "learn_courses", "learn_todos", "info_news",
     "registrar_schedule", "registrar_grades", "registrar_exams", "library_area_tree",
@@ -78,19 +79,21 @@ def main() -> int:
             return 0
         selected = pending_cases(ledger, args.case)
         if args.plan:
+            interval = os.environ.get("THYOU_REQUEST_INTERVAL_MS")
+            interval_ms = int(interval) if interval and interval.isdigit() else None
             print(json.dumps({"scope": "basic_read_smoke_not_full_function_acceptance",
                               "pending": selected,
                               "skipped_passed": [case for case in (args.case or CASES)
                                                  if case not in selected],
                               "fresh_login_required": bool(selected),
-                              "request_interval_ms": 3000,
+                              "request_interval_ms": interval_ms,
                               "automatic_second_factor": False}, indent=2))
             return 0
         if not selected:
             print("All selected cases already passed; no login or requests started.")
             return 0
         build = subprocess.run([
-            "cargo", "build", "--offline", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
+            "cargo", "build", "--offline", "--locked", "--manifest-path", str(rust_root() / "Cargo.toml"),
             "--example", "backend_live", "--target", "aarch64-apple-darwin", "--target-dir", str(TARGET),
         ], cwd=ROOT, text=True, capture_output=True, timeout=1200)
         (STATE / "build.log").write_text(build.stdout + build.stderr)
@@ -112,7 +115,6 @@ def main() -> int:
             print("Credentials missing or invalid; no requests performed.", file=sys.stderr)
             return 2
         env = os.environ.copy()
-        env["THYOU_REQUEST_INTERVAL_MS"] = str(max(3000, int(env.get("THYOU_REQUEST_INTERVAL_MS", "3000"))))
         binary = TARGET / "aarch64-apple-darwin/debug/examples/backend_live"
         command = [str(binary), str(ledger_path), ",".join(selected), args.device_cache_path]
         if args.send_wechat_once:
@@ -143,6 +145,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         print("Backend verifier stopped safely; no automatic retry.", file=sys.stderr)
         raise SystemExit(2)

@@ -50,5 +50,10 @@ app.*.map.json
 # intentionally kept outside version control.
 /.local/
 
+# Rust sources and the local Flutter FFI builder are now supplied by the
+# pinned TsinghuaKit Git dependency. Keep stale pre-extraction build caches out.
+/rust/
+/rust_builder/
+
 # Editor/tool temporary files
 *.tmp

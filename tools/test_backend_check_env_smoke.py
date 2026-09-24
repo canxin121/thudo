@@ -12,7 +12,7 @@ class EnvironmentExecutableTests(unittest.TestCase):
     def setUpClass(cls):
         result=json.loads((ROOT/'.local/backend-check-build/build-result.json').read_text())
         if result['returncode']!=0:raise RuntimeError('Current verifier was not built')
-        cls.binary=ROOT/'build/macos/Build/Intermediates.noindex/Pods.build/Debug/thyou_core.build'/result['target']/'debug/thyou-check'
+        cls.binary=ROOT/'build/macos/Build/Intermediates.noindex/Pods.build/Debug/tsinghua_kit.build'/result['target']/'debug/tsinghua-kit-check'
 
     def invoke(self, args, credentials=None):
         env=os.environ.copy()

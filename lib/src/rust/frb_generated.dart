@@ -77,8 +77,8 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
-        stem: 'thyou_core',
-        ioDirectory: 'rust/target/release/',
+        stem: 'tsinghua_kit',
+        ioDirectory: '.local/tsinghua-kit-source/rust/target/release/',
         webPrefix: 'pkg/',
         wasmBindgenName: 'wasm_bindgen',
       );

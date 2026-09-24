@@ -58,7 +58,7 @@ class PerformanceExecutableTests(unittest.TestCase):
         path=ROOT/'.local/backend-check-build/build-result.json'
         data=json.loads(path.read_text())
         if data['returncode'] != 0: raise RuntimeError('Build the current verifier first')
-        cls.binary=ROOT/'build/macos/Build/Intermediates.noindex/Pods.build/Debug/thyou_core.build'/data['target']/'debug/thyou-check'
+        cls.binary=ROOT/'build/macos/Build/Intermediates.noindex/Pods.build/Debug/tsinghua_kit.build'/data['target']/'debug/tsinghua-kit-check'
 
     def invoke(self,*args):
         env=os.environ.copy()

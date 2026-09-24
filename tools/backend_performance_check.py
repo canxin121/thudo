@@ -15,24 +15,26 @@ import re
 import subprocess
 import sys
 import unittest
+from tsinghua_kit_source import rust_root
 
 ROOT=Path(__file__).resolve().parents[1]
 STATE=ROOT/'.local/backend-performance-regression'
 MODULES={
-    'rust/src/telemetry_timing_tests.rs':'telemetry::timing::tests',
-    'rust/src/api/cli_timing_tests.rs':'api::runtime::cli_validation::timing_tests',
-    'rust/src/request_gate.rs':'request_gate::tests',
-    'rust/src/request_gate_latency_tests.rs':'request_gate::latency_tests',
-    'rust/src/api/cli_latency_tests.rs':'api::runtime::cli_validation::latency_tests',
-    'rust/src/telemetry_request_audit_tests.rs':'telemetry::request_audit_tests',
-    'rust/src/learn_todos_request_audit_tests.rs':'learn_todos::request_audit_tests',
-    'rust/src/api/cli_request_audit_tests.rs':'api::runtime::cli_validation::request_audit_tests',
-    'rust/src/api/runtime_reference_recovery_tests.rs':'api::runtime::session_reuse_tests::reference_recovery_tests',
+    'telemetry_timing_tests.rs':'telemetry::timing::tests',
+    'api/cli_timing_tests.rs':'api::runtime::cli_validation::timing_tests',
+    'request_gate.rs':'request_gate::tests',
+    'request_gate_latency_tests.rs':'request_gate::latency_tests',
+    'api/cli_latency_tests.rs':'api::runtime::cli_validation::latency_tests',
+    'telemetry_request_audit_tests.rs':'telemetry::request_audit_tests',
+    'learn_todos_request_audit_tests.rs':'learn_todos::request_audit_tests',
+    'api/cli_request_audit_tests.rs':'api::runtime::cli_validation::request_audit_tests',
+    'api/runtime_reference_recovery_tests.rs':'api::runtime::session_reuse_tests::reference_recovery_tests',
 }
 
 def native_cases():
+    source = rust_root() / "src"
     return sorted(f'{module}::{name}' for file,module in MODULES.items()
-                  for name in re.findall(r'\bfn\s+(backend_repair_(?:perf|latency|request_audit)_\w+)\s*\(', (ROOT/file).read_text()))
+                  for name in re.findall(r'\bfn\s+(backend_repair_(?:perf|latency|request_audit)_\w+)\s*\(', (source/file).read_text()))
 
 def flatten(suite):
     for item in suite:
@@ -47,7 +49,7 @@ def main():
     scopes.add_argument('--rust-only',action='store_true');scopes.add_argument('--python-only',action='store_true')
     args=parser.parse_args()
     for key in ('THYOU_USERNAME','THYOU_PASSWORD'): os.environ.pop(key,None)
-    native=native_cases()
+    native=[] if args.status else native_cases()
     spec=importlib.util.spec_from_file_location('test_backend_performance',ROOT/'tools/test_backend_performance.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     tests=list(flatten(unittest.defaultTestLoader.loadTestsFromModule(module)))
@@ -55,6 +57,8 @@ def main():
     ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else {'cases':{}}
     backend_path=ROOT/'.local/backend-regression/results.json'
     backend=json.loads(backend_path.read_text()).get('cases',{}) if backend_path.exists() else {}
+    if args.status:
+        native=sorted(case for case in backend if re.search(r'::backend_repair_(?:perf|latency|request_audit)_',case))
     if args.plan or args.status:
         payload={'scope':'offline_fixtures_only','native':{case:backend.get(case,{}).get('status','new') for case in native},
                  'python':{test.id():ledger['cases'].get(test.id(),{}).get('status','new') for test in tests}}

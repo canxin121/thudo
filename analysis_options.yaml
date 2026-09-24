@@ -1,6 +1,5 @@
 analyzer:
   exclude:
-    - rust_builder/cargokit/**
     - build/**
 
 include: package:flutter_lints/flutter.yaml

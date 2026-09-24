@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from tsinghua_kit_source import rust_root
 import re
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".local/backend-regression"
-TARGET = ROOT / "build/macos/Build/Intermediates.noindex/Pods.build/Debug/thyou_core.build"
+TARGET = ROOT / "build/macos/Build/Intermediates.noindex/Pods.build/Debug/tsinghua_kit.build"
 
 
 def utc_now() -> str:
@@ -46,10 +47,11 @@ def atomic_json(path: Path, data: dict) -> None:
 
 def source_revision() -> str:
     digest = hashlib.sha256()
-    inputs = sorted(path for path in (ROOT / "rust/src").rglob("*")
+    source = rust_root()
+    inputs = sorted(path for path in (source / "src").rglob("*")
                     if path.is_file() and path.suffix in {".rs", ".json"})
-    for path in inputs + [ROOT / "rust/Cargo.toml", ROOT / "rust/Cargo.lock"]:
-        digest.update(str(path.relative_to(ROOT)).encode())
+    for path in inputs + [source / "Cargo.toml", source / "Cargo.lock"]:
+        digest.update(str(path.relative_to(source.parent)).encode())
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -67,7 +69,7 @@ def main() -> int:
         parser.error("--current is restricted to the explicitly selected offline lifecycle group")
     if args.plan:
         if args.group != "lifecycle": parser.error("--plan requires --group lifecycle")
-        source = (ROOT / "rust/src/api/runtime_session_reuse_tests.rs").read_text()
+        source = (rust_root() / "src/api/runtime_session_reuse_tests.rs").read_text()
         for name in sorted(set(re.findall(r"fn (backend_repair_lifecycle_[a-z_]+)\(", source))):
             print("api::runtime::session_reuse_tests::" + name)
         return 0
@@ -103,7 +105,8 @@ def main() -> int:
                 print(json.dumps(ledger, indent=2, ensure_ascii=False))
             return 0
 
-        command = ["cargo", "test", "--offline", "--locked", "--manifest-path", str(ROOT / "rust/Cargo.toml"),
+        manifest = rust_root() / "Cargo.toml"
+        command = ["cargo", "test", "--offline", "--locked", "--manifest-path", str(manifest),
                    "--lib", "--no-run", "--message-format=json", "--target", "aarch64-apple-darwin",
                    "--target-dir", str(TARGET)]
         print("Compiling backend regression binary (no tests executed during compilation).", flush=True)

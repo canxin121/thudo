@@ -10,39 +10,14 @@ THYou 是面向清华校园生活的跨平台工作台。Flutter 负责界面与
 lib/
   core/                 自制设计系统、主题令牌和响应式组件
   features/             按业务能力组织的 Flutter 页面
-  features/auth/        登录和二次认证页面
   state/                Riverpod 异步状态与 repository 注入边界
   data/                 Flutter 视图模型 repository 和 Rust runtime wrapper
   src/rust/             flutter_rust_bridge 生成的 Dart 绑定
-rust/
-  src/domain.rs         课程、日程、待办和概览模型
-  src/protocol.rs       跨服务会话、票据、角色和学段模型
-  src/identity.rs       统一认证 profile 与二次认证 wire 模型
-  src/identity_client.rs 统一认证请求计划、页面证据和失效页分类
-  src/identity_session.rs 统一认证 Cookie 登录、二次认证、信任设备与 session handoff
-  src/learn.rs          网络学堂学生/教师路由 profile
-  src/learn_client.rs   网络学堂 CSRF、课程 JSON 和 HTTP 200 失效页映射
-  src/learn_session.rs 统一认证 ticket 到网络学堂 roaming 的 session handoff
-  src/registrar.rs      教务本科/研究生路由与 28 天课表分块
-  src/registrar_client.rs ALL_ZHJW、教务登录和课表 JSONP client
-  src/registrar_session.rs Learn → Registrar ticket handoff 与 session proof
-  src/campus_live.rs    网络学堂/教务 live 数据源组合和领域映射
-  src/info.rs           INFO 服务跳转请求与 opaque WebVPN URL
-  src/info_client.rs    INFO 请求执行与 HTTP 200 登录页分类
-  src/usereg.rs         USEREG 验证码、登录、设备和认证表单 profile
-  src/usereg_client.rs  USEREG 请求执行、CSRF 提取和响应分类
-  src/tunet.rs          TUNet auth4/auth6 profile 与响应解码边界
-  src/tunet_client.rs   TUNet 请求执行、challenge/status 和 digest 边界
-  src/service_catalog.rs Rust 服务目录、能力元数据和安全可用性状态
-  src/identity_execution.rs 统一认证 Cookie transport 执行边界
-  src/session.rs        按服务隔离的 session state machine 与脱敏快照
-  src/cache.rs          带 schema/service envelope 的原子 JSON 缓存
-  src/services.rs       可替换的数据源 trait 与内存实现
-  src/transport.rs      Cookie-aware HTTP、表单、JSON 和 JSONP transport
-  src/api/              面向 Flutter 的窄桥接 API
-rust_builder/           Cargokit 跨平台构建插件
-docs/                   协议、许可证和架构记录
+tools/                  后端只读验收、回归及 public Rust 源码定位器
+docs/                   协议和架构记录
 ```
+
+Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit)。App 通过 `pubspec.yaml` 固定依赖版本；业务协议实现不再复制在本仓库。
 
 ## 本地开发
 
@@ -50,11 +25,14 @@ docs/                   协议、许可证和架构记录
 
 ```bash
 flutter pub get
+python3 tools/tsinghua_kit_source.py
 cargo install --locked flutter_rust_bridge_codegen@2.13.0
 flutter_rust_bridge_codegen generate
-cargo fmt --manifest-path rust/Cargo.toml --all
+cargo fmt --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --all -- --check
 flutter run -d macos
 ```
+
+`tools/tsinghua_kit_source.py` 按 `pubspec.lock` 的精确 Git revision 准备 Rust 源码到忽略目录 `.local/tsinghua-kit-source`。`flutter_rust_bridge.yaml` 从该 checkout 生成绑定。升级 TsinghuaKit 时先更新 Flutter Git 依赖并运行 `flutter pub get`，再重新生成 bridge。
 
 当前 macOS debug 构建和运行已在本机验证。Android 根工程使用 Flutter 3.44.4 对应的 AGP 9.0.1、Gradle 9.1.0 和 Kotlin 2.3.20；Rust plugin module 已对齐到 AGP 9.0.1 和 Java 17。Android debug APK 已在 NDK `28.2.13676358` 和四个 Android Rust target（armv7、arm64、x86_64、i686）上验证。构建时请让 Gradle 使用 JDK 17 或其他受当前 Gradle 支持的版本；本机的 Java 26 会导致 Gradle 报 `Unsupported class file major version 70`。
 
@@ -65,12 +43,12 @@ JAVA_HOME=/path/to/jdk-17 flutter build apk --debug
 Rust 层可以独立验证：
 
 ```bash
-cargo fmt --manifest-path rust/Cargo.toml --all -- --check
-cargo test --manifest-path rust/Cargo.toml --locked --all-targets
-cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets --all-features -- -D warnings
+cargo fmt --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --all -- --check
+cargo test --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --locked --all-targets
+cargo clippy --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --locked --all-targets --all-features -- -D warnings
 ```
 
-ForUI 采用与当前 Flutter stable/Dart SDK 兼容的最新稳定版 `0.25.0`。ForUI `0.26.0` 当前要求 Dart `>=3.13.0-0`，升级 Flutter SDK 后再执行 `flutter pub upgrade --major-versions`。`flutter_rust_bridge`、Rust bridge CLI 和 Rust runtime 固定在稳定版 `2.13.0`，生成器与 runtime 必须保持同版本。内部 `rust_builder` plugin 使用当前 SDK 可解析的 `ffigen 21.0.0`；`ffigen 22.0.0` 依赖的 code assets 链与 Flutter 3.44.4 的 SDK pinned `meta` 不兼容。
+ForUI 采用与当前 Flutter stable/Dart SDK 兼容的最新稳定版 `0.25.0`。ForUI `0.26.0` 当前要求 Dart `>=3.13.0-0`，升级 Flutter SDK 后再执行 `flutter pub upgrade --major-versions`。`flutter_rust_bridge`、Rust bridge CLI 和 Rust runtime 固定在稳定版 `2.13.0`，生成器与 runtime 必须保持同版本。TsinghuaKit FFI plugin 使用当前 SDK 可解析的 `ffigen 21.0.0`；`ffigen 22.0.0` 依赖的 code assets 链与 Flutter 3.44.4 的 SDK pinned `meta` 不兼容。
 
 依赖审计显示 `intl 0.20.3` 虽然兼容当前 Dart SDK，但 Flutter 3.44.4 自带的 `flutter_localizations` 固定 `intl 0.20.2`，因此当前锁文件无法解析到 0.20.3。`flutter_riverpod 3.4.3`、`go_router 18.0.1`、`flutter_lints 6.0.0` 和 Rust 侧直接依赖已是当前 registry 可用的稳定版本；ForUI 0.26.0 和 flutter_rust_bridge 2.14 beta 要等 Flutter/Dart 或 bridge 稳定版升级后再评估。
 
@@ -90,7 +68,7 @@ Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cooki
 - 每个校园服务使用独立 adapter，先记录入口、认证流程、请求参数、响应样例和来源，再进入领域模型。
 - 参考实现用于协议和交互研究。MPL-2.0/MIT/BSL/GPL 项目的代码和品牌素材按各自许可证处理；没有明确许可证的仓库只做行为参考，不复制代码。
 - UI 文案保持短而可扫读；解释、协议差异和开发说明放在 `docs/`，不塞进产品页面。
-- 生成的 bridge 文件标记为生成物，手写逻辑放在 `rust/src/api/` 和 Flutter 的 repository 层。
+- 生成的 bridge 文件标记为生成物，Rust 手写逻辑维护在 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit) 的 `rust/src/api/`，Flutter 高层交互放在本仓库的 repository 层。
 
 
 ## 后端日志与终端真实验收
