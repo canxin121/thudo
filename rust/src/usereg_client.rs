@@ -362,8 +362,7 @@ impl UseregClient {
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .bytes()
+        let body = crate::telemetry::timing::read_bytes(response)
             .await
             .map_err(|error| UseregClientError::Transport(TransportError::Decode(error)))?
             .to_vec();

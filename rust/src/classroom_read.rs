@@ -580,8 +580,7 @@ impl ClassroomReadAdapter {
         {
             return Err(ClassroomAdapterError::UnexpectedOrigin);
         }
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| ClassroomAdapterError::Transport(TransportError::Decode(error)))?;
 

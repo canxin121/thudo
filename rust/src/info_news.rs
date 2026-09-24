@@ -13,6 +13,12 @@
 
 use std::fmt;
 
+/// The WebVPN mapping for the `ghxt` legacy news source. A read-only live
+/// redirect identified this exact host, and the pinned THU Info policy has a
+/// `ghxt` article selector. It is not a general WebVPN mapping permission.
+pub(crate) const GHXT_MAPPING_ID: &str =
+    "77726476706e69737468656265737421f7ff598869336153301c9aa596522b20a9a1d8152fdfaea2";
+
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use reqwest::Url;
 use serde_json::{Map, Value};
@@ -46,13 +52,15 @@ pub enum NewsHttpMethod {
 pub enum NewsFeedKind {
     List,
     Search,
+    Favorite,
+    Subscription,
 }
 
 impl NewsFeedKind {
     fn collection_field(self) -> &'static str {
         match self {
             Self::List => "dataList",
-            Self::Search => "resultsList",
+            Self::Search | Self::Favorite | Self::Subscription => "resultsList",
         }
     }
 }
@@ -874,6 +882,9 @@ pub enum NewsParseError {
     #[error("news detail service returned a business failure: {message:?}")]
     DetailBusinessFailure { message: Option<String> },
 
+    #[error("news catalog payload is malformed: {kind}")]
+    CatalogMalformedPayload { kind: &'static str },
+
     #[error("news article link did not contain a usable xxid")]
     DetailLinkMissingId,
 
@@ -897,101 +908,104 @@ pub fn parse_news_search(body: &str) -> Result<NewsParseOutcome, NewsParseError>
 /// containing `object.xxDto`.  A 200 login document is rejected before JSON
 /// parsing, so it can never be mistaken for an article with empty content.
 pub fn parse_news_detail(body: &str) -> Result<NewsDetail, NewsParseError> {
-    if let Some(classification) = classify_html(body) {
-        return match classification {
-            NewsHtmlClassification::LoginPage => Err(NewsParseError::HtmlLoginPage),
-            NewsHtmlClassification::OtherHtml => Err(NewsParseError::HtmlPage),
-        };
-    }
-
-    let json_body = body.trim_start_matches('\u{feff}');
-    let root: Value =
-        serde_json::from_str(json_body).map_err(|error| NewsParseError::DetailMalformedJson {
-            message: error.to_string(),
-        })?;
-    let root_object = root
-        .as_object()
-        .ok_or_else(|| detail_malformed("root", "response root must be an object"))?;
-    if let Err(error) = inspect_news_envelope(root_object) {
-        return Err(match error {
-            NewsEnvelopeError::Malformed(source) => match source {
-                NewsPayloadError::ResultNotString => {
-                    detail_malformed("result", "result must be a string when present")
-                }
-                NewsPayloadError::SuccessNotBoolean => {
-                    detail_malformed("success", "success must be a boolean when present")
-                }
-                source => detail_malformed("response", &source.to_string()),
-            },
-            NewsEnvelopeError::LoginRequired => NewsParseError::LoginRequired,
-            NewsEnvelopeError::BusinessFailure { message } => {
-                NewsParseError::DetailBusinessFailure { message }
-            }
-        });
-    }
-
-    let object = root_object
-        .get("object")
-        .and_then(Value::as_object)
-        .ok_or_else(|| detail_malformed("object", "object must be an object"))?;
-    let dto = object
-        .get("xxDto")
-        .and_then(Value::as_object)
-        .ok_or_else(|| detail_malformed("object.xxDto", "xxDto must be an object"))?;
-    let title = detail_required_string(dto, "bt")?;
-    let content = detail_required_string(dto, "nr")?;
-    // The reference uses HTML entity decoding, not decodeURIComponent.
-    // A literal '%' in prose and percent escapes inside embedded URLs must
-    // remain untouched; neither field is an encoded request parameter.
-    let title = decode_html_entities_only(title)
-        .and_then(|title| strip_html_markup(&title))
-        .map(|title| collapse_whitespace(&title))
-        .map_err(|reason| detail_malformed("object.xxDto.bt", &reason))?;
-    if title.is_empty() || title.chars().any(char::is_control) {
-        return Err(detail_malformed("object.xxDto.bt", "invalid title"));
-    }
-    let content_html = decode_html_entities_only(content)
-        .map_err(|reason| detail_malformed("object.xxDto.nr", &reason))?;
-    if content_html.trim().is_empty() {
-        return Err(detail_malformed("object.xxDto.nr", "content is empty"));
-    }
-    validate_detail_html(&content_html)
-        .map_err(|reason| detail_malformed("object.xxDto.nr", &reason))?;
-    let summary = strip_html_markup(&content_html)
-        .map(|value| collapse_whitespace(&value))
-        .map_err(|reason| detail_malformed("object.xxDto.nr", &reason))?;
-    // Some valid detail responses omit xxid. Keep the parser's id empty in
-    // that case so the caller can fill it with the request's article_id. If
-    // xxid is present, it must still be a non-empty normalized identifier.
-    let id = if dto.contains_key("xxid") {
-        let id = detail_required_string(dto, "xxid")?;
-        normalize_identifier(id, "xxid")
-            .map_err(|reason| detail_malformed("object.xxDto.xxid", &reason))?
-    } else {
-        String::new()
-    };
-
-    let attachments = match dto.get("fjs_template") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(values)) => values
-            .iter()
-            .enumerate()
-            .map(|(index, value)| parse_attachment(value, index))
-            .collect::<Result<Vec<_>, _>>()?,
-        Some(_) => {
-            return Err(detail_malformed(
-                "object.xxDto.fjs_template",
-                "attachments must be an array or null",
-            ));
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        if let Some(classification) = classify_html(body) {
+            return match classification {
+                NewsHtmlClassification::LoginPage => Err(NewsParseError::HtmlLoginPage),
+                NewsHtmlClassification::OtherHtml => Err(NewsParseError::HtmlPage),
+            };
         }
-    };
 
-    Ok(NewsDetail {
-        id,
-        title,
-        content_html,
-        summary,
-        attachments,
+        let json_body = body.trim_start_matches('\u{feff}');
+        let root: Value = serde_json::from_str(json_body).map_err(|error| {
+            NewsParseError::DetailMalformedJson {
+                message: error.to_string(),
+            }
+        })?;
+        let root_object = root
+            .as_object()
+            .ok_or_else(|| detail_malformed("root", "response root must be an object"))?;
+        if let Err(error) = inspect_news_envelope(root_object) {
+            return Err(match error {
+                NewsEnvelopeError::Malformed(source) => match source {
+                    NewsPayloadError::ResultNotString => {
+                        detail_malformed("result", "result must be a string when present")
+                    }
+                    NewsPayloadError::SuccessNotBoolean => {
+                        detail_malformed("success", "success must be a boolean when present")
+                    }
+                    source => detail_malformed("response", &source.to_string()),
+                },
+                NewsEnvelopeError::LoginRequired => NewsParseError::LoginRequired,
+                NewsEnvelopeError::BusinessFailure { message } => {
+                    NewsParseError::DetailBusinessFailure { message }
+                }
+            });
+        }
+
+        let object = root_object
+            .get("object")
+            .and_then(Value::as_object)
+            .ok_or_else(|| detail_malformed("object", "object must be an object"))?;
+        let dto = object
+            .get("xxDto")
+            .and_then(Value::as_object)
+            .ok_or_else(|| detail_malformed("object.xxDto", "xxDto must be an object"))?;
+        let title = detail_required_string(dto, "bt")?;
+        let content = detail_required_string(dto, "nr")?;
+        // The reference uses HTML entity decoding, not decodeURIComponent.
+        // A literal '%' in prose and percent escapes inside embedded URLs must
+        // remain untouched; neither field is an encoded request parameter.
+        let title = decode_html_entities_only(title)
+            .and_then(|title| strip_html_markup(&title))
+            .map(|title| collapse_whitespace(&title))
+            .map_err(|reason| detail_malformed("object.xxDto.bt", &reason))?;
+        if title.is_empty() || title.chars().any(char::is_control) {
+            return Err(detail_malformed("object.xxDto.bt", "invalid title"));
+        }
+        let content_html = decode_html_entities_only(content)
+            .map_err(|reason| detail_malformed("object.xxDto.nr", &reason))?;
+        if content_html.trim().is_empty() {
+            return Err(detail_malformed("object.xxDto.nr", "content is empty"));
+        }
+        validate_detail_html(&content_html)
+            .map_err(|reason| detail_malformed("object.xxDto.nr", &reason))?;
+        let summary = strip_html_markup(&content_html)
+            .map(|value| collapse_whitespace(&value))
+            .map_err(|reason| detail_malformed("object.xxDto.nr", &reason))?;
+        // Some valid detail responses omit xxid. Keep the parser's id empty in
+        // that case so the caller can fill it with the request's article_id. If
+        // xxid is present, it must still be a non-empty normalized identifier.
+        let id = if dto.contains_key("xxid") {
+            let id = detail_required_string(dto, "xxid")?;
+            normalize_identifier(id, "xxid")
+                .map_err(|reason| detail_malformed("object.xxDto.xxid", &reason))?
+        } else {
+            String::new()
+        };
+
+        let attachments = match dto.get("fjs_template") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(values)) => values
+                .iter()
+                .enumerate()
+                .map(|(index, value)| parse_attachment(value, index))
+                .collect::<Result<Vec<_>, _>>()?,
+            Some(_) => {
+                return Err(detail_malformed(
+                    "object.xxDto.fjs_template",
+                    "attachments must be an array or null",
+                ));
+            }
+        };
+
+        Ok(NewsDetail {
+            id,
+            title,
+            content_html,
+            summary,
+            attachments,
+        })
     })
 }
 
@@ -1548,64 +1562,66 @@ fn validate_detail_html(value: &str) -> Result<(), String> {
 /// non-success result, login document, malformed JSON, missing collection, or
 /// malformed record is never converted into an empty page.
 pub fn parse_news_page(body: &str, feed: NewsFeedKind) -> Result<NewsParseOutcome, NewsParseError> {
-    if let Some(classification) = classify_html(body) {
-        return match classification {
-            NewsHtmlClassification::LoginPage => Err(NewsParseError::HtmlLoginPage),
-            NewsHtmlClassification::OtherHtml => Err(NewsParseError::HtmlPage),
-        };
-    }
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        if let Some(classification) = classify_html(body) {
+            return match classification {
+                NewsHtmlClassification::LoginPage => Err(NewsParseError::HtmlLoginPage),
+                NewsHtmlClassification::OtherHtml => Err(NewsParseError::HtmlPage),
+            };
+        }
 
-    let json_body = body.trim_start_matches('\u{feff}');
-    let root: Value =
-        serde_json::from_str(json_body).map_err(|error| NewsParseError::MalformedJson {
-            message: error.to_string(),
-        })?;
-    let root_object = root
-        .as_object()
-        .ok_or_else(|| malformed(NewsPayloadError::RootNotObject))?;
+        let json_body = body.trim_start_matches('\u{feff}');
+        let root: Value =
+            serde_json::from_str(json_body).map_err(|error| NewsParseError::MalformedJson {
+                message: error.to_string(),
+            })?;
+        let root_object = root
+            .as_object()
+            .ok_or_else(|| malformed(NewsPayloadError::RootNotObject))?;
 
-    if let Err(error) = inspect_news_envelope(root_object) {
-        return Err(match error {
-            NewsEnvelopeError::Malformed(source) => malformed(source),
-            NewsEnvelopeError::LoginRequired => NewsParseError::LoginRequired,
-            NewsEnvelopeError::BusinessFailure { message } => {
-                NewsParseError::BusinessFailure { message }
-            }
-        });
-    }
+        if let Err(error) = inspect_news_envelope(root_object) {
+            return Err(match error {
+                NewsEnvelopeError::Malformed(source) => malformed(source),
+                NewsEnvelopeError::LoginRequired => NewsParseError::LoginRequired,
+                NewsEnvelopeError::BusinessFailure { message } => {
+                    NewsParseError::BusinessFailure { message }
+                }
+            });
+        }
 
-    let object = root_object
-        .get("object")
-        .ok_or_else(|| malformed(NewsPayloadError::MissingObject))?
-        .as_object()
-        .ok_or_else(|| malformed(NewsPayloadError::ObjectNotObject))?;
-    let collection_field = feed.collection_field();
-    let collection = object
-        .get(collection_field)
-        .ok_or_else(|| {
-            malformed(NewsPayloadError::MissingCollection {
-                field: collection_field.to_owned(),
-            })
-        })?
-        .as_array()
-        .ok_or_else(|| {
-            malformed(NewsPayloadError::CollectionNotArray {
-                field: collection_field.to_owned(),
-            })
-        })?;
+        let object = root_object
+            .get("object")
+            .ok_or_else(|| malformed(NewsPayloadError::MissingObject))?
+            .as_object()
+            .ok_or_else(|| malformed(NewsPayloadError::ObjectNotObject))?;
+        let collection_field = feed.collection_field();
+        let collection = object
+            .get(collection_field)
+            .ok_or_else(|| {
+                malformed(NewsPayloadError::MissingCollection {
+                    field: collection_field.to_owned(),
+                })
+            })?
+            .as_array()
+            .ok_or_else(|| {
+                malformed(NewsPayloadError::CollectionNotArray {
+                    field: collection_field.to_owned(),
+                })
+            })?;
 
-    let items = collection
-        .iter()
-        .enumerate()
-        .map(|(index, value)| parse_news_item(value, index, feed))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(malformed)?;
-    let page = NewsPage { feed, items };
-    if page.is_empty() {
-        Ok(NewsParseOutcome::EmptyList(page))
-    } else {
-        Ok(NewsParseOutcome::Data(page))
-    }
+        let items = collection
+            .iter()
+            .enumerate()
+            .map(|(index, value)| parse_news_item(value, index, feed))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(malformed)?;
+        let page = NewsPage { feed, items };
+        if page.is_empty() {
+            Ok(NewsParseOutcome::EmptyList(page))
+        } else {
+            Ok(NewsParseOutcome::Data(page))
+        }
+    })
 }
 
 fn malformed(source: NewsPayloadError) -> NewsParseError {
@@ -1779,6 +1795,9 @@ fn parse_topped(
     index: usize,
     feed: NewsFeedKind,
 ) -> Result<bool, NewsPayloadError> {
+    if matches!(feed, NewsFeedKind::Favorite | NewsFeedKind::Subscription) {
+        return Ok(false);
+    }
     let value = object
         .get("yxzd")
         .ok_or_else(|| missing_field(index, "yxzd"))?;
@@ -1786,6 +1805,7 @@ fn parse_topped(
         (NewsFeedKind::List, Value::String(value)) => Ok(value.contains("1-")),
         (NewsFeedKind::Search, Value::String(value)) => Ok(value.contains("1-")),
         (NewsFeedKind::Search, Value::Null) => Ok(false),
+        (NewsFeedKind::Favorite | NewsFeedKind::Subscription, _) => Ok(false),
         (NewsFeedKind::List, _) => Err(wrong_type(index, "yxzd", "string")),
         (NewsFeedKind::Search, _) => Err(wrong_type(index, "yxzd", "string or null")),
     }
@@ -2726,3 +2746,15 @@ mod tests {
 #[path = "info_news_legacy_policy.rs"]
 mod legacy_policy;
 pub(crate) use legacy_policy::parse_news_legacy_detail_for_url;
+
+#[path = "info_news_catalog.rs"]
+mod catalog;
+pub(crate) use catalog::channels_observed_on_news_page;
+pub use catalog::{NewsChannelOption, NewsSourceOption, parse_news_channels, parse_news_sources};
+
+#[path = "info_news_personal.rs"]
+mod personal;
+pub use personal::{
+    MAX_FAVORITE_PAGES, NewsFavoritePage, NewsSubscriptionRule, parse_news_favorite_page,
+    parse_news_subscription_page, parse_news_subscriptions,
+};

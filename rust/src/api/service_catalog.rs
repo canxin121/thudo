@@ -32,6 +32,71 @@ pub(crate) struct RuntimeServiceProofs {
     pub tunet: bool,
 }
 
+/// A reader is an entry point, not proof that a remote service is connected.
+/// Only the production runtime enables this after checking its current lease
+/// and Identity proof. Each listed reader owns cache validation and bounded
+/// lazy handoff; login/write capabilities never become speculative reads.
+pub(crate) fn enable_automatic_readers(
+    catalog: &mut ServiceCatalogDto,
+    coordinator: &SessionCoordinator,
+) {
+    use crate::service_catalog::ServiceCapability as C;
+    let identity = coordinator.registry().snapshot_for(ServiceId::Identity);
+    if !is_currently_authenticated(&identity) {
+        return;
+    }
+    for entry in &mut catalog.services {
+        let (service, readers): (CatalogServiceId, &[C]) = match entry.id.as_str() {
+            "learn" => (
+                CatalogServiceId::Learn,
+                &[C::ReadCourses, C::ReadAnnouncements, C::ReadSchedule],
+            ),
+            "registrar" => (CatalogServiceId::Registrar, &[C::ReadGrades, C::ReadExams]),
+            "info" => (CatalogServiceId::Info, &[C::ReadAnnouncements]),
+            "library" => (
+                CatalogServiceId::Library,
+                &[
+                    C::ReadLibraryAreas,
+                    C::ReadLibrarySeats,
+                    C::ReadLibrarySocketStatus,
+                ],
+            ),
+            "classroom" => (CatalogServiceId::Classroom, &[C::ReadClassroomAvailability]),
+            "electricity" => (
+                CatalogServiceId::Electricity,
+                &[C::ReadElectricityRemainder, C::ReadElectricityHistory],
+            ),
+            "campus_card" => (
+                CatalogServiceId::CampusCard,
+                &[C::ReadCardBalance, C::ReadCardTransactions],
+            ),
+            _ => continue,
+        };
+        if !matches!(
+            entry.availability.as_str(),
+            "requires_service_session" | "available" | "degraded"
+        ) {
+            continue;
+        }
+        let snapshot = snapshot_for_catalog_service(coordinator, service);
+        if snapshot.user.is_some() && snapshot.user != identity.user {
+            continue; // Never grant a reader using another account's session.
+        }
+        for reader in readers {
+            if !entry
+                .capabilities
+                .iter()
+                .any(|capability| capability.key == reader.as_str())
+            {
+                entry.capabilities.push(map_capability(*reader, service));
+            }
+        }
+        if entry.availability == "requires_service_session" {
+            entry.availability = "load_on_demand".to_owned();
+        }
+    }
+}
+
 /// Cache-backed read capabilities are separate from live service proofs. A
 /// degraded catalog entry may expose one of these reads only when the runtime
 /// has already validated an account-bound, bounded-age cache envelope. These
@@ -217,13 +282,10 @@ pub(crate) fn list_runtime_service_catalog_with_resolver_and_cache(
             proofs.usereg,
         ),
     );
-    catalog.set_availability(
-        CatalogServiceId::Tunet,
-        independent_service_availability(
-            &coordinator.registry().snapshot_for(ServiceId::Tunet),
-            proofs.tunet,
-        ),
-    );
+    // The physical-IP portal probe and the SRun login action are available
+    // without an SRun session. Only logout and account-bound operations rely
+    // on the independent session proof.
+    catalog.set_availability(CatalogServiceId::Tunet, ServiceAvailability::Available);
 
     map_runtime_catalog(
         &catalog,
@@ -282,6 +344,7 @@ fn capability_is_proven(
     };
 
     match contract.proof {
+        "tunet_local_status" | "tunet_login_action" => true,
         "identity_authentication" => is_currently_authenticated(identity),
         "learn_service_session" => {
             let live =
@@ -776,6 +839,111 @@ mod tests {
     }
 
     #[test]
+    fn backend_repair_learn_term_calendar_catalog_requires_live_learn_proof() {
+        let mut coordinator = SessionCoordinator::new();
+        let user = UserIdentity {
+            username: "fixture-calendar-user".to_owned(),
+            display_name: None,
+        };
+        coordinator
+            .begin_authentication(ServiceId::Identity)
+            .unwrap();
+        coordinator
+            .mark_authenticated(ServiceId::Identity, user.clone(), None, None, None)
+            .unwrap();
+        let cached = list_runtime_service_catalog_with_resolver_and_cache(
+            &coordinator,
+            RuntimeServiceProofs::default(),
+            false,
+            RuntimeCacheCapabilities {
+                learn_courses: true,
+                ..RuntimeCacheCapabilities::default()
+            },
+        );
+        let has_calendar = |catalog: &ServiceCatalogDto| {
+            catalog
+                .services
+                .iter()
+                .find(|service| service.id == "learn")
+                .unwrap()
+                .capabilities
+                .iter()
+                .any(|capability| capability.key == "read_term_calendar")
+        };
+        assert!(!has_calendar(&cached));
+
+        coordinator.begin_authentication(ServiceId::Learn).unwrap();
+        coordinator
+            .mark_authenticated(ServiceId::Learn, user, None, None, None)
+            .unwrap();
+        let live = list_runtime_service_catalog(
+            &coordinator,
+            RuntimeServiceProofs {
+                learn: true,
+                ..RuntimeServiceProofs::default()
+            },
+        );
+        assert!(has_calendar(&live));
+        assert_eq!(
+            ServiceCapability::ReadTermCalendar
+                .contract_for(CatalogServiceId::Learn)
+                .unwrap()
+                .route,
+            "learn_calendar"
+        );
+    }
+
+    #[test]
+    fn backend_repair_school_calendar_catalog_requires_live_learn_proof_and_fixed_route() {
+        let mut coordinator = SessionCoordinator::new();
+        let user = UserIdentity {
+            username: "fixture-school-calendar".to_owned(),
+            display_name: None,
+        };
+        coordinator
+            .begin_authentication(ServiceId::Identity)
+            .unwrap();
+        coordinator
+            .mark_authenticated(ServiceId::Identity, user.clone(), None, None, None)
+            .unwrap();
+        let contains = |catalog: ServiceCatalogDto| {
+            catalog
+                .services
+                .into_iter()
+                .find(|service| service.id == "learn")
+                .unwrap()
+                .capabilities
+                .iter()
+                .any(|capability| capability.key == "read_school_calendar")
+        };
+        assert!(!contains(list_runtime_service_catalog(
+            &coordinator,
+            RuntimeServiceProofs::default(),
+        )));
+        coordinator.begin_authentication(ServiceId::Learn).unwrap();
+        coordinator
+            .mark_authenticated(ServiceId::Learn, user, None, None, None)
+            .unwrap();
+        assert!(contains(list_runtime_service_catalog(
+            &coordinator,
+            RuntimeServiceProofs {
+                learn: true,
+                ..RuntimeServiceProofs::default()
+            },
+        )));
+        let contract = ServiceCapability::ReadSchoolCalendar
+            .contract_for(CatalogServiceId::Learn)
+            .unwrap();
+        assert_eq!(contract.proof, "learn_service_session");
+        assert_eq!(contract.route, "school_calendar");
+        assert!(
+            ServiceCapability::ReadSchoolCalendar
+                .contract_for(CatalogServiceId::Info)
+                .is_none()
+        );
+    }
+
+    #[test]
     fn runtime_catalog_scopes_learn_capabilities_to_the_proofs_that_exist() {
         let mut coordinator = SessionCoordinator::new();
         let user = UserIdentity {
@@ -813,7 +981,16 @@ mod tests {
             .map(|capability| capability.key.as_str())
             .collect::<Vec<_>>();
 
-        assert_eq!(keys, vec!["refresh", "read_courses", "read_announcements"]);
+        assert_eq!(
+            keys,
+            vec![
+                "refresh",
+                "read_courses",
+                "read_term_calendar",
+                "read_school_calendar",
+                "read_announcements"
+            ]
+        );
         assert!(!keys.contains(&"read_assignments"));
         assert!(!keys.contains(&"read_schedule"));
         assert!(
@@ -868,6 +1045,8 @@ mod tests {
             vec![
                 "refresh",
                 "read_courses",
+                "read_term_calendar",
+                "read_school_calendar",
                 "read_schedule",
                 "read_announcements"
             ]
@@ -1001,9 +1180,30 @@ mod tests {
         assert_eq!(availability("registrar"), "requires_service_session");
         assert_eq!(availability("info"), "requires_service_session");
         assert_eq!(availability("usereg"), "requires_independent_login");
-        assert_eq!(availability("tunet"), "requires_independent_login");
+        assert_eq!(availability("tunet"), "available");
         assert_eq!(availability("library"), "requires_service_session");
         assert_eq!(availability("campus_card"), "requires_service_session");
+    }
+
+    #[test]
+    fn backend_repair_tunet_status_and_login_are_public_but_logout_needs_srun_proof() {
+        let coordinator = SessionCoordinator::new();
+        let mapped = list_runtime_service_catalog(&coordinator, RuntimeServiceProofs::default());
+        let tunet = mapped
+            .services
+            .iter()
+            .find(|entry| entry.id == "tunet")
+            .unwrap();
+        let keys: Vec<_> = tunet
+            .capabilities
+            .iter()
+            .map(|item| item.key.as_str())
+            .collect();
+        assert_eq!(tunet.availability, "available");
+        assert!(keys.contains(&"read_network_status"));
+        assert!(keys.contains(&"connect_network"));
+        assert!(!keys.contains(&"disconnect_network"));
+        assert!(!keys.contains(&"refresh"));
     }
 
     #[test]
@@ -1164,7 +1364,13 @@ mod tests {
         assert_eq!(service("learn").availability, "available");
         assert_eq!(
             keys("learn"),
-            vec!["refresh", "read_courses", "read_announcements"]
+            vec![
+                "refresh",
+                "read_courses",
+                "read_term_calendar",
+                "read_school_calendar",
+                "read_announcements"
+            ]
         );
         assert_eq!(service("info").availability, "available");
         assert_eq!(keys("info"), vec!["refresh", "read_announcements"]);
@@ -1250,7 +1456,7 @@ mod tests {
     fn runtime_catalog_exposes_only_validated_cache_reads_without_live_proof() {
         let mut coordinator = SessionCoordinator::new();
         let user = UserIdentity {
-            username: "2026213469".to_owned(),
+            username: "2026000000".to_owned(),
             display_name: None,
         };
         coordinator

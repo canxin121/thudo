@@ -169,17 +169,17 @@ async fn backend_repair_info_detail_fresh_cache_is_discovered_after_runtime_rest
 
 #[test]
 fn backend_repair_info_detail_cache_rejects_account_article_and_link_drift() {
-    let payload = detail_payload("2026213469", "article-a", "/article-a", Utc::now());
+    let payload = detail_payload("2026000000", "article-a", "/article-a", Utc::now());
     assert!(info_news_detail_cache_payload_is_valid(
         &payload,
-        "2026213469",
+        "2026000000",
         "article-a",
         "/article-a",
     ));
     for (username, article_id, bound_link) in [
-        ("2026213468", "article-a", "/article-a"),
-        ("2026213469", "article-b", "/article-a"),
-        ("2026213469", "article-a", "/article-b"),
+        ("2026000001", "article-a", "/article-a"),
+        ("2026000000", "article-b", "/article-a"),
+        ("2026000000", "article-a", "/article-b"),
     ] {
         assert!(!info_news_detail_cache_payload_is_valid(
             &payload, username, article_id, bound_link,
@@ -188,13 +188,13 @@ fn backend_repair_info_detail_cache_rejects_account_article_and_link_drift() {
     assert_ne!(
         info_news_detail_cache_path(
             std::path::Path::new("/tmp/cache.json"),
-            "2026213469",
+            "2026000000",
             "article-a",
             "/article-a",
         ),
         info_news_detail_cache_path(
             std::path::Path::new("/tmp/cache.json"),
-            "2026213469",
+            "2026000000",
             "article-a",
             "/article-b",
         )
@@ -333,3 +333,6 @@ async fn backend_repair_info_detail_stale_cache_is_discovered_after_runtime_rest
     assert!(restarted.service_session_is_proven(ServiceId::Info));
     let _ = std::fs::remove_file(cache_path);
 }
+
+#[path = "runtime_news_redirect_repair_tests.rs"]
+mod news_redirect_repair_tests;

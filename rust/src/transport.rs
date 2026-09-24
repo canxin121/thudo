@@ -555,9 +555,9 @@ impl CampusHttpTransport {
         }
     }
 
-    fn record_potentially_consuming_dispatch(&self, request: &reqwest::Request) {
+    pub(crate) fn dispatch_requires_exclusivity(request: &reqwest::Request) -> bool {
         let path = request.url().path();
-        let consuming = !matches!(*request.method(), Method::GET | Method::HEAD)
+        !matches!(*request.method(), Method::GET | Method::HEAD)
             || request
                 .url()
                 .query_pairs()
@@ -570,8 +570,16 @@ impl CampusHttpTransport {
                 "/lb-auth/",
             ]
             .iter()
-            .any(|part| path.contains(part));
-        if consuming {
+            .any(|part| path.contains(part))
+            // These GETs mutate authentication state too. Their HTTP verb
+            // must not let image refresh or srun login/logout share read slots.
+            || ["/site/captcha", "/cgi-bin/get_challenge", "/cgi-bin/srun_portal"]
+                .iter()
+                .any(|route| path.trim_end_matches('/').ends_with(route))
+    }
+
+    fn record_potentially_consuming_dispatch(&self, request: &reqwest::Request) {
+        if Self::dispatch_requires_exclusivity(request) {
             self.replay_counter.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -774,22 +782,26 @@ impl CampusHttpTransport {
         if crate::request_gate::is_loopback(request.url()) {
             trace.dispatched();
             self.record_potentially_consuming_dispatch(&request);
-            let result = client.execute(request).await;
-            trace.finish(&result);
+            let mut result = client.execute(request).await;
+            trace.finish(&mut result);
             if result.is_ok() {
                 self.persist_cookie_snapshot_after_response();
             }
             return result;
         }
         let gate = crate::request_gate::campus_request_gate();
-        let mut permit = gate.acquire().await;
+        let (_permit, queue_wait, rate_wait) = gate
+            .acquire_for(Self::dispatch_requires_exclusivity(&request))
+            .await;
+        trace.waited(queue_wait, rate_wait);
         trace.dispatched();
         self.record_potentially_consuming_dispatch(&request);
-        let result = client.execute(request).await;
-        trace.finish(&result);
+        let mut result = client.execute(request).await;
+        trace.finish(&mut result);
         let response = result?;
         self.persist_cookie_snapshot_after_response();
-        gate.observe(&mut permit, response.status(), response.headers());
+        gate.observe_response(response.status(), response.headers())
+            .await;
         Ok(response)
     }
 
@@ -970,7 +982,9 @@ impl CampusHttpTransport {
             .get(reqwest::header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
         Ok(CampusTextResponse {
             status,
             final_url,
@@ -985,8 +999,10 @@ impl CampusHttpTransport {
         T: DeserializeOwned,
     {
         let body = self.send_text(request).await?;
-        serde_json::from_str(&body).map_err(|error| TransportError::DecodeBody {
-            message: error.to_string(),
+        crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+            serde_json::from_str(&body).map_err(|error| TransportError::DecodeBody {
+                message: error.to_string(),
+            })
         })
     }
 }

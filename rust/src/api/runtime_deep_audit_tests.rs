@@ -4,6 +4,9 @@ use crate::protocol::{CsrfToken, SecondFactorChallenge};
 use crate::reference_test_support::{FixtureServer, Reply};
 use crate::tunet_client::TunetClientConfig;
 
+#[path = "runtime_captcha_tests.rs"]
+mod captcha_tests;
+
 #[test]
 fn backend_repair_deep_api_status_does_not_report_expired_identity_as_authenticated() {
     let mut r = runtime();
@@ -260,6 +263,10 @@ fn pending_login(server: &FixtureServer) -> CampusRuntime {
         adapter,
         page,
         credentials: UseregLoginCredentials::new("network-b", "synthetic-password").unwrap(),
+        identity_owner: username("primary-a"),
+        transport: r.identity.transport().clone(),
+        created_at: std::time::Instant::now(),
+        captcha_ready: true,
     });
     r
 }
@@ -425,6 +432,44 @@ async fn backend_repair_deep_api_tunet_matching_username_and_ip_are_usable() {
     let mut r = tunet_runtime(&s);
     assert!(r.load_tunet_status().await.unwrap().online);
     assert_eq!(s.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn backend_repair_tunet_physical_ip_probe_does_not_create_logout_authority() {
+    for (body, expected_state) in [
+        (
+            r#"thyouStatus({"error":"ok","online_ip":"192.0.2.10","user_name":"another-network-account"});"#,
+            "online",
+        ),
+        (
+            r#"thyouStatus({"error":"not_online_error","online_ip":"","online_device_total":0});"#,
+            "offline",
+        ),
+        (
+            r#"thyouStatus({"error":"ok","online_ip":"192.0.2.11"});"#,
+            "unknown",
+        ),
+    ] {
+        let server = FixtureServer::new(vec![Reply {
+            status: 200,
+            headers: "Content-Type: application/javascript\r\n".into(),
+            body: body.into(),
+        }]);
+        let mut runtime = tunet_runtime(&server);
+        let client = runtime.tunet_client.take().unwrap();
+        runtime.coordinator.logout(ServiceId::Tunet).unwrap();
+        runtime.tunet_username = None;
+        runtime.tunet_ip = None;
+        let status = runtime
+            .load_tunet_status_using(client, "192.0.2.10".into(), false)
+            .await
+            .unwrap();
+        assert_eq!(status.state, expected_state);
+        assert_eq!(status.online, expected_state == "online");
+        assert!(!runtime.service_session_is_proven(ServiceId::Tunet));
+        assert!(runtime.disconnect_tunet().await.is_err());
+        assert_eq!(server.requests().len(), 1);
+    }
 }
 
 fn install_academic(r: &mut CampusRuntime, server: &FixtureServer) {

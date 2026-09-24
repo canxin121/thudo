@@ -3,6 +3,18 @@ use crate::protocol::{SecondFactorChallenge, SecondFactorMethod};
 use crate::reference_test_support::{FixtureServer, Reply};
 use std::collections::VecDeque;
 
+#[path = "cli_thos_tests.rs"]
+mod thos_tests;
+
+#[path = "cli_learn_calendar_tests.rs"]
+mod learn_calendar_tests;
+#[path = "cli_learn_discussions_tests.rs"]
+mod learn_discussions_tests;
+#[path = "cli_learn_files_tests.rs"]
+mod learn_files_tests;
+#[path = "cli_learn_homework_tests.rs"]
+mod learn_homework_tests;
+
 #[test]
 fn backend_repair_followup_retry_excludes_newly_passed_classroom_and_network() {
     let root = directory();
@@ -42,7 +54,7 @@ fn backend_repair_followup_retry_excludes_newly_passed_classroom_and_network() {
     let original = fs::read(&path).unwrap();
     let (selected, graduate) = retry_plan(&path).unwrap();
     assert!(!graduate);
-    assert_eq!(selected.len(), 14);
+    assert_eq!(selected.len(), 18);
     for id in [
         "registrar_session",
         "registrar_schedule",
@@ -62,7 +74,6 @@ fn backend_repair_followup_retry_excludes_newly_passed_classroom_and_network() {
         "library_session",
         "campus_card_session",
         "info_news",
-        "usereg_session",
         "learn_announcements",
     ] {
         assert!(!selected.contains(id));
@@ -286,7 +297,6 @@ fn backend_repair_sep19_retry_plan_selects_failures_and_dependencies_not_unrelat
         "info_news",
         "library_session",
         "campus_card_session",
-        "usereg_session",
     ] {
         assert!(!retry.contains(id), "unnecessary repeated case: {id}");
     }
@@ -490,6 +500,70 @@ fn fixture_runtime(server: &FixtureServer, directory: &Path) -> CampusRuntime {
     ));
     runtime
 }
+
+#[tokio::test]
+async fn backend_repair_info_detail_terminal_rejects_fresh_cache_as_live_proof() {
+    let root = directory();
+    let server = FixtureServer::new(vec![]);
+    let mut runtime = fixture_runtime(&server, &root);
+    let user = UserIdentity {
+        username: "fixture-news-owner".into(),
+        display_name: None,
+    };
+    runtime
+        .coordinator
+        .begin_authentication(ServiceId::Identity)
+        .unwrap();
+    runtime
+        .coordinator
+        .mark_authenticated(ServiceId::Identity, user.clone(), None, None, None)
+        .unwrap();
+    let payload = InfoNewsDetailCachePayload {
+        account_scope: cache_account_scope(&user.username),
+        article_id: "fixture-article".into(),
+        bound_link: "/fixture-article".into(),
+        generated_at: chrono::Utc::now(),
+        title: "Fixture title".into(),
+        content_html: "<p>Fixture article</p>".into(),
+        summary: "Fixture article".into(),
+        attachments: vec![],
+    };
+    let cache_path = info_news_detail_cache_path(
+        &runtime.cache_path,
+        &user.username,
+        &payload.article_id,
+        &payload.bound_link,
+    );
+    JsonFileCache::<InfoNewsDetailCachePayload>::new(
+        &cache_path,
+        INFO_NEWS_DETAIL_CACHE_SCHEMA_VERSION,
+        INFO_NEWS_DETAIL_CACHE_SERVICE,
+    )
+    .write(&payload)
+    .unwrap();
+    let mut evidence = Evidence {
+        article: Some(payload.article_id.clone()),
+        ..Evidence::default()
+    };
+    let mut prompt = Prompt::default();
+    assert_eq!(
+        execute_case(
+            &mut runtime,
+            &mut prompt,
+            &mut evidence,
+            "info_detail",
+            false
+        )
+        .await
+        .err()
+        .unwrap(),
+        "validation_live_result_required"
+    );
+    assert!(server.requests().is_empty());
+    assert_eq!(prompt.secret_reads, 0);
+    drop(runtime);
+    fs::remove_dir_all(root).unwrap();
+}
 fn pending(runtime: &mut CampusRuntime) {
     runtime
         .coordinator
@@ -513,8 +587,8 @@ fn pending(runtime: &mut CampusRuntime) {
 }
 
 #[test]
-fn backend_repair_terminal_plan_has_ordered_dependencies_and_no_mutating_cases() {
-    assert_eq!(CHECKS.len(), 34);
+fn backend_repair_thos_cli_catalog_keeps_ordered_read_only_dependencies() {
+    assert!(CHECKS.iter().any(|spec| spec.id == "thos_pending"));
     let mut seen = BTreeSet::new();
     for spec in CHECKS {
         assert!(!spec.id.contains("disconnect"));
@@ -536,6 +610,31 @@ fn backend_repair_terminal_plan_has_ordered_dependencies_and_no_mutating_cases()
     }
     assert!(!chosen.contains("campus_card_account"));
     assert!(select_cases(&["disconnect_network".into()]).is_err());
+    assert_eq!(
+        select_cases(&["thos_pending".into()]).unwrap(),
+        BTreeSet::from([
+            "identity_session".into(),
+            "portal_bootstrap".into(),
+            "info_session".into(),
+            "thos_pending".into(),
+        ])
+    );
+}
+
+#[test]
+fn backend_repair_news_catalog_cli_selects_only_info_session_chain() {
+    let selected = select_cases(&["info_catalog".into()]).unwrap();
+    assert_eq!(
+        selected,
+        BTreeSet::from([
+            "identity_session".into(),
+            "portal_bootstrap".into(),
+            "info_session".into(),
+            "info_catalog".into(),
+        ])
+    );
+    assert!(!selected.contains("info_news"));
+    assert!(!selected.contains("info_detail"));
 }
 
 #[test]
@@ -747,7 +846,7 @@ async fn backend_repair_terminal_optional_usereg_skip_does_not_read_any_credenti
     assert_eq!(prompt.secret_reads, 0);
     assert_eq!(
         report.report.cases["usereg_devices"].status,
-        CheckStatus::Skipped
+        CheckStatus::Unverified
     );
     assert!(server.requests().is_empty());
     drop(report);

@@ -35,6 +35,7 @@ use crate::usereg_client::{
 const MAX_CAPTCHA_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CAPTCHA_REFRESH_BYTES: usize = 32 * 1024;
 const MAX_LOGIN_PAGE_BYTES: usize = 512 * 1024;
+const MAX_VALIDATION_BYTES: usize = 32 * 1024;
 
 /// Errors produced by the USEREG protocol adapter.  Error values never carry
 /// password, captcha, CSRF, cookie, public-key response body, or image data.
@@ -78,6 +79,9 @@ pub enum UseregAdapterError {
 
     #[error("USEREG validation response is not valid JSON")]
     InvalidValidationResponse,
+
+    #[error("USEREG validation response did not have a JSON content type")]
+    InvalidValidationContentType,
 
     #[error("USEREG validation response has no boolean success field")]
     MissingValidationSuccess,
@@ -151,6 +155,57 @@ pub enum UseregAdapterErrorClass {
 }
 
 impl UseregAdapterError {
+    /// Source-owned diagnostic codes only. Never copy a response, URL,
+    /// account, CSRF token or server error message into logs or reports.
+    pub fn diagnostic_code(&self) -> &'static str {
+        match self {
+            Self::Client(error) => match error {
+                UseregClientError::HttpStatus { status, .. } => match status.as_u16() {
+                    401 | 403 => "usereg_http_auth_rejected",
+                    429 => "usereg_rate_limited",
+                    500..=599 => "usereg_http_unavailable",
+                    _ => "usereg_http_rejected",
+                },
+                _ => match error.class() {
+                    crate::usereg_client::UseregClientErrorClass::Configuration => "usereg_config",
+                    crate::usereg_client::UseregClientErrorClass::Transport => "usereg_transport",
+                    crate::usereg_client::UseregClientErrorClass::Http => "usereg_http_rejected",
+                    crate::usereg_client::UseregClientErrorClass::Session => {
+                        "usereg_session_expired"
+                    }
+                    crate::usereg_client::UseregClientErrorClass::Response => {
+                        "usereg_response_invalid"
+                    }
+                },
+            },
+            Self::InvalidValidationResponse => "usereg_validation_response_invalid",
+            Self::InvalidValidationContentType => "usereg_validation_content_type",
+            Self::MissingValidationSuccess => "usereg_validation_success_missing",
+            Self::InvalidCaptchaRefreshResponse => "usereg_captcha_metadata_invalid",
+            Self::InvalidCaptchaContentType => "usereg_captcha_image_invalid",
+            Self::CaptchaTooLarge => "usereg_captcha_too_large",
+            Self::MissingHeaderCsrf | Self::InvalidHeaderCsrf => "usereg_header_csrf_invalid",
+            Self::MissingFormCsrf => "usereg_form_csrf_missing",
+            Self::MissingPublicKey | Self::InvalidPublicKey => "usereg_public_key_invalid",
+            Self::PasswordEncryption => "usereg_password_encryption",
+            Self::InvalidLoginPageResponse | Self::LoginPageTooLarge => "usereg_login_page_invalid",
+            Self::RouteChanged => "usereg_route_changed",
+            Self::InvalidHtmlResponse | Self::InvalidResponseText => "usereg_response_invalid",
+            Self::SessionExpired | Self::SessionMissing => "usereg_session_expired",
+            Self::SessionNotAuthenticated | Self::ValidationRequired => "usereg_session_unproven",
+            Self::AccountMismatch => "usereg_account_mismatch",
+            Self::HomeDataUnavailable => "usereg_home_layout_invalid",
+            Self::DeviceDataUnavailable | Self::DeviceNotFound => "usereg_devices_invalid",
+            Self::AccountDataUnavailable => "usereg_account_invalid",
+            Self::BalanceDataUnavailable => "usereg_balance_invalid",
+            Self::AllowedDeviceDataUnavailable => "usereg_device_limit_invalid",
+            Self::DisconnectNotConfirmed | Self::CertificationNotConfirmed => {
+                "usereg_action_unconfirmed"
+            }
+            Self::Profile(_) => "usereg_config",
+        }
+    }
+
     pub fn class(&self) -> UseregAdapterErrorClass {
         match self {
             Self::Client(error) => match error.class() {
@@ -170,6 +225,7 @@ impl UseregAdapterError {
             },
             Self::Profile(_) | Self::PasswordEncryption => UseregAdapterErrorClass::Configuration,
             Self::InvalidValidationResponse
+            | Self::InvalidValidationContentType
             | Self::MissingValidationSuccess
             | Self::InvalidCaptchaRefreshResponse => UseregAdapterErrorClass::Json,
             Self::InvalidLoginPageResponse
@@ -254,6 +310,9 @@ pub enum UseregAuthenticationState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UseregAuthenticationResult {
     pub state: UseregAuthenticationState,
+    /// The independent account page has already matched the submitted name.
+    /// This is only set after a read through the same transport/Cookie jar.
+    pub(crate) account_bound: bool,
 }
 
 /// A device row returned by the authenticated USEREG home page.
@@ -426,6 +485,19 @@ impl UseregAdapter {
             .map_err(|_| UseregAdapterError::InvalidResponseText)?
             .to_owned();
         self.parse_login_page(&body)
+    }
+
+    /// Follow the reference login ordering in one shared cookie context:
+    /// refresh/image, then the form that provides the current CSRF and key.
+    /// This prepares human input; it never submits credentials.
+    pub async fn prepare_captcha_login(
+        &self,
+        transport: &CampusHttpTransport,
+        cache_buster: &str,
+    ) -> Result<(UseregLoginPage, UseregCaptchaImage), UseregAdapterError> {
+        let image = self.refresh_captcha_image(transport, cache_buster).await?;
+        let page = self.fetch_login_page(transport).await?;
+        Ok((page, image))
     }
 
     /// Performs the public two-step captcha refresh and returns the validated
@@ -629,18 +701,58 @@ impl UseregAdapter {
         )?;
         let response = self.client.execute(transport, &plan).await?;
         let result = self.classify_login_response(&response)?;
+        let url_only_login_hint = matches!(
+            self.client.map_response(&response)?.classification,
+            UseregPageClassification::LoginRequired(evidence)
+                if evidence.signals.as_slice() == [UseregHtmlSignal::FinalUrlMatchesLogin]
+        );
         if matches!(
             result.state,
-            UseregAuthenticationState::LoginFailed
-                | UseregAuthenticationState::LoginRequired
-                | UseregAuthenticationState::NonSuccess
-        ) {
+            UseregAuthenticationState::LoginFailed | UseregAuthenticationState::NonSuccess
+        ) || (result.state == UseregAuthenticationState::LoginRequired && !url_only_login_hint)
+        {
             return Ok(result);
         }
-        // The final POST may return a redirect shell or a stale page.
-        // Re-fetching `/home` through the same Cookie jar makes the
-        // authenticated state observable at the actual service entry.
+        if result.state == UseregAuthenticationState::Unknown
+            || (result.state == UseregAuthenticationState::LoginRequired && url_only_login_hint)
+        {
+            // Current deployments can render an authenticated `/home` shell
+            // without every business table. A final POST/redirect alone does
+            // not prove login; the exact `/users` account page does.
+            if !response.status.is_success()
+                || !response
+                    .content_type
+                    .as_deref()
+                    .is_some_and(is_html_content_type)
+                || !(self
+                    .client
+                    .response_matches_profile_route(&response, &self.client.profile().paths.home)
+                    || self.client.response_matches_profile_route(
+                        &response,
+                        &self.client.profile().paths.login,
+                    ))
+            {
+                return Err(UseregAdapterError::SessionNotAuthenticated);
+            }
+            self.confirm_account_username(transport, &credentials.username)
+                .await?;
+            return Ok(UseregAuthenticationResult {
+                state: UseregAuthenticationState::Authenticated,
+                account_bound: true,
+            });
+        }
+        // A complete final home still gets the existing second read. If that
+        // home has become sparse, the account page can prove the same cookie
+        // session without requiring the unrelated business tables.
         let proof = self.probe_session(transport).await?;
+        if proof.state == UseregAuthenticationState::Unknown {
+            self.confirm_account_username(transport, &credentials.username)
+                .await?;
+            return Ok(UseregAuthenticationResult {
+                state: UseregAuthenticationState::Authenticated,
+                account_bound: true,
+            });
+        }
         if proof.state != UseregAuthenticationState::Authenticated {
             return Err(UseregAdapterError::SessionNotAuthenticated);
         }
@@ -653,11 +765,26 @@ impl UseregAdapter {
     ) -> Result<UseregValidationResult, UseregAdapterError> {
         self.client.ensure_response_origin(response)?;
         response.ensure_success()?;
-        if response
-            .content_type
-            .as_deref()
-            .is_none_or(|value| !is_json_content_type(value))
+        if !self
+            .client
+            .response_matches_profile_route(response, &self.client.profile().paths.validate_user)
         {
+            return Err(UseregAdapterError::RouteChanged);
+        }
+        if response.content_type.as_deref().is_none_or(|value| {
+            let mime = value.split(';').next().unwrap_or_default().trim();
+            !is_json_content_type(value)
+                && !mime.eq_ignore_ascii_case("text/html")
+                && !mime.eq_ignore_ascii_case("text/plain")
+        }) {
+            return Err(UseregAdapterError::InvalidValidationContentType);
+        }
+        // The deployed Yii validation action may return JSON as text/html.
+        // Like the reference client's response.json(), parse the BODY, but
+        // only on the exact validation route, within a small byte budget,
+        // and with the same mandatory boolean envelope. HTML login pages,
+        // redirects and empty/ambiguous bodies still cannot authorize login.
+        if response.body().is_empty() || response.body().len() > MAX_VALIDATION_BYTES {
             return Err(UseregAdapterError::InvalidValidationResponse);
         }
         let value: serde_json::Value = serde_json::from_slice(response.body())
@@ -678,21 +805,20 @@ impl UseregAdapter {
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default()
             .to_ascii_lowercase();
-        let outcome = if message.contains("验证码") || message.contains("verify") {
-            UseregValidationOutcome::CaptchaRejected
-        } else if message.contains("密码")
-            || message.contains("用户名")
-            || message.contains("credential")
-        {
-            UseregValidationOutcome::CredentialsRejected
-        } else if message.contains("失效")
-            || message.contains("过期")
-            || message.contains("expired")
-        {
-            UseregValidationOutcome::SessionExpired
-        } else {
-            UseregValidationOutcome::Rejected
-        };
+        let outcome =
+            if message.contains("失效") || message.contains("过期") || message.contains("expired")
+            {
+                UseregValidationOutcome::SessionExpired
+            } else if message.contains("验证码") || message.contains("verify") {
+                UseregValidationOutcome::CaptchaRejected
+            } else if message.contains("密码")
+                || message.contains("用户名")
+                || message.contains("credential")
+            {
+                UseregValidationOutcome::CredentialsRejected
+            } else {
+                UseregValidationOutcome::Rejected
+            };
         Ok(UseregValidationResult {
             outcome,
             encrypted_password: None,
@@ -783,7 +909,7 @@ impl UseregAdapter {
         let content_type = response
             .content_type
             .as_deref()
-            .filter(|value| is_image_content_type(value))
+            .filter(|value| crate::captcha_image::is_bounded_raster(value, response.body()))
             .ok_or(UseregAdapterError::InvalidCaptchaContentType)?;
         Ok(content_type)
     }
@@ -832,6 +958,7 @@ impl UseregAdapter {
             if has_authenticated_home_proof(body, &self.client) {
                 return Ok(UseregAuthenticationResult {
                     state: UseregAuthenticationState::Authenticated,
+                    account_bound: false,
                 });
             }
         }
@@ -860,7 +987,10 @@ impl UseregAdapter {
                 }
             }
         };
-        Ok(UseregAuthenticationResult { state })
+        Ok(UseregAuthenticationResult {
+            state,
+            account_bound: false,
+        })
     }
 
     /// Creates a read-only home request for session proof after login.
@@ -1139,23 +1269,23 @@ impl UseregAdapter {
         &self,
         transport: &CampusHttpTransport,
     ) -> Result<String, UseregAdapterError> {
-        let (body, _) = self.authenticated_home_with_csrf(transport).await?;
-        Ok(body)
+        let response = self.execute_home(transport).await?;
+        let plan = self.home_request_plan()?;
+        self.ensure_authenticated_html_response(&response, &plan)?;
+        response
+            .body_text()
+            .map(str::to_owned)
+            .map_err(|_| UseregAdapterError::InvalidResponseText)
     }
 
     async fn authenticated_home_with_csrf(
         &self,
         transport: &CampusHttpTransport,
     ) -> Result<(String, UseregCsrfToken), UseregAdapterError> {
-        let response = self.execute_home(transport).await?;
-        let result = self.classify_login_response(&response)?;
-        if result.state != UseregAuthenticationState::Authenticated {
-            return Err(self.session_error_for_response(&response)?);
-        }
-        let body = response
-            .body_text()
-            .map_err(|_| UseregAdapterError::InvalidResponseText)?
-            .to_owned();
+        let body = self.authenticated_home(transport).await?;
+        // Only a state-changing action needs the form token. Read-only home
+        // consumers verify their own business data rather than requiring
+        // unrelated tables or a hidden input to be present.
         let csrf = self
             .client
             .extract_csrf(&body)
@@ -1368,11 +1498,22 @@ fn has_nonempty_element_id(html: &str, id: &str) -> bool {
 }
 
 fn element_body_by_id<'a>(html: &'a str, id: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
     for tag_name in ["div", "section", "main", "table", "tbody"] {
-        for (opening, body) in element_blocks(html, tag_name) {
-            if opening.attr("id") == Some(id) {
-                return Some(body);
+        let mut cursor = 0;
+        while let Some((start, open_end)) = find_next_opening_tag(html, &lower, cursor, tag_name) {
+            let opening = parse_opening_tag(&html[start + 1..open_end]);
+            if opening.as_ref().and_then(|tag| tag.attr("id")) == Some(id)
+                && !is_self_closing_tag(&html[start + 1..open_end])
+            {
+                let body_start = open_end + 1;
+                let (close_start, _) = find_matching_close(html, &lower, body_start, tag_name)?;
+                return Some(html[body_start..close_start].to_owned());
             }
+            // `element_blocks` advances beyond each complete outer element.
+            // Dashboard widgets are nested inside several same-name divs, so
+            // look at every opening tag before skipping any subtree.
+            cursor = open_end + 1;
         }
     }
     None
@@ -1706,14 +1847,6 @@ fn valid_token(value: &str) -> bool {
             .any(|character| character.is_whitespace() || character.is_control())
 }
 
-fn is_image_content_type(value: &str) -> bool {
-    let media_type = value.split(';').next().map(str::trim).unwrap_or_default();
-    let lower = media_type.to_ascii_lowercase();
-    lower
-        .strip_prefix("image/")
-        .is_some_and(|subtype| !subtype.is_empty() && !subtype.chars().any(char::is_whitespace))
-}
-
 fn is_html_content_type(value: &str) -> bool {
     let media_type = value.split(';').next().map(str::trim).unwrap_or_default();
     matches!(
@@ -1967,6 +2100,12 @@ fn parse_opening_tag(contents: &str) -> Option<OpeningTag> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod captcha_tests {
+        include!("usereg_captcha_tests.rs");
+    }
+    mod session_repair_tests {
+        include!("usereg_session_repair_tests.rs");
+    }
     use crate::usereg::{UseregCertificationInput, UseregProfile};
     use crate::usereg_client::UseregClientConfig;
     use reqwest::StatusCode;
@@ -2027,7 +2166,7 @@ mod tests {
         String::from_utf8_lossy(&request).into_owned()
     }
 
-    fn write_http_response(stream: &mut TcpStream, headers: &str, body: &str) {
+    fn write_http_response(stream: &mut TcpStream, headers: &str, body: impl AsRef<[u8]>) {
         write_http_response_with_status(stream, "200 OK", headers, body);
     }
 
@@ -2035,14 +2174,15 @@ mod tests {
         stream: &mut TcpStream,
         status: &str,
         headers: &str,
-        body: &str,
+        body: impl AsRef<[u8]>,
     ) {
+        let body = body.as_ref();
         let response = format!(
-            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n{}",
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n",
             body.len(),
-            body
         );
         stream.write_all(response.as_bytes()).expect("response");
+        stream.write_all(body).expect("response body");
     }
 
     fn form_value(request: &str, encoded_name: &str) -> String {
@@ -2213,7 +2353,7 @@ mod tests {
         );
         assert!(matches!(
             adapter.parse_validation_response(&missing_content_type),
-            Err(UseregAdapterError::InvalidValidationResponse)
+            Err(UseregAdapterError::InvalidValidationContentType)
         ));
 
         let html_response = UseregHttpResponse::fixture(
@@ -2222,12 +2362,13 @@ mod tests {
             "text/html",
             br#"{"success":true}"#,
         );
-        assert!(matches!(
+        assert_eq!(
             adapter
                 .parse_validation_response(&html_response)
-                .expect_err("HTML content type is not validation JSON"),
-            UseregAdapterError::InvalidValidationResponse
-        ));
+                .unwrap()
+                .outcome,
+            UseregValidationOutcome::Accepted
+        );
     }
 
     #[test]
@@ -2285,35 +2426,37 @@ mod tests {
     #[test]
     fn captcha_metadata_never_contains_image_bytes() {
         let adapter = adapter();
+        let png = crate::reference_test_support::captcha_png();
         let response = UseregHttpResponse::fixture(
             StatusCode::OK,
             "https://usereg.example.test/site/captcha",
             "image/png",
-            &[137, 80, 78, 71],
+            &png,
         );
         let metadata = adapter
             .parse_captcha_metadata(&response)
             .expect("captcha metadata");
-        assert_eq!(metadata.byte_len, 4);
+        assert_eq!(metadata.byte_len, png.len());
         assert!(!format!("{metadata:?}").contains("137"));
     }
 
     #[test]
     fn captcha_image_preserves_type_and_bytes_but_redacts_bytes_in_debug() {
         let adapter = adapter();
+        let png = crate::reference_test_support::captcha_png();
         let response = UseregHttpResponse::fixture(
             StatusCode::OK,
             "https://usereg.example.test/site/captcha",
             "Image/PNG; charset=binary",
-            &[137, 80, 78, 71],
+            &png,
         );
         let image = adapter
             .parse_captcha_image(&response)
             .expect("captcha image");
         assert_eq!(image.content_type, "Image/PNG; charset=binary");
-        assert_eq!(image.bytes, vec![137, 80, 78, 71]);
+        assert_eq!(image.bytes, png);
         let debug = format!("{image:?}");
-        assert!(debug.contains("byte_len: 4"));
+        assert!(debug.contains(&format!("byte_len: {}", png.len())));
         assert!(!debug.contains("137"));
         assert!(!debug.contains("80"));
     }
@@ -3063,12 +3206,13 @@ mod tests {
         let address = listener.local_addr().expect("fixture address");
         let (requests_tx, requests_rx) = mpsc::channel();
         let server = thread::spawn(move || {
+            let png = crate::reference_test_support::captcha_png();
             let responses = [
                 (
                     "Content-Type: application/json; charset=UTF-8\r\nSet-Cookie: captcha-session=fixture; Path=/\r\n",
-                    r#"{"hash1":101,"hash2":202,"url":"/site/captcha"}"#,
+                    br#"{"hash1":101,"hash2":202,"url":"/site/captcha"}"#.as_slice(),
                 ),
-                ("Content-Type: image/png\r\n", "PNG-fixture"),
+                ("Content-Type: image/png\r\n", png.as_slice()),
             ];
             for (headers, body) in responses {
                 let (mut stream, _) = listener.accept().expect("request");
@@ -3089,7 +3233,7 @@ mod tests {
             .await
             .expect("captcha image");
         assert_eq!(image.content_type, "image/png");
-        assert_eq!(image.bytes, b"PNG-fixture");
+        assert_eq!(image.bytes, crate::reference_test_support::captcha_png());
         server.join().expect("fixture server");
         let requests = requests_rx.try_iter().collect::<Vec<_>>();
         assert_eq!(requests.len(), 2);

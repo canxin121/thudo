@@ -1532,6 +1532,18 @@ impl IdentityClient {
             &self.config.failure_markers,
             &self.config.failure_text_markers,
         );
+        if failure
+            .as_ref()
+            .is_none_or(|evidence| evidence.reason == LoginFailureReason::Generic)
+            && crate::webvpn_identity::has_active_identity_image_captcha(html)
+        {
+            failure = Some(LoginFailureEvidence {
+                reason: LoginFailureReason::CaptchaRequired,
+                source: FailureEvidenceSource::Text,
+                marker: "active_image_captcha".to_owned(),
+                raw_value: None,
+            });
+        }
         if failure.is_none() && invalidation.status == InvalidationStatus::Marked {
             failure = Some(LoginFailureEvidence {
                 reason: LoginFailureReason::SessionInvalid,

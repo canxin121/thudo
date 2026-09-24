@@ -161,66 +161,72 @@ impl WebVpnIdentityBootstrapper {
     /// validates the next origin and route against the explicit transition
     /// graph, then continues with the same reqwest client and cookie jar.
     pub async fn discover(&self) -> Result<WebVpnIdentityBootstrap, WebVpnIdentityError> {
-        let mut next_url = self.config.entry_url()?;
-        let mut redirects = 0_usize;
+        crate::telemetry::timing::phase(crate::telemetry::timing::Phase::AuthBootstrap, async {
+            let mut next_url = self.config.entry_url()?;
+            let mut redirects = 0_usize;
 
-        loop {
-            let response = self
-                .transport
-                .send(
-                    self.transport
-                        .client()
-                        .request(Method::GET, next_url.clone()),
-                )
-                .await
-                .map_err(|error| WebVpnIdentityError::Transport(TransportError::Request(error)))?;
-            let response_url = response.url().clone();
+            loop {
+                let response = self
+                    .transport
+                    .send(
+                        self.transport
+                            .client()
+                            .request(Method::GET, next_url.clone()),
+                    )
+                    .await
+                    .map_err(|error| {
+                        WebVpnIdentityError::Transport(TransportError::Request(error))
+                    })?;
+                let response_url = response.url().clone();
 
-            if response.status().is_redirection() {
-                if redirects >= MAX_REDIRECT_HOPS {
-                    return Err(WebVpnIdentityError::RedirectChainTooLong);
+                if response.status().is_redirection() {
+                    if redirects >= MAX_REDIRECT_HOPS {
+                        return Err(WebVpnIdentityError::RedirectChainTooLong);
+                    }
+                    let location = response
+                        .headers()
+                        .get(LOCATION)
+                        .ok_or(WebVpnIdentityError::MissingRedirectLocation)?
+                        .to_str()
+                        .map_err(|_| WebVpnIdentityError::MalformedRedirect)?;
+                    let target = response_url
+                        .join(location)
+                        .map_err(|_| WebVpnIdentityError::MalformedRedirect)?;
+                    validate_redirect(&self.config, &response_url, &target)?;
+                    // Consume the body before issuing the next request so this
+                    // path behaves well even if a deployment includes a body in
+                    // its redirect response.
+                    let body = crate::telemetry::timing::read_text(response)
+                        .await
+                        .map_err(TransportError::Decode);
+                    if body.is_err() {
+                        return Err(WebVpnIdentityError::ResponseDecode);
+                    }
+                    redirects += 1;
+                    next_url = target;
+                    continue;
                 }
-                let location = response
-                    .headers()
-                    .get(LOCATION)
-                    .ok_or(WebVpnIdentityError::MissingRedirectLocation)?
-                    .to_str()
-                    .map_err(|_| WebVpnIdentityError::MalformedRedirect)?;
-                let target = response_url
-                    .join(location)
-                    .map_err(|_| WebVpnIdentityError::MalformedRedirect)?;
-                validate_redirect(&self.config, &response_url, &target)?;
-                // Consume the body before issuing the next request so this
-                // path behaves well even if a deployment includes a body in
-                // its redirect response.
-                let body = response.text().await.map_err(TransportError::Decode);
-                if body.is_err() {
-                    return Err(WebVpnIdentityError::ResponseDecode);
-                }
-                redirects += 1;
-                next_url = target;
-                continue;
-            }
 
-            let status = response.status();
-            let final_url = response_url;
-            let body = response
-                .text()
-                .await
-                .map_err(|_| WebVpnIdentityError::ResponseDecode)?;
-            if body.len() > MAX_HTML_BYTES {
-                return Err(WebVpnIdentityError::ResponseTooLarge);
+                let status = response.status();
+                let final_url = response_url;
+                let body = crate::telemetry::timing::read_text(response)
+                    .await
+                    .map_err(|_| WebVpnIdentityError::ResponseDecode)?;
+                if body.len() > MAX_HTML_BYTES {
+                    return Err(WebVpnIdentityError::ResponseTooLarge);
+                }
+                if !status.is_success() {
+                    return Err(WebVpnIdentityError::HttpStatus { status });
+                }
+                if !same_origin(&self.config.identity_origin, &final_url)
+                    || !is_dynamic_identity_login_path(final_url.path())
+                {
+                    return Err(WebVpnIdentityError::UnexpectedFinalPage);
+                }
+                return parse_identity_login_page(&self.config, final_url, &body, redirects);
             }
-            if !status.is_success() {
-                return Err(WebVpnIdentityError::HttpStatus { status });
-            }
-            if !same_origin(&self.config.identity_origin, &final_url)
-                || !is_dynamic_identity_login_path(final_url.path())
-            {
-                return Err(WebVpnIdentityError::UnexpectedFinalPage);
-            }
-            return parse_identity_login_page(&self.config, final_url, &body, redirects);
-        }
+        })
+        .await
     }
 }
 
@@ -335,6 +341,8 @@ pub enum WebVpnIdentityError {
     PublicKeyMissing,
     #[error("dynamic identity login form declared an unsupported encoding")]
     UnsupportedFormEncoding,
+    #[error("identity login page requires an image captcha")]
+    ImageCaptchaRequired,
 }
 
 fn parse_origin(value: String, field: &'static str) -> Result<Url, WebVpnIdentityError> {
@@ -509,6 +517,12 @@ fn parse_identity_login_page(
     if !same_origin(&config.identity_origin, &login_page_url) {
         return Err(WebVpnIdentityError::UnexpectedFinalPage);
     }
+    if has_active_identity_image_captcha(html) {
+        // Reference thu-learn-lib stops at this exact challenge boundary.
+        // There is no evidenced image URL/continuation in the references.
+        // Do not consume a password POST with an empty i_captcha.
+        return Err(WebVpnIdentityError::ImageCaptchaRequired);
+    }
 
     // The path parser returns an owned value only after every route and token
     // check has succeeded.  This assignment makes that invariant obvious to
@@ -525,6 +539,49 @@ fn parse_identity_login_page(
     })
 }
 
+pub(crate) fn has_active_identity_image_captcha(html: &str) -> bool {
+    use scraper::{Html, Selector};
+    let doc = Html::parse_document(html);
+    let container = Selector::parse("#c_code").expect("constant selector");
+    let field =
+        Selector::parse("input[name='i_captcha']:not([type='hidden'])").expect("constant selector");
+    let Some(code) = doc
+        .select(&container)
+        .find(|node| node.select(&field).next().is_some())
+    else {
+        return false;
+    };
+    let style = code
+        .value()
+        .attr("style")
+        .unwrap_or_default()
+        .split_whitespace()
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let hidden = code.value().attr("hidden").is_some()
+        || code
+            .value()
+            .classes()
+            .any(|class| class.eq_ignore_ascii_case("hidden"))
+        || style.contains("display:none")
+        || style.contains("visibility:hidden");
+    if !hidden {
+        return true;
+    }
+    // Match the known reference signal only in actual script elements, never
+    // ordinary text/HTML examples or a hidden template field by itself.
+    let scripts = Selector::parse("script").expect("constant selector");
+    doc.select(&scripts).any(|script| {
+        script
+            .text()
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<String>()
+            .replace('\'', "\"")
+            .contains("$(\"#c_code\").removeClass(\"hidden\")")
+    })
+}
+
 fn parse_form_encoding(raw: Option<String>) -> Result<FormEncoding, WebVpnIdentityError> {
     match raw
         .as_deref()
@@ -536,6 +593,69 @@ fn parse_form_encoding(raw: Option<String>) -> Result<FormEncoding, WebVpnIdenti
         None | Some("application/x-www-form-urlencoded") => Ok(FormEncoding::UrlEncoded),
         Some("multipart/form-data") => Ok(FormEncoding::Multipart),
         Some(_) => Err(WebVpnIdentityError::UnsupportedFormEncoding),
+    }
+}
+
+#[cfg(test)]
+mod captcha_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn backend_repair_captcha_primary_hidden_template_is_not_an_active_challenge() {
+        let hidden = "<div id='c_code' class='hidden'><input name='i_captcha'></div>";
+        assert!(!has_active_identity_image_captcha(hidden));
+        assert!(!has_active_identity_image_captcha(&format!(
+            "{hidden}<p>$(\"#c_code\").removeClass('hidden');</p>"
+        )));
+        assert!(!has_active_identity_image_captcha(
+            "<script>$(\"#c_code\").removeClass('hidden');</script>"
+        ));
+        for active in [
+            "<div id='c_code'><input name='i_captcha'></div>".to_owned(),
+            format!("{hidden}<script>$(\"#c_code\").removeClass('hidden');</script>"),
+            format!("{hidden}<script>$( '#c_code' ).removeClass( \"hidden\" );</script>"),
+        ] {
+            assert!(has_active_identity_image_captcha(&active));
+        }
+    }
+
+    #[test]
+    fn backend_repair_captcha_primary_post_response_retains_typed_failure_without_raw_html() {
+        use crate::identity::{
+            IdentityLoginProfile, LoginFormFields, LoginFormProfile, SecondAuthActions,
+            SecondAuthProfile,
+        };
+        use crate::identity_client::{IdentityClient, IdentityClientConfig, LoginFailureReason};
+        let client = IdentityClient::new(
+            IdentityClientConfig::new(
+                "https://id.example.test/",
+                IdentityLoginProfile::new(
+                    "fixture-app",
+                    "/do/off/ui/auth/login/form/{appId}/0",
+                    LoginFormProfile::new(
+                        IDENTITY_SUBMIT_PATH,
+                        FormEncoding::UrlEncoded,
+                        LoginFormFields::common(),
+                    ),
+                    SecondAuthProfile::new(
+                        "/b/doubleAuth/login",
+                        "type",
+                        "action",
+                        vec![],
+                        SecondAuthActions::new(None, None, None, None),
+                    ),
+                ),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let evidence = client.parse_login_page(
+            "<div id='c_code'><input name='i_captcha' value='fixture-answer'></div>",
+        );
+        let failure = evidence.failure.unwrap();
+        assert_eq!(failure.reason, LoginFailureReason::CaptchaRequired);
+        assert!(failure.raw_value.is_none());
+        assert!(!format!("{failure:?}").contains("fixture-answer"));
     }
 }
 

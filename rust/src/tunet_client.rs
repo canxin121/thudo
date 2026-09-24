@@ -1391,7 +1391,9 @@ impl TunetClient {
                     .get(reqwest::header::CONTENT_TYPE)
                     .and_then(|value| value.to_str().ok())
                     .map(str::to_owned);
-                let body = response.text().await.map_err(TransportError::Decode)?;
+                let body = crate::telemetry::timing::read_text(response)
+                    .await
+                    .map_err(TransportError::Decode)?;
                 CampusTextResponse {
                     status,
                     final_url,

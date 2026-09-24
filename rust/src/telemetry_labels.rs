@@ -1,5 +1,25 @@
-//! Closed source-owned logging vocabulary; never populated from network or user data.
+//! Closed source-owned logging vocabulary. The sole dynamic field is a
+//! structurally validated, ticket-free WebVPN site mapping on a blocked news
+//! redirect; no URL, route, query or response body passes this boundary.
 pub(super) const OPERATIONS: &[&str] = &[
+    "load_thos_pending",
+    "thos_pending",
+    "load_thos_services",
+    "load_thos_task_list",
+    "load_thos_phase_steps",
+    "thos_services",
+    "thos_completed",
+    "thos_drafts",
+    "thos_unread",
+    "thos_phases",
+    "resume_restored_session",
+    "load_semester_schedule",
+    "load_info_news_detail_result",
+    "load_campus_card_account_result",
+    "load_campus_card_transactions_result",
+    "load_classroom_buildings_result",
+    "load_electricity_remainder_result",
+    "load_electricity_payment_history_result",
     "campus_card_account",
     "campus_card_session",
     "campus_card_transactions",
@@ -24,6 +44,8 @@ pub(super) const OPERATIONS: &[&str] = &[
     "learn_courses",
     "learn_session",
     "learn_todos",
+    "learn_homework",
+    "learn_homework_detail",
     "library_area_tree",
     "library_day_segments",
     "library_seats",
@@ -41,6 +63,9 @@ pub(super) const OPERATIONS: &[&str] = &[
     "load_info_news_detail",
     "load_learn_announcements",
     "load_learn_courses",
+    "load_learn_term_calendar",
+    "load_learn_homework",
+    "load_learn_homework_detail",
     "load_library_area_tree",
     "load_library_area_tree_result",
     "load_library_day_segments_result",
@@ -66,15 +91,27 @@ pub(super) const OPERATIONS: &[&str] = &[
     "send_service_second_factor_code",
     "start_usereg_login",
     "tunet_status",
+    "tunet_local_status",
     "usereg_account",
     "usereg_balance",
     "usereg_devices",
     "usereg_session",
 ];
 pub(super) const EVENTS: &[&str] = &[
+    "homework_parse_rejected",
+    "operation_timing",
+    "phase_finished",
+    "phase_started",
+    "body_finished",
+    "request_timing",
+    "request_wait_finished",
+    "case_queued",
+    "queue_configured",
     "registrar_grade_structure",
     "registrar_handoff",
     "news_navigation_boundary",
+    "info_catalog_response",
+    "thos_read_redirect",
     "electricity_target_evidence",
     "learn_home_compatibility",
     "card_session_probe",
@@ -119,6 +156,47 @@ pub(super) const EVENTS: &[&str] = &[
     "transition_rejected",
 ];
 pub(super) const REASONS: &[&str] = &[
+    "tunet_local_online",
+    "tunet_local_offline",
+    "tunet_local_address_unavailable",
+    "usereg_http_auth_rejected",
+    "usereg_rate_limited",
+    "usereg_http_unavailable",
+    "usereg_http_rejected",
+    "usereg_config",
+    "usereg_transport",
+    "usereg_session_expired",
+    "usereg_response_invalid",
+    "usereg_validation_response_invalid",
+    "usereg_validation_content_type",
+    "usereg_validation_success_missing",
+    "usereg_captcha_metadata_invalid",
+    "usereg_captcha_image_invalid",
+    "usereg_captcha_too_large",
+    "usereg_header_csrf_invalid",
+    "usereg_form_csrf_missing",
+    "usereg_public_key_invalid",
+    "usereg_password_encryption",
+    "usereg_login_page_invalid",
+    "usereg_route_changed",
+    "usereg_session_unproven",
+    "usereg_account_mismatch",
+    "usereg_home_layout_invalid",
+    "usereg_devices_invalid",
+    "usereg_account_invalid",
+    "usereg_balance_invalid",
+    "usereg_device_limit_invalid",
+    "usereg_action_unconfirmed",
+    "info_news_reauth_needs_user",
+    "info_news_login_required",
+    "info_news_origin_invalid",
+    "info_news_query_invalid",
+    "info_news_fragment_invalid",
+    "info_news_mapping_unknown",
+    "info_news_path_invalid",
+    "info_news_publication_scope",
+    "info_news_location_invalid",
+    "info_news_document_received",
     "environment_auth_interaction_required",
     "environment_credentials_invalid",
     "environment_credentials_missing",
@@ -126,6 +204,8 @@ pub(super) const REASONS: &[&str] = &[
     "validation_workspace_invalid",
     "validation_workspace_unavailable",
     "validation_live_result_required",
+    "validation_news_catalog_partial",
+    "validation_news_catalog_empty",
     "course_evidence_context_mismatch",
     "registrar_grade_row_columns",
     "registrar_grade_header_unrecognized",
@@ -311,6 +391,9 @@ pub(super) const REASONS: &[&str] = &[
     "tunet_state_unproven",
     "tunet_status",
     "tunet_status_unconfirmed",
+    "off_campus_not_applicable",
+    "off_campus_network_unverified",
+    "unverified",
     "unknown_case",
     "unknown_case_selection",
     "unresolved_factor",
@@ -482,7 +565,21 @@ pub(super) const REASONS: &[&str] = &[
     "info_detail_content",
     "info_detail_id",
     "info_detail_field",
+    "info_detail_encoding",
+    "info_detail_legacy_policy",
+    "info_detail_legacy_html",
+    "info_detail_legacy_title",
+    "info_detail_legacy_tag_unterminated",
+    "info_detail_legacy_fragment",
+    "info_detail_legacy_control",
+    "info_detail_legacy_summary_markup",
+    "info_detail_legacy_entity",
+    "info_detail_legacy_summary",
+    "info_detail_legacy_selector_missing",
+    "info_detail_legacy_empty",
+    "info_detail_legacy_content",
     "info_detail_parse",
+    "info_catalog_format",
     "info_service_unconfirmed",
     "library_floor_unconfirmed",
     "library_section_unconfirmed",
@@ -597,6 +694,69 @@ pub(super) const REASONS: &[&str] = &[
 
 pub(super) fn allowed(field: &str, value: &str) -> bool {
     match field {
+        "bucket" => matches!(value, "pending" | "submitted" | "graded"),
+        "parse_reason" => matches!(
+            value,
+            "invalid_json"
+                | "invalid_root"
+                | "result_failure"
+                | "invalid_collection"
+                | "invalid_record"
+                | "invalid_field"
+                | "missing_field"
+                | "invalid_date"
+                | "course_mismatch"
+        ),
+        "parse_field" => matches!(
+            value,
+            "none"
+                | "course_id"
+                | "student_id"
+                | "base_id"
+                | "title"
+                | "deadline"
+                | "late_deadline"
+                | "submission_time"
+                | "grade_time"
+                | "creation_time"
+                | "other"
+        ),
+        "body_shape" => matches!(
+            value,
+            "json_object" | "json_array" | "html" | "other" | "empty"
+        ),
+        "date_shape" => matches!(
+            value,
+            "none"
+                | "empty"
+                | "dotnet"
+                | "digits"
+                | "unicode"
+                | "iso_t_zone"
+                | "iso_t_local"
+                | "slash"
+                | "dash_space_alpha"
+                | "dash_space_zone"
+                | "dash_space"
+                | "dash_date"
+                | "dot"
+                | "other"
+        ),
+        "date_width" => matches!(
+            value,
+            "none"
+                | "w10"
+                | "w13"
+                | "w16"
+                | "w19"
+                | "w21"
+                | "w23"
+                | "w24"
+                | "w25"
+                | "w29"
+                | "other"
+        ),
+        "news_mapping_id" => super::safe_webvpn_mapping_id(value),
         "reuse_result" => matches!(
             value,
             "probe_denied_initial_handoff"
@@ -685,11 +845,21 @@ pub(super) fn allowed(field: &str, value: &str) -> bool {
                 | "learn_target_handoff"
                 | "classroom_handoff"
                 | "info_detail"
+                | "info_catalog_sources"
+                | "info_catalog_channels"
                 | "electricity_read"
                 | "electricity_handoff"
                 | "library_read"
                 | "library_floor"
                 | "library_section"
+                | "start_usereg_login"
+                | "refresh_usereg_captcha"
+                | "usereg_validate_user"
+                | "usereg_final_login"
+                | "usereg_account_proof"
+                | "usereg_account"
+                | "usereg_balance"
+                | "usereg_devices"
         ),
         "route_decision" => matches!(
             value,
@@ -769,6 +939,48 @@ pub(super) fn allowed(field: &str, value: &str) -> bool {
         "response_encoding" => matches!(value, "json" | "jsonp" | "legacy_comma"),
         "status_signal" => matches!(value, "positive" | "negative" | "unknown"),
         "observed_state" | "bound_state" => matches!(value, "online" | "offline" | "unknown"),
+        "news_target" => matches!(
+            value,
+            "info"
+                | "system_publication"
+                | "legacy_reference"
+                | "login"
+                | "userinfo"
+                | "foreign_origin"
+                | "portal_control"
+                | "unmapped"
+                | "unknown_mapping"
+        ),
+        "thos_target" => matches!(
+            value,
+            "unsafe_url"
+                | "identity_login"
+                | "webvpn_home"
+                | "webvpn_login"
+                | "webvpn_identity_login"
+                | "webvpn_identity_mapping_other"
+                | "mapped_thos"
+                | "webvpn_thos_root"
+                | "webvpn_thos_other"
+                | "webvpn_other_mapping_root"
+                | "webvpn_other_mapping_fp"
+                | "webvpn_other_mapping_identity"
+                | "webvpn_other_mapping_info"
+                | "webvpn_other_mapping_route"
+                | "webvpn_other_protocol"
+                | "webvpn_other_route"
+                | "direct_thos"
+                | "direct_thos_other"
+                | "foreign_origin"
+        ),
+        "news_fragment" => matches!(
+            value,
+            "none" | "publish_prefix" | "publish_suffix" | "unsupported"
+        ),
+        "news_query" => matches!(
+            value,
+            "none" | "ordinary" | "csrf" | "malformed" | "control"
+        ),
         "event" => EVENTS.contains(&value),
         "operation" | "case" => OPERATIONS.contains(&value),
         "service" | "endpoint" => matches!(
@@ -822,6 +1034,7 @@ pub(super) fn allowed(field: &str, value: &str) -> bool {
                 | "passed"
                 | "blocked"
                 | "skipped"
+                | "unverified"
                 | "interrupted"
                 | "restored"
                 | "none"
@@ -830,7 +1043,20 @@ pub(super) fn allowed(field: &str, value: &str) -> bool {
         ),
         "phase" => matches!(
             value,
-            "selected_target"
+            "runtime_queue"
+                | "gate_queue"
+                | "rate_limit"
+                | "response_headers"
+                | "response_body"
+                | "decode"
+                | "cache_read"
+                | "cache_write"
+                | "credential_store"
+                | "auth_bootstrap"
+                | "session_recovery"
+                | "service_handoff"
+                | "user_input"
+                | "selected_target"
                 | "primary_submit"
                 | "primary_handoff"
                 | "handoff_fetch"
@@ -846,5 +1072,24 @@ pub(super) fn allowed(field: &str, value: &str) -> bool {
             REASONS.contains(&value) || crate::live_validation::error_reason(value) == value
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    #[test]
+    fn backend_repair_coverage_unverified_telemetry_retains_fixed_label() {
+        assert!(super::allowed("outcome", "unverified"));
+        assert!(super::allowed("reason", "off_campus_network_unverified"));
+        assert!(super::allowed("reason", "validation_live_result_required"));
+        assert!(!super::allowed("outcome", "unverified-user-supplied-value"));
+    }
+
+    #[test]
+    fn backend_repair_news_catalog_status_log_keeps_only_fixed_stage_labels() {
+        assert!(super::EVENTS.contains(&"info_catalog_response"));
+        assert!(super::allowed("business_stage", "info_catalog_sources"));
+        assert!(super::allowed("business_stage", "info_catalog_channels"));
+        assert!(!super::allowed("business_stage", "https://foreign.invalid"));
     }
 }

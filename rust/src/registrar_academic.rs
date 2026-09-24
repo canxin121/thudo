@@ -336,135 +336,137 @@ pub fn parse_grades_html(
     profile: RegistrarGradesProfile,
     body: &str,
 ) -> Result<RegistrarGradeReport, RegistrarGradesParseError> {
-    profile.validate()?;
-    if body.len() > 8 * 1024 * 1024 {
-        return Err(RegistrarGradesParseError::MalformedHtml {
-            context: "grade response size limit",
-        });
-    }
-    if body.trim().is_empty() {
-        return Err(RegistrarGradesParseError::EmptyResponse);
-    }
-
-    // Login and timeout templates are often malformed, and some contain a
-    // decorative table. Classify them before table discovery so a dead
-    // session cannot be reported as a missing or malformed grade table.
-    if looks_like_expired_session(body) {
-        return Err(RegistrarGradesParseError::SessionExpired);
-    }
-    if let Some(message) = grade_business_failure_reason(body) {
-        return Err(RegistrarGradesParseError::BusinessFailure { message });
-    }
-
-    let tables = find_grade_tables(body)
-        .map_err(|context| RegistrarGradesParseError::MalformedHtml { context })?;
-
-    let mut selected = None;
-    let mut best_failure = None;
-    let mut candidate_bytes = 0usize;
-    for (index, table) in tables.into_iter().enumerate() {
-        candidate_bytes = candidate_bytes.saturating_add(table.len());
-        if candidate_bytes > 16 * 1024 * 1024 {
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        profile.validate()?;
+        if body.len() > 8 * 1024 * 1024 {
             return Err(RegistrarGradesParseError::MalformedHtml {
                 context: "grade response size limit",
             });
         }
-        match grade_grid::read(table, profile.stage, index) {
-            Ok(parsed) => {
-                if selected.is_some() {
-                    return Err(RegistrarGradesParseError::MalformedHtml {
-                        context: "multiple grade reports",
-                    });
-                }
-                selected = Some(parsed);
+        if body.trim().is_empty() {
+            return Err(RegistrarGradesParseError::EmptyResponse);
+        }
+
+        // Login and timeout templates are often malformed, and some contain a
+        // decorative table. Classify them before table discovery so a dead
+        // session cannot be reported as a missing or malformed grade table.
+        if looks_like_expired_session(body) {
+            return Err(RegistrarGradesParseError::SessionExpired);
+        }
+        if let Some(message) = grade_business_failure_reason(body) {
+            return Err(RegistrarGradesParseError::BusinessFailure { message });
+        }
+
+        let tables = find_grade_tables(body)
+            .map_err(|context| RegistrarGradesParseError::MalformedHtml { context })?;
+
+        let mut selected = None;
+        let mut best_failure = None;
+        let mut candidate_bytes = 0usize;
+        for (index, table) in tables.into_iter().enumerate() {
+            candidate_bytes = candidate_bytes.saturating_add(table.len());
+            if candidate_bytes > 16 * 1024 * 1024 {
+                return Err(RegistrarGradesParseError::MalformedHtml {
+                    context: "grade response size limit",
+                });
             }
-            Err(failure) => {
-                if best_failure
-                    .as_ref()
-                    .is_none_or(|old: &grade_grid::TableFailure| {
-                        failure.confidence > old.confidence
-                    })
-                {
-                    best_failure = Some(failure);
+            match grade_grid::read(table, profile.stage, index) {
+                Ok(parsed) => {
+                    if selected.is_some() {
+                        return Err(RegistrarGradesParseError::MalformedHtml {
+                            context: "multiple grade reports",
+                        });
+                    }
+                    selected = Some(parsed);
+                }
+                Err(failure) => {
+                    if best_failure
+                        .as_ref()
+                        .is_none_or(|old: &grade_grid::TableFailure| {
+                            failure.confidence > old.confidence
+                        })
+                    {
+                        best_failure = Some(failure);
+                    }
                 }
             }
         }
-    }
-    let parsed = match selected {
-        Some(parsed) => parsed,
-        None => {
-            return Err(best_failure
-                .map(|f| f.error)
-                .unwrap_or(RegistrarGradesParseError::MissingGradeTable));
+        let parsed = match selected {
+            Some(parsed) => parsed,
+            None => {
+                return Err(best_failure
+                    .map(|f| f.error)
+                    .unwrap_or(RegistrarGradesParseError::MissingGradeTable));
+            }
+        };
+        // A second schema-bearing malformed report is not harmless decoration.
+        if best_failure.is_some_and(|failure| failure.confidence >= 5) {
+            return Err(RegistrarGradesParseError::MalformedHtml {
+                context: "ambiguous grade report containers",
+            });
         }
-    };
-    // A second schema-bearing malformed report is not harmless decoration.
-    if best_failure.is_some_and(|failure| failure.confidence >= 5) {
-        return Err(RegistrarGradesParseError::MalformedHtml {
-            context: "ambiguous grade report containers",
-        });
-    }
-    let layout = parsed.layout;
-    let mut courses = Vec::with_capacity(parsed.rows.len());
-    for (row_index, row) in parsed.rows {
-        let course_name = required_text(
-            row_index,
-            RegistrarGradeField::CourseName,
-            &row[layout.course_name],
-        )?;
-        let credit_text =
-            required_text(row_index, RegistrarGradeField::Credit, &row[layout.credit])?;
-        let credit = parse_number(row_index, RegistrarGradeField::Credit, &credit_text)?;
-        if credit <= 0.0 {
-            return Err(RegistrarGradesParseError::InvalidNumber {
-                row: row_index,
-                field: RegistrarGradeField::Credit,
-                value: credit_text,
+        let layout = parsed.layout;
+        let mut courses = Vec::with_capacity(parsed.rows.len());
+        for (row_index, row) in parsed.rows {
+            let course_name = required_text(
+                row_index,
+                RegistrarGradeField::CourseName,
+                &row[layout.course_name],
+            )?;
+            let credit_text =
+                required_text(row_index, RegistrarGradeField::Credit, &row[layout.credit])?;
+            let credit = parse_number(row_index, RegistrarGradeField::Credit, &credit_text)?;
+            if credit <= 0.0 {
+                return Err(RegistrarGradesParseError::InvalidNumber {
+                    row: row_index,
+                    field: RegistrarGradeField::Credit,
+                    value: credit_text,
+                });
+            }
+
+            let grade = required_text(row_index, RegistrarGradeField::Grade, &row[layout.grade])?;
+            let grade = normalize_grade(&grade);
+
+            let grade_point_text = normalize_text(&row[layout.grade_point]);
+            let grade_point =
+                if grade_point_text.is_empty() || missing_grade_point_marker(&grade_point_text) {
+                    None
+                } else {
+                    let parsed = parse_number(
+                        row_index,
+                        RegistrarGradeField::GradePoint,
+                        &grade_point_text,
+                    )?;
+                    if !parsed.is_finite() || parsed < 0.0 {
+                        return Err(RegistrarGradesParseError::InvalidNumber {
+                            row: row_index,
+                            field: RegistrarGradeField::GradePoint,
+                            value: grade_point_text,
+                        });
+                    }
+                    Some(parsed)
+                };
+
+            let semester = required_text(
+                row_index,
+                RegistrarGradeField::Semester,
+                &row[layout.semester],
+            )?;
+
+            courses.push(RegistrarCourseGrade {
+                course_name,
+                credit,
+                grade,
+                grade_point,
+                semester: normalize_semester(&semester),
             });
         }
 
-        let grade = required_text(row_index, RegistrarGradeField::Grade, &row[layout.grade])?;
-        let grade = normalize_grade(&grade);
-
-        let grade_point_text = normalize_text(&row[layout.grade_point]);
-        let grade_point =
-            if grade_point_text.is_empty() || missing_grade_point_marker(&grade_point_text) {
-                None
-            } else {
-                let parsed = parse_number(
-                    row_index,
-                    RegistrarGradeField::GradePoint,
-                    &grade_point_text,
-                )?;
-                if !parsed.is_finite() || parsed < 0.0 {
-                    return Err(RegistrarGradesParseError::InvalidNumber {
-                        row: row_index,
-                        field: RegistrarGradeField::GradePoint,
-                        value: grade_point_text,
-                    });
-                }
-                Some(parsed)
-            };
-
-        let semester = required_text(
-            row_index,
-            RegistrarGradeField::Semester,
-            &row[layout.semester],
-        )?;
-
-        courses.push(RegistrarCourseGrade {
-            course_name,
-            credit,
-            grade,
-            grade_point,
-            semester: normalize_semester(&semester),
-        });
-    }
-
-    Ok(RegistrarGradeReport {
-        stage: profile.stage,
-        undergraduate_report: profile.undergraduate_report,
-        courses,
+        Ok(RegistrarGradeReport {
+            stage: profile.stage,
+            undergraduate_report: profile.undergraduate_report,
+            courses,
+        })
     })
 }
 

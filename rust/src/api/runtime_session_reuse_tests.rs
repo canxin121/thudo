@@ -2,6 +2,9 @@
 //! Every request below is synthetic and confined to loopback fixture servers.
 use super::*;
 use crate::reference_test_support::{FixtureServer, Reply};
+
+#[path = "runtime_reference_recovery_tests.rs"]
+mod reference_recovery_tests;
 use crate::{session_persistence::ResumeSnapshot, transport::CampusCookieStore};
 use reqwest::Url;
 use std::{
@@ -658,7 +661,7 @@ fn backend_repair_runtime_restore_preserves_explicit_stage_over_reference_rule()
     // The Reference digit rule maps this synthetic student id to Graduate.
     // Persisting an explicit Undergraduate choice must remain authoritative
     // when the next Rust Runtime is created from the private recovery files.
-    let account = "2026213469";
+    let account = "2026000000";
     let root = persistence_root("explicit-stage");
     let device = current_resume_device(&root);
     let metadata = crate::session_persistence::ResumeAccountMetadata::new_with_stage_selection(
@@ -709,7 +712,7 @@ fn backend_repair_runtime_restore_preserves_explicit_stage_over_reference_rule()
 
 #[tokio::test]
 async fn backend_repair_runtime_restore_rejects_credential_metadata_stage_mismatch_before_login() {
-    let account = "2026213469";
+    let account = "2026000000";
     let root = persistence_root("stage-mismatch");
     let device = current_resume_device(&root);
     let metadata = crate::session_persistence::ResumeAccountMetadata::new_with_stage_selection(

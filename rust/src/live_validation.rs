@@ -49,6 +49,7 @@ impl Default for LiveValidationLedger {
 
 pub(crate) fn error_reason(error: &str) -> &'static str {
     for stage in [
+        "validation_live_result_required",
         "campus_card_probe_invalid_json",
         "campus_card_probe_invalid_envelope",
         "campus_card_probe_result_missing",
@@ -126,7 +127,47 @@ pub(crate) fn error_reason(error: &str) -> &'static str {
             return stage;
         }
     }
-    if error.contains("WebVPN 门户免密码续接未确认") {
+    if error.contains("课程讨论数据格式未确认") {
+        "learn_discussions_format"
+    } else if error.contains("课程讨论来源路径未确认") {
+        "learn_discussions_route"
+    } else if error.contains("课程讨论网络连接失败") {
+        "learn_discussions_network"
+    } else if error.contains("课程讨论请求失败") {
+        "learn_discussions_http"
+    } else if error.contains("课程资料超过 512 MB") {
+        "learn_file_download_limit"
+    } else if error.contains("资料下载返回内容未确认") {
+        "learn_file_download_content"
+    } else if error.contains("资料下载目标未确认") {
+        "learn_file_download_route"
+    } else if error.contains("资料下载网络连接失败") {
+        "learn_file_download_network"
+    } else if error.contains("资料下载请求失败") {
+        "learn_file_download_http"
+    } else if error.contains("课程资料数据格式未确认") {
+        "learn_files_format"
+    } else if error.contains("课程资料来源路径未确认") {
+        "learn_files_route"
+    } else if error.contains("课程资料网络连接失败") {
+        "learn_files_network"
+    } else if error.contains("课程资料请求失败") {
+        "learn_files_http"
+    } else if error.contains("课程作业数据格式未确认") || error.contains("作业详情数据格式未确认")
+    {
+        "learn_homework_format"
+    } else if error.contains("课程作业来源路径未确认") || error.contains("作业详情来源路径未确认")
+    {
+        "learn_homework_route"
+    } else if error.contains("课程作业网络连接失败") || error.contains("作业详情网络连接失败")
+    {
+        "learn_homework_network"
+    } else if error.contains("课程作业请求失败") || error.contains("作业详情请求失败")
+    {
+        "learn_homework_http"
+    } else if error.contains("作业达到单次读取上限") {
+        "learn_homework_limit"
+    } else if error.contains("WebVPN 门户免密码续接未确认") {
         "portal_trusted_continuation_unconfirmed"
     } else if error.contains("校园卡免密码续接未确认") {
         "campus_card_trusted_continuation_unconfirmed"
@@ -262,7 +303,7 @@ pub(crate) fn error_reason(error: &str) -> &'static str {
         "campus_card_unavailable"
     } else if error.contains("服务会话建立状态未确认") {
         "service_proof_missing"
-    } else if error.contains("became unavailable") {
+    } else if error == "prerequisite_unavailable" || error.contains("became unavailable") {
         "prerequisite_unavailable"
     } else if error.contains("overview live inputs are incomplete") {
         "overview_inputs_incomplete"
@@ -285,7 +326,34 @@ impl LiveValidationLedger {
                 "门户服务会话尚未建立，已保留其他服务会话",
             ),
             ("learn_courses", "网络学堂服务尚未通过会话证明"),
+            ("learn_calendar", "网络学堂学期日历尚未通过实时读取验证"),
+            ("school_calendar", "学校校历图片尚未通过实时读取验证"),
+            ("learn_files", "网络学堂课程资料尚未通过完整读取验证"),
+            ("learn_discussions", "网络学堂课程讨论尚未通过完整读取验证"),
+            (
+                "learn_file_download",
+                "网络学堂资料下载响应尚未通过实时读取验证",
+            ),
+            ("learn_homework", "网络学堂课程作业尚未通过完整读取验证"),
+            (
+                "learn_homework_detail",
+                "网络学堂课程作业详情尚未通过实时读取验证",
+            ),
+            ("thos_pending", "网上服务大厅待办尚未通过完整读取验证"),
+            ("thos_completed", "网上服务大厅已办事项尚未通过完整读取验证"),
+            ("thos_drafts", "网上服务大厅草稿尚未通过完整读取验证"),
+            ("thos_unread", "网上服务大厅抄送待阅尚未通过完整读取验证"),
+            ("thos_phases", "网上服务大厅阶段性事项尚未通过完整读取验证"),
             ("info_news", "INFO 服务尚未通过会话证明"),
+            (
+                "info_subscriptions",
+                "INFO 新闻订阅规则尚未通过实时读取验证",
+            ),
+            ("info_favorites", "INFO 收藏新闻尚未通过完整分页验证"),
+            (
+                "info_subscription_feed",
+                "INFO 订阅新闻尚未通过实时读取验证",
+            ),
             ("registrar_schedule", "教务服务尚未通过课表读取证明"),
             (
                 "campus_card_account",
@@ -335,11 +403,26 @@ impl LiveValidationLedger {
 
     pub(crate) fn select_cases(&mut self, names: &str) -> Result<(), &'static str> {
         const KNOWN: &[&str] = &[
+            "thos_pending",
+            "thos_completed",
+            "thos_drafts",
+            "thos_unread",
+            "thos_phases",
             "identity_session",
             "portal_bootstrap",
             "learn_courses",
+            "learn_calendar",
+            "school_calendar",
             "learn_todos",
+            "learn_files",
+            "learn_discussions",
+            "learn_file_download",
+            "learn_homework",
+            "learn_homework_detail",
             "info_news",
+            "info_subscriptions",
+            "info_subscription_feed",
+            "info_favorites",
             "registrar_schedule",
             "registrar_grades",
             "registrar_exams",
@@ -411,6 +494,19 @@ impl LiveValidationLedger {
 }
 
 pub(crate) fn error_category(error: &str) -> &'static str {
+    // The service's Chinese name contains “网络”; it must not turn parser,
+    // account-binding or HTTP rejection errors into transport failures.
+    let diagnostic = crate::telemetry::diagnostic_reason(error);
+    if diagnostic.starts_with("usereg_") {
+        return match diagnostic {
+            "usereg_transport" | "usereg_rate_limited" | "usereg_http_unavailable" => "network",
+            "usereg_http_auth_rejected"
+            | "usereg_session_expired"
+            | "usereg_session_unproven"
+            | "usereg_account_mismatch" => "session",
+            _ => "response",
+        };
+    }
     if error.contains("WebVPN 门户目标登录页状态未确认")
         || error.contains("WebVPN 门户凭证提交状态未确认")
     {
@@ -594,6 +690,63 @@ pub(crate) fn save(ledger: &LiveValidationLedger) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backend_repair_learn_calendar_live_selection_is_new_and_requires_current_read() {
+        let mut ledger = LiveValidationLedger::default();
+        ledger.select_cases("learn_calendar").unwrap();
+        assert!(ledger.should_run("learn_calendar"));
+        assert!(!ledger.should_run("learn_courses"));
+        ledger.record(
+            "learn_calendar",
+            Err("validation_live_result_required".into()),
+        );
+        assert_eq!(ledger.cases["learn_calendar"].status, "failed");
+        assert!(ledger.should_run("learn_calendar"));
+    }
+
+    #[test]
+    fn backend_repair_school_calendar_live_selection_never_inherits_learn_calendar_pass() {
+        let mut ledger = LiveValidationLedger::default();
+        ledger.record("learn_calendar", Ok(()));
+        ledger.select_cases("school_calendar").unwrap();
+        assert!(ledger.should_run("school_calendar"));
+        assert!(!ledger.should_run("learn_calendar"));
+        ledger.record("school_calendar", Err("school_calendar_unavailable".into()));
+        assert_eq!(ledger.cases["school_calendar"].status, "failed");
+    }
+
+    #[test]
+    fn backend_repair_learn_file_live_selection_does_not_pass_without_course_sample() {
+        let mut ledger = LiveValidationLedger::default();
+        ledger.select_cases("learn_files").unwrap();
+        assert!(ledger.should_run("learn_files"));
+        assert!(!ledger.should_run("learn_todos"));
+        ledger.record("learn_files", Err("prerequisite_unavailable".into()));
+        assert_eq!(ledger.cases["learn_files"].status, "blocked");
+        assert!(ledger.should_run("learn_files"));
+    }
+
+    #[test]
+    fn backend_repair_learn_file_failures_keep_specific_redacted_reasons() {
+        for (message, reason) in [
+            (
+                "网络学堂课程资料数据格式未确认，请稍后重试",
+                "learn_files_format",
+            ),
+            (
+                "网络学堂课程资料来源路径未确认，已停止读取",
+                "learn_files_route",
+            ),
+            (
+                "网络学堂课程资料网络连接失败，请稍后重试",
+                "learn_files_network",
+            ),
+            ("网络学堂课程资料请求失败，请稍后重试", "learn_files_http"),
+        ] {
+            assert_eq!(error_reason(message), reason);
+        }
+    }
 
     #[test]
     fn backend_repair_blocked_selected_case_cannot_be_reported_as_success() {

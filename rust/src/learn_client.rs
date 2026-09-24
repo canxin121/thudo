@@ -13,7 +13,10 @@
 //! is handled explicitly at the JSON mapping boundary. A real HTML parser can
 //! replace this boundary if later features need arbitrary page traversal.
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt,
+};
 
 use reqwest::{StatusCode, Url, header::LOCATION};
 use serde::Serialize;
@@ -428,8 +431,7 @@ impl LearnClient {
                     .map_err(|_| LearnClientError::UnexpectedOrigin)
             })
             .transpose()?;
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| LearnClientError::Transport(TransportError::Decode(error)))?;
         Ok(LearnHttpResponse {
@@ -768,6 +770,28 @@ impl LearnClient {
         let current = parse_current_semester(&body)
             .map_err(|error| map_semester_parse_error(error, &body))?;
         Ok((current, csrf.token))
+    }
+
+    /// Reads the reference calendar's current and following terms using the
+    /// CSRF proof already bound to this Learn session. This is one fixed GET
+    /// through the caller's shared transport; it does not start a new roam or
+    /// refresh the Cookie jar independently of the owning Runtime.
+    pub(crate) async fn fetch_term_calendar_with_bound_csrf(
+        &self,
+        transport: &CampusHttpTransport,
+        csrf: &BoundCsrfToken,
+    ) -> Result<LearnTermCalendar, LearnClientError> {
+        if csrf.service() != ServiceId::Learn {
+            return Err(LearnClientError::ForeignCsrf);
+        }
+        let body = self
+            .fetch_semester_json(
+                transport,
+                &self.config.current_semester_path,
+                csrf.as_csrf_token(),
+            )
+            .await?;
+        parse_term_calendar(&body).map_err(|error| map_semester_parse_error(error, &body))
     }
 
     /// The semester endpoints are AJAX routes, and current public Learn
@@ -1979,6 +2003,18 @@ pub enum SemesterParseError {
 
     #[error("current-semester id and xnxq label do not match")]
     CurrentIdLabelMismatch,
+
+    #[error("term calendar resultList must be an array")]
+    InvalidCalendarList,
+
+    #[error("term calendar has too many following terms")]
+    CalendarTooLarge,
+
+    #[error("term calendar row {index} has an invalid {field}")]
+    InvalidCalendarEntry { index: usize, field: &'static str },
+
+    #[error("term calendar repeats a semester id")]
+    DuplicateCalendarTerm,
 }
 
 fn map_semester_parse_error(error: SemesterParseError, body: &str) -> LearnClientError {
@@ -2002,6 +2038,105 @@ pub struct LearnCurrentSemester {
     pub label: String,
     pub start_date: String,
     pub end_date: String,
+}
+
+/// The current term and bounded following terms returned by the same Learn
+/// route used for current-semester discovery. Dates are server evidence;
+/// teaching-week alignment is computed by the Runtime after date validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnTermCalendar {
+    pub current: LearnCurrentSemester,
+    pub upcoming: Vec<LearnCurrentSemester>,
+}
+
+pub fn parse_term_calendar(body: &str) -> Result<LearnTermCalendar, SemesterParseError> {
+    if body.len() > 128 * 1024 {
+        return Err(SemesterParseError::CalendarTooLarge);
+    }
+    let mut current = parse_current_semester(body)?;
+    let root: Value = serde_json::from_str(body)?;
+    let object = root
+        .as_object()
+        .ok_or(SemesterParseError::InvalidCurrentRoot)?;
+    if let Some(result) = object.get("result").and_then(Value::as_object) {
+        current.label = calendar_display_label(result, &current.id, 0)?;
+    }
+    let rows = object
+        .get("resultList")
+        .and_then(Value::as_array)
+        .ok_or(SemesterParseError::InvalidCalendarList)?;
+    if rows.len() > 8 {
+        return Err(SemesterParseError::CalendarTooLarge);
+    }
+    let mut seen = HashSet::from([current.id.clone()]);
+    let mut upcoming = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let row = row
+            .as_object()
+            .ok_or(SemesterParseError::InvalidCalendarEntry {
+                index,
+                field: "row",
+            })?;
+        let required = |field| {
+            row.get(field)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .ok_or(SemesterParseError::InvalidCalendarEntry { index, field })
+        };
+        let id = required("id")?;
+        let start_date = required("kssj")?;
+        let end_date = required("jssj")?;
+        if validate_semester_id(&id).is_err()
+            || row
+                .get("xnxq")
+                .and_then(Value::as_str)
+                .is_some_and(|value| value.trim() != id)
+        {
+            return Err(SemesterParseError::InvalidCalendarEntry { index, field: "id" });
+        }
+        if !valid_semester_timestamp(&start_date) || !valid_semester_timestamp(&end_date) {
+            return Err(SemesterParseError::InvalidCalendarEntry {
+                index,
+                field: "date",
+            });
+        }
+        if !seen.insert(id.clone()) {
+            return Err(SemesterParseError::DuplicateCalendarTerm);
+        }
+        let label = calendar_display_label(row, &id, index)?;
+        upcoming.push(LearnCurrentSemester {
+            id,
+            label,
+            start_date,
+            end_date,
+        });
+    }
+    Ok(LearnTermCalendar { current, upcoming })
+}
+
+fn calendar_display_label(
+    row: &Map<String, Value>,
+    id: &str,
+    index: usize,
+) -> Result<String, SemesterParseError> {
+    let Some(value) = row.get("xnxqmc") else {
+        return Ok(id.to_owned());
+    };
+    if value.is_null() {
+        return Ok(id.to_owned());
+    }
+    let label = value
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && value.len() <= 128)
+        .filter(|value| !value.chars().any(char::is_control) && !value.contains(['<', '>']))
+        .ok_or(SemesterParseError::InvalidCalendarEntry {
+            index,
+            field: "xnxqmc",
+        })?;
+    Ok(label.to_owned())
 }
 
 /// Parses the observed student/teacher semester list response.
@@ -2032,77 +2167,79 @@ pub fn parse_semester_ids(body: &str) -> Result<Vec<String>, SemesterParseError>
 
 /// Parses `{ message: "success", result: { id, kssj, jssj, xnxq } }`.
 pub fn parse_current_semester(body: &str) -> Result<LearnCurrentSemester, SemesterParseError> {
-    let value: Value = serde_json::from_str(body)?;
-    let object = value
-        .as_object()
-        .ok_or(SemesterParseError::InvalidCurrentRoot)?;
-    // The current public Learn endpoint uses the same `message: success`
-    // envelope as the course client. Do not promote a generic numeric result
-    // code into a semester proof because other legacy endpoints use that code
-    // for unrelated operations.
-    let success = object
-        .get("message")
-        .and_then(Value::as_str)
-        .is_some_and(|value| value == "success");
-    if !success {
-        return Err(SemesterParseError::CurrentFailure {
-            message: object
-                .get("message")
-                .or_else(|| object.get("msg"))
-                .and_then(Value::as_str)
-                .unwrap_or("unknown learning response")
-                .to_owned(),
-        });
-    }
-    let result = object
-        .get("result")
-        .and_then(Value::as_object)
-        .ok_or(SemesterParseError::MissingCurrentField { field: "result" })?;
-    let required = |field: &'static str| {
-        result
-            .get(field)
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let value: Value = serde_json::from_str(body)?;
+        let object = value
+            .as_object()
+            .ok_or(SemesterParseError::InvalidCurrentRoot)?;
+        // The current public Learn endpoint uses the same `message: success`
+        // envelope as the course client. Do not promote a generic numeric result
+        // code into a semester proof because other legacy endpoints use that code
+        // for unrelated operations.
+        let success = object
+            .get("message")
             .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-            .ok_or(SemesterParseError::MissingCurrentField { field })
-    };
-    let id = required("id")?;
-    let start_date = required("kssj")?;
-    let end_date = required("jssj")?;
-    let label = required("xnxq")?;
-    if validate_semester_id(&id).is_err() {
-        return Err(SemesterParseError::InvalidCurrentField {
-            field: "id",
-            value: id,
-        });
-    }
-    if validate_semester_id(&label).is_err() {
-        return Err(SemesterParseError::InvalidCurrentField {
-            field: "xnxq",
-            value: label,
-        });
-    }
-    if id != label {
-        return Err(SemesterParseError::CurrentIdLabelMismatch);
-    }
-    if !valid_semester_timestamp(&start_date) {
-        return Err(SemesterParseError::InvalidCurrentField {
-            field: "kssj",
-            value: start_date,
-        });
-    }
-    if !valid_semester_timestamp(&end_date) {
-        return Err(SemesterParseError::InvalidCurrentField {
-            field: "jssj",
-            value: end_date,
-        });
-    }
-    Ok(LearnCurrentSemester {
-        id,
-        label,
-        start_date,
-        end_date,
+            .is_some_and(|value| value == "success");
+        if !success {
+            return Err(SemesterParseError::CurrentFailure {
+                message: object
+                    .get("message")
+                    .or_else(|| object.get("msg"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown learning response")
+                    .to_owned(),
+            });
+        }
+        let result = object
+            .get("result")
+            .and_then(Value::as_object)
+            .ok_or(SemesterParseError::MissingCurrentField { field: "result" })?;
+        let required = |field: &'static str| {
+            result
+                .get(field)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .ok_or(SemesterParseError::MissingCurrentField { field })
+        };
+        let id = required("id")?;
+        let start_date = required("kssj")?;
+        let end_date = required("jssj")?;
+        let label = required("xnxq")?;
+        if validate_semester_id(&id).is_err() {
+            return Err(SemesterParseError::InvalidCurrentField {
+                field: "id",
+                value: id,
+            });
+        }
+        if validate_semester_id(&label).is_err() {
+            return Err(SemesterParseError::InvalidCurrentField {
+                field: "xnxq",
+                value: label,
+            });
+        }
+        if id != label {
+            return Err(SemesterParseError::CurrentIdLabelMismatch);
+        }
+        if !valid_semester_timestamp(&start_date) {
+            return Err(SemesterParseError::InvalidCurrentField {
+                field: "kssj",
+                value: start_date,
+            });
+        }
+        if !valid_semester_timestamp(&end_date) {
+            return Err(SemesterParseError::InvalidCurrentField {
+                field: "jssj",
+                value: end_date,
+            });
+        }
+        Ok(LearnCurrentSemester {
+            id,
+            label,
+            start_date,
+            end_date,
+        })
     })
 }
 
@@ -2175,8 +2312,10 @@ const SEMESTER_KEYS: &[&str] = &["semester", "semesterId", "semester_id", "term"
 /// wrapper such as `{ "data": [...] }`.  Non-object array entries are safely
 /// ignored because they cannot become a stable course record.
 pub fn parse_course_records(body: &str) -> Result<Vec<LearnCourseRecord>, CourseJsonError> {
-    let value: Value = serde_json::from_str(body)?;
-    parse_course_value(&value)
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let value: Value = serde_json::from_str(body)?;
+        parse_course_value(&value)
+    })
 }
 
 /// Parses the exact envelope used by the authenticated course-list routes.
@@ -3443,6 +3582,33 @@ mod tests {
                 r#"{"message":"success","result":{"id":"2026-2027-1","kssj":"2026-09-01","jssj":"2027-01-15","xnxq":"2026-2027-2"}}"#
             ),
             Err(SemesterParseError::CurrentIdLabelMismatch)
+        ));
+    }
+
+    #[test]
+    fn backend_repair_learn_term_calendar_requires_complete_bounded_following_terms() {
+        let body = r#"{"message":"success","result":{"id":"2026-2027-1","kssj":"2026-09-02","jssj":"2027-01-15","xnxq":"2026-2027-1","xnxqmc":"2026-2027学年秋季学期"},"resultList":[{"id":"2026-2027-2","kssj":"2027-02-21","jssj":"2027-07-02","xnxqmc":"春季学期"}]}"#;
+        let calendar = parse_term_calendar(body).unwrap();
+        assert_eq!(calendar.current.label, "2026-2027学年秋季学期");
+        assert_eq!(calendar.upcoming.len(), 1);
+        assert_eq!(calendar.upcoming[0].id, "2026-2027-2");
+        assert_eq!(calendar.upcoming[0].label, "春季学期");
+
+        assert!(matches!(
+            parse_term_calendar(
+                r#"{"message":"success","result":{"id":"2026-2027-1","kssj":"2026-09-02","jssj":"2027-01-15","xnxq":"2026-2027-1"}}"#
+            ),
+            Err(SemesterParseError::InvalidCalendarList)
+        ));
+        let repeated = body.replace("2026-2027-2", "2026-2027-1");
+        assert!(matches!(
+            parse_term_calendar(&repeated),
+            Err(SemesterParseError::DuplicateCalendarTerm)
+        ));
+        let invalid = body.replace("2027-02-21", "not-a-date");
+        assert!(matches!(
+            parse_term_calendar(&invalid),
+            Err(SemesterParseError::InvalidCalendarEntry { field: "date", .. })
         ));
     }
 

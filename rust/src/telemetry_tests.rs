@@ -2,6 +2,53 @@ use super::*;
 use crate::reference_test_support::{FixtureServer, Reply};
 
 #[test]
+fn backend_repair_homework_parse_diagnostic_survives_closed_log_vocabulary() {
+    let path = root();
+    let mut log = LogSession::start(&path, LogConfig::parse("debug", false).unwrap()).unwrap();
+    tracing::dispatcher::with_default(&log.dispatch, || {
+        tracing::warn!(target:"thyou::api",event="homework_parse_rejected",bucket="pending",parse_reason="missing_field",parse_field="deadline",body_shape="json_object",message="fixture-private-homework");
+        tracing::warn!(target:"thyou::api",event="homework_parse_rejected",bucket="fixture-private-bucket",parse_reason="fixture-private-reason",parse_field="fixture-private-field",body_shape="fixture-private-shape");
+    });
+    log.flush();
+    let rows = events(&log.directory);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["fields"]["event"], "homework_parse_rejected");
+    assert_eq!(rows[0]["fields"]["bucket"], "pending");
+    assert_eq!(rows[0]["fields"]["parse_reason"], "missing_field");
+    assert_eq!(rows[0]["fields"]["parse_field"], "deadline");
+    assert_eq!(rows[0]["fields"]["body_shape"], "json_object");
+    assert_eq!(rows[1]["redacted_fields"], 4);
+    assert!(
+        !serde_json::to_string(&rows)
+            .unwrap()
+            .contains("fixture-private")
+    );
+    drop(log);
+    fs::remove_dir_all(path).unwrap();
+}
+
+#[test]
+fn backend_repair_homework_date_shape_logs_only_fixed_vocabulary() {
+    let path = root();
+    let mut log = LogSession::start(&path, LogConfig::parse("debug", false).unwrap()).unwrap();
+    tracing::dispatcher::with_default(&log.dispatch, || {
+        tracing::warn!(target:"thyou::api",event="homework_parse_rejected",bucket="pending",parse_reason="invalid_date",parse_field="deadline",body_shape="json_object",date_shape="iso_t_local",date_width="w19",message="fixture-private-date");
+    });
+    log.flush();
+    let rows = events(&log.directory);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["fields"]["date_shape"], "iso_t_local");
+    assert_eq!(rows[0]["fields"]["date_width"], "w19");
+    assert!(
+        !serde_json::to_string(&rows)
+            .unwrap()
+            .contains("fixture-private-date")
+    );
+    drop(log);
+    fs::remove_dir_all(path).unwrap();
+}
+
+#[test]
 fn backend_repair_followup_registrar_fixed_session_reason_survives_log_and_report() {
     let path = root();
     let mut log = LogSession::start(&path, LogConfig::parse("debug", false).unwrap()).unwrap();
@@ -242,6 +289,33 @@ fn backend_repair_telemetry_allowed_field_names_do_not_accept_arbitrary_secret_v
         assert!(!text.contains(value));
     }
     assert_eq!(rows[0]["redacted_fields"], 4);
+    drop(session);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn backend_repair_thos_redirect_class_survives_log_without_location() {
+    let root = root();
+    let mut session = LogSession::start(&root, LogConfig::parse("debug", false).unwrap()).unwrap();
+    tracing::dispatcher::with_default(&session.dispatch, || {
+        tracing::warn!(target:"thyou::security",event="thos_read_redirect",thos_target="webvpn_other_route",http_status=302_u64,url="https://private.invalid/SECRET_TICKET");
+        tracing::warn!(target:"thyou::security",event="thos_read_redirect",thos_target="PRIVATE_TARGET",http_status=302_u64);
+    });
+    session.flush();
+    let rows = events(&session.directory);
+    assert_eq!(rows[0]["fields"]["thos_target"], "webvpn_other_route");
+    assert_eq!(rows[0]["fields"]["http_status"], 302);
+    assert!(rows[1]["fields"].get("thos_target").is_none());
+    assert!(
+        !serde_json::to_string(&rows)
+            .unwrap()
+            .contains("SECRET_TICKET")
+    );
+    assert!(
+        !serde_json::to_string(&rows)
+            .unwrap()
+            .contains("PRIVATE_TARGET")
+    );
     drop(session);
     fs::remove_dir_all(root).unwrap();
 }

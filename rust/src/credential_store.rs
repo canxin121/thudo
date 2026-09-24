@@ -666,14 +666,16 @@ pub(crate) fn save_at_root_with_stage_selection(
     device_fingerprint: &str,
     stage_selection_explicit: bool,
 ) -> Result<(), CredentialStoreError> {
-    save_at_with_stage_selection(
-        root,
-        account,
-        password,
-        stage,
-        device_fingerprint,
-        stage_selection_explicit,
-    )
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::CredentialStore, || {
+        save_at_with_stage_selection(
+            root,
+            account,
+            password,
+            stage,
+            device_fingerprint,
+            stage_selection_explicit,
+        )
+    })
 }
 
 pub(crate) fn load(
@@ -690,7 +692,9 @@ pub(crate) fn load_at_root(
     account: &str,
     device_fingerprint: &str,
 ) -> Result<Option<StoredCredential>, CredentialStoreError> {
-    load_at(root, account, device_fingerprint)
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::CredentialStore, || {
+        load_at(root, account, device_fingerprint)
+    })
 }
 
 pub(crate) fn clear(account: &str) -> Result<(), CredentialStoreError> {
@@ -740,16 +744,16 @@ mod tests {
         let password = "fixture-password";
         save_at(
             &root,
-            "2026213469",
+            "2026000000",
             password,
             Some(AcademicStage::Graduate),
             fixture_device(),
         )
         .expect("private credential saves");
-        let bytes = fs::read(record_path(&vault_directory(&root), "2026213469"))
+        let bytes = fs::read(record_path(&vault_directory(&root), "2026000000"))
             .expect("encrypted record reads");
         assert!(!String::from_utf8_lossy(&bytes).contains(password));
-        let decoded = load_at(&root, "2026213469", fixture_device())
+        let decoded = load_at(&root, "2026000000", fixture_device())
             .expect("private credential loads")
             .expect("record exists");
         assert_eq!(decoded.password, password);
@@ -765,14 +769,14 @@ mod tests {
         let root = fixture_root();
         save_at_with_stage_selection(
             &root,
-            "2026213469",
+            "2026000000",
             "fixture-password",
             Some(AcademicStage::Undergraduate),
             fixture_device(),
             true,
         )
         .expect("private credential saves");
-        let decoded = load_at(&root, "2026213469", fixture_device())
+        let decoded = load_at(&root, "2026000000", fixture_device())
             .expect("private credential loads")
             .expect("record exists");
         assert_eq!(decoded.stage, Some(AcademicStage::Undergraduate));

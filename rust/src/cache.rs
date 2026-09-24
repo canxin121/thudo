@@ -156,6 +156,12 @@ impl<T> JsonFileCache<T> {
     where
         P: Serialize,
     {
+        crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::CacheWrite, || {
+            self.write_inner(payload)
+        })
+    }
+
+    fn write_inner<P: Serialize>(&self, payload: P) -> Result<(), CacheError> {
         let payload = serde_json::to_value(payload).map_err(CacheError::Serialize)?;
         if is_empty_payload(&payload) {
             return Err(CacheError::EmptyPayload);
@@ -187,7 +193,12 @@ where
     T: DeserializeOwned,
 {
     pub fn read(&self) -> Result<Option<JsonCacheEnvelope<T>>, CacheError> {
-        with_cache_lock(&self.path, || self.read_unlocked())
+        let result = crate::telemetry::timing::measure_sync(
+            crate::telemetry::timing::Phase::CacheRead,
+            || with_cache_lock(&self.path, || self.read_unlocked()),
+        );
+        crate::telemetry::timing::cache_result(matches!(result, Ok(Some(_))), result.is_err());
+        result
     }
 
     fn read_unlocked(&self) -> Result<Option<JsonCacheEnvelope<T>>, CacheError> {

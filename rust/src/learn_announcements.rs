@@ -397,8 +397,7 @@ impl LearnAnnouncementSource {
             .map(|value| value.to_str().map(str::to_owned))
             .transpose()
             .map_err(|_| LearnAnnouncementError::LearnClient(LearnClientError::UnexpectedOrigin))?;
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| LearnAnnouncementError::Transport(TransportError::Decode(error)))?;
 
@@ -484,55 +483,59 @@ pub fn parse_announcement_list(
     course_id: &str,
     bucket: LearnAnnouncementBucket,
 ) -> Result<Vec<LearnAnnouncement>, LearnAnnouncementParseError> {
-    validate_course_id(course_id).map_err(|error| match error {
-        LearnAnnouncementError::EmptyCourseId | LearnAnnouncementError::InvalidCourseId => {
-            LearnAnnouncementParseError::InvalidField {
-                index: 0,
-                field: "course id",
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        validate_course_id(course_id).map_err(|error| match error {
+            LearnAnnouncementError::EmptyCourseId | LearnAnnouncementError::InvalidCourseId => {
+                LearnAnnouncementParseError::InvalidField {
+                    index: 0,
+                    field: "course id",
+                }
             }
-        }
-        _ => unreachable!("course-id validation has no other error variants"),
-    })?;
-    let value: Value =
-        serde_json::from_str(body).map_err(|error| LearnAnnouncementParseError::Decode {
-            message: error.to_string(),
+            _ => unreachable!("course-id validation has no other error variants"),
         })?;
-    let root = value
-        .as_object()
-        .ok_or(LearnAnnouncementParseError::InvalidRoot)?;
-    if !root
-        .get("result")
-        .and_then(Value::as_str)
-        .is_some_and(|value| value == "success")
-    {
-        return Err(LearnAnnouncementParseError::BusinessFailure {
-            message: scalar_text(root.get("msg").or_else(|| root.get("message")))
-                .unwrap_or_else(|| "unknown learning response".to_owned()),
-        });
-    }
+        let value: Value =
+            serde_json::from_str(body).map_err(|error| LearnAnnouncementParseError::Decode {
+                message: error.to_string(),
+            })?;
+        let root = value
+            .as_object()
+            .ok_or(LearnAnnouncementParseError::InvalidRoot)?;
+        if !root
+            .get("result")
+            .and_then(Value::as_str)
+            .is_some_and(|value| value == "success")
+        {
+            return Err(LearnAnnouncementParseError::BusinessFailure {
+                message: scalar_text(root.get("msg").or_else(|| root.get("message")))
+                    .unwrap_or_else(|| "unknown learning response".to_owned()),
+            });
+        }
 
-    let payload = root
-        .get("object")
-        .and_then(Value::as_object)
-        .ok_or(LearnAnnouncementParseError::MissingCollection)?;
-    // The student and teacher deployments have both used these two names for
-    // the same DataTables collection. `aaData: null` has the same meaning as
-    // an absent aaData in the public client, so only then do we fall back to
-    // resultsList. A non-null wrong type is a protocol error, never `[]`.
-    let rows = match payload.get("aaData") {
-        Some(Value::Array(rows)) => rows,
-        Some(Value::Null) | None => match payload.get("resultsList") {
+        let payload = root
+            .get("object")
+            .and_then(Value::as_object)
+            .ok_or(LearnAnnouncementParseError::MissingCollection)?;
+        // The student and teacher deployments have both used these two names for
+        // the same DataTables collection. `aaData: null` has the same meaning as
+        // an absent aaData in the public client, so only then do we fall back to
+        // resultsList. A non-null wrong type is a protocol error, never `[]`.
+        let rows = match payload.get("aaData") {
             Some(Value::Array(rows)) => rows,
-            Some(Value::Null) | None => return Err(LearnAnnouncementParseError::MissingCollection),
+            Some(Value::Null) | None => match payload.get("resultsList") {
+                Some(Value::Array(rows)) => rows,
+                Some(Value::Null) | None => {
+                    return Err(LearnAnnouncementParseError::MissingCollection);
+                }
+                Some(_) => return Err(LearnAnnouncementParseError::InvalidCollection),
+            },
             Some(_) => return Err(LearnAnnouncementParseError::InvalidCollection),
-        },
-        Some(_) => return Err(LearnAnnouncementParseError::InvalidCollection),
-    };
+        };
 
-    rows.iter()
-        .enumerate()
-        .map(|(index, value)| parse_announcement_record(value, index, course_id, bucket))
-        .collect()
+        rows.iter()
+            .enumerate()
+            .map(|(index, value)| parse_announcement_record(value, index, course_id, bucket))
+            .collect()
+    })
 }
 
 fn parse_announcement_record(

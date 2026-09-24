@@ -582,8 +582,7 @@ impl RegistrarClient {
             .get(reqwest::header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| RegistrarClientError::Transport(TransportError::Decode(error)))?;
         if http_status_is_authentication_failure(status)
@@ -872,8 +871,7 @@ impl RegistrarClient {
             .get(reqwest::header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| RegistrarClientError::Transport(TransportError::Decode(error)))?;
 
@@ -1010,8 +1008,7 @@ async fn capture_exam_response(
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
-    let body = response
-        .text()
+    let body = crate::telemetry::timing::read_text(response)
         .await
         .map_err(|error| RegistrarClientError::Transport(TransportError::Decode(error)))?;
     Ok(RegistrarExamHttpResponse::new(
@@ -1106,41 +1103,44 @@ pub fn decode_calendar_jsonp(
     stage: AcademicStage,
     window: CalendarWindow,
 ) -> Result<RegistrarCalendarRecord, RegistrarClientError> {
-    let payload = match parse_jsonp::<Value>(body, expected_callback) {
-        Ok(payload) => payload,
-        Err(TransportError::Jsonp(source)) => {
-            if looks_like_login_page(body) {
-                return Err(RegistrarClientError::LoginExpired {
-                    reason: "registrar returned a login page instead of calendar JSONP".to_owned(),
-                });
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let payload = match parse_jsonp::<Value>(body, expected_callback) {
+            Ok(payload) => payload,
+            Err(TransportError::Jsonp(source)) => {
+                if looks_like_login_page(body) {
+                    return Err(RegistrarClientError::LoginExpired {
+                        reason: "registrar returned a login page instead of calendar JSONP"
+                            .to_owned(),
+                    });
+                }
+                return Err(RegistrarClientError::InvalidJsonp { source });
             }
-            return Err(RegistrarClientError::InvalidJsonp { source });
+            Err(source) => return Err(RegistrarClientError::Transport(source)),
+        };
+
+        if let Some(reason) = login_expired_reason(&payload) {
+            return Err(RegistrarClientError::LoginExpired { reason });
         }
-        Err(source) => return Err(RegistrarClientError::Transport(source)),
-    };
 
-    if let Some(reason) = login_expired_reason(&payload) {
-        return Err(RegistrarClientError::LoginExpired { reason });
-    }
+        if let Some(message) = business_failure_reason(&payload) {
+            return Err(RegistrarClientError::InvalidBusinessPayload {
+                source: RegistrarPayloadError::BusinessFailure { message },
+            });
+        }
 
-    if let Some(message) = business_failure_reason(&payload) {
-        return Err(RegistrarClientError::InvalidBusinessPayload {
-            source: RegistrarPayloadError::BusinessFailure { message },
-        });
-    }
+        let values = collect_event_values(&payload).map_err(invalid_business_payload)?;
+        let events = values
+            .into_iter()
+            .enumerate()
+            .map(|(index, value)| parse_event(value, index))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(invalid_business_payload)?;
 
-    let values = collect_event_values(&payload).map_err(invalid_business_payload)?;
-    let events = values
-        .into_iter()
-        .enumerate()
-        .map(|(index, value)| parse_event(value, index))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(invalid_business_payload)?;
-
-    Ok(RegistrarCalendarRecord {
-        stage,
-        window,
-        events,
+        Ok(RegistrarCalendarRecord {
+            stage,
+            window,
+            events,
+        })
     })
 }
 
@@ -1500,39 +1500,24 @@ fn parse_start(
     object: &Map<String, Value>,
     index: usize,
 ) -> Result<NaiveDateTime, RegistrarPayloadError> {
-    let date_field = first_text(object, DATE_FIELDS);
-    let time_field = first_text(object, START_TIME_FIELDS);
-
-    if let Some((field, value)) = first_text(object, START_DATETIME_FIELDS) {
-        if let Some(datetime) = parse_datetime(&value) {
-            return Ok(datetime);
-        }
-        if let Some(date) = date_field.as_ref().and_then(|(_, value)| parse_date(value)) {
-            if let Some(time) = parse_time(&value) {
-                return Ok(date.and_time(time));
-            }
-        }
-        return Err(invalid_datetime(index, field, value));
-    }
-
-    let Some((date_field_name, date_value)) = date_field else {
-        if let Some((field, value)) = time_field {
-            if let Some(datetime) = parse_datetime(&value) {
-                return Ok(datetime);
-            }
+    let date = first_text(object, DATE_FIELDS)
+        .map(|(field, value)| {
+            parse_date(&value).ok_or_else(|| invalid_datetime(index, field, value))
+        })
+        .transpose()?;
+    let (field, value) = first_text(object, START_DATETIME_FIELDS)
+        .or_else(|| first_text(object, START_TIME_FIELDS))
+        .ok_or(RegistrarPayloadError::MissingStartTime { index })?;
+    if let Some(datetime) = parse_datetime(&value) {
+        if date.is_some_and(|day| day != datetime.date()) {
             return Err(invalid_datetime(index, field, value));
         }
-        return Err(RegistrarPayloadError::MissingStartTime { index });
-    };
-    let Some((time_field_name, time_value)) = time_field else {
-        return Err(RegistrarPayloadError::MissingStartTime { index });
-    };
-
-    let date = parse_date(&date_value)
-        .ok_or_else(|| invalid_datetime(index, date_field_name, date_value.clone()))?;
-    let time = parse_time(&time_value)
-        .ok_or_else(|| invalid_datetime(index, time_field_name, time_value.clone()))?;
-    Ok(date.and_time(time))
+        return Ok(datetime);
+    }
+    let day = date.ok_or(RegistrarPayloadError::MissingStartTime { index })?;
+    parse_time(&value)
+        .map(|time| day.and_time(time))
+        .ok_or_else(|| invalid_datetime(index, field, value))
 }
 
 fn parse_end(
@@ -1540,36 +1525,26 @@ fn parse_end(
     index: usize,
     fallback_date: NaiveDate,
 ) -> Result<NaiveDateTime, RegistrarPayloadError> {
-    let date_field =
-        first_text(object, &["endDate", "end_date"]).or_else(|| first_text(object, DATE_FIELDS));
-    let time_field = first_text(object, END_TIME_FIELDS);
-
-    if let Some((field, value)) = first_text(object, END_DATETIME_FIELDS) {
-        if let Some(datetime) = parse_datetime(&value) {
-            return Ok(datetime);
+    // An explicit end date is authoritative even when `end` contains only a
+    // time. Previously this branch returned early using the start date.
+    let explicit_date = first_text(object, &["endDate", "end_date"])
+        .map(|(field, value)| {
+            parse_date(&value).ok_or_else(|| invalid_datetime(index, field, value))
+        })
+        .transpose()?;
+    let (field, value) = first_text(object, END_DATETIME_FIELDS)
+        .or_else(|| first_text(object, END_TIME_FIELDS))
+        .ok_or(RegistrarPayloadError::MissingEndTime { index })?;
+    if let Some(datetime) = parse_datetime(&value) {
+        if explicit_date.is_some_and(|day| day != datetime.date()) {
+            return Err(invalid_datetime(index, field, value));
         }
-        if let Some(time) = parse_time(&value) {
-            return Ok(fallback_date.and_time(time));
-        }
-        if let Some(date) = date_field.as_ref().and_then(|(_, value)| parse_date(value)) {
-            if let Some(time) = parse_time(&value) {
-                return Ok(date.and_time(time));
-            }
-        }
-        return Err(invalid_datetime(index, field, value));
+        return Ok(datetime);
     }
-
-    let Some((field, value)) = time_field else {
-        return Err(RegistrarPayloadError::MissingEndTime { index });
-    };
-    let date = match date_field {
-        Some((field, value)) => {
-            parse_date(&value).ok_or_else(|| invalid_datetime(index, field, value))?
-        }
-        None => fallback_date,
-    };
-    let time = parse_time(&value).ok_or_else(|| invalid_datetime(index, field, value.clone()))?;
-    Ok(date.and_time(time))
+    let day = explicit_date.unwrap_or(fallback_date);
+    parse_time(&value)
+        .map(|time| day.and_time(time))
+        .ok_or_else(|| invalid_datetime(index, field, value))
 }
 
 fn invalid_datetime(index: usize, field: String, value: String) -> RegistrarPayloadError {
@@ -1610,12 +1585,19 @@ fn parse_date(value: &str) -> Option<NaiveDate> {
 
 fn parse_time(value: &str) -> Option<NaiveTime> {
     let value = value.trim().replace('：', ":");
-    for format in ["%H:%M:%S%.f", "%H:%M", "%H%M%S", "%H%M"] {
-        if let Ok(time) = NaiveTime::parse_from_str(&value, format) {
-            return Some(time);
-        }
+    // Chrono numeric directives accept variable widths. Select the compact
+    // grammar first so HHmm is never consumed as H/m/s by a longer format.
+    if value.bytes().all(|byte| byte.is_ascii_digit()) {
+        let format = match value.len() {
+            4 => "%H%M",
+            6 => "%H%M%S",
+            _ => return None,
+        };
+        return NaiveTime::parse_from_str(&value, format).ok();
     }
-    None
+    ["%H:%M:%S%.f", "%H:%M"]
+        .into_iter()
+        .find_map(|format| NaiveTime::parse_from_str(&value, format).ok())
 }
 
 fn parse_datetime(value: &str) -> Option<NaiveDateTime> {
@@ -2487,3 +2469,7 @@ mod academic_data_repairs {
         assert_eq!(parse_datetime("2026-09-14 07:30:00"), Some(event.starts_at));
     }
 }
+
+#[cfg(test)]
+#[path = "registrar_time_repair_tests.rs"]
+mod time_repair_tests;

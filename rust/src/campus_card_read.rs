@@ -752,8 +752,10 @@ pub fn parse_card_account_response(
     body: &str,
     expected_account: Option<&CampusCardAccountBinding>,
 ) -> Result<CampusCardAccount, CampusCardParseError> {
-    let result_data = parse_result_data(body, CampusCardReadOperation::ReadAccount)?;
-    parse_account_result(&result_data, expected_account)
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let result_data = parse_result_data(body, CampusCardReadOperation::ReadAccount)?;
+        parse_account_result(&result_data, expected_account)
+    })
 }
 
 /// Parses transaction information from a successful campus card response.
@@ -762,8 +764,10 @@ pub fn parse_card_account_response(
 pub fn parse_card_transactions_response(
     body: &str,
 ) -> Result<CampusCardTransactionReport, CampusCardParseError> {
-    let result_data = parse_result_data(body, CampusCardReadOperation::ReadTransactions)?;
-    parse_transactions_result(&result_data)
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let result_data = parse_result_data(body, CampusCardReadOperation::ReadTransactions)?;
+        parse_transactions_result(&result_data)
+    })
 }
 
 /// Card servers can serialize integer-fen amounts as JSON decimal numbers.

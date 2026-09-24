@@ -803,8 +803,7 @@ impl LibraryReadAdapter {
             .get(reqwest::header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| LibraryAdapterError::Transport(TransportError::Decode(error)))?;
         let response = CampusTextResponse {
@@ -985,8 +984,7 @@ impl LibrarySocketStatusAdapter {
             .get(reqwest::header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| LibraryAdapterError::Transport(TransportError::Decode(error)))?;
         let response = CampusTextResponse {
@@ -1309,16 +1307,18 @@ pub enum LibraryReadParseError {
 /// separate prevents a valid envelope from the wrong route from becoming a
 /// false success.
 pub fn parse_area_tree(body: &str) -> Result<LibraryAreaTree, LibraryReadParseError> {
-    let list = decode_data_list(body)?;
-    let values = list
-        .as_array()
-        .ok_or(LibraryReadParseError::InvalidCollection {
-            collection: LibraryRecordKind::Area,
-            expected: "data.list to be an array",
-        })?;
-    let areas = parse_area_values(values)?;
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let list = decode_data_list(body)?;
+        let values = list
+            .as_array()
+            .ok_or(LibraryReadParseError::InvalidCollection {
+                collection: LibraryRecordKind::Area,
+                expected: "data.list to be an array",
+            })?;
+        let areas = parse_area_values(values)?;
 
-    Ok(LibraryAreaTree { areas })
+        Ok(LibraryAreaTree { areas })
+    })
 }
 
 /// Parses the floor list from `/api.php/areas/{library_id}`.
@@ -1367,46 +1367,51 @@ fn parse_child_area_tree(body: &str) -> Result<LibraryAreaTree, LibraryReadParse
 
 /// Parses the observed day-segment list under data.list.
 pub fn parse_day_segments(body: &str) -> Result<LibraryDaySegments, LibraryReadParseError> {
-    let list = decode_data_list(body)?;
-    let values = list
-        .as_array()
-        .ok_or(LibraryReadParseError::InvalidCollection {
-            collection: LibraryRecordKind::DaySegment,
-            expected: "data.list to be an array",
-        })?;
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let list = decode_data_list(body)?;
+        let values = list
+            .as_array()
+            .ok_or(LibraryReadParseError::InvalidCollection {
+                collection: LibraryRecordKind::DaySegment,
+                expected: "data.list to be an array",
+            })?;
 
-    let segments = values
-        .iter()
-        .enumerate()
-        .map(|(index, value)| parse_day_segment(value, index))
-        .collect::<Result<Vec<_>, _>>()?;
+        let segments = values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| parse_day_segment(value, index))
+            .collect::<Result<Vec<_>, _>>()?;
 
-    let segments = unique_library_records(segments, LibraryRecordKind::DaySegment, |segment| {
-        (segment.day.clone(), segment.id)
-    })?;
-    Ok(LibraryDaySegments { segments })
+        let segments =
+            unique_library_records(segments, LibraryRecordKind::DaySegment, |segment| {
+                (segment.day.clone(), segment.id)
+            })?;
+        Ok(LibraryDaySegments { segments })
+    })
 }
 
 /// Parses the observed seat list under data.list.
 pub fn parse_seat_availability(
     body: &str,
 ) -> Result<LibrarySeatAvailability, LibraryReadParseError> {
-    let list = decode_data_list(body)?;
-    let values = list
-        .as_array()
-        .ok_or(LibraryReadParseError::InvalidCollection {
-            collection: LibraryRecordKind::Seat,
-            expected: "data.list to be an array",
-        })?;
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let list = decode_data_list(body)?;
+        let values = list
+            .as_array()
+            .ok_or(LibraryReadParseError::InvalidCollection {
+                collection: LibraryRecordKind::Seat,
+                expected: "data.list to be an array",
+            })?;
 
-    let seats = values
-        .iter()
-        .enumerate()
-        .map(|(index, value)| parse_seat(value, index))
-        .collect::<Result<Vec<_>, _>>()?;
+        let seats = values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| parse_seat(value, index))
+            .collect::<Result<Vec<_>, _>>()?;
 
-    let seats = unique_library_records(seats, LibraryRecordKind::Seat, |seat| seat.id)?;
-    Ok(LibrarySeatAvailability { seats })
+        let seats = unique_library_records(seats, LibraryRecordKind::Seat, |seat| seat.id)?;
+        Ok(LibrarySeatAvailability { seats })
+    })
 }
 
 /// Parses the direct socket endpoint response.
@@ -1416,43 +1421,45 @@ pub fn parse_seat_availability(
 /// `{"data":{"list":[]}}` is not a successful socket response, and a
 /// business-error object must not become an empty status list.
 pub fn parse_socket_status(body: &str) -> Result<LibrarySocketStatuses, LibraryReadParseError> {
-    let body = strip_utf8_bom(body);
-    if looks_like_login_html(body) {
-        return Err(LibraryReadParseError::LoginHtml);
-    }
-    if looks_like_html(body) {
-        return Err(LibraryReadParseError::UnexpectedHtml);
-    }
-    if body.trim().is_empty() {
-        return Err(LibraryReadParseError::EmptyBody);
-    }
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let body = strip_utf8_bom(body);
+        if looks_like_login_html(body) {
+            return Err(LibraryReadParseError::LoginHtml);
+        }
+        if looks_like_html(body) {
+            return Err(LibraryReadParseError::UnexpectedHtml);
+        }
+        if body.trim().is_empty() {
+            return Err(LibraryReadParseError::EmptyBody);
+        }
 
-    let root: Value =
-        serde_json::from_str(body).map_err(|error| LibraryReadParseError::MalformedJson {
-            message: error.to_string(),
+        let root: Value =
+            serde_json::from_str(body).map_err(|error| LibraryReadParseError::MalformedJson {
+                message: error.to_string(),
+            })?;
+        let values = match root {
+            Value::Array(values) => values,
+            Value::Object(object) if has_socket_failure_marker(&object) => {
+                return Err(LibraryReadParseError::FailureEnvelope);
+            }
+            _ => {
+                return Err(LibraryReadParseError::InvalidCollection {
+                    collection: LibraryRecordKind::SocketStatus,
+                    expected: "response root to be an array",
+                });
+            }
+        };
+
+        let records = values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| parse_socket_status_record(value, index))
+            .collect::<Result<Vec<_>, _>>()?;
+        let records = unique_library_records(records, LibraryRecordKind::SocketStatus, |record| {
+            record.seat_id
         })?;
-    let values = match root {
-        Value::Array(values) => values,
-        Value::Object(object) if has_socket_failure_marker(&object) => {
-            return Err(LibraryReadParseError::FailureEnvelope);
-        }
-        _ => {
-            return Err(LibraryReadParseError::InvalidCollection {
-                collection: LibraryRecordKind::SocketStatus,
-                expected: "response root to be an array",
-            });
-        }
-    };
-
-    let records = values
-        .iter()
-        .enumerate()
-        .map(|(index, value)| parse_socket_status_record(value, index))
-        .collect::<Result<Vec<_>, _>>()?;
-    let records = unique_library_records(records, LibraryRecordKind::SocketStatus, |record| {
-        record.seat_id
-    })?;
-    Ok(LibrarySocketStatuses { records })
+        Ok(LibrarySocketStatuses { records })
+    })
 }
 
 fn parse_socket_status_record(

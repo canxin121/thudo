@@ -844,7 +844,7 @@ async fn backend_repair_followup_registrar_info_result_object_can_use_direct_cal
 async fn backend_repair_followup_registrar_uses_reference_student_id_before_first_selector() {
     let cases = [
         (
-            "2026213469",
+            "2026000000",
             false,
             AcademicStage::Graduate,
             "BEABB32641DC4EC3510B048BAF42471A",
@@ -880,7 +880,7 @@ async fn backend_repair_followup_registrar_uses_reference_student_id_before_firs
 async fn backend_repair_followup_explicit_stage_overrides_reference_rule() {
     let cases = [
         (
-            "2026213469",
+            "2026000000",
             AcademicStage::Undergraduate,
             "287C0C6D90ABB364CD5FDF1495199962",
             "m=bks_jxrl_all",
@@ -925,7 +925,7 @@ async fn backend_repair_followup_explicit_stage_does_not_switch_after_info_failu
         Reply::json(r#"{"result":"error","object":null}"#),
         Reply::html("<html><input type='password' name='j_password'></html>"),
     ]);
-    let identity_user = student_user("2026213469");
+    let identity_user = student_user("2026000000");
     let mut r = auto_runtime_for_user(&server, false, identity_user.clone());
     r.stage = AcademicStage::Undergraduate;
     r.stage_selection_explicit = true;

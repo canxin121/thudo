@@ -30,7 +30,13 @@ use crate::{
         LearnAnnouncement, LearnAnnouncementConfig, LearnAnnouncementError, LearnAnnouncementSource,
     },
     learn_client::{LearnClient, LearnClientError, LearnCourseRecord},
-    learn_todos::stable_uuid,
+    learn_discussions::{LearnDiscussionError, LearnDiscussionRead, read_course_discussions},
+    learn_files::{
+        LearnFileCategoryRecord, LearnFileError, LearnFileRead, read_course_files,
+        read_file_categories,
+    },
+    learn_homework::{HomeworkDetail, HomeworkDetailError, read_homework_detail},
+    learn_todos::{LearnHomeworkRecord, LearnTodoConfig, LearnTodoSource, stable_uuid},
     protocol::{AcademicStage, CourseRole, ServiceId},
     registrar_academic::{RegistrarGradeReport, RegistrarGradesProfile},
     registrar_client::registrar_exam::{RegistrarExamRecord, RegistrarExamStage},
@@ -83,6 +89,7 @@ impl fmt::Display for CampusTodoFailureKind {
             Self::BusinessFailure => "business_failure",
             Self::MalformedResponse => "malformed_response",
         };
+
         formatter.write_str(value)
     }
 }
@@ -370,6 +377,119 @@ impl CampusLiveDataSource {
             .map_err(map_learn_announcement_error)
     }
 
+    /// Reads file metadata for one course through the proven Learn Cookie jar
+    /// and its service-bound CSRF. Download URLs stay within the backend.
+    pub(crate) async fn list_learn_files(
+        &self,
+        course_id: &str,
+    ) -> Result<LearnFileRead, LearnFileError> {
+        let csrf = self.learn_csrf.as_ref().ok_or(LearnFileError::Route)?;
+        let parameter = self
+            .learn_csrf_parameter
+            .as_deref()
+            .ok_or(LearnFileError::Route)?;
+        read_course_files(
+            &self.learn,
+            self.registrar.transport(),
+            csrf,
+            parameter,
+            course_id,
+        )
+        .await
+    }
+
+    pub(crate) async fn list_learn_file_categories(
+        &self,
+        course_id: &str,
+    ) -> Result<Vec<LearnFileCategoryRecord>, LearnFileError> {
+        let csrf = self.learn_csrf.as_ref().ok_or(LearnFileError::Route)?;
+        let parameter = self
+            .learn_csrf_parameter
+            .as_deref()
+            .ok_or(LearnFileError::Route)?;
+        read_file_categories(
+            &self.learn,
+            self.registrar.transport(),
+            csrf,
+            parameter,
+            course_id,
+        )
+        .await
+    }
+
+    /// Lists course discussion topics through the same account-bound Learn
+    /// transport and CSRF proof. Raw board/topic IDs stay in Rust.
+    pub(crate) async fn list_learn_discussions(
+        &self,
+        course_id: &str,
+    ) -> Result<LearnDiscussionRead, LearnDiscussionError> {
+        let csrf = self
+            .learn_csrf
+            .as_ref()
+            .ok_or(LearnDiscussionError::Route)?;
+        let parameter = self
+            .learn_csrf_parameter
+            .as_deref()
+            .ok_or(LearnDiscussionError::Route)?;
+        read_course_discussions(
+            &self.learn,
+            self.registrar.transport(),
+            csrf,
+            parameter,
+            course_id,
+        )
+        .await
+    }
+
+    /// The three student homework buckets use the same proven Learn transport
+    /// and CSRF as course files. Raw student/base IDs remain in Rust.
+    pub(crate) async fn list_learn_homework(
+        &self,
+        course_id: &str,
+    ) -> Result<Vec<LearnHomeworkRecord>, CampusTodoFailureKind> {
+        let csrf = self
+            .learn_csrf
+            .as_ref()
+            .ok_or(CampusTodoFailureKind::RouteDrift)?;
+        let parameter = self
+            .learn_csrf_parameter
+            .as_deref()
+            .ok_or(CampusTodoFailureKind::RouteDrift)?;
+        let mut source = LearnTodoSource::new(
+            self.learn.clone(),
+            self.registrar.transport().clone(),
+            LearnTodoConfig::new(self.config.semester.clone()),
+        )
+        .map_err(|_| CampusTodoFailureKind::RouteDrift)?;
+        source
+            .with_csrf(csrf.clone(), parameter)
+            .map_err(|_| CampusTodoFailureKind::RouteDrift)?;
+        source.list_course_homework_read(course_id).await
+    }
+
+    pub(crate) async fn read_learn_homework_detail(
+        &self,
+        course_id: &str,
+        student_id: &str,
+        base_id: &str,
+    ) -> Result<HomeworkDetail, HomeworkDetailError> {
+        let csrf = self.learn_csrf.as_ref().ok_or(HomeworkDetailError::Route)?;
+        let parameter = self
+            .learn_csrf_parameter
+            .as_deref()
+            .ok_or(HomeworkDetailError::Route)?;
+        read_homework_detail(
+            &self.learn,
+            self.registrar.transport(),
+            csrf,
+            parameter,
+            course_id,
+            student_id,
+            base_id,
+        )
+        .await
+    }
+
     /// Fetches and parses one read-only Registrar grade report through the
     /// already authenticated Cookie-aware session. The profile owns the
     /// relative path and stage-specific query; this adapter owns only the
@@ -447,6 +567,37 @@ impl CampusLiveDataSource {
             )
             .await
             .map_err(map_learn_error)
+    }
+
+    /// The reference's graduate teaching calendar includes examinations. Keep
+    /// the original category and optional course metadata for a strict exam
+    /// projection instead of guessing from titles or flattened schedule IDs.
+    pub async fn list_graduate_calendar_events(
+        &self,
+        range: DateRange,
+    ) -> Result<Vec<crate::registrar_client::RegistrarEvent>, ServiceError> {
+        if self.config.academic_stage != AcademicStage::Graduate {
+            return Err(adapter_error("graduate calendar source stage mismatch"));
+        }
+        let timezone = self.config.timezone()?;
+        let records = self.fetch_schedule_records(range.clone()).await?;
+        let mut events = Vec::new();
+        for record in records {
+            if record.stage != AcademicStage::Graduate {
+                return Err(adapter_error("graduate calendar response stage mismatch"));
+            }
+            for event in record.events {
+                let start = timezone
+                    .from_local_datetime(&event.starts_at)
+                    .single()
+                    .ok_or_else(|| adapter_error("graduate calendar time is invalid"))?
+                    .with_timezone(&Utc);
+                if start >= range.start && start < range.end {
+                    events.push(event);
+                }
+            }
+        }
+        Ok(events)
     }
 
     async fn fetch_schedule_records(
@@ -584,30 +735,52 @@ impl CampusDataSource for CampusLiveDataSource {
         let range = self.campus_date_range(date)?;
         let mut errors = CampusOverviewSectionErrors::default();
         let mut recovery = CampusOverviewRecoveryHints::default();
-        let courses_result = if self.overview_learn_available {
-            self.list_learn_course_records().await
-        } else {
-            Err(adapter_error("learning service session is not established"))
+        // Independent, already-proven source branches may overlap. The Learn
+        // prerequisite stays sequential with its todos; the shared HTTP gate
+        // still controls every actual dispatch and authentication is not part
+        // of either branch. Neither failure cancels the other source.
+        let learn_branch = async {
+            let courses = if self.overview_learn_available {
+                self.list_learn_course_records().await
+            } else {
+                Err(adapter_error("learning service session is not established"))
+            };
+            let todos = match courses.as_ref() {
+                Ok(records) => {
+                    self.todo_source
+                        .list_todos_for_courses(
+                            records.clone(),
+                            TodoFilter {
+                                include_completed: true,
+                                ..TodoFilter::default()
+                            },
+                        )
+                        .await
+                }
+                Err(_) => Err(adapter_error("learning course prerequisite is unavailable")),
+            };
+            (courses, todos)
         };
-        let (courses, proven_courses) = match courses_result {
-            Ok(records) => (
-                map_learn_courses(&records, &self.config.semester),
-                Some(records),
-            ),
+        let calendar_branch = async {
+            if self.overview_registrar_available {
+                self.list_schedule(range).await
+            } else {
+                Err(adapter_error(
+                    "registrar service session is not established",
+                ))
+            }
+        };
+        let ((courses_result, todos_result), schedule_result) =
+            join_overview_branches(learn_branch, calendar_branch).await;
+        let courses = match courses_result {
+            Ok(records) => map_learn_courses(&records, &self.config.semester),
             Err(error) => {
                 if error.is_session_expired(ServiceId::Learn) {
                     recovery.learn_session_expired = true;
                 }
                 errors.courses = Some("unavailable".to_owned());
-                (Vec::new(), None)
+                Vec::new()
             }
-        };
-        let schedule_result = if self.overview_registrar_available {
-            self.list_schedule(range).await
-        } else {
-            Err(adapter_error(
-                "registrar service session is not established",
-            ))
         };
         let schedule = match schedule_result {
             Ok(schedule) => schedule,
@@ -618,21 +791,6 @@ impl CampusDataSource for CampusLiveDataSource {
                 errors.schedule = Some("unavailable".to_owned());
                 Vec::new()
             }
-        };
-        let todos_result = if let Some(records) = proven_courses {
-            self.todo_source
-                .list_todos_for_courses(
-                    records,
-                    TodoFilter {
-                        include_completed: true,
-                        ..TodoFilter::default()
-                    },
-                )
-                .await
-        } else {
-            // Do not rediscover the same failed root or launch every homework
-            // provider after a failed course request. Registrar stays usable.
-            Err(adapter_error("learning course prerequisite is unavailable"))
         };
         let todos = match todos_result {
             Ok(report) => {
@@ -674,6 +832,15 @@ impl CampusDataSource for CampusLiveDataSource {
     ) -> Result<TodoItem, ServiceError> {
         self.todo_source.set_todo_status(id, status).await
     }
+}
+
+/// Fixed two-branch fan-out, not an unbounded task pool. Each branch retains
+/// its own error and all real requests still pass through CampusHttpTransport.
+async fn join_overview_branches<A, B>(
+    learn: impl std::future::Future<Output = A>,
+    calendar: impl std::future::Future<Output = B>,
+) -> (A, B) {
+    tokio::join!(learn, calendar)
 }
 
 /// Maps the stable course subset exposed by `LearnClient` into THYou's domain
@@ -1528,6 +1695,27 @@ mod tests {
 #[cfg(test)]
 mod aggregation_repairs {
     use super::*;
+
+    #[tokio::test]
+    async fn backend_repair_experience_two_branches_overlap_without_losing_partial_failure() {
+        let entered = tokio::sync::Notify::new();
+        let learn = async {
+            entered.notified().await;
+            Err::<usize, _>("fixture source unavailable")
+        };
+        let calendar = async {
+            entered.notify_one();
+            Ok::<_, &'static str>(3_usize)
+        };
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            join_overview_branches(learn, calendar),
+        )
+        .await
+        .expect("both branches are polled");
+        assert_eq!(result, (Err("fixture source unavailable"), Ok(3)));
+    }
+
     use crate::{
         learn_client::LearnClientConfig,
         protocol::{CsrfToken, ServiceId},

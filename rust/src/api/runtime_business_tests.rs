@@ -584,6 +584,170 @@ const LEARN_MAP: &str =
     "/https/77726476706e69737468656265737421fcf2408e297e7c4377068ea48d546d30ca8cc97bcc/";
 
 #[tokio::test]
+async fn backend_repair_business_news_catalog_needs_proven_account_and_both_real_arrays() {
+    let server = FixtureServer::new(vec![
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(r#"{"object":[{"id":"unit_1","text":"Fixture unit"}]}"#),
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(r#"{"object":{"lmlist":[{"id":"LM_JWGG","title_zh":"教务通知"}]}}"#),
+    ]);
+    let mut r = runtime();
+    assert!(r.load_info_news_catalog().await.is_err());
+    assert!(server.requests().is_empty());
+    prove_info(&mut r, &server);
+    let catalog = r.load_info_news_catalog().await.unwrap();
+    assert_eq!(catalog.source, "live");
+    assert_eq!(catalog.status, "ready");
+    assert_eq!(catalog.sources[0].id, "unit_1");
+    assert_eq!(catalog.channels[0].id, "LM_JWGG");
+    assert_eq!(server.requests().len(), 4);
+
+    let malformed = FixtureServer::new(vec![
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(r#"{"object":{"list":[]}}"#),
+    ]);
+    let mut rejected = runtime();
+    prove_info(&mut rejected, &malformed);
+    let error = rejected.load_info_news_catalog().await.unwrap_err();
+    assert_eq!(
+        crate::telemetry::diagnostic_reason(&error),
+        "info_catalog_format"
+    );
+    assert_eq!(malformed.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn backend_repair_business_news_catalog_rejects_second_malformed_response() {
+    let server = FixtureServer::new(vec![
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(r#"{"object":[{"id":"unit_1","text":"Fixture unit"}]}"#),
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(r#"{"object":{"unexpected":[]}}"#),
+    ]);
+    let mut runtime = runtime();
+    prove_info(&mut runtime, &server);
+    let error = runtime.load_info_news_catalog().await.unwrap_err();
+    assert_eq!(
+        crate::telemetry::diagnostic_reason(&error),
+        "info_catalog_format"
+    );
+    assert_eq!(server.requests().len(), 4);
+}
+
+#[tokio::test]
+async fn backend_repair_business_news_catalog_404_keeps_only_proven_sources_and_observed_channels()
+{
+    let missing = || Reply {
+        status: 404,
+        headers: "Content-Type: application/json\r\n".into(),
+        body: "{}".into(),
+    };
+    let source = Reply::json(r#"{"object":[{"id":"unit_1","text":"Fixture unit"}]}"#);
+    let server = FixtureServer::new(vec![
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        source,
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        missing(),
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(
+            r#"{"object":{"dataList":[{"bt":"Fixture news","url":"/article","xxid":"fixture-id","time":"2026-09-24 10:00:00","dwmc_show":"Fixture source","yxzd":"0","lmid":"LM_JWGG","sfsc":false},{"bt":"Second news","url":"/article-2","xxid":"fixture-id-2","time":"2026-09-24 09:00:00","dwmc_show":"Fixture source","yxzd":"0","lmid":"LM_NEW","sfsc":false}]}}"#,
+        ),
+    ]);
+    let mut reader = runtime();
+    prove_info(&mut reader, &server);
+    let catalog = reader.load_info_news_catalog().await.unwrap();
+    assert_eq!(catalog.source, "live");
+    assert_eq!(catalog.status, "partial");
+    assert_eq!(catalog.sources[0].id, "unit_1");
+    assert_eq!(catalog.channels.len(), 2);
+    assert_eq!(catalog.channels[0].id, "LM_JWGG");
+    assert_eq!(catalog.channels[0].label, "教务通知");
+    assert_eq!(catalog.channels[1].id, "LM_NEW");
+    assert_eq!(catalog.channels[1].label, "LM_NEW");
+    assert!(
+        catalog
+            .channel_error
+            .as_deref()
+            .unwrap()
+            .contains("仅显示最新新闻")
+    );
+    let requests = server.requests();
+    assert_eq!(requests.len(), 6);
+    assert!(requests[5].starts_with("GET /info/b/info/xxfb_fg/xnzx/template/more?"));
+    assert!(requests[5].contains("currentPage=1"));
+    assert!(requests[5].contains("length=30"));
+
+    let source_missing = FixtureServer::new(vec![
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        missing(),
+    ]);
+    let mut rejected = runtime();
+    prove_info(&mut rejected, &source_missing);
+    assert!(rejected.load_info_news_catalog().await.is_err());
+    assert_eq!(source_missing.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn backend_repair_business_news_catalog_404_reports_observation_failure_as_partial() {
+    let server = FixtureServer::new(vec![
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(r#"{"object":[{"id":"unit_1","text":"Fixture unit"}]}"#),
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply {
+            status: 404,
+            headers: "Content-Type: application/json\r\n".into(),
+            body: "{}".into(),
+        },
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply {
+            status: 503,
+            headers: "Content-Type: application/json\r\n".into(),
+            body: "{}".into(),
+        },
+    ]);
+    let mut reader = runtime();
+    prove_info(&mut reader, &server);
+    let catalog = reader.load_info_news_catalog().await.unwrap();
+    assert_eq!(catalog.status, "partial");
+    assert_eq!(catalog.sources[0].id, "unit_1");
+    assert!(catalog.channels.is_empty());
+    assert!(
+        catalog
+            .channel_error
+            .as_deref()
+            .unwrap()
+            .contains("读取失败")
+    );
+    assert_eq!(server.requests().len(), 6);
+}
+
+#[tokio::test]
+async fn backend_repair_business_news_catalog_404_rejects_expired_observation_session() {
+    let server = FixtureServer::new(vec![
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply::json(r#"{"object":[{"id":"unit_1","text":"Fixture unit"}]}"#),
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply {
+            status: 404,
+            headers: "Content-Type: application/json\r\n".into(),
+            body: "{}".into(),
+        },
+        Reply::html("XSRF-TOKEN=fixture-info-csrf;"),
+        Reply {
+            status: 401,
+            headers: "Content-Type: application/json\r\n".into(),
+            body: "{}".into(),
+        },
+    ]);
+    let mut reader = runtime();
+    prove_info(&mut reader, &server);
+    let error = reader.load_info_news_catalog().await.unwrap_err();
+    assert!(error.contains("会话已过期"));
+    assert!(!reader.service_session_is_proven(ServiceId::Info));
+    assert_eq!(server.requests().len(), 6);
+}
+
+#[tokio::test]
 async fn backend_repair_business_news_ui_id_uses_the_returned_article_link() {
     let list = r#"{"result":"success","object":{"dataList":[{"xxid":"list-row-id","bt":"Fixture notice","url":"/f/info/article?entry=fixture","time":"2026-09-18 12:00:00","dwmc_show":"Fixture","yxzd":"0","lmid":"NEWS","sfsc":false}]}}"#;
     let server = FixtureServer::new(vec![
@@ -867,6 +1031,87 @@ fn backend_repair_business_new_failure_codes_do_not_echo_private_response_fields
     }
     drop(log);
     std::fs::remove_dir_all(path).unwrap();
+}
+
+#[test]
+fn backend_repair_news_legacy_failure_classification_keeps_only_fixed_reason() {
+    use crate::info_news::NewsParseError;
+    for (field, reason, expected) in [
+        (
+            "legacy.content",
+            "reference body selector has no match",
+            "info_detail_legacy_selector_missing",
+        ),
+        (
+            "legacy.content",
+            "reference-selected article body is empty",
+            "info_detail_legacy_empty",
+        ),
+        (
+            "legacy.content",
+            "private HTML content",
+            "info_detail_legacy_content",
+        ),
+        ("legacy.title", "private title", "info_detail_legacy_title"),
+        (
+            "document",
+            "document is not valid UTF-8",
+            "info_detail_encoding",
+        ),
+    ] {
+        let error = InfoSessionError::News(NewsParseError::DetailMalformedPayload {
+            field: field.into(),
+            reason: reason.into(),
+        });
+        let fixed = info_failure_code(&error);
+        assert_eq!(fixed, expected);
+        assert!(!fixed.contains("private"));
+    }
+}
+
+#[test]
+fn backend_repair_news_legacy_content_stage_diagnostic_is_bounded_and_private() {
+    use crate::info_news::NewsParseError;
+    for (field, reason, expected) in [
+        (
+            "legacy.fragment",
+            "HTML tag is not terminated",
+            "info_detail_legacy_tag_unterminated",
+        ),
+        (
+            "legacy.fragment",
+            "private fragment markup",
+            "info_detail_legacy_fragment",
+        ),
+        (
+            "legacy.validation",
+            "content contains a control character",
+            "info_detail_legacy_control",
+        ),
+        (
+            "legacy.summary",
+            "unterminated HTML markup",
+            "info_detail_legacy_summary_markup",
+        ),
+        (
+            "legacy.summary",
+            "invalid HTML entity code point",
+            "info_detail_legacy_entity",
+        ),
+        (
+            "legacy.summary",
+            "private article text",
+            "info_detail_legacy_summary",
+        ),
+    ] {
+        let error = InfoSessionError::News(NewsParseError::DetailMalformedPayload {
+            field: field.into(),
+            reason: reason.into(),
+        });
+        let fixed = info_failure_code(&error);
+        assert_eq!(fixed, expected);
+        assert!(!fixed.contains("private"));
+    }
 }
 
 #[tokio::test]

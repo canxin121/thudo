@@ -31,7 +31,13 @@ pub(crate) fn parse_news_legacy_detail_for_url(
     body: &str,
     url: &str,
 ) -> Result<NewsDetail, NewsParseError> {
-    let Some((_, selectors)) = policies().iter().find(|(key, _)| url.contains(key)) else {
+    let mapped_ghxt = Url::parse(url).ok().is_some_and(|target| {
+        target.path().split('/').nth(2) == Some(crate::info_news::GHXT_MAPPING_ID)
+    });
+    let Some((_, selectors)) = policies()
+        .iter()
+        .find(|(key, _)| (key == "ghxt" && mapped_ghxt) || url.contains(key))
+    else {
         return parse_news_legacy_detail(body);
     };
     match classify_html(body) {
@@ -59,12 +65,13 @@ pub(crate) fn parse_news_legacy_detail_for_url(
     let element = document.select(&query).nth(index).ok_or_else(|| {
         detail_malformed("legacy.content", "reference body selector has no match")
     })?;
-    let content_html = sanitize_legacy_fragment(&element.inner_html())
-        .map_err(|reason| detail_malformed("legacy.content", &reason))?;
+    // The reference selector is evaluated by an HTML5 parser. Render that
+    // selected DOM subtree directly instead of scanning its serialized HTML
+    // for matching quote/tag delimiters: real legacy pages can contain raw
+    // text elements whose serialized children are not a strict tag stream.
+    let (content_html, summary) = render_reference_article(element)?;
     validate_detail_html(&content_html)
-        .map_err(|reason| detail_malformed("legacy.content", &reason))?;
-    let summary =
-        legacy_text(&content_html).map_err(|reason| detail_malformed("legacy.content", &reason))?;
+        .map_err(|reason| detail_malformed("legacy.validation", &reason))?;
     if summary.is_empty() {
         return Err(detail_malformed(
             "legacy.content",
@@ -78,4 +85,103 @@ pub(crate) fn parse_news_legacy_detail_for_url(
         summary,
         attachments: Vec::new(),
     })
+}
+
+const ARTICLE_LIMIT: usize = 4 * 1024 * 1024;
+const SAFE_ARTICLE_TAGS: &[&str] = &[
+    "a",
+    "b",
+    "blockquote",
+    "br",
+    "caption",
+    "code",
+    "em",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "i",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "strong",
+    "sub",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "u",
+    "ul",
+];
+const SKIP_ARTICLE_TAGS: &[&str] = &[
+    "script", "style", "noscript", "iframe", "object", "embed", "form", "template", "textarea",
+];
+
+fn render_reference_article(
+    element: scraper::ElementRef<'_>,
+) -> Result<(String, String), NewsParseError> {
+    let mut html = String::new();
+    let mut text = String::new();
+    render_reference_children(element, &mut html, &mut text, 0)?;
+    Ok((html, collapse_whitespace(&text)))
+}
+
+fn render_reference_children(
+    element: scraper::ElementRef<'_>,
+    html: &mut String,
+    text: &mut String,
+    depth: usize,
+) -> Result<(), NewsParseError> {
+    if depth > 128 {
+        return Err(detail_malformed(
+            "legacy.fragment",
+            "article nesting exceeds limit",
+        ));
+    }
+    for child in element.children() {
+        if let Some(child_element) = scraper::ElementRef::wrap(child) {
+            let tag = child_element.value().name();
+            if SKIP_ARTICLE_TAGS.contains(&tag) {
+                continue;
+            }
+            let retain = SAFE_ARTICLE_TAGS.contains(&tag);
+            if retain {
+                html.push('<');
+                html.push_str(tag);
+                html.push('>');
+            }
+            render_reference_children(child_element, html, text, depth + 1)?;
+            if retain && !is_void_html_tag(tag) {
+                html.push_str("</");
+                html.push_str(tag);
+                html.push('>');
+            }
+            text.push(' ');
+        } else if let scraper::Node::Text(value) = child.value() {
+            text.push_str(value);
+            for character in value.chars() {
+                match character {
+                    '&' => html.push_str("&amp;"),
+                    '<' => html.push_str("&lt;"),
+                    '>' => html.push_str("&gt;"),
+                    _ => html.push(character),
+                }
+            }
+        }
+        if html.len() > ARTICLE_LIMIT || text.len() > ARTICLE_LIMIT {
+            return Err(detail_malformed(
+                "legacy.fragment",
+                "article fragment exceeds limit",
+            ));
+        }
+    }
+    Ok(())
 }

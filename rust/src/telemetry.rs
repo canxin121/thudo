@@ -7,7 +7,7 @@ use std::{
     fmt,
     fs::{self, File, OpenOptions},
     future::Future,
-    io::{self, Write},
+    io::{self, BufWriter, Write},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, OnceLock,
@@ -33,11 +33,37 @@ const MODULES: &[&str] = &[
 ];
 #[path = "telemetry_labels.rs"]
 mod labels;
+#[path = "telemetry_timing.rs"]
+pub mod timing;
 static IDS: AtomicU64 = AtomicU64::new(1);
 static REQUESTS: AtomicU64 = AtomicU64::new(0);
+
+/// A WebVPN site mapping consists of the public fixed IV followed by a hex
+/// encoded host selector. It is not a URL or session ticket. The narrow form
+/// is used only to diagnose a blocked INFO news redirect.
+pub(crate) fn safe_webvpn_mapping_id(value: &str) -> bool {
+    const IV: &str = "77726476706e69737468656265737421";
+    value.starts_with(IV)
+        && (64..=96).contains(&value.len())
+        && value.len() % 2 == 0
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
 pub(crate) fn next_id() -> u64 {
     IDS.fetch_add(1, Ordering::Relaxed)
 }
+
+fn write_json_buffered(writer: &mut impl Write, value: &impl serde::Serialize) -> io::Result<()> {
+    let mut buffered = BufWriter::with_capacity(64 * 1024, writer);
+    serde_json::to_writer_pretty(&mut buffered, value)?;
+    buffered.write_all(b"\n")?;
+    buffered.flush()
+}
+
+#[cfg(test)]
+#[path = "telemetry_request_audit_tests.rs"]
+mod request_audit_tests;
 
 pub(crate) fn diagnostic_reason(error: &str) -> &'static str {
     // Only copy an already source-owned fixed diagnostic code, never raw
@@ -80,6 +106,8 @@ pub(crate) struct HttpTrace {
     endpoint: &'static str,
     method: &'static str,
     start: Instant,
+    dispatched_at: Option<Instant>,
+    collector: Option<timing::Collector>,
     done: bool,
 }
 impl HttpTrace {
@@ -89,20 +117,56 @@ impl HttpTrace {
             endpoint: endpoint(request.url()),
             method: method(request.method()),
             start: Instant::now(),
+            dispatched_at: None,
+            collector: timing::Collector::current(),
             done: false,
         };
         tracing::debug!(target:"thyou::http",event="request_queued",request_id=trace.id,endpoint=trace.endpoint,method=trace.method,loopback=crate::request_gate::is_loopback(request.url()));
         trace
     }
-    pub(crate) fn dispatched(&self) {
+    pub(crate) fn waited(&self, queue: std::time::Duration, rate: std::time::Duration) {
+        if let Some(c) = &self.collector {
+            c.phase(timing::Phase::GateQueue, queue);
+            c.phase(timing::Phase::RateLimit, rate);
+        }
+        tracing::info!(target:"thyou::http",event="request_wait_finished",request_id=self.id,
+            endpoint=self.endpoint,gate_queue_us=timing::micros(queue),rate_limit_us=timing::micros(rate));
+    }
+    pub(crate) fn dispatched(&mut self) {
+        self.dispatched_at = Some(Instant::now());
+        if let Some(c) = &self.collector {
+            c.update(|m| m.requests += 1);
+        }
         REQUESTS.fetch_add(1, Ordering::Relaxed);
         tracing::trace!(target:"thyou::http",event="request_dispatched",request_id=self.id,endpoint=self.endpoint,method=self.method,wait_ms=self.start.elapsed().as_millis() as u64);
     }
-    pub(crate) fn finish(&mut self, result: &Result<reqwest::Response, reqwest::Error>) {
+    pub(crate) fn finish(&mut self, result: &mut Result<reqwest::Response, reqwest::Error>) {
         self.done = true;
-        let duration_ms = self.start.elapsed().as_millis() as u64;
+        let elapsed = self.start.elapsed();
+        let duration_ms = elapsed.as_millis() as u64;
+        let headers = self
+            .dispatched_at
+            .map_or(std::time::Duration::ZERO, |at| at.elapsed());
+        if let Some(c) = &self.collector {
+            c.phase(timing::Phase::ResponseHeaders, headers);
+            c.update(|m| {
+                if result.is_ok() {
+                    m.responses += 1;
+                } else {
+                    m.transport_failures += 1;
+                }
+            });
+        }
+        tracing::info!(target:"thyou::http",event="request_timing",request_id=self.id,
+            endpoint=self.endpoint,method=self.method,headers_us=timing::micros(headers),
+            duration_us=timing::micros(elapsed),outcome=if result.is_ok() {"success"} else {"failed"});
         match result {
             Ok(response) => {
+                response.extensions_mut().insert(timing::ResponseStamp {
+                    request_id: self.id,
+                    endpoint: self.endpoint,
+                    collector: self.collector.clone(),
+                });
                 let http_status = response.status().as_u16();
                 let redirect_present = response.headers().contains_key(reqwest::header::LOCATION);
                 let cookie_updated = response.headers().contains_key(reqwest::header::SET_COOKIE);
@@ -131,6 +195,9 @@ impl HttpTrace {
 impl Drop for HttpTrace {
     fn drop(&mut self) {
         if !self.done {
+            if let Some(c) = &self.collector {
+                c.update(|m| m.cancellations += 1);
+            }
             tracing::warn!(target:"thyou::http",event="request_cancelled",request_id=self.id,endpoint=self.endpoint,duration_ms=self.start.elapsed().as_millis() as u64);
         }
     }
@@ -307,8 +374,9 @@ pub fn write_private_json(path: &Path, value: &impl serde::Serialize) -> io::Res
     let tmp = parent.join(format!(".report-{}.tmp", uuid::Uuid::new_v4().simple()));
     let result = (|| {
         let mut file = new_private_file(&tmp)?;
-        serde_json::to_writer_pretty(&mut file, value)?;
-        file.write_all(b"\n")?;
+        // serde emits many tiny writes for pretty JSON. Buffer them without
+        // weakening the sync-before-rename checkpoint or error cleanup.
+        write_json_buffered(&mut file, value)?;
         file.sync_all()?;
         fs::rename(&tmp, path)
     })();
@@ -394,6 +462,29 @@ fn numeric_field(name: &str) -> bool {
     matches!(
         name,
         "operation_id"
+            | "phase_id"
+            | "duration_us"
+            | "queue_wait_us"
+            | "dependency_wait_us"
+            | "execution_us"
+            | "user_input_us"
+            | "body_read_us"
+            | "decode_us"
+            | "cache_read_us"
+            | "cache_write_us"
+            | "auth_bootstrap_us"
+            | "service_handoff_us"
+            | "session_recovery_us"
+            | "cache_hits"
+            | "cache_misses"
+            | "headers_us"
+            | "gate_queue_us"
+            | "rate_limit_us"
+            | "decoded_text_bytes"
+            | "binary_body_bytes"
+            | "configured_concurrency"
+            | "runtime_parallelism"
+            | "queue_depth"
             | "request_id"
             | "duration_ms"
             | "wait_ms"
@@ -422,6 +513,11 @@ fn text_field(name: &str) -> bool {
     matches!(
         name,
         "event"
+            | "thos_target"
+            | "news_target"
+            | "news_fragment"
+            | "news_query"
+            | "news_mapping_id"
             | "operation"
             | "service"
             | "outcome"
@@ -453,6 +549,12 @@ fn text_field(name: &str) -> bool {
             | "header_failure_stage"
             | "grade_field"
             | "grade_value_shape"
+            | "bucket"
+            | "parse_reason"
+            | "parse_field"
+            | "body_shape"
+            | "date_shape"
+            | "date_width"
     )
 }
 fn safe_token(value: &str) -> bool {
@@ -515,6 +617,7 @@ impl Visit for SafeFields {
 }
 
 struct SafeLayer {
+    origin: Instant,
     config: LogConfig,
     run_id: String,
     events: NonBlocking,
@@ -557,7 +660,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for SafeLayer {
             .target()
             .strip_prefix("thyou::")
             .unwrap_or("api");
-        let value = json!({"schema":1,"version":env!("CARGO_PKG_VERSION"),"timestamp":Utc::now().to_rfc3339_opts(SecondsFormat::Millis,true),"run_id":self.run_id,"sequence":self.sequence.fetch_add(1,Ordering::Relaxed),"pid":std::process::id(),"level":event.metadata().level().as_str(),"module":module,"fields":fields.values,"redacted_fields":fields.redacted,"spans":spans});
+        let value = json!({"schema":1,"elapsed_us":timing::micros(self.origin.elapsed()),"version":env!("CARGO_PKG_VERSION"),"timestamp":Utc::now().to_rfc3339_opts(SecondsFormat::Millis,true),"run_id":self.run_id,"sequence":self.sequence.fetch_add(1,Ordering::Relaxed),"pid":std::process::id(),"level":event.metadata().level().as_str(),"module":module,"fields":fields.values,"redacted_fields":fields.redacted,"spans":spans});
         if let Ok(mut bytes) = serde_json::to_vec(&value) {
             bytes.push(b'\n');
             let _ = self.events.clone().write_all(&bytes);
@@ -633,6 +736,7 @@ impl LogSession {
                 failed.clone(),
             )?);
         let layer = SafeLayer {
+            origin: Instant::now(),
             config,
             run_id: run_id.clone(),
             events,
@@ -729,18 +833,58 @@ pub(crate) fn observe<T, E: fmt::Display>(
     operation: &'static str,
     future: impl Future<Output = Result<T, E>>,
 ) -> impl Future<Output = Result<T, E>> {
+    // Box the operation before wrapping it in timing/task-local futures.
+    // Boxing only the final observer still copies the complete operation
+    // into each nested state machine during construction and polling. In
+    // Debug, overview -> session recovery exhausted a default 2 MiB worker
+    // stack even before the recovery gate could return without any I/O.
+    let future = Box::pin(future);
     let operation_id = next_id();
     let span = tracing::info_span!(target:"thyou::api","operation",operation,service,operation_id);
     Box::pin(async move {
-        struct End {id:u64,start:Instant,done:bool}
-        impl Drop for End {fn drop(&mut self){if !self.done{tracing::warn!(target:"thyou::api",event="operation_finished",operation_id=self.id,outcome="cancelled",duration_ms=self.start.elapsed().as_millis() as u64);}}}
-        let mut end=End{id:operation_id,start:Instant::now(),done:false};
+        struct End { id:u64, start:Instant, done:bool }
+        impl Drop for End {
+            fn drop(&mut self) {
+                if !self.done {
+                    tracing::warn!(target:"thyou::api",event="operation_finished",operation_id=self.id,
+                        outcome="cancelled",duration_us=timing::micros(self.start.elapsed()),duration_ms=self.start.elapsed().as_millis() as u64);
+                }
+            }
+        }
+        let mut end=End { id:operation_id,start:Instant::now(),done:false };
         tracing::info!(target:"thyou::api",event="operation_started",operation,service,operation_id);
-        let result=future.await;end.done=true;
+        let result = if timing::Collector::current().is_some() {
+            future.await
+        } else {
+            let (result, metrics) = timing::capture(future).await;
+            tracing::info!(target:"thyou::api",event="operation_timing",operation,service,operation_id,
+                request_count=metrics.requests,
+                gate_queue_us=metrics.phase_us(timing::Phase::GateQueue),
+                rate_limit_us=metrics.phase_us(timing::Phase::RateLimit),
+                headers_us=metrics.phase_us(timing::Phase::ResponseHeaders),
+                body_read_us=metrics.phase_us(timing::Phase::ResponseBody),
+                decode_us=metrics.phase_us(timing::Phase::Decode),
+                cache_read_us=metrics.phase_us(timing::Phase::CacheRead),
+                cache_write_us=metrics.phase_us(timing::Phase::CacheWrite),
+                auth_bootstrap_us=metrics.phase_us(timing::Phase::AuthBootstrap),
+                service_handoff_us=metrics.phase_us(timing::Phase::ServiceHandoff),
+                session_recovery_us=metrics.phase_us(timing::Phase::SessionRecovery),
+                decoded_text_bytes=metrics.decoded_text_bytes,binary_body_bytes=metrics.binary_body_bytes,
+                cache_hits=metrics.cache_hits,cache_misses=metrics.cache_misses);
+            result
+        };
+        end.done=true;
+        let duration_us=timing::micros(end.start.elapsed());
+        let duration_ms=duration_us/1000;
         match &result {
-            Ok(_)=>tracing::info!(target:"thyou::api",event="operation_finished",operation,service,operation_id,outcome="success",duration_ms=end.start.elapsed().as_millis() as u64),
-            Err(error)=>{let text=error.to_string();let reason=diagnostic_reason(&text);let category=crate::live_validation::error_category(&text);tracing::warn!(target:"thyou::api",event="operation_finished",operation,service,operation_id,outcome="failed",reason,category,duration_ms=end.start.elapsed().as_millis() as u64);}
-        }result
+            Ok(_) => tracing::info!(target:"thyou::api",event="operation_finished",operation,service,operation_id,outcome="success",duration_us,duration_ms),
+            Err(error) => {
+                let text=error.to_string();let reason=diagnostic_reason(&text);
+                let category=crate::live_validation::error_category(&text);
+                tracing::warn!(target:"thyou::api",event="operation_finished",operation,service,operation_id,outcome="failed",reason,category,duration_us,duration_ms);
+            }
+        }
+        result
     }.instrument(span))
 }
 

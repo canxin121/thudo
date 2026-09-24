@@ -312,7 +312,7 @@ mod academic_stage_tests {
     #[test]
     fn backend_repair_reference_student_id_rule_maps_fifth_digit_to_stage() {
         assert_eq!(
-            academic_stage_from_student_id("2026213469"),
+            academic_stage_from_student_id("2026000000"),
             Some(AcademicStage::Graduate)
         );
         assert_eq!(
@@ -335,7 +335,7 @@ mod academic_stage_tests {
     #[test]
     fn backend_repair_bridge_inference_returns_only_a_safe_boolean() {
         assert_eq!(
-            crate::api::runtime::infer_academic_stage(" 2026213469 ".to_owned()),
+            crate::api::runtime::infer_academic_stage(" 2026000000 ".to_owned()),
             Some(true)
         );
         assert_eq!(

@@ -7,13 +7,13 @@
 use std::{
     collections::{HashMap, HashSet},
     fmt, fs,
-    net::{IpAddr, UdpSocket},
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime},
 };
 
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike, Utc};
 use flutter_rust_bridge::frb;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -58,7 +58,9 @@ use crate::{
         IdentitySessionError, IdentitySessionOrchestrator, IdentitySessionOutcome,
         IdentitySessionResult, TrustedDeviceOptions, TrustedDeviceStatus,
     },
-    info_news::{NewsDetail, NewsItem, NewsPage, NewsSearchInput},
+    info_news::{
+        NewsChannelOption, NewsDetail, NewsItem, NewsPage, NewsSearchInput, NewsSourceOption,
+    },
     info_session::{InfoSessionAdapter, InfoSessionError, InfoWebVpnConfig},
     learn_announcements::LearnAnnouncement,
     learn_client::{LearnClient, LearnClientConfig, LearnCourseRecord, LearnPageClassification},
@@ -75,7 +77,9 @@ use crate::{
     registrar_client::{RegistrarClient, RegistrarClientConfig},
     services::{CampusDataSource, CampusOverviewRecoveryHints},
     session::{BoundCsrfToken, SessionCoordinator},
-    tunet_client::{TunetClient, TunetOnlineState, TunetStatusRecord, TunetStatusSignal},
+    tunet_client::{
+        TunetClient, TunetClientConfig, TunetOnlineState, TunetStatusRecord, TunetStatusSignal,
+    },
     usereg::{UseregDeviceTarget, UseregLoginCredentials, UseregProfile},
     usereg_adapter::{
         UseregAccountInfo, UseregAdapter, UseregAuthenticationState, UseregBalance,
@@ -113,6 +117,25 @@ const DEVICE_FINGERPRINT_FILE: &str = ".thyou-device-fingerprint";
 
 #[path = "terminal_device.rs"]
 mod terminal_device;
+
+#[path = "runtime_thos.rs"]
+mod thos_runtime;
+
+#[path = "runtime_learn_discussions.rs"]
+mod learn_discussions_runtime;
+#[path = "runtime_learn_file_download.rs"]
+mod learn_file_download_runtime;
+#[path = "runtime_learn_files.rs"]
+mod learn_files_runtime;
+
+#[path = "runtime_learn_calendar.rs"]
+mod learn_calendar_runtime;
+
+#[path = "runtime_school_calendar.rs"]
+mod school_calendar_runtime;
+
+#[path = "runtime_learn_homework.rs"]
+mod learn_homework_runtime;
 
 #[cfg(test)]
 #[path = "runtime_audit_tests.rs"]
@@ -170,6 +193,10 @@ mod library_cache_tests;
 #[path = "runtime_slow_cache_tests.rs"]
 mod slow_cache_tests;
 
+#[cfg(test)]
+#[path = "runtime_experience_tests.rs"]
+mod experience_tests;
+
 #[frb(ignore)]
 mod electricity_auth {
     include!("runtime_electricity_auth.rs");
@@ -177,6 +204,9 @@ mod electricity_auth {
 
 #[path = "runtime_registrar_auth.rs"]
 mod registrar_auth;
+
+#[path = "runtime_graduate_exams.rs"]
+mod graduate_exams;
 
 #[cfg(test)]
 #[path = "runtime_followup_tests.rs"]
@@ -189,9 +219,14 @@ mod card_auth;
 mod validation_scope;
 use validation_scope::{LearnValidationEvidence, ValidationWorkspace};
 
+// Internal recovery types opt out of bridge generation in their definitions.
+// Do not put a procedural attribute on this out-of-line module on stable Rust.
 #[path = "runtime_lifecycle.rs"]
 mod lifecycle;
 use lifecycle::RecoveryLifecycle;
+
+#[path = "runtime_reference_recovery.rs"]
+mod reference_recovery;
 
 #[cfg(any(feature = "terminal-check", test))]
 #[path = "cli_validation.rs"]
@@ -249,7 +284,18 @@ fn record_portal_dependent_cases_blocked(
 ) {
     for name in [
         "learn_courses",
+        "learn_calendar",
         "learn_todos",
+        "learn_files",
+        "learn_file_download",
+        "learn_discussions",
+        "learn_homework",
+        "learn_homework_detail",
+        "thos_pending",
+        "thos_completed",
+        "thos_drafts",
+        "thos_unread",
+        "thos_phases",
         "info_news",
         "registrar_schedule",
         "registrar_grades",
@@ -484,14 +530,47 @@ fn info_failure_code(error: &InfoSessionError) -> &'static str {
         InfoSessionError::HandoffStatus { .. } => "info_handoff_http",
         InfoSessionError::News(crate::info_news::NewsParseError::DetailMalformedPayload {
             field,
-            ..
+            reason,
         }) => match field.as_str() {
             "object" | "object.xxDto" => "info_detail_envelope",
             "bt" | "object.xxDto.bt" => "info_detail_title",
             "nr" | "object.xxDto.nr" => "info_detail_content",
             "object.xxDto.xxid" => "info_detail_id",
+            "document" => "info_detail_encoding",
+            "legacy.policy" => "info_detail_legacy_policy",
+            "legacy.html" => "info_detail_legacy_html",
+            "legacy.title" => "info_detail_legacy_title",
+            "legacy.fragment" if reason == "HTML tag is not terminated" => {
+                "info_detail_legacy_tag_unterminated"
+            }
+            "legacy.fragment" => "info_detail_legacy_fragment",
+            "legacy.validation" => "info_detail_legacy_control",
+            "legacy.summary" if reason == "unterminated HTML markup" => {
+                "info_detail_legacy_summary_markup"
+            }
+            "legacy.summary"
+                if matches!(
+                    reason.as_str(),
+                    "invalid hexadecimal HTML entity"
+                        | "invalid decimal HTML entity"
+                        | "invalid HTML entity code point"
+                ) =>
+            {
+                "info_detail_legacy_entity"
+            }
+            "legacy.summary" => "info_detail_legacy_summary",
+            "legacy.content" if reason == "reference body selector has no match" => {
+                "info_detail_legacy_selector_missing"
+            }
+            "legacy.content" if reason == "reference-selected article body is empty" => {
+                "info_detail_legacy_empty"
+            }
+            "legacy.content" => "info_detail_legacy_content",
             _ => "info_detail_field",
         },
+        InfoSessionError::News(crate::info_news::NewsParseError::CatalogMalformedPayload {
+            ..
+        }) => "info_catalog_format",
         InfoSessionError::News(_) => "info_detail_parse",
         _ => "info_service_unconfirmed",
     }
@@ -1036,6 +1115,55 @@ pub struct InfoNewsDetailResultDto {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoNewsFilterDto {
+    pub id: String,
+    pub label: String,
+}
+
+/// Source-owned INFO filter catalogs. If the retired channel route returns a
+/// proven 404, live source options remain usable with an explicit partial
+/// status and channel error; no channel options are invented.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoNewsCatalogDto {
+    pub sources: Vec<InfoNewsFilterDto>,
+    pub channels: Vec<InfoNewsFilterDto>,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+    pub channel_error: Option<String>,
+}
+
+/// One server-owned INFO subscription rule. The upstream rule ID stays in
+/// Rust; this read-only view cannot be used to remove or mutate a rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoNewsSubscriptionDto {
+    /// Per-runtime opaque selector; the server rule ID never crosses FRB.
+    pub selector: String,
+    pub title: String,
+    pub order: i64,
+    pub sources: Vec<String>,
+    pub channels: Vec<String>,
+    pub keyword: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoNewsSubscriptionsDto {
+    pub rules: Vec<InfoNewsSubscriptionDto>,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfoNewsFavoritesDto {
+    pub items: Vec<InfoNewsItemDto>,
+    pub empty: bool,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
 /// Source-aware library area directory. Area metadata is safe to cache; seat
 /// inventory and socket state are deliberately not included here.
 #[derive(Debug, Clone, PartialEq)]
@@ -1157,6 +1285,122 @@ pub struct LearnAnnouncementListDto {
     pub announcements: Vec<LearnAnnouncementDto>,
 }
 
+/// Read-only Learn course-file metadata. File IDs and download/preview URLs
+/// remain inside Rust until a separate verified download flow exists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnFileDto {
+    pub id: String,
+    pub title: String,
+    pub suggested_filename: String,
+    pub description: Option<String>,
+    pub size: Option<String>,
+    pub uploaded_at: Option<String>,
+    pub file_type: Option<String>,
+    /// Opaque, course-scoped category selector; the upstream ID stays in Rust.
+    pub category_selector: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnFileListDto {
+    pub course_id: String,
+    pub files: Vec<LearnFileDto>,
+    pub complete: bool,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnFileCategoryDto {
+    pub selector: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnFileCategoryListDto {
+    pub course_id: String,
+    pub categories: Vec<LearnFileCategoryDto>,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
+/// Confirmation of a bounded download to a location explicitly chosen by the
+/// user. No upstream ID, URL, cookie, body or destination path crosses back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnFileDownloadDto {
+    pub course_id: String,
+    pub file_id: String,
+    pub bytes_written: u64,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnDiscussionDto {
+    pub selector: String,
+    pub title: String,
+    pub publisher_name: String,
+    pub published_at: String,
+    pub last_reply_at: Option<String>,
+    pub reply_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnDiscussionListDto {
+    pub course_id: String,
+    pub items: Vec<LearnDiscussionDto>,
+    pub complete: bool,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+    pub error: Option<String>,
+}
+
+/// A course's three student homework buckets, with only temporary selectors.
+/// Upstream assignment IDs and action URLs never cross the bridge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnHomeworkDto {
+    pub selector: String,
+    pub title: String,
+    pub state: String,
+    pub due_at: String,
+    pub late_due_at: Option<String>,
+    pub submitted_at: Option<String>,
+    pub graded_at: Option<String>,
+    pub detail_available: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnHomeworkListDto {
+    pub course_id: String,
+    pub items: Vec<LearnHomeworkDto>,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnHomeworkAttachmentDto {
+    pub kind: String,
+    pub name: String,
+    pub size: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnHomeworkDetailDto {
+    pub selector: String,
+    pub description: Option<String>,
+    pub answer_content: Option<String>,
+    pub submitted_content: Option<String>,
+    pub attachments: Vec<LearnHomeworkAttachmentDto>,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
 /// A real course returned by the authenticated Learn course-list endpoint.
 /// `course_id` is the identifier used by the announcement endpoint; it is
 /// never generated or guessed by Flutter.
@@ -1183,10 +1427,46 @@ pub struct LearnCourseListDto {
     pub courses: Vec<LearnCourseDto>,
 }
 
-/// One examination row from the independently verified undergraduate Registrar
-/// page.  The page exposes a month/day and a session label, but it does not
-/// expose a year or a precise start/end time.  Keeping those values separate
-/// prevents the runtime or Flutter from manufacturing a calendar event.
+/// One term from Learn's current-and-next-semester response. `first_day`
+/// follows the teaching-week Monday rule used by the reference calendar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnTermDto {
+    pub id: String,
+    pub label: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub first_day: String,
+    pub week_count: u32,
+}
+
+/// A live, account-bound read of the current and following term dates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnTermCalendarDto {
+    pub current: LearnTermDto,
+    pub upcoming: Vec<LearnTermDto>,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
+/// A bounded, verified JPEG from the university's fixed public calendar
+/// origin. Flutter receives image bytes rather than a network URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchoolCalendarDto {
+    pub latest_year: u32,
+    pub year: u32,
+    pub semester: String,
+    pub language: String,
+    pub image_bytes: Vec<u8>,
+    pub generated_at: String,
+    pub source: String,
+    pub status: String,
+}
+
+/// One examination row. Undergraduate pages provide month/day and a session;
+/// graduate calendar rows provide a full campus-local date and time in
+/// `schedule_raw`. Missing graduate course codes/sequences/locations remain
+/// empty, never synthesized from the title or another account's courses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampusExamDto {
     pub course_code: String,
@@ -1204,9 +1484,9 @@ pub struct CampusExamDto {
     pub headcount: Option<u32>,
 }
 
-/// A strict undergraduate examination report.  The verified page has no
-/// confirmed date-range request semantics, so this report intentionally has
-/// no synthetic window or callback fields.
+/// A stage-bound examination report. Undergraduate reads use the exam page;
+/// graduate reads use explicit exam categories in the complete current-term
+/// teaching calendar. The Runtime, not Flutter, selects the verified source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CampusExamReportDto {
     pub stage: String,
@@ -1587,6 +1867,8 @@ impl From<NewsPage> for InfoNewsPageDto {
             feed: match page.feed {
                 crate::info_news::NewsFeedKind::List => "list",
                 crate::info_news::NewsFeedKind::Search => "search",
+                crate::info_news::NewsFeedKind::Favorite => "favorites",
+                crate::info_news::NewsFeedKind::Subscription => "subscription",
             }
             .to_owned(),
             empty: page.items.is_empty(),
@@ -1728,6 +2010,10 @@ struct UseregPendingLogin {
     adapter: UseregAdapter,
     page: crate::usereg_adapter::UseregLoginPage,
     credentials: UseregLoginCredentials,
+    identity_owner: UserIdentity,
+    transport: crate::transport::CampusHttpTransport,
+    created_at: std::time::Instant,
+    captcha_ready: bool,
 }
 
 /// State of the process-local startup/session-resume gate.
@@ -1756,8 +2042,8 @@ enum CurrentRecoveryPortalProof {
     CookieRevalidated,
 }
 
-const SEMESTER_SCHEDULE_CACHE_SCHEMA_VERSION: u32 = 3;
-const SEMESTER_SCHEDULE_CACHE_SERVICE: &str = "registrar-semester-schedule-v3";
+const SEMESTER_SCHEDULE_CACHE_SCHEMA_VERSION: u32 = 4;
+const SEMESTER_SCHEDULE_CACHE_SERVICE: &str = "registrar-semester-schedule-v4";
 const SEMESTER_SCHEDULE_CACHE_INDEX_SCHEMA_VERSION: u32 = 1;
 const SEMESTER_SCHEDULE_CACHE_INDEX_SERVICE: &str = "registrar-semester-schedule-index-v1";
 // Reference clients keep the complete course/calendar payload as durable local
@@ -1772,8 +2058,8 @@ const SEMESTER_SCHEDULE_CACHE_MAX_STALE_AGE: Duration = Duration::from_secs(365 
 // Runtime overview caches use an account-bound envelope instead of the legacy
 // generic CampusOverview payload.  The version bump intentionally invalidates
 // old files that do not carry owner and academic-stage evidence.
-const CAMPUS_OVERVIEW_CACHE_SCHEMA_VERSION: u32 = 2;
-const CAMPUS_OVERVIEW_CACHE_SERVICE: &str = "overview-v2";
+const CAMPUS_OVERVIEW_CACHE_SCHEMA_VERSION: u32 = 3;
+const CAMPUS_OVERVIEW_CACHE_SERVICE: &str = "overview-v3";
 const CAMPUS_OVERVIEW_CACHE_MAX_AGE: Duration = Duration::from_secs(15 * 60);
 // The overview is keyed by a wall-clock day and contains time-sensitive
 // courses/todos.  It is useful during a short outage, but an old "today"
@@ -1958,6 +2244,8 @@ struct RegistrarExamsCachePayload {
     semester: String,
     stage: AcademicStage,
     generated_at: DateTime<Utc>,
+    #[serde(default)]
+    calendar_window: Option<(NaiveDate, NaiveDate)>,
     exams: Vec<CampusExamDto>,
 }
 
@@ -2143,15 +2431,26 @@ pub struct CampusRuntime {
     grades_source: Option<Arc<CampusLiveDataSource>>,
     info_adapter: Option<InfoSessionAdapter>,
     info_roaming_url: Option<crate::info::OpaqueUrl>,
+    thos: thos_runtime::ThosRuntimeState,
     // List row ids need not be detail xxids. Retain the actual returned link
     // for this account only; private, bounded and never persisted or logged.
     info_news_links: HashMap<String, String>,
     info_news_link_owner: Option<String>,
+    info_subscription_selectors: HashMap<String, String>,
+    info_subscription_owner: Option<String>,
+    info_subscription_at: Option<std::time::Instant>,
     library_adapter: Option<LibraryReadAdapter>,
     // Establishing Library already performs and strictly parses the area-tree
     // read. Retain that exact value only until the first public tree read so
     // session proof does not immediately duplicate the same GET.
     library_area_tree_prefetch: Option<crate::library_read::LibraryAreaTreeDto>,
+    // Keep the server-proven directory levels separate. An area-tree root is
+    // a library, not a seat section accepted by /areadays/{section_id}.
+    library_root_ids: HashSet<u64>,
+    library_floor_ids: HashSet<u64>,
+    library_seat_section_ids: HashSet<u64>,
+    library_seat_hierarchy_active: bool,
+    library_confirmed_seat_windows: HashMap<u64, Vec<crate::library_read::LibraryDaySegmentDto>>,
     // Area/section ids are server-provided context. They are repopulated by
     // a live or cached area-tree read before a day-segment cache is reused.
     library_section_ids: HashSet<u64>,
@@ -2236,6 +2535,7 @@ pub struct CampusRuntime {
     semester_schedule_snapshot: Option<SemesterScheduleSnapshot>,
     learn_course_ids: Vec<String>,
     learn_course_records: Option<Vec<LearnCourseRecord>>,
+    learn_homework: learn_homework_runtime::HomeworkRuntimeState,
     // The constructor's bool is only a preferred first probe. Production
     // runtimes resolve the academic stage from one successful, stage-specific
     // Registrar calendar proof before exposing academic data.
@@ -2277,6 +2577,22 @@ pub struct CampusRuntime {
     // than by installing an already-authenticated flag.
     webvpn_identity_config: WebVpnIdentityConfig,
 }
+
+fn selected_info_subscription_rule<'a>(
+    owner: Option<&str>,
+    at: Option<std::time::Instant>,
+    selectors: &'a HashMap<String, String>,
+    username: &str,
+    selector: &str,
+) -> Option<&'a str> {
+    (owner == Some(username) && at.is_some_and(|at| at.elapsed() < Duration::from_secs(300)))
+        .then(|| selectors.get(selector).map(String::as_str))
+        .flatten()
+}
+
+#[cfg(test)]
+#[path = "runtime_info_personal_tests.rs"]
+mod info_personal_tests;
 
 /// Creates a runtime configured for the current Tsinghua identity, learning,
 /// and registrar deployments.
@@ -2710,10 +3026,19 @@ impl CampusRuntime {
             grades_source: None,
             info_adapter: None,
             info_roaming_url: None,
+            thos: thos_runtime::ThosRuntimeState::default(),
             info_news_links: HashMap::new(),
             info_news_link_owner: None,
+            info_subscription_selectors: HashMap::new(),
+            info_subscription_owner: None,
+            info_subscription_at: None,
             library_adapter: None,
             library_area_tree_prefetch: None,
+            library_root_ids: HashSet::new(),
+            library_floor_ids: HashSet::new(),
+            library_seat_section_ids: HashSet::new(),
+            library_seat_hierarchy_active: false,
+            library_confirmed_seat_windows: HashMap::new(),
             library_section_ids: HashSet::new(),
             classroom_adapter: None,
             classroom_buildings: None,
@@ -2760,6 +3085,7 @@ impl CampusRuntime {
             semester_schedule_snapshot: None,
             learn_course_ids: Vec::new(),
             learn_course_records: None,
+            learn_homework: learn_homework_runtime::HomeworkRuntimeState::default(),
             stage_preference: if graduate {
                 AcademicStage::Graduate
             } else {
@@ -2998,6 +3324,12 @@ impl CampusRuntime {
     /// network/parser failures return an authenticated status with a stable
     /// partial-recovery message so the caller can keep using any service that
     /// was independently proven and explicitly retry only that service later.
+    pub fn session_recovery_retry_seconds(&self) -> Option<u32> {
+        self.recovery_retry_delay()
+    }
+
+    /// Reconcile the current session at startup or foreground. Each pending
+    /// probe is bounded by Rust deadlines and consuming-dispatch guards.
     pub async fn resume_restored_session(&mut self) -> Result<CampusRuntimeStatusDto, String> {
         crate::telemetry::observe("identity", "resume_restored_session", async {
             // The macOS debug live-validation batch runs inside this same
@@ -3010,15 +3342,43 @@ impl CampusRuntime {
                 return Ok(self.status());
             }
             self.allow_live_operation()?;
-            if self.resume_attempt == ResumeAttemptState::Consumed
-                && self
-                    .recovery
-                    .resume_retry_at
-                    .is_some_and(|at| at <= std::time::Instant::now())
+            self.reopen_safe_login_probe_if_due();
+            // The high-level foreground entry must enforce the same owner
+            // agreement as business readers before any Cookie/credential I/O.
+            self.cache_user_for_read()?;
+            let local = self.status();
+            if self.recovery.login_required
+                || matches!(
+                    local.state.as_str(),
+                    "requires_second_factor" | "authenticating"
+                )
+                || self.login_probe_is_cooling_down()
             {
-                self.resume_attempt = ResumeAttemptState::Ready;
-                self.recovery.resume_retry_at = None;
-                self.portal_failure = None;
+                return Ok(local);
+            }
+            // A later expiry is a new recovery cycle, not the consumed
+            // startup attempt. Validate current cookies before opening any
+            // saved credential. Anonymous metadata still uses startup below.
+            let identity_state = self
+                .coordinator
+                .registry()
+                .snapshot_for(ServiceId::Identity)
+                .state;
+            if !self.restored_session
+                && !self.service_session_is_proven(ServiceId::Identity)
+                && matches!(
+                    identity_state,
+                    ServiceSessionState::Authenticated | ServiceSessionState::Expired
+                )
+            {
+                if let Err(error) = self.refresh_identity_after_expiry().await {
+                    self.last_error = Some(if error == reference_recovery::RETRY_NOTICE {
+                        error
+                    } else {
+                        public_error(error)
+                    });
+                }
+                return Ok(self.status());
             }
             if !self.persist_sessions
                 || (!self.restored_session && self.resume_account_metadata.is_none())
@@ -3069,7 +3429,12 @@ impl CampusRuntime {
                                 // boundary. `public_error` strips protocol
                                 // details before the status crosses the
                                 // bridge.
-                                self.last_error = Some(public_error(error));
+                                self.last_error =
+                                    Some(if error == reference_recovery::RETRY_NOTICE {
+                                        error
+                                    } else {
+                                        public_error(error)
+                                    });
                                 return Ok(self.status());
                             }
                         }
@@ -3106,7 +3471,11 @@ impl CampusRuntime {
                         Ok(Some(status)) => return Ok(status),
                         Ok(None) => {}
                         Err(error) => {
-                            self.last_error = Some(public_error(error));
+                            self.last_error = Some(if error == reference_recovery::RETRY_NOTICE {
+                                error
+                            } else {
+                                public_error(error)
+                            });
                             return Ok(self.status());
                         }
                     }
@@ -3117,10 +3486,15 @@ impl CampusRuntime {
 
             if self.service_session_is_proven(ServiceId::Identity) {
                 if let Err(error) = self.persist_resume_state(&user) {
-                    self.last_error = Some(public_error(error));
+                    self.last_error = Some(if error == reference_recovery::RETRY_NOTICE {
+                        error
+                    } else {
+                        public_error(error)
+                    });
                     return Ok(self.status());
                 }
             }
+            self.finish_primary_recovery_cycle();
             self.last_error = None;
             crate::session_persistence::record_resume_diagnostic_at(
                 &self.persistence_root,
@@ -3369,13 +3743,37 @@ impl CampusRuntime {
             // the identity form and all later service handoffs use.  The old
             // hard-coded id is retained only as the initial profile value; it is
             // replaced here before any credential is submitted.
-            let bootstrap = WebVpnIdentityBootstrapper::new(
+            // Capture after reset_for_login created the current transport.
+            // A witness from the old Cookie jar cannot authorize a retry.
+            let bootstrap_witness = self.identity.transport().replay_fence();
+            let bootstrap = match WebVpnIdentityBootstrapper::new(
                 self.webvpn_identity_config.clone(),
                 self.identity.transport().clone(),
             )
             .discover()
             .await
-            .map_err(|error| self.record_primary_auth_error(error))?;
+            {
+                Ok(bootstrap) => bootstrap,
+                Err(error) => {
+                    use crate::webvpn_identity::WebVpnIdentityError as E;
+                    let transient = match &error {
+                        E::Transport(_) => true,
+                        E::HttpStatus { status } => {
+                            status.is_server_error() || matches!(status.as_u16(), 408 | 429)
+                        }
+                        _ => false,
+                    };
+                    let retryable = recovery_only
+                        && transient
+                        && bootstrap_witness.permits_probe_retry(self.identity.transport());
+                    let message = self.record_primary_auth_error(error);
+                    if retryable {
+                        self.schedule_safe_login_probe_retry();
+                        return Err(reference_recovery::RETRY_NOTICE.to_owned());
+                    }
+                    return Err(message);
+                }
+            };
             self.identity
                 .set_app_id(bootstrap.app_id().to_owned())
                 .map_err(|error| self.record_primary_auth_error(error))?;
@@ -3798,7 +4196,162 @@ impl CampusRuntime {
         .await
     }
 
+    /// Local-only hydration: never restores Identity or establishes a service.
+    /// A miss is not an empty overview and must be followed by the normal reader.
+    pub fn peek_overview(
+        &mut self,
+        date: String,
+    ) -> Result<Option<CampusOverviewFacadeDto>, String> {
+        self.allow_live_operation()?;
+        let date = NaiveDate::parse_from_str(&date, "%Y-%m-%d")
+            .map_err(|_| String::from("日期格式无效"))?;
+        let Some(user) = self.cache_user_for_read()? else {
+            return Ok(None);
+        };
+        self.apply_reference_academic_stage(&user);
+        let cache = JsonFileCache::<CampusOverviewCachePayload>::new(
+            overview_cache_path_for_account_stage(&self.cache_path, &user.username, self.stage),
+            CAMPUS_OVERVIEW_CACHE_SCHEMA_VERSION,
+            CAMPUS_OVERVIEW_CACHE_SERVICE,
+        );
+        let semester = if self.semester != AUTO_SEMESTER {
+            self.semester.as_str()
+        } else {
+            self.semester_config.trim()
+        };
+        let cached = read_account_bound_overview_cache(
+            &cache,
+            &user.username,
+            self.stage,
+            date,
+            semester,
+            SystemTime::now(),
+        );
+        Ok(matches!(cached.status.as_str(), "ready" | "stale").then_some(cached))
+    }
+
+    pub fn load_experience_preferences(
+        &self,
+    ) -> Result<super::experience::ExperiencePreferencesDto, String> {
+        let user = self.cache_user_for_read()?.ok_or("请先登录后设置首页")?;
+        let cache = self.experience_preferences_cache(&user.username);
+        match cache
+            .read()
+            .map_err(|_| "首页设置读取失败，请重试".to_owned())?
+        {
+            None => Ok(super::experience::ExperiencePreferencesDto::default()),
+            Some(envelope) => {
+                if envelope.payload.account_scope != cache_account_scope(&user.username) {
+                    return Err("首页设置账号不一致，已拒绝读取".to_owned());
+                }
+                envelope.payload.preferences.validate()?;
+                Ok(envelope.payload.preferences)
+            }
+        }
+    }
+
+    pub fn save_experience_preferences(
+        &self,
+        preferences: super::experience::ExperiencePreferencesDto,
+    ) -> Result<super::experience::ExperiencePreferencesDto, String> {
+        let user = self.cache_user_for_read()?.ok_or("请先登录后设置首页")?;
+        preferences.validate()?;
+        self.experience_preferences_cache(&user.username)
+            .write(super::experience::ExperiencePreferencesPayload {
+                account_scope: cache_account_scope(&user.username),
+                preferences: preferences.clone(),
+            })
+            .map_err(|_| "首页设置保存失败，请重试".to_owned())?;
+        Ok(preferences)
+    }
+
+    fn experience_preferences_cache(
+        &self,
+        username: &str,
+    ) -> JsonFileCache<super::experience::ExperiencePreferencesPayload> {
+        let context = serde_json::to_string(&("experience-v1", username.trim()))
+            .expect("presentation scope contains only strings");
+        JsonFileCache::new(
+            account_cache_path(&self.cache_path, &context),
+            1,
+            "experience-v1",
+        )
+    }
+
+    /// The service hall's pending workflow tasks, independent of academic data.
+    pub async fn load_thos_pending(
+        &mut self,
+        force_refresh: bool,
+    ) -> Result<super::thos::ThosPendingDto, String> {
+        crate::telemetry::observe(
+            "info",
+            "load_thos_pending",
+            thos_runtime::read(self, force_refresh),
+        )
+        .await
+    }
+
+    /// Complete, read-only online service hall catalogue.
+    pub async fn load_thos_services(
+        &mut self,
+        force_refresh: bool,
+    ) -> Result<super::thos::ThosServicesDto, String> {
+        crate::telemetry::observe(
+            "info",
+            "load_thos_services",
+            thos_runtime::read_services(self, force_refresh),
+        )
+        .await
+    }
+
+    /// Completed items, drafts, unread copies and phased workflows from THOS.
+    /// The selector is closed over these four read-only views in Rust.
+    pub async fn load_thos_task_list(
+        &mut self,
+        kind: String,
+        force_refresh: bool,
+    ) -> Result<super::thos::ThosTaskListDto, String> {
+        crate::telemetry::observe(
+            "info",
+            "load_thos_task_list",
+            thos_runtime::read_task_list(self, kind, force_refresh),
+        )
+        .await
+    }
+
+    /// Read one stage's steps using only a task selector from the complete,
+    /// recent THOS phases list in this account-bound Runtime.
+    pub async fn load_thos_phase_steps(
+        &mut self,
+        task_id: String,
+        force_refresh: bool,
+    ) -> Result<super::thos::ThosPhaseStepsDto, String> {
+        crate::telemetry::observe(
+            "info",
+            "load_thos_phase_steps",
+            thos_runtime::read_phase_steps(self, task_id, force_refresh),
+        )
+        .await
+    }
+
     pub async fn load_overview(&mut self, date: String) -> Result<CampusOverviewFacadeDto, String> {
+        self.load_overview_with_refresh(date, false).await
+    }
+
+    /// Explicit user refresh bypasses a fresh cache, but never bypasses the
+    /// transport gate, account binding, service proofs or bounded recovery.
+    pub async fn refresh_overview(
+        &mut self,
+        date: String,
+    ) -> Result<CampusOverviewFacadeDto, String> {
+        self.load_overview_with_refresh(date, true).await
+    }
+
+    async fn load_overview_with_refresh(
+        &mut self,
+        date: String,
+        force_refresh: bool,
+    ) -> Result<CampusOverviewFacadeDto, String> {
         crate::telemetry::observe("overview", "load_overview", async {
             self.allow_live_operation()?;
             let date = NaiveDate::parse_from_str(&date, "%Y-%m-%d")
@@ -3832,8 +4385,14 @@ impl CampusRuntime {
                 &configured_overview_semester,
                 SystemTime::now(),
             );
-            let stale_cache = (cached.status == "stale").then_some(cached.clone());
-            if cached.status == "ready" {
+            let stale_cache = (cached.status == "stale"
+                || (force_refresh && cached.status == "ready"))
+                .then(|| {
+                    let mut fallback = cached.clone();
+                    fallback.status = "stale".to_owned();
+                    fallback
+                });
+            if cached.status == "ready" && !force_refresh {
                 self.last_error = None;
                 return Ok(cached);
             }
@@ -5084,6 +5643,7 @@ impl CampusRuntime {
                 .iter()
                 .map(|course| course.course_id.clone())
                 .collect();
+            self.learn_homework.clear();
             self.learn_course_records = Some(records);
             let payload = LearnCourseListCachePayload {
                 account_scope: cache_account_scope(&user.username),
@@ -5160,7 +5720,134 @@ impl CampusRuntime {
             .iter()
             .map(|course| course.course_id.clone())
             .collect();
+        self.learn_homework.clear();
         self.learn_course_records = None;
+    }
+
+    /// Loads the real course-file metadata list through the current Learn
+    /// session. No raw file identifier or download URL crosses the bridge.
+    pub async fn load_learn_files(
+        &mut self,
+        course_id: String,
+    ) -> Result<LearnFileListDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "load_learn_files",
+            learn_files_runtime::read(self, course_id),
+        )
+        .await
+    }
+
+    /// Reads categories independently so a category endpoint failure cannot
+    /// turn a previously verified course-file list into an empty result.
+    pub async fn load_learn_file_categories(
+        &mut self,
+        course_id: String,
+    ) -> Result<LearnFileCategoryListDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "load_learn_file_categories",
+            learn_files_runtime::read_categories(self, course_id),
+        )
+        .await
+    }
+
+    /// Reads discussion topics for one real course from the current Learn
+    /// session. Upstream topic/board IDs remain backend-private.
+    pub async fn load_learn_discussions(
+        &mut self,
+        course_id: String,
+    ) -> Result<LearnDiscussionListDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "load_learn_discussions",
+            learn_discussions_runtime::read(self, course_id),
+        )
+        .await
+    }
+
+    /// Saves one currently listed course file through the proven Learn Cookie
+    /// jar. The destination is chosen by the OS save dialog in Flutter.
+    pub async fn download_learn_file(
+        &mut self,
+        course_id: String,
+        file_id: String,
+        output_path: String,
+    ) -> Result<LearnFileDownloadDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "download_learn_file",
+            learn_file_download_runtime::save(self, course_id, file_id, output_path),
+        )
+        .await
+    }
+
+    /// Validation consumes the binary response in memory-free fashion and
+    /// records only a byte count; it never writes a downloaded campus file.
+    #[frb(ignore)]
+    pub async fn probe_learn_file_download(
+        &mut self,
+        course_id: String,
+        file_id: String,
+    ) -> Result<u64, String> {
+        crate::telemetry::observe(
+            "learn",
+            "probe_learn_file_download",
+            learn_file_download_runtime::probe(self, course_id, file_id),
+        )
+        .await
+    }
+
+    /// Reads the current and following term timeline from the proven Learn
+    /// session. Course-list caches cannot authorize or substitute this read.
+    pub async fn load_learn_term_calendar(&mut self) -> Result<LearnTermCalendarDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "load_learn_term_calendar",
+            learn_calendar_runtime::read(self),
+        )
+        .await
+    }
+
+    /// Reads the published school calendar through the shared throttled Rust
+    /// transport. A Learn capability is required by the service workspace,
+    /// while the fixed campus-app endpoint itself is public.
+    pub async fn load_school_calendar(
+        &mut self,
+        year: Option<u32>,
+        semester: String,
+        language: String,
+    ) -> Result<SchoolCalendarDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "load_school_calendar",
+            school_calendar_runtime::read(self, year, semester, language),
+        )
+        .await
+    }
+
+    pub async fn load_learn_homework(
+        &mut self,
+        course_id: String,
+    ) -> Result<LearnHomeworkListDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "load_learn_homework",
+            learn_homework_runtime::list(self, course_id),
+        )
+        .await
+    }
+
+    pub async fn load_learn_homework_detail(
+        &mut self,
+        selector: String,
+    ) -> Result<LearnHomeworkDetailDto, String> {
+        crate::telemetry::observe(
+            "learn",
+            "load_learn_homework_detail",
+            learn_homework_runtime::detail(self, selector),
+        )
+        .await
     }
 
     /// Loads the active and expired announcements for one real Learn course
@@ -5532,16 +6219,15 @@ impl CampusRuntime {
             .announcements)
     }
 
-    /// Loads the independently verified undergraduate examination page through
-    /// the authenticated Registrar session.
+    /// Loads examinations through the authenticated, stage-bound Registrar
+    /// session: the undergraduate exam page or graduate teaching calendar.
     ///
     /// The confirmed page is a complete HTML table request and has no proven
     /// `start_date`/`end_date` query or filtering semantics. The two arguments
     /// remain in the bridge for compatibility with the earlier API shape, but
-    /// any non-empty value is rejected before a request is sent. This keeps a
-    /// caller from mistaking a locally filtered page for a server-side date
-    /// query, and it prevents the Registrar calendar JSONP route from being
-    /// reused as an examination source.
+    /// any non-empty value is rejected before a request is sent. Rust chooses
+    /// the undergraduate page or the complete, verified graduate term window;
+    /// a caller cannot replace this with an arbitrary day or guessed endpoint.
     pub async fn load_exams(
         &mut self,
         start_date: String,
@@ -5558,20 +6244,13 @@ impl CampusRuntime {
                 None => self.ensure_identity_user_for_live_read().await?,
             };
             self.apply_reference_academic_stage(&user);
-            if self.stage != AcademicStage::Undergraduate {
-                return self.fail("研究生考试查询未接入：当前只验证了本科考试页面");
-            }
+            let stage = self.stage;
             let mut configured_semester = self.cache_semester_for_read(&user);
             let mut cache = configured_semester.as_ref().map(|semester| {
                 JsonFileCache::<RegistrarExamsCachePayload>::new(
-                    registrar_exams_cache_path(
-                        &self.cache_path,
-                        &user.username,
-                        semester,
-                        AcademicStage::Undergraduate,
-                    ),
+                    registrar_exams_cache_path(&self.cache_path, &user.username, semester, stage),
                     REGISTRAR_EXAMS_CACHE_SCHEMA_VERSION,
-                    REGISTRAR_EXAMS_CACHE_SERVICE,
+                    graduate_exams::cache_service(stage),
                 )
             });
             let cached = cache.as_ref().and_then(|cache| match cache.read() {
@@ -5581,6 +6260,7 @@ impl CampusRuntime {
                             &envelope.payload,
                             &user.username,
                             semester,
+                            stage,
                         )
                     }) =>
                 {
@@ -5656,8 +6336,8 @@ impl CampusRuntime {
             // constructing the write path for the first live exam report.
             if self.service_session_is_proven(ServiceId::Registrar) {
                 self.apply_reference_academic_stage(&user);
-                if self.stage != AcademicStage::Undergraduate {
-                    return self.fail("研究生考试查询未接入：当前只验证了本科考试页面");
+                if self.stage != stage {
+                    return self.fail("考试查询的学业阶段已变化，请重新读取");
                 }
                 configured_semester = self.cache_semester_for_read(&user);
                 cache = configured_semester.as_ref().map(|semester| {
@@ -5666,10 +6346,10 @@ impl CampusRuntime {
                             &self.cache_path,
                             &user.username,
                             semester,
-                            AcademicStage::Undergraduate,
+                            stage,
                         ),
                         REGISTRAR_EXAMS_CACHE_SCHEMA_VERSION,
-                        REGISTRAR_EXAMS_CACHE_SERVICE,
+                        graduate_exams::cache_service(stage),
                     )
                 });
             }
@@ -5699,73 +6379,102 @@ impl CampusRuntime {
                 return self.fail("教务服务会话未建立，请重新建立");
             }
 
-            let records = match source.list_undergraduate_exams().await {
-                Ok(records) => records,
-                Err(error) => {
-                    if error.is_session_expired(ServiceId::Registrar) {
-                        self.invalidate_registrar_session();
-                        if self
-                            .refresh_academic_service_after_expiry(ServiceId::Registrar)
-                            .await
-                            .is_ok()
-                        {
-                            if let Some(refreshed) = self.grades_source.clone() {
-                                match refreshed.list_undergraduate_exams().await {
-                                    Ok(records) => records,
-                                    Err(retry_error) => {
-                                        if retry_error.is_session_expired(ServiceId::Registrar) {
-                                            self.invalidate_service_session(ServiceId::Registrar);
+            let calendar_window = if stage == AcademicStage::Graduate {
+                Some(
+                    self.semester_first_day
+                        .zip(self.semester_last_day)
+                        .filter(|(first, last)| first <= last && (*last - *first).num_days() <= 370)
+                        .ok_or_else(|| String::from("研究生考试查询的完整学期日期范围未确认"))?,
+                )
+            } else {
+                None
+            };
+            let exam_semester = self.semester.clone();
+            let mapped =
+                match graduate_exams::read_report(&source, stage, calendar_window, &exam_semester)
+                    .await
+                {
+                    Ok(records) => records,
+                    Err(error) => {
+                        if error.is_session_expired(ServiceId::Registrar) {
+                            self.invalidate_registrar_session();
+                            if self
+                                .refresh_academic_service_after_expiry(ServiceId::Registrar)
+                                .await
+                                .is_ok()
+                            {
+                                if let Some(refreshed) = self.grades_source.clone() {
+                                    match graduate_exams::read_report(
+                                        &refreshed,
+                                        stage,
+                                        calendar_window,
+                                        &exam_semester,
+                                    )
+                                    .await
+                                    {
+                                        Ok(records) => records,
+                                        Err(retry_error) => {
+                                            if retry_error.is_session_expired(ServiceId::Registrar)
+                                            {
+                                                self.invalidate_service_session(
+                                                    ServiceId::Registrar,
+                                                );
+                                            }
+                                            if let Some(payload) = cached.as_ref() {
+                                                self.last_error = None;
+                                                return Ok(fallback(payload));
+                                            }
+                                            return self.fail(
+                                                "教务服务自动续接后仍未通过验证，请稍后手动重试",
+                                            );
                                         }
-                                        if let Some(payload) = cached.as_ref() {
-                                            self.last_error = None;
-                                            return Ok(fallback(payload));
-                                        }
-                                        return self.fail(
-                                            "教务服务自动续接后仍未通过验证，请稍后手动重试",
-                                        );
                                     }
+                                } else {
+                                    if let Some(payload) = cached.as_ref() {
+                                        self.last_error = None;
+                                        return Ok(fallback(payload));
+                                    }
+                                    return self.fail("教务服务自动续接后会话未建立");
                                 }
                             } else {
                                 if let Some(payload) = cached.as_ref() {
                                     self.last_error = None;
                                     return Ok(fallback(payload));
                                 }
-                                return self.fail("教务服务自动续接后会话未建立");
+                                return self.fail("教务服务已过期，自动续接未完成");
                             }
                         } else {
                             if let Some(payload) = cached.as_ref() {
                                 self.last_error = None;
                                 return Ok(fallback(payload));
                             }
-                            return self.fail("教务服务已过期，自动续接未完成");
+                            return Err(self.record_error(format!("registrar exams: {error}")));
                         }
-                    } else {
-                        if let Some(payload) = cached.as_ref() {
-                            self.last_error = None;
-                            return Ok(fallback(payload));
-                        }
-                        return Err(self.record_error(format!("registrar exams: {error}")));
                     }
-                }
-            };
-            let mapped = map_exam_report(records);
+                };
             let generated_at = Utc::now();
             if let Some(semester) = configured_semester.as_deref() {
                 if cache_semester_is_safe(semester) {
                     let payload = RegistrarExamsCachePayload {
                         account_scope: cache_account_scope(&user.username),
                         semester: semester.to_owned(),
-                        stage: AcademicStage::Undergraduate,
+                        stage,
                         generated_at,
+                        calendar_window,
                         exams: mapped.exams.clone(),
                     };
-                    if registrar_exams_cache_payload_is_valid(&payload, &user.username, semester) {
+                    if registrar_exams_cache_payload_is_valid(
+                        &payload,
+                        &user.username,
+                        semester,
+                        stage,
+                    ) {
                         if let Some(cache) = cache.as_ref() {
                             match cache.write(&payload) {
                                 Ok(()) => persist_registrar_current_semester_cache(
                                     &self.cache_path,
                                     &user.username,
-                                    AcademicStage::Undergraduate,
+                                    stage,
                                     semester,
                                     generated_at,
                                 ),
@@ -5826,6 +6535,466 @@ impl CampusRuntime {
         adapter
             .fetch_news_detail(coordinator, article_id_or_link)
             .await
+    }
+
+    async fn fetch_info_news_catalog_once(
+        adapter: &InfoSessionAdapter,
+        coordinator: &SessionCoordinator,
+    ) -> Result<
+        (
+            Vec<NewsSourceOption>,
+            Result<Vec<NewsChannelOption>, InfoSessionError>,
+        ),
+        InfoSessionError,
+    > {
+        // Both requests share the same proven INFO session and cookie jar.
+        // Keep the CSRF bootstrap serial so one request cannot race a cookie
+        // refresh performed by the other.
+        let sources = adapter.fetch_news_sources(coordinator).await?;
+        let channels = adapter.fetch_news_channels(coordinator).await;
+        Ok((sources, channels))
+    }
+
+    pub async fn load_info_news_catalog(&mut self) -> Result<InfoNewsCatalogDto, String> {
+        crate::telemetry::observe("info", "load_info_news_catalog", async {
+            self.allow_live_operation()?;
+            let user = self.ensure_identity_user_for_live_read().await?;
+            self.ensure_info_reader_session(&user).await?;
+            let Some(adapter) = self.info_adapter.as_ref() else {
+                return self.fail("INFO 服务会话未建立");
+            };
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+                || !Arc::ptr_eq(
+                    adapter.transport().cookie_jar(),
+                    self.identity.transport().cookie_jar(),
+                )
+            {
+                return self.fail("INFO 新闻目录账号会话未确认");
+            }
+            let mut result = Self::fetch_info_news_catalog_once(adapter, &self.coordinator).await;
+            if matches!(&result, Err(InfoSessionError::LoginRequired))
+                || matches!(&result, Ok((_, Err(InfoSessionError::LoginRequired))))
+            {
+                self.invalidate_service_session(ServiceId::Info);
+                self.refresh_nonacademic_service_after_expiry(ServiceId::Info)
+                    .await
+                    .map_err(|_| self.record_error("INFO 新闻目录会话续接未完成".to_owned()))?;
+                let Some(adapter) = self.info_adapter.as_ref() else {
+                    return self.fail("INFO 新闻目录续接后会话未建立");
+                };
+                result = Self::fetch_info_news_catalog_once(adapter, &self.coordinator).await;
+                if matches!(&result, Err(InfoSessionError::LoginRequired))
+                    || matches!(&result, Ok((_, Err(InfoSessionError::LoginRequired))))
+                {
+                    self.invalidate_service_session(ServiceId::Info);
+                    return self.fail("INFO 新闻目录会话仍已过期，请重新登录");
+                }
+            }
+            let (sources, channels) = result.map_err(|error| {
+                self.record_business_failure("info", "info_news_catalog", info_failure_code(&error))
+            })?;
+            let (channels, status, channel_error) = match channels {
+                Ok(channels) => (channels, "ready", None),
+                Err(InfoSessionError::NewsHttpStatus { status })
+                    if status == reqwest::StatusCode::NOT_FOUND =>
+                {
+                    // The pinned reference directory route is gone on the
+                    // current server. Only IDs from a freshly verified news
+                    // page may become partial filter options; this never
+                    // claims to be the complete channel catalog.
+                    let observed = self
+                        .info_adapter
+                        .as_ref()
+                        .ok_or("INFO 服务会话未建立")?
+                        .fetch_news_list(&self.coordinator, 1, 30, None, None)
+                        .await;
+                    let (observed, warning) = match observed {
+                        Ok(page) => {
+                            let channels = crate::info_news::channels_observed_on_news_page(&page);
+                            let warning = if channels.is_empty() {
+                                "INFO 栏目目录接口不存在；最新新闻中未发现可筛选栏目"
+                            } else {
+                                "INFO 栏目目录接口不存在；仅显示最新新闻中已发现的栏目"
+                            };
+                            (channels, warning)
+                        }
+                        Err(InfoSessionError::LoginRequired) => {
+                            self.invalidate_service_session(ServiceId::Info);
+                            return self.fail("INFO 新闻栏目候选读取时会话已过期，请重新建立");
+                        }
+                        Err(error) => {
+                            let _ = self.record_business_failure(
+                                "info",
+                                "info_news_catalog_observed",
+                                info_failure_code(&error),
+                            );
+                            (
+                                Vec::new(),
+                                "INFO 栏目目录接口不存在，最新新闻栏目候选读取失败；当前仅可按来源筛选",
+                            )
+                        }
+                    };
+                    (observed, "partial", Some(warning.to_owned()))
+                }
+                Err(error) => {
+                    return Err(self.record_business_failure(
+                        "info",
+                        "info_news_catalog",
+                        info_failure_code(&error),
+                    ));
+                }
+            };
+            self.allow_live_operation()?;
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+            {
+                return self.fail("INFO 新闻目录账号会话未确认");
+            }
+            self.last_error = None;
+            self.persist_resume_state_after_live_read(&user, "info");
+            Ok(InfoNewsCatalogDto {
+                sources: sources
+                    .into_iter()
+                    .map(|option| InfoNewsFilterDto {
+                        id: option.id,
+                        label: option.name,
+                    })
+                    .collect(),
+                channels: channels
+                    .into_iter()
+                    .map(|option| InfoNewsFilterDto {
+                        id: option.id,
+                        label: option.title,
+                    })
+                    .collect(),
+                generated_at: Utc::now().to_rfc3339(),
+                source: "live".to_owned(),
+                status: status.to_owned(),
+                channel_error,
+            })
+        })
+        .await
+    }
+
+    /// Reads the user's INFO subscription rules without exposing server rule
+    /// IDs or performing subscribe/unsubscribe operations.
+    pub async fn load_info_news_subscriptions(
+        &mut self,
+    ) -> Result<InfoNewsSubscriptionsDto, String> {
+        crate::telemetry::observe("info", "load_info_news_subscriptions", async {
+            self.allow_live_operation()?;
+            self.info_subscription_selectors.clear();
+            self.info_subscription_owner = None;
+            self.info_subscription_at = None;
+            let user = self.ensure_identity_user_for_live_read().await?;
+            self.ensure_info_reader_session(&user).await?;
+            let Some(adapter) = self.info_adapter.as_ref() else {
+                return self.fail("INFO 服务会话未建立");
+            };
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+                || !Arc::ptr_eq(
+                    adapter.transport().cookie_jar(),
+                    self.identity.transport().cookie_jar(),
+                )
+            {
+                return self.fail("INFO 订阅账号会话未确认");
+            }
+            let mut result = adapter.fetch_news_subscriptions(&self.coordinator).await;
+            if matches!(&result, Err(InfoSessionError::LoginRequired)) {
+                self.invalidate_service_session(ServiceId::Info);
+                self.refresh_nonacademic_service_after_expiry(ServiceId::Info)
+                    .await
+                    .map_err(|_| self.record_error("INFO 订阅会话续接未完成".to_owned()))?;
+                let Some(adapter) = self.info_adapter.as_ref() else {
+                    return self.fail("INFO 订阅续接后会话未建立");
+                };
+                if !self.service_session_is_proven(ServiceId::Info)
+                    || self
+                        .coordinator
+                        .registry()
+                        .snapshot_for(ServiceId::Info)
+                        .user
+                        .as_ref()
+                        != Some(&user)
+                    || !Arc::ptr_eq(
+                        adapter.transport().cookie_jar(),
+                        self.identity.transport().cookie_jar(),
+                    )
+                {
+                    return self.fail("INFO 订阅续接后账号会话未确认");
+                }
+                result = adapter.fetch_news_subscriptions(&self.coordinator).await;
+                if matches!(&result, Err(InfoSessionError::LoginRequired)) {
+                    self.invalidate_service_session(ServiceId::Info);
+                    return self.fail("INFO 订阅会话仍已过期，请重新登录");
+                }
+            }
+            let rules = result.map_err(|error| {
+                self.record_business_failure(
+                    "info",
+                    "info_news_subscriptions",
+                    info_failure_code(&error),
+                )
+            })?;
+            self.allow_live_operation()?;
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+                || self.info_adapter.as_ref().is_none_or(|adapter| {
+                    !Arc::ptr_eq(
+                        adapter.transport().cookie_jar(),
+                        self.identity.transport().cookie_jar(),
+                    )
+                })
+            {
+                return self.fail("INFO 订阅账号会话未确认");
+            }
+            let mut selectors = HashMap::new();
+            let rules = rules
+                .into_iter()
+                .map(|rule| {
+                    let selector = Uuid::new_v4().simple().to_string();
+                    selectors.insert(selector.clone(), rule.id);
+                    InfoNewsSubscriptionDto {
+                        selector,
+                        title: rule.title,
+                        order: rule.order,
+                        sources: rule.sources,
+                        channels: rule.channels,
+                        keyword: rule.keyword,
+                    }
+                })
+                .collect();
+            self.info_subscription_selectors = selectors;
+            self.info_subscription_owner = Some(user.username.clone());
+            self.info_subscription_at = Some(std::time::Instant::now());
+            self.last_error = None;
+            self.persist_resume_state_after_live_read(&user, "info");
+            Ok(InfoNewsSubscriptionsDto {
+                rules,
+                generated_at: Utc::now().to_rfc3339(),
+                source: "live".to_owned(),
+                status: "ready".to_owned(),
+            })
+        })
+        .await
+    }
+
+    /// Reads one page for a rule selected from this runtime's recent live
+    /// subscription list. Unknown, stale, or another account's selectors are
+    /// rejected before the INFO request is built.
+    pub async fn load_info_news_subscription_page(
+        &mut self,
+        selector: String,
+        page: u32,
+    ) -> Result<InfoNewsPageDto, String> {
+        crate::telemetry::observe("info", "load_info_news_subscription_page", async {
+            self.allow_live_operation()?;
+            if !(1..=100).contains(&page) {
+                return self.fail("INFO 订阅新闻页码无效");
+            }
+            let user = self.ensure_identity_user_for_live_read().await?;
+            self.ensure_info_reader_session(&user).await?;
+            let rule_id = selected_info_subscription_rule(
+                self.info_subscription_owner.as_deref(),
+                self.info_subscription_at,
+                &self.info_subscription_selectors,
+                &user.username,
+                &selector,
+            )
+            .map(str::to_owned)
+            .ok_or_else(|| self.record_error("INFO 订阅选择已失效，请刷新订阅规则".to_owned()))?;
+            let Some(adapter) = self.info_adapter.as_ref() else {
+                return self.fail("INFO 服务会话未建立");
+            };
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+                || !Arc::ptr_eq(
+                    adapter.transport().cookie_jar(),
+                    self.identity.transport().cookie_jar(),
+                )
+            {
+                return self.fail("INFO 订阅新闻账号会话未确认");
+            }
+            let page_result = adapter
+                .fetch_news_by_subscription(&self.coordinator, page, &rule_id)
+                .await;
+            if matches!(&page_result, Err(InfoSessionError::LoginRequired)) {
+                self.invalidate_service_session(ServiceId::Info);
+                return self.fail("INFO 订阅新闻会话已过期，请重新读取订阅规则");
+            }
+            let page_result = page_result.map_err(|error| {
+                self.record_business_failure(
+                    "info",
+                    "info_news_subscription_page",
+                    info_failure_code(&error),
+                )
+            })?;
+            self.allow_live_operation()?;
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+                || self.info_adapter.as_ref().is_none_or(|adapter| {
+                    !Arc::ptr_eq(
+                        adapter.transport().cookie_jar(),
+                        self.identity.transport().cookie_jar(),
+                    )
+                })
+                || self.info_subscription_owner.as_deref() != Some(&user.username)
+                || self.info_subscription_selectors.get(&selector) != Some(&rule_id)
+            {
+                return self.fail("INFO 订阅新闻账号会话未确认");
+            }
+            self.remember_news_links(&page_result)?;
+            self.last_error = None;
+            self.persist_resume_state_after_live_read(&user, "info");
+            Ok(page_result.into())
+        })
+        .await
+    }
+
+    /// Reads all favorite pages under the current account-bound INFO session.
+    /// The adapter rejects incomplete or changing pagination before any
+    /// favorite item can be shown as a complete list.
+    pub async fn load_info_news_favorites(&mut self) -> Result<InfoNewsFavoritesDto, String> {
+        crate::telemetry::observe("info", "load_info_news_favorites", async {
+            self.allow_live_operation()?;
+            let user = self.ensure_identity_user_for_live_read().await?;
+            self.ensure_info_reader_session(&user).await?;
+            let Some(adapter) = self.info_adapter.as_ref() else {
+                return self.fail("INFO 服务会话未建立");
+            };
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+                || !Arc::ptr_eq(
+                    adapter.transport().cookie_jar(),
+                    self.identity.transport().cookie_jar(),
+                )
+            {
+                return self.fail("INFO 收藏账号会话未确认");
+            }
+            let mut result = adapter.fetch_all_favorite_news(&self.coordinator).await;
+            if matches!(&result, Err(InfoSessionError::LoginRequired)) {
+                self.invalidate_service_session(ServiceId::Info);
+                self.refresh_nonacademic_service_after_expiry(ServiceId::Info)
+                    .await
+                    .map_err(|_| self.record_error("INFO 收藏会话续接未完成".to_owned()))?;
+                let Some(adapter) = self.info_adapter.as_ref() else {
+                    return self.fail("INFO 收藏续接后会话未建立");
+                };
+                if !self.service_session_is_proven(ServiceId::Info)
+                    || self
+                        .coordinator
+                        .registry()
+                        .snapshot_for(ServiceId::Info)
+                        .user
+                        .as_ref()
+                        != Some(&user)
+                    || !Arc::ptr_eq(
+                        adapter.transport().cookie_jar(),
+                        self.identity.transport().cookie_jar(),
+                    )
+                {
+                    return self.fail("INFO 收藏续接后账号会话未确认");
+                }
+                result = adapter.fetch_all_favorite_news(&self.coordinator).await;
+                if matches!(&result, Err(InfoSessionError::LoginRequired)) {
+                    self.invalidate_service_session(ServiceId::Info);
+                    return self.fail("INFO 收藏会话仍已过期，请重新登录");
+                }
+            }
+            let items = result.map_err(|error| {
+                self.record_business_failure(
+                    "info",
+                    "info_news_favorites",
+                    info_failure_code(&error),
+                )
+            })?;
+            self.allow_live_operation()?;
+            if !self.service_session_is_proven(ServiceId::Identity)
+                || !self.service_session_is_proven(ServiceId::Info)
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .user
+                    .as_ref()
+                    != Some(&user)
+                || self.info_adapter.as_ref().is_none_or(|adapter| {
+                    !Arc::ptr_eq(
+                        adapter.transport().cookie_jar(),
+                        self.identity.transport().cookie_jar(),
+                    )
+                })
+            {
+                return self.fail("INFO 收藏账号会话未确认");
+            }
+            self.remember_info_news_link_pairs(
+                items
+                    .iter()
+                    .map(|item| (item.id.clone(), item.link.as_str().to_owned())),
+                Some(user.username.clone()),
+            )?;
+            self.last_error = None;
+            self.persist_resume_state_after_live_read(&user, "info");
+            Ok(InfoNewsFavoritesDto {
+                empty: items.is_empty(),
+                items: items.into_iter().map(Into::into).collect(),
+                generated_at: Utc::now().to_rfc3339(),
+                source: "live".to_owned(),
+                status: "ready".to_owned(),
+            })
+        })
+        .await
     }
 
     pub async fn load_info_news(
@@ -6549,10 +7718,29 @@ impl CampusRuntime {
                 return self.fail("INFO 服务会话未建立");
             };
             let link = bound_link.clone().unwrap_or_else(|| article_id.clone());
+            let replay_fence = self.identity.transport().replay_fence();
             let mut result =
                 Self::fetch_info_news_detail_once(adapter, &self.coordinator, &link).await;
             if matches!(&result, Err(InfoSessionError::LoginRequired)) {
                 self.invalidate_service_session(ServiceId::Info);
+                // A typed login response can authorize session reconciliation,
+                // but never reusing a ticketed article navigation that has
+                // already crossed the consuming-dispatch boundary.
+                if !replay_fence.permits_probe_retry(self.identity.transport()) {
+                    if let Some(payload) = stale_cache.take() {
+                        return Ok(map_info_news_detail_cache_payload(
+                            &payload,
+                            "cache",
+                            "stale",
+                            Some("新闻链接需要重新验证，当前显示已验证缓存".to_owned()),
+                        ));
+                    }
+                    return Err(self.record_business_failure(
+                        "info",
+                        "info_detail",
+                        "info_news_reauth_needs_user",
+                    ));
+                }
                 if let Err(error) = self
                     .refresh_nonacademic_service_after_expiry(ServiceId::Info)
                     .await
@@ -6604,7 +7792,11 @@ impl CampusRuntime {
                     }
                     let generated_at = Utc::now();
                     let mapped = InfoNewsDetailResultDto {
-                        id: detail.id.clone(),
+                        // The adapter validates the concrete upstream xxid /
+                        // publication id. The facade identity is the requested
+                        // list item (or exact link), matching its cache key and
+                        // Flutter's requestedArticleId contract.
+                        id: article_id.clone(),
                         title: detail.title.clone(),
                         content_html: detail.content_html.clone(),
                         summary: detail.summary.clone(),
@@ -6902,6 +8094,91 @@ impl CampusRuntime {
         .await
     }
 
+    /// Reads floors only for a library id confirmed by this Runtime's root
+    /// directory. A root id is never passed to the day-segment endpoint.
+    pub async fn load_library_floors(
+        &mut self,
+        library_id: u64,
+    ) -> Result<crate::library_read::LibraryAreaTreeDto, String> {
+        crate::telemetry::observe("library", "load_library_floors", async {
+            self.allow_live_operation()?;
+            if library_id == 0 || !self.library_root_ids.contains(&library_id) {
+                return self.fail("图书馆编号未在已验证目录中");
+            }
+            self.library_seat_hierarchy_active = true;
+            let user = self.ensure_identity_user_for_live_read().await?;
+            if !self.service_session_is_proven(ServiceId::Library) {
+                self.ensure_info_and_library(&user).await?;
+            }
+            // Recheck after a handoff: a cache-backed directory must not
+            // authorize an id that the current server directory removed.
+            if !self.library_root_ids.contains(&library_id) {
+                return self.fail("图书馆编号不在当前服务目录中");
+            }
+            let adapter = self
+                .library_adapter
+                .as_ref()
+                .ok_or("图书馆服务会话未建立")?;
+            let result = adapter.read_area_children(library_id).await;
+            let floors = self.accept_library_discovery(result)?;
+            self.library_floor_ids = floors
+                .areas
+                .iter()
+                .filter(|area| area.id > 0 && area.is_valid != Some(false))
+                .map(|area| area.id)
+                .collect();
+            self.library_seat_section_ids.clear();
+            self.library_confirmed_seat_windows.clear();
+            self.extend_library_section_ids(&floors.areas);
+            self.library_area_tree_prefetch = None;
+            self.last_error = None;
+            self.persist_identity_resume_state_after_live_read("library");
+            Ok(floors)
+        })
+        .await
+    }
+
+    /// Reads selectable seat sections beneath a confirmed floor. The date
+    /// choice is bounded to today or tomorrow, matching the reference flow.
+    pub async fn load_library_sections_for_day(
+        &mut self,
+        floor_id: u64,
+        day_offset: u8,
+    ) -> Result<crate::library_read::LibraryAreaTreeDto, String> {
+        crate::telemetry::observe("library", "load_library_sections_for_day", async {
+            self.allow_live_operation()?;
+            if day_offset > 1 {
+                return self.fail("图书馆日期选择无效");
+            }
+            if floor_id == 0 || !self.library_floor_ids.contains(&floor_id) {
+                return self.fail("图书馆楼层编号未在已验证目录中");
+            }
+            self.ensure_library_reader_session().await?;
+            if !self.library_floor_ids.contains(&floor_id) {
+                return self.fail("图书馆楼层目录已更新，请重新选择");
+            }
+            let day = campus_date_at(Utc::now())
+                .checked_add_days(chrono::Days::new(u64::from(day_offset)))
+                .ok_or("图书馆日期选择无效")?
+                .format("%Y-%m-%d")
+                .to_string();
+            let adapter = self
+                .library_adapter
+                .as_ref()
+                .ok_or("图书馆服务会话未建立")?;
+            let result = adapter.read_area_for_day(floor_id, &day).await;
+            let sections = self.accept_library_discovery(result)?;
+            self.library_seat_section_ids = valid_library_area_ids(&sections.areas);
+            self.library_confirmed_seat_windows.clear();
+            self.extend_library_section_ids(&sections.areas);
+            self.library_area_tree_prefetch = None;
+            self.last_error = None;
+            self.persist_identity_resume_state_after_live_read("library");
+            Ok(sections)
+        })
+        .await
+    }
+
     /// Legacy opening-window shape retained for small deterministic gateways.
     pub async fn load_library_day_segments(
         &mut self,
@@ -6919,6 +8196,43 @@ impl CampusRuntime {
     pub async fn load_library_day_segments_result(
         &mut self,
         section_id: u64,
+    ) -> Result<LibraryDaySegmentsResultDto, String> {
+        self.load_library_day_segments_result_for_date(section_id, None)
+            .await
+    }
+
+    /// Only returns windows for the requested local date. The full verified
+    /// response stays in the account/section cache, while a cache from before
+    /// midnight that never covered this date cannot turn into false empty.
+    pub async fn load_library_day_segments_for_day_result(
+        &mut self,
+        section_id: u64,
+        day_offset: u8,
+    ) -> Result<LibraryDaySegmentsResultDto, String> {
+        if day_offset > 1 {
+            return self.fail("图书馆日期选择无效");
+        }
+        let day = campus_date_at(Utc::now())
+            .checked_add_days(chrono::Days::new(u64::from(day_offset)))
+            .ok_or("图书馆日期选择无效")?
+            .format("%Y-%m-%d")
+            .to_string();
+        let mut result = self
+            .load_library_day_segments_result_for_date(section_id, Some(&day))
+            .await?;
+        result.segments.retain(|segment| segment.day == day);
+        if self.library_seat_hierarchy_active && self.library_seat_section_ids.contains(&section_id)
+        {
+            self.library_confirmed_seat_windows
+                .insert(section_id, result.segments.clone());
+        }
+        Ok(result)
+    }
+
+    async fn load_library_day_segments_result_for_date(
+        &mut self,
+        section_id: u64,
+        required_day: Option<&str>,
     ) -> Result<LibraryDaySegmentsResultDto, String> {
         crate::telemetry::observe("library", "load_library_day_segments_result", async {
             self.allow_live_operation()?;
@@ -6951,13 +8265,19 @@ impl CampusRuntime {
                     ) && library_segment_cache_is_usable(&envelope.payload.generated_at) =>
                 {
                     let payload = envelope.payload;
-                    if library_segment_cache_is_fresh(&payload.generated_at) {
-                        self.last_error = None;
-                        return Ok(map_library_segment_cache_payload(
-                            &payload, "cache", "ready", None,
-                        ));
+                    let covers_day = required_day.is_none_or(|day| {
+                        payload.segments.iter().any(|segment| segment.day == day)
+                            || campus_date_at(payload.generated_at) == campus_date_at(Utc::now())
+                    });
+                    if covers_day {
+                        if library_segment_cache_is_fresh(&payload.generated_at) {
+                            self.last_error = None;
+                            return Ok(map_library_segment_cache_payload(
+                                &payload, "cache", "ready", None,
+                            ));
+                        }
+                        stale_cache = Some(payload);
                     }
-                    stale_cache = Some(payload);
                 }
                 Ok(Some(_)) | Ok(None) => {}
                 Err(error) => {
@@ -7023,7 +8343,10 @@ impl CampusRuntime {
                 }
                 return self.fail("图书馆服务会话未建立");
             };
-            if !self.library_section_ids.contains(&section_id) {
+            if !self.library_section_ids.contains(&section_id)
+                || (self.library_seat_hierarchy_active
+                    && !self.library_seat_section_ids.contains(&section_id))
+            {
                 if let Some(payload) = stale_cache.take() {
                     self.last_error = None;
                     return Ok(map_library_segment_cache_payload(
@@ -7070,6 +8393,11 @@ impl CampusRuntime {
                     }
                     return self.fail("图书馆时段自动续接后会话未建立");
                 };
+                if self.library_seat_hierarchy_active
+                    && !self.library_seat_section_ids.contains(&section_id)
+                {
+                    return self.fail("图书馆分区目录已更新，请重新选择");
+                }
                 result = adapter.read_day_segments(section_id).await;
                 if matches!(&result, Err(error) if error.is_session_expired()) {
                     self.invalidate_service_session(ServiceId::Library);
@@ -7147,12 +8475,49 @@ impl CampusRuntime {
         crate::telemetry::observe("library", "load_library_seats", async {
             self.allow_live_operation()?;
             self.ensure_library_reader_session().await?;
+            if self.library_seat_hierarchy_active
+                && !self.library_seat_section_ids.contains(&area_id)
+            {
+                return Err(self.record_business_failure(
+                    "library",
+                    "library_read",
+                    "library_section_unconfirmed",
+                ));
+            }
+            if self.library_seat_hierarchy_active
+                && !self
+                    .library_confirmed_seat_windows
+                    .get(&area_id)
+                    .is_some_and(|windows| {
+                        windows.iter().any(|window| {
+                            window.id == segment_id
+                                && window.day == day
+                                && window.start_time == start_time
+                                && window.end_time == end_time
+                        })
+                    })
+            {
+                return Err(self.record_business_failure(
+                    "library",
+                    "library_read",
+                    "library_segment_unconfirmed",
+                ));
+            }
+            // THU Info advances today's request start to the current campus
+            // time. Keeping the original segment start can ask the service
+            // for already elapsed seats; the selected window remains bound
+            // above to the exact server-proven segment.
+            let request_start =
+                match library_seat_request_start_at(&day, &start_time, &end_time, Utc::now()) {
+                    Ok(start) => start,
+                    Err(reason) => return self.fail(reason),
+                };
             let Some(adapter) = self.library_adapter.as_ref() else {
                 return self.fail("图书馆服务会话未建立");
             };
             self.library_area_tree_prefetch = None;
             let mut result = adapter
-                .read_seat_availability(area_id, segment_id, &day, &start_time, &end_time)
+                .read_seat_availability(area_id, segment_id, &day, &request_start, &end_time)
                 .await;
             if matches!(&result, Err(error) if error.is_session_expired()) {
                 self.invalidate_service_session(ServiceId::Library);
@@ -7165,8 +8530,11 @@ impl CampusRuntime {
                 let Some(adapter) = self.library_adapter.as_ref() else {
                     return self.fail("图书馆座位自动续接后会话未建立");
                 };
+                if self.library_seat_hierarchy_active {
+                    return self.fail("图书馆座位目录已更新，请重新选择");
+                }
                 result = adapter
-                    .read_seat_availability(area_id, segment_id, &day, &start_time, &end_time)
+                    .read_seat_availability(area_id, segment_id, &day, &request_start, &end_time)
                     .await;
                 if matches!(&result, Err(error) if error.is_session_expired()) {
                     self.invalidate_service_session(ServiceId::Library);
@@ -8027,13 +9395,14 @@ impl CampusRuntime {
         Ok(self.status())
     }
 
-    /// Reads the current TUNet online state from the portal. A positive HTTP
-    /// response alone is never promoted to `online`; the response must carry
-    /// an explicit online field.
+    /// Reads the portal state for this machine's physical IPv4. This is a
+    /// read-only observation and never establishes an SRun login session:
+    /// Tsinghua-Secure may already have authenticated at the Wi-Fi layer.
     pub async fn load_tunet_status(&mut self) -> Result<TunetNetworkStatusDto, String> {
         crate::telemetry::observe("tunet", "load_tunet_status", async {
             self.allow_live_operation()?;
-            if !self.service_session_is_proven(ServiceId::Tunet) {
+            let authenticated = self.service_session_is_proven(ServiceId::Tunet);
+            if !authenticated {
                 if self.tunet_client.is_some()
                     || self
                         .coordinator
@@ -8044,44 +9413,87 @@ impl CampusRuntime {
                 {
                     self.invalidate_service_session(ServiceId::Tunet);
                 }
-                return self.fail("请先登录校园网");
             }
-            let Some(client) = self.tunet_client.clone() else {
-                return self.fail("校园网服务会话未建立");
-            };
-            let ip = self.tunet_ip.clone().ok_or_else(|| {
-                self.invalidate_service_session(ServiceId::Tunet);
-                self.record_error("校园网本机地址未建立")
-            })?;
-            let record = match client.status(&[("ip", ip.as_str())]).await {
-                Ok(record) => record,
-                Err(error) => {
-                    if error.is_authentication_failure() {
-                        self.invalidate_service_session(ServiceId::Tunet);
-                    }
-                    return Err(self.record_error(format!("tunet status: {error}")));
-                }
-            };
-            if record.account_binding_conflicts(self.tunet_username.as_deref().unwrap_or_default())
-            {
-                self.invalidate_service_session(ServiceId::Tunet);
-                return self.fail("校园网返回账号与已登录账号不一致，请重新登录");
-            }
-            let dto = tunet_status_dto(&record);
-            if !dto.online {
-                if record.is_offline_proven_for_ip(&ip) {
+            let (client, ip) = if authenticated {
+                let Some(client) = self.tunet_client.clone() else {
+                    return self.fail("校园网服务会话未建立");
+                };
+                let ip = self.tunet_ip.clone().ok_or_else(|| {
                     self.invalidate_service_session(ServiceId::Tunet);
-                    return self.fail("校园网已离线，请重新登录");
-                }
-                // An incomplete/contradictory status is neither online proof nor
-                // permission to discard an otherwise established network login.
-                return self.fail("校园网在线状态未确认，请稍后刷新");
-            }
-            self.last_error = None;
-            self.persist_identity_resume_state_after_live_read("tunet");
-            Ok(dto)
+                    self.record_error("校园网本机地址未建立")
+                })?;
+                (client, ip)
+            } else {
+                let ip = local_ipv4_address().map_err(|error| self.record_error(error))?;
+                let config = TunetClientConfig::auth4()
+                    .map_err(|error| self.record_error(format!("tunet status config: {error}")))?;
+                let client = TunetClient::with_transport(config, self.identity.transport().clone())
+                    .map_err(|error| self.record_error(format!("tunet status client: {error}")))?;
+                (client, ip)
+            };
+            self.load_tunet_status_using(client, ip, authenticated)
+                .await
         })
         .await
+    }
+
+    async fn load_tunet_status_using(
+        &mut self,
+        client: TunetClient,
+        ip: String,
+        authenticated: bool,
+    ) -> Result<TunetNetworkStatusDto, String> {
+        let record = match client.status(&[("ip", ip.as_str())]).await {
+            Ok(record) => record,
+            Err(error) => {
+                if authenticated && error.is_authentication_failure() {
+                    self.invalidate_service_session(ServiceId::Tunet);
+                }
+                return Err(self.record_error(format!("tunet status: {error}")));
+            }
+        };
+        if !authenticated {
+            // A portal reply is only an observation for this IP. In
+            // particular, it must not grant an account-bound logout.
+            let dto = if record.is_online_proven_for_ip(&ip) {
+                TunetNetworkStatusDto {
+                    state: "online".into(),
+                    online: true,
+                    signal: "positive".into(),
+                }
+            } else if record.is_offline_proven_for_ip(&ip) {
+                TunetNetworkStatusDto {
+                    state: "offline".into(),
+                    online: false,
+                    signal: "negative".into(),
+                }
+            } else {
+                TunetNetworkStatusDto {
+                    state: "unknown".into(),
+                    online: false,
+                    signal: "unknown".into(),
+                }
+            };
+            self.last_error = None;
+            return Ok(dto);
+        }
+        if record.account_binding_conflicts(self.tunet_username.as_deref().unwrap_or_default()) {
+            self.invalidate_service_session(ServiceId::Tunet);
+            return self.fail("校园网返回账号与已登录账号不一致，请重新登录");
+        }
+        let dto = tunet_status_dto(&record);
+        if !dto.online {
+            if record.is_offline_proven_for_ip(&ip) {
+                self.invalidate_service_session(ServiceId::Tunet);
+                return self.fail("校园网已离线，请重新登录");
+            }
+            // An incomplete/contradictory status is neither online proof nor
+            // permission to discard an otherwise established network login.
+            return self.fail("校园网在线状态未确认，请稍后刷新");
+        }
+        self.last_error = None;
+        self.persist_identity_resume_state_after_live_read("tunet");
+        Ok(dto)
     }
 
     /// Logs out of TUNet and confirms that the follow-up portal status is
@@ -8737,6 +10149,53 @@ impl CampusRuntime {
         .await
     }
 
+    /// Non-secret, local-only state for the independent login form. A stale
+    /// image must never authorize another validation or final login POST.
+    pub fn usereg_login_phase(&mut self) -> String {
+        let valid = self.usereg_pending.as_ref().is_some_and(|pending| {
+            pending.created_at.elapsed() < Duration::from_secs(5 * 60)
+                && self.service_session_is_proven(ServiceId::Identity)
+                && self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Identity)
+                    .user
+                    .as_ref()
+                    == Some(&pending.identity_owner)
+                && self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Usereg)
+                    .state
+                    == ServiceSessionState::Authenticating
+                && Arc::ptr_eq(
+                    pending.transport.cookie_jar(),
+                    self.identity.transport().cookie_jar(),
+                )
+        });
+        if !valid {
+            self.cancel_usereg_login();
+            return "restart_required".into();
+        }
+        if self
+            .usereg_pending
+            .as_ref()
+            .is_some_and(|pending| pending.captcha_ready)
+        {
+            "captcha_ready".into()
+        } else {
+            "refresh_required".into()
+        }
+    }
+
+    /// Cancels only the unfinished independent login. Does not log out a
+    /// proven USEREG session, the primary identity, or any other service.
+    pub fn cancel_usereg_login(&mut self) {
+        if self.usereg_pending.take().is_some() {
+            self.invalidate_service_session(ServiceId::Usereg);
+        }
+    }
+
     /// Starts the USEREG login dialog.  The page CSRF/public key, credentials,
     /// and shared-cookie transport remain in Rust; Flutter receives only the
     /// validated captcha image needed for human input.
@@ -8750,6 +10209,15 @@ impl CampusRuntime {
             if !self.service_session_is_proven(ServiceId::Identity) {
                 return self.fail("请先完成统一认证");
             }
+            if self.current_service_second_factor().is_some() {
+                return self.fail("请先完成当前服务的二次认证");
+            }
+            let identity_owner = self
+                .coordinator
+                .registry()
+                .snapshot_for(ServiceId::Identity)
+                .user
+                .ok_or_else(|| self.record_error("请先完成统一认证"))?;
             let username = username.trim().to_owned();
             if username.is_empty() {
                 return self.fail("请输入网络自助账号");
@@ -8757,6 +10225,11 @@ impl CampusRuntime {
             if password.is_empty() {
                 return self.fail("请输入网络自助密码");
             }
+
+            // USEREG is WebVPN-mapped even on campus. Identity alone does
+            // not prove the portal cookie context needed by its captcha.
+            // Reuse the shared bootstrap and its failure/no-replay guard.
+            self.ensure_portal_bootstrap(&identity_owner).await?;
 
             let credentials = UseregLoginCredentials::new(username, password)
                 .map_err(|error| self.record_error(format!("USEREG credentials: {error}")))?;
@@ -8786,24 +10259,17 @@ impl CampusRuntime {
                 return Err(self.record_error(format!("USEREG session: {error}")));
             }
 
-            let page = match adapter.fetch_login_page(self.identity.transport()).await {
-                Ok(page) => page,
-                Err(error) => {
-                    self.invalidate_service_session(ServiceId::Usereg);
-                    return Err(self.record_error(format!("USEREG login page: {error}")));
-                }
-            };
-            let image = match adapter
-                .refresh_captcha_image(
+            let (page, image) = match adapter
+                .prepare_captcha_login(
                     self.identity.transport(),
                     &Uuid::new_v4().simple().to_string(),
                 )
                 .await
             {
-                Ok(image) => image,
+                Ok(context) => context,
                 Err(error) => {
                     self.invalidate_service_session(ServiceId::Usereg);
-                    return Err(self.record_error(format!("USEREG captcha: {error}")));
+                    return Err(self.record_usereg_failure("start_usereg_login", &error));
                 }
             };
 
@@ -8811,6 +10277,10 @@ impl CampusRuntime {
                 adapter,
                 page,
                 credentials,
+                identity_owner,
+                transport: self.identity.transport().clone(),
+                created_at: std::time::Instant::now(),
+                captcha_ready: true,
             });
             self.last_error = None;
             Ok(map_usereg_captcha(image))
@@ -8823,10 +10293,15 @@ impl CampusRuntime {
     pub async fn refresh_usereg_captcha(&mut self) -> Result<UseregCaptchaDto, String> {
         crate::telemetry::observe("usereg", "refresh_usereg_captcha", async {
             self.allow_live_operation()?;
-            let adapter = match self.usereg_pending.as_ref() {
-                Some(pending) => pending.adapter.clone(),
-                None => return self.fail("请先开始网络自助登录"),
-            };
+            if self.usereg_login_phase() == "restart_required" {
+                return self.fail("网络自助登录页面已过期，请重新输入账号密码获取验证码");
+            }
+            let pending = self
+                .usereg_pending
+                .as_mut()
+                .expect("current pending login checked");
+            pending.captcha_ready = false;
+            let adapter = pending.adapter.clone();
             let image = adapter
                 .refresh_captcha_image(
                     self.identity.transport(),
@@ -8835,8 +10310,11 @@ impl CampusRuntime {
                 .await
                 .map_err(|error| {
                     self.invalidate_service_session(ServiceId::Usereg);
-                    self.record_error(format!("USEREG captcha: {error}"))
+                    self.record_usereg_failure("refresh_usereg_captcha", &error)
                 })?;
+            if let Some(pending) = self.usereg_pending.as_mut() {
+                pending.captcha_ready = true;
+            }
             self.last_error = None;
             Ok(map_usereg_captcha(image))
         })
@@ -8860,6 +10338,19 @@ impl CampusRuntime {
             if verify_code.is_empty() {
                 return self.fail("请输入网络自助验证码");
             }
+            match self.usereg_login_phase().as_str() {
+                "captcha_ready" => {}
+                "refresh_required" => {
+                    return self.fail("网络自助验证码已失效，请手动刷新图片后重试");
+                }
+                _ => return self.fail("网络自助登录页面已过期，请重新输入账号密码获取验证码"),
+            }
+            // Cancellation while validation is in flight also consumes the
+            // displayed image; only an explicit refresh can acquire a new one.
+            self.usereg_pending
+                .as_mut()
+                .expect("pending checked")
+                .captcha_ready = false;
             let Some(pending) = self.usereg_pending.as_ref() else {
                 return self.fail("请先开始网络自助登录");
             };
@@ -8871,7 +10362,7 @@ impl CampusRuntime {
                 .await
                 .map_err(|error| {
                     self.invalidate_service_session(ServiceId::Usereg);
-                    self.record_error(format!("USEREG validation: {error}"))
+                    self.record_usereg_failure("usereg_validate_user", &error)
                 })?;
 
             match validation.outcome {
@@ -8880,11 +10371,12 @@ impl CampusRuntime {
                     return self.fail("网络自助验证码错误，请刷新后重试");
                 }
                 UseregValidationOutcome::CredentialsRejected => {
+                    self.cancel_usereg_login();
                     return self.fail("网络自助用户名或密码错误，请检查后重试");
                 }
                 UseregValidationOutcome::SessionExpired => {
                     self.invalidate_service_session(ServiceId::Usereg);
-                    return self.fail("网络自助登录页面已过期，请刷新验证码");
+                    return self.fail("网络自助登录页面已过期，请重新输入账号密码获取验证码");
                 }
                 UseregValidationOutcome::Rejected => {
                     return self.fail("网络自助账号验证未通过，请检查输入后重试");
@@ -8911,7 +10403,7 @@ impl CampusRuntime {
                 .await
                 .map_err(|error| {
                     self.invalidate_service_session(ServiceId::Usereg);
-                    self.record_error(format!("USEREG login: {error}"))
+                    self.record_usereg_failure("usereg_final_login", &error)
                 })?;
             if result.state != UseregAuthenticationState::Authenticated {
                 self.invalidate_service_session(ServiceId::Usereg);
@@ -8930,41 +10422,47 @@ impl CampusRuntime {
                 });
             }
 
-            let home_plan = adapter
-                .home_request_plan()
-                .map_err(|error| self.record_error(format!("USEREG home: {error}")))?;
-            let home = adapter
-                .client()
-                .execute_success(self.identity.transport(), &home_plan)
-                .await
-                .map_err(|error| {
+            if !result.account_bound {
+                // The strong home-page path remains valid for existing
+                // deployments. A sparse but authenticated home has already
+                // been account-bound through `/users` by the adapter, so it
+                // does not need a second home/account round trip here.
+                let home_plan = adapter
+                    .home_request_plan()
+                    .map_err(|error| self.record_error(format!("USEREG home: {error}")))?;
+                let home = adapter
+                    .client()
+                    .execute_success(self.identity.transport(), &home_plan)
+                    .await
+                    .map_err(|error| {
+                        self.invalidate_service_session(ServiceId::Usereg);
+                        self.record_error(format!("USEREG home: {error}"))
+                    })?;
+                let login_required = adapter
+                    .client()
+                    .is_login_required(
+                        home.status,
+                        &home.final_url,
+                        home.body_text()
+                            .map_err(|error| self.record_error(format!("USEREG home: {error}")))?,
+                    )
+                    .map_err(|error| {
+                        self.invalidate_service_session(ServiceId::Usereg);
+                        self.record_error(format!("USEREG home: {error}"))
+                    })?;
+                if login_required {
                     self.invalidate_service_session(ServiceId::Usereg);
-                    self.record_error(format!("USEREG home: {error}"))
-                })?;
-            let login_required = adapter
-                .client()
-                .is_login_required(
-                    home.status,
-                    &home.final_url,
-                    home.body_text()
-                        .map_err(|error| self.record_error(format!("USEREG home: {error}")))?,
-                )
-                .map_err(|error| {
-                    self.invalidate_service_session(ServiceId::Usereg);
-                    self.record_error(format!("USEREG home: {error}"))
-                })?;
-            if login_required {
-                self.invalidate_service_session(ServiceId::Usereg);
-                return self.fail("网络自助服务会话未建立，请重试");
-            }
+                    return self.fail("网络自助服务会话未建立，请重试");
+                }
 
-            adapter
-                .confirm_account_username(self.identity.transport(), &credentials.username)
-                .await
-                .map_err(|error| {
-                    self.invalidate_service_session(ServiceId::Usereg);
-                    self.record_error(format!("USEREG account proof: {error}"))
-                })?;
+                adapter
+                    .confirm_account_username(self.identity.transport(), &credentials.username)
+                    .await
+                    .map_err(|error| {
+                        self.invalidate_service_session(ServiceId::Usereg);
+                        self.record_usereg_failure("usereg_account_proof", &error)
+                    })?;
+            }
             let user = UserIdentity {
                 username: credentials.username.clone(),
                 display_name: None,
@@ -9015,7 +10513,7 @@ impl CampusRuntime {
                     if error.is_session_failure() {
                         self.invalidate_service_session(ServiceId::Usereg);
                     }
-                    return Err(self.record_error(format!("USEREG account: {error}")));
+                    return Err(self.record_usereg_failure("usereg_account", &error));
                 }
             };
             self.last_error = None;
@@ -9047,7 +10545,7 @@ impl CampusRuntime {
                     if error.is_session_failure() {
                         self.invalidate_service_session(ServiceId::Usereg);
                     }
-                    return Err(self.record_error(format!("USEREG devices: {error}")));
+                    return Err(self.record_usereg_failure("usereg_devices", &error));
                 }
             };
             self.usereg_devices = devices.clone();
@@ -9080,7 +10578,7 @@ impl CampusRuntime {
                     if error.is_session_failure() {
                         self.invalidate_service_session(ServiceId::Usereg);
                     }
-                    return Err(self.record_error(format!("USEREG balance: {error}")));
+                    return Err(self.record_usereg_failure("usereg_balance", &error));
                 }
             };
             self.last_error = None;
@@ -9174,14 +10672,15 @@ impl CampusRuntime {
                 self.resolver.is_some(),
                 cache_capabilities,
             );
-        if self.stage == AcademicStage::Graduate {
-            for entry in &mut catalog.services {
-                if entry.id == "registrar" {
-                    entry
-                        .capabilities
-                        .retain(|capability| capability.key != "read_exams");
-                }
-            }
+        // Advertise cache-aware read entry points before their first handoff.
+        // This is not a successful service status: the read still checks the
+        // owner, lease, service proof and authentication/recovery gates.
+        if self.status().state == "authenticated"
+            && self.service_session_is_proven(ServiceId::Identity)
+            && self.allow_live_operation().is_ok()
+            && self.cache_user_for_read().ok().flatten().is_some()
+        {
+            super::service_catalog::enable_automatic_readers(&mut catalog, &self.coordinator);
         }
         if let Some(pending) = self.current_service_second_factor() {
             for entry in &mut catalog.services {
@@ -9212,9 +10711,6 @@ impl CampusRuntime {
         let stage = self.catalog_stage_for_user(user);
         let semester = stage.and_then(|stage| self.catalog_semester_for_user(user, stage));
         let academic = stage.zip(semester.as_deref());
-        let undergraduate_semester = (stage == Some(AcademicStage::Undergraduate))
-            .then(|| semester.as_deref())
-            .flatten();
 
         super::service_catalog::RuntimeCacheCapabilities {
             learn_courses: academic.is_some_and(|(stage, semester)| {
@@ -9228,8 +10724,8 @@ impl CampusRuntime {
             registrar_grades: academic.is_some_and(|(stage, semester)| {
                 self.registrar_grades_cache_is_available_for_catalog(user, stage, semester)
             }),
-            registrar_exams: undergraduate_semester.is_some_and(|semester| {
-                self.registrar_exams_cache_is_available_for_catalog(user, semester)
+            registrar_exams: academic.is_some_and(|(stage, semester)| {
+                self.registrar_exams_cache_is_available_for_catalog(user, semester, stage)
             }),
             info_news: self.info_news_cache_is_available_for_catalog(&user.username),
             library_areas: self.library_area_cache_is_available_for_catalog(&user.username),
@@ -9407,21 +10903,21 @@ impl CampusRuntime {
         &self,
         user: &UserIdentity,
         semester: &str,
+        stage: AcademicStage,
     ) -> bool {
         let cache = JsonFileCache::<RegistrarExamsCachePayload>::new(
-            registrar_exams_cache_path(
-                &self.cache_path,
-                &user.username,
-                semester,
-                AcademicStage::Undergraduate,
-            ),
+            registrar_exams_cache_path(&self.cache_path, &user.username, semester, stage),
             REGISTRAR_EXAMS_CACHE_SCHEMA_VERSION,
-            REGISTRAR_EXAMS_CACHE_SERVICE,
+            graduate_exams::cache_service(stage),
         );
         match cache.read() {
             Ok(Some(envelope)) => {
-                registrar_exams_cache_payload_is_valid(&envelope.payload, &user.username, semester)
-                    && registrar_exams_cache_is_usable(&envelope.payload.generated_at)
+                registrar_exams_cache_payload_is_valid(
+                    &envelope.payload,
+                    &user.username,
+                    semester,
+                    stage,
+                ) && registrar_exams_cache_is_usable(&envelope.payload.generated_at)
             }
             Ok(None) | Err(_) => false,
         }
@@ -9740,17 +11236,22 @@ impl CampusRuntime {
     /// explicit private-vault recovery rules; downstream service handoffs are not
     /// fanned out from this recovery-only path.
     async fn refresh_identity_after_expiry(&mut self) -> Result<(), String> {
-        let portal_config = self.webvpn_identity_config.clone();
-        let config = InfoWebVpnConfig::new(
-            portal_config.webvpn_origin().to_string(),
-            INFO_TARGET_PREFIX,
-        )
-        .and_then(|config| config.with_identity_origin(portal_config.identity_origin().to_string()))
-        .map_err(|_| String::from("portal_resume_config"))?;
-        let adapter = InfoSessionAdapter::new(config, self.identity.transport().clone())
+        crate::telemetry::timing::phase(crate::telemetry::timing::Phase::SessionRecovery, async {
+            let portal_config = self.webvpn_identity_config.clone();
+            let config = InfoWebVpnConfig::new(
+                portal_config.webvpn_origin().to_string(),
+                INFO_TARGET_PREFIX,
+            )
+            .and_then(|config| {
+                config.with_identity_origin(portal_config.identity_origin().to_string())
+            })
             .map_err(|_| String::from("portal_resume_config"))?;
-        self.refresh_identity_after_expiry_with_adapter_and_config(&adapter, &portal_config)
-            .await
+            let adapter = InfoSessionAdapter::new(config, self.identity.transport().clone())
+                .map_err(|_| String::from("portal_resume_config"))?;
+            self.refresh_identity_after_expiry_with_adapter_and_config(&adapter, &portal_config)
+                .await
+        })
+        .await
     }
 
     /// Revalidates an expired Identity with the Cookie jar already owned by
@@ -9764,6 +11265,10 @@ impl CampusRuntime {
         adapter: &InfoSessionAdapter,
         portal_config: &WebVpnIdentityConfig,
     ) -> Result<(), String> {
+        self.reopen_safe_login_probe_if_due();
+        if self.login_probe_is_cooling_down() {
+            return Err(reference_recovery::RETRY_NOTICE.to_owned());
+        }
         if self.recovery.login_required {
             return Err(self
                 .last_error
@@ -9937,6 +11442,7 @@ impl CampusRuntime {
             .mark_authenticated(ServiceId::Identity, user.clone(), None, None, None)
             .map_err(|error| self.record_error(format!("统一认证会话续接失败: {error}")))?;
         self.restored_session = false;
+        self.finish_primary_recovery_cycle();
         Ok(())
     }
 
@@ -10033,6 +11539,11 @@ impl CampusRuntime {
             // boundary shared with startup recovery, so several cache misses
             // cannot replay a one-shot login request.
             let _ = self.try_restore_identity_for_cache_refresh().await;
+            if !self.service_session_is_proven(ServiceId::Identity)
+                && self.login_probe_is_cooling_down()
+            {
+                return Err(reference_recovery::RETRY_NOTICE.to_owned());
+            }
             if restored_candidate && self.restored_session {
                 // The carried Cookie was probed but never promoted to live
                 // Identity.  Do not reinterpret an ambiguous/network portal
@@ -10408,7 +11919,7 @@ impl CampusRuntime {
             // `private_credential_attempted` untouched: it is a separate
             // per-boundary guard for portal password fallback and must not be
             // replayed merely because the primary recovery succeeded.
-            self.credential_recovery_attempted = false;
+            self.finish_primary_recovery_cycle();
             self.apply_reference_academic_stage(&user);
             self.trusted_device_status = result
                 .trusted_device
@@ -10529,28 +12040,31 @@ impl CampusRuntime {
     }
 
     async fn ensure_portal_bootstrap(&mut self, user: &UserIdentity) -> Result<(), String> {
-        if !self.identity_available_for_portal_probe(user) {
-            return self.fail("WebVPN 门户需要先完成统一认证");
-        }
-        if self.portal_bootstrapped {
-            return Ok(());
-        }
-        if let Some((at, reason)) = &self.portal_failure {
-            if at.elapsed() < Duration::from_secs(60) {
-                return Err(reason.clone());
+        crate::telemetry::timing::phase(crate::telemetry::timing::Phase::ServiceHandoff, async {
+            if !self.identity_available_for_portal_probe(user) {
+                return self.fail("WebVPN 门户需要先完成统一认证");
             }
-        }
-        let result = self.ensure_portal_bootstrap_inner(user).await;
-        if result.is_ok() && self.service_refresh_depth > 0 {
-            // Share this just-verified portal with nested Learn/Registrar or
-            // INFO/Library recovery in the SAME root chain, never a later one.
-            self.current_recovery_portal_proof = CurrentRecoveryPortalProof::CookieRevalidated;
-        }
-        self.portal_failure = match &result {
-            Ok(()) => None,
-            Err(reason) => Some((std::time::Instant::now(), reason.clone())),
-        };
-        result
+            if self.portal_bootstrapped {
+                return Ok(());
+            }
+            if let Some((at, reason)) = &self.portal_failure {
+                if at.elapsed() < Duration::from_secs(60) {
+                    return Err(reason.clone());
+                }
+            }
+            let result = self.ensure_portal_bootstrap_inner(user).await;
+            if result.is_ok() && self.service_refresh_depth > 0 {
+                // Share this just-verified portal with nested Learn/Registrar or
+                // INFO/Library recovery in the SAME root chain, never a later one.
+                self.current_recovery_portal_proof = CurrentRecoveryPortalProof::CookieRevalidated;
+            }
+            self.portal_failure = match &result {
+                Ok(()) => None,
+                Err(reason) => Some((std::time::Instant::now(), reason.clone())),
+            };
+            result
+        })
+        .await
     }
 
     async fn ensure_portal_bootstrap_inner(&mut self, user: &UserIdentity) -> Result<(), String> {
@@ -11091,6 +12605,55 @@ impl CampusRuntime {
             return;
         }
         let mut learn_course_evidence: Option<LearnValidationEvidence> = None;
+        if ledger.should_run("thos_pending") {
+            let result = if portal_result.is_err() {
+                Err("portal prerequisite became unavailable".to_owned())
+            } else {
+                self.load_thos_pending(true).await.and_then(|value| {
+                    if value.complete && value.source == "live" && value.status == "ready" {
+                        Ok(())
+                    } else {
+                        Err("validation_live_result_required".to_owned())
+                    }
+                })
+            };
+            ledger.record("thos_pending", result);
+            if crate::live_validation::save(ledger).is_err() {
+                return;
+            }
+        }
+        for (case, kind) in [
+            ("thos_completed", "completed"),
+            ("thos_drafts", "drafts"),
+            ("thos_unread", "unread"),
+            ("thos_phases", "phases"),
+        ] {
+            if !ledger.should_run(case) {
+                continue;
+            }
+            let result = if portal_result.is_err() {
+                Err("portal prerequisite became unavailable".to_owned())
+            } else {
+                self.load_thos_task_list(kind.into(), true)
+                    .await
+                    .and_then(|value| {
+                        if value.kind == kind
+                            && value.complete
+                            && value.source == "live"
+                            && value.status == "ready"
+                            && value.error.is_none()
+                        {
+                            Ok(())
+                        } else {
+                            Err("validation_live_result_required".to_owned())
+                        }
+                    })
+            };
+            ledger.record(case, result);
+            if crate::live_validation::save(ledger).is_err() {
+                return;
+            }
+        }
         // A selected homework-only retry still needs a new course selector;
         // a historical course pass is not runtime data. Do not repeat a
         // course fetch that already failed earlier in THIS batch.
@@ -11125,6 +12688,84 @@ impl CampusRuntime {
             }
             .await;
             ledger.record("learn_courses", result);
+            if crate::live_validation::save(&ledger).is_err() {
+                return;
+            }
+            if !self.service_session_is_proven(ServiceId::Learn) {
+                learn_session = Some(Err(String::from("learning session became unavailable")));
+            }
+        }
+
+        if ledger.should_run("learn_calendar") {
+            let prerequisite = match learn_session.as_ref() {
+                Some(result) => result.clone(),
+                None => {
+                    let result = if portal_result.is_err() {
+                        Err(String::from("portal prerequisite became unavailable"))
+                    } else if self.service_session_is_proven(ServiceId::Learn) {
+                        Ok(())
+                    } else {
+                        self.establish_service_session("learn".to_owned())
+                            .await
+                            .map(|_| ())
+                    };
+                    learn_session = Some(result.clone());
+                    result
+                }
+            };
+            let result = async {
+                prerequisite?;
+                let calendar = self.load_learn_term_calendar().await?;
+                if calendar.source == "live" && calendar.status == "ready" {
+                    Ok(())
+                } else {
+                    Err("validation_live_result_required".to_owned())
+                }
+            }
+            .await;
+            ledger.record("learn_calendar", result);
+            if crate::live_validation::save(&ledger).is_err() {
+                return;
+            }
+            if !self.service_session_is_proven(ServiceId::Learn) {
+                learn_session = Some(Err(String::from("learning session became unavailable")));
+            }
+        }
+
+        if ledger.should_run("school_calendar") {
+            let prerequisite = match learn_session.as_ref() {
+                Some(result) => result.clone(),
+                None => {
+                    let result = if portal_result.is_err() {
+                        Err(String::from("portal prerequisite became unavailable"))
+                    } else if self.service_session_is_proven(ServiceId::Learn) {
+                        Ok(())
+                    } else {
+                        self.establish_service_session("learn".to_owned())
+                            .await
+                            .map(|_| ())
+                    };
+                    learn_session = Some(result.clone());
+                    result
+                }
+            };
+            let result = async {
+                prerequisite?;
+                let image = self
+                    .load_school_calendar(None, "autumn".into(), "zh".into())
+                    .await?;
+                if image.source == "live"
+                    && image.status == "ready"
+                    && image.year == image.latest_year
+                    && !image.image_bytes.is_empty()
+                {
+                    Ok(())
+                } else {
+                    Err("validation_live_result_required".to_owned())
+                }
+            }
+            .await;
+            ledger.record("school_calendar", result);
             if crate::live_validation::save(&ledger).is_err() {
                 return;
             }
@@ -11172,6 +12813,235 @@ impl CampusRuntime {
             }
         }
 
+        if ledger.should_run("learn_files") {
+            let prerequisite = match learn_session.as_ref() {
+                Some(result) => result.clone(),
+                None => {
+                    let result = if portal_result.is_err() {
+                        Err(String::from("portal prerequisite became unavailable"))
+                    } else if self.service_session_is_proven(ServiceId::Learn) {
+                        Ok(())
+                    } else {
+                        self.establish_service_session("learn".to_owned())
+                            .await
+                            .map(|_| ())
+                    };
+                    learn_session = Some(result.clone());
+                    result
+                }
+            };
+            let result = async {
+                prerequisite?;
+                if learn_course_evidence.is_none() && !courses_selected_in_batch {
+                    learn_course_evidence = Some(self.capture_validation_learn_courses().await?);
+                }
+                let course_id = learn_course_evidence
+                    .as_ref()
+                    .and_then(|evidence| evidence.ids().into_iter().next())
+                    .ok_or("prerequisite_unavailable")?;
+                let files = self.load_learn_files(course_id).await?;
+                if files.source == "live"
+                    && files.status == "ready"
+                    && files.complete
+                    && files.error.is_none()
+                {
+                    Ok::<(), String>(())
+                } else {
+                    Err("validation_live_result_required".to_owned())
+                }
+            }
+            .await;
+            ledger.record("learn_files", result);
+            if crate::live_validation::save(&ledger).is_err() {
+                return;
+            }
+            if !self.service_session_is_proven(ServiceId::Learn) {
+                learn_session = Some(Err(String::from("learning session became unavailable")));
+            }
+        }
+
+        if ledger.should_run("learn_discussions") {
+            let prerequisite = match learn_session.as_ref() {
+                Some(result) => result.clone(),
+                None => {
+                    let result = if portal_result.is_err() {
+                        Err(String::from("portal prerequisite became unavailable"))
+                    } else if self.service_session_is_proven(ServiceId::Learn) {
+                        Ok(())
+                    } else {
+                        self.establish_service_session("learn".to_owned())
+                            .await
+                            .map(|_| ())
+                    };
+                    learn_session = Some(result.clone());
+                    result
+                }
+            };
+            let result = async {
+                prerequisite?;
+                if learn_course_evidence.is_none() && !courses_selected_in_batch {
+                    learn_course_evidence = Some(self.capture_validation_learn_courses().await?);
+                }
+                let course_id = learn_course_evidence
+                    .as_ref()
+                    .and_then(|evidence| evidence.ids().into_iter().next())
+                    .ok_or("prerequisite_unavailable")?;
+                let list = self.load_learn_discussions(course_id.clone()).await?;
+                if list.course_id == course_id
+                    && list.source == "live"
+                    && list.status == "ready"
+                    && list.complete
+                    && list.error.is_none()
+                {
+                    Ok::<(), String>(())
+                } else {
+                    Err("validation_live_result_required".to_owned())
+                }
+            }
+            .await;
+            ledger.record("learn_discussions", result);
+            if crate::live_validation::save(ledger).is_err() {
+                return;
+            }
+            if !self.service_session_is_proven(ServiceId::Learn) {
+                learn_session = Some(Err(String::from("learning session became unavailable")));
+            }
+        }
+
+        if ledger.should_run("learn_file_download") {
+            let prerequisite = match learn_session.as_ref() {
+                Some(result) => result.clone(),
+                None => {
+                    let result = if portal_result.is_err() {
+                        Err(String::from("portal prerequisite became unavailable"))
+                    } else if self.service_session_is_proven(ServiceId::Learn) {
+                        Ok(())
+                    } else {
+                        self.establish_service_session("learn".to_owned())
+                            .await
+                            .map(|_| ())
+                    };
+                    learn_session = Some(result.clone());
+                    result
+                }
+            };
+            let result = async {
+                prerequisite?;
+                if learn_course_evidence.is_none() && !courses_selected_in_batch {
+                    learn_course_evidence = Some(self.capture_validation_learn_courses().await?);
+                }
+                let course_id = learn_course_evidence
+                    .as_ref()
+                    .and_then(|evidence| evidence.ids().into_iter().next())
+                    .ok_or("prerequisite_unavailable")?;
+                let list = self.load_learn_files(course_id.clone()).await?;
+                if list.course_id != course_id
+                    || list.source != "live"
+                    || list.status != "ready"
+                    || !list.complete
+                    || list.error.is_some()
+                {
+                    return Err("validation_live_result_required".to_owned());
+                }
+                let file = list.files.first().ok_or("prerequisite_unavailable")?;
+                let bytes = self
+                    .probe_learn_file_download(course_id, file.id.clone())
+                    .await?;
+                if bytes == 0 {
+                    Err("validation_live_result_required".to_owned())
+                } else {
+                    Ok::<(), String>(())
+                }
+            }
+            .await;
+            ledger.record("learn_file_download", result);
+            if crate::live_validation::save(ledger).is_err() {
+                return;
+            }
+            if !self.service_session_is_proven(ServiceId::Learn) {
+                learn_session = Some(Err(String::from("learning session became unavailable")));
+            }
+        }
+
+        let homework_list_selected = ledger.should_run("learn_homework");
+        let mut homework_selector = None;
+        let mut homework_list_failed = false;
+        if homework_list_selected {
+            let result = async {
+                if portal_result.is_err() {
+                    return Err("prerequisite_unavailable".to_owned());
+                }
+                if learn_course_evidence.is_none() && !courses_selected_in_batch {
+                    learn_course_evidence = Some(self.capture_validation_learn_courses().await?);
+                }
+                let course_id = learn_course_evidence
+                    .as_ref()
+                    .and_then(|evidence| evidence.ids().into_iter().next())
+                    .ok_or("prerequisite_unavailable")?;
+                let result = self.load_learn_homework(course_id.clone()).await?;
+                validation_scope::require_live_validation_result(&result.source, &result.status)?;
+                if result.course_id != course_id {
+                    return Err("validation_live_result_required".to_owned());
+                }
+                homework_selector = result
+                    .items
+                    .iter()
+                    .find(|item| item.detail_available)
+                    .map(|item| item.selector.clone());
+                Ok::<(), String>(())
+            }
+            .await;
+            homework_list_failed = result.is_err();
+            ledger.record("learn_homework", result);
+            if crate::live_validation::save(ledger).is_err() {
+                return;
+            }
+        }
+        if ledger.should_run("learn_homework_detail") {
+            let result = async {
+                if portal_result.is_err() || homework_list_failed {
+                    return Err("prerequisite_unavailable".to_owned());
+                }
+                let selector = match homework_selector {
+                    Some(selector) => selector,
+                    None if homework_list_selected => {
+                        return Err("prerequisite_unavailable".to_owned());
+                    }
+                    None => {
+                        if learn_course_evidence.is_none() && !courses_selected_in_batch {
+                            learn_course_evidence =
+                                Some(self.capture_validation_learn_courses().await?);
+                        }
+                        let course_id = learn_course_evidence
+                            .as_ref()
+                            .and_then(|evidence| evidence.ids().into_iter().next())
+                            .ok_or("prerequisite_unavailable")?;
+                        let list = self.load_learn_homework(course_id).await?;
+                        validation_scope::require_live_validation_result(
+                            &list.source,
+                            &list.status,
+                        )?;
+                        list.items
+                            .iter()
+                            .find(|item| item.detail_available)
+                            .map(|item| item.selector.clone())
+                            .ok_or("prerequisite_unavailable")?
+                    }
+                };
+                let detail = self.load_learn_homework_detail(selector.clone()).await?;
+                validation_scope::require_live_validation_result(&detail.source, &detail.status)?;
+                if detail.selector != selector {
+                    return Err("validation_live_result_required".to_owned());
+                }
+                Ok::<(), String>(())
+            }
+            .await;
+            ledger.record("learn_homework_detail", result);
+            if crate::live_validation::save(ledger).is_err() {
+                return;
+            }
+        }
+
         if ledger.should_run("info_news") {
             let was_proven = self.service_session_is_proven(ServiceId::Info);
             let prerequisite = match info_session.as_ref() {
@@ -11205,6 +13075,117 @@ impl CampusRuntime {
             }
             if !self.service_session_is_proven(ServiceId::Info) {
                 info_session = Some(Err(String::from("info session became unavailable")));
+            }
+        }
+
+        let mut subscription_selector = None;
+        let mut subscription_list_failed = false;
+        for case in ["info_subscriptions", "info_favorites"] {
+            if !ledger.should_run(case) {
+                continue;
+            }
+            let prerequisite = match info_session.as_ref() {
+                Some(result) => result.clone(),
+                None => {
+                    let result = if portal_result.is_err() {
+                        Err(String::from("portal prerequisite became unavailable"))
+                    } else if self.service_session_is_proven(ServiceId::Info) {
+                        Ok(())
+                    } else {
+                        self.establish_service_session("info".to_owned())
+                            .await
+                            .map(|_| ())
+                    };
+                    info_session = Some(result.clone());
+                    result
+                }
+            };
+            let result = async {
+                prerequisite?;
+                if case == "info_subscriptions" {
+                    let result = self.load_info_news_subscriptions().await?;
+                    validation_scope::require_live_validation_result(
+                        &result.source,
+                        &result.status,
+                    )?;
+                    subscription_selector = result.rules.first().map(|rule| rule.selector.clone());
+                    Ok(())
+                } else {
+                    let result = self.load_info_news_favorites().await?;
+                    validation_scope::require_live_validation_result(
+                        &result.source,
+                        &result.status,
+                    )?;
+                    if result.empty != result.items.is_empty() {
+                        return Err("validation_live_result_required".to_owned());
+                    }
+                    Ok(())
+                }
+            }
+            .await;
+            if case == "info_subscriptions" && result.is_err() {
+                subscription_list_failed = true;
+            }
+            ledger.record(case, result);
+            if crate::live_validation::save(&ledger).is_err() {
+                return;
+            }
+            if !self.service_session_is_proven(ServiceId::Info) {
+                info_session = Some(Err(String::from("info session became unavailable")));
+            }
+        }
+
+        if ledger.should_run("info_subscription_feed") {
+            let prerequisite = match info_session.as_ref() {
+                Some(result) => result.clone(),
+                None => {
+                    let result = if portal_result.is_err() {
+                        Err(String::from("portal prerequisite became unavailable"))
+                    } else if self.service_session_is_proven(ServiceId::Info) {
+                        Ok(())
+                    } else {
+                        self.establish_service_session("info".to_owned())
+                            .await
+                            .map(|_| ())
+                    };
+                    info_session = Some(result.clone());
+                    result
+                }
+            };
+            let result = async {
+                prerequisite?;
+                if subscription_list_failed {
+                    return Err("prerequisite_unavailable".to_owned());
+                }
+                let selector = match subscription_selector {
+                    Some(selector) => selector,
+                    None => {
+                        let rules = self.load_info_news_subscriptions().await?;
+                        validation_scope::require_live_validation_result(
+                            &rules.source,
+                            &rules.status,
+                        )?;
+                        rules
+                            .rules
+                            .first()
+                            .map(|rule| rule.selector.clone())
+                            .ok_or_else(|| "prerequisite_unavailable".to_owned())?
+                    }
+                };
+                let result = self.load_info_news_subscription_page(selector, 1).await?;
+                validation_scope::require_live_validation_result(
+                    result.source.as_deref().unwrap_or(""),
+                    result.status.as_deref().unwrap_or(""),
+                )?;
+                if result.feed != "subscription" {
+                    return Err("validation_live_result_required".to_owned());
+                }
+                Ok(())
+            }
+            .await;
+            ledger.record("info_subscription_feed", result);
+            if crate::live_validation::save(&ledger).is_err() {
+                return;
             }
         }
 
@@ -11313,7 +13294,12 @@ impl CampusRuntime {
                 prerequisite?;
                 self.load_exams(String::new(), String::new())
                     .await
-                    .map(|_| ())
+                    .and_then(|report| {
+                        validation_scope::require_live_validation_result(
+                            report.source.as_deref().unwrap_or(""),
+                            report.status.as_deref().unwrap_or(""),
+                        )
+                    })
             }
             .await;
             ledger.record("registrar_exams", result);
@@ -11505,60 +13491,63 @@ impl CampusRuntime {
     }
 
     async fn ensure_info_session(&mut self, user: &UserIdentity) -> Result<(), String> {
-        let transport = self.identity.transport().clone();
-        // Keep a previously constructed, validated deployment config when a
-        // reader is rebuilding an expired adapter. When there is no adapter
-        // yet, derive the INFO config from the same WebVPN identity profile
-        // used by portal recovery; silently switching to a second hard-coded
-        // origin would split the Cookie/handoff boundary.
-        let existing_config = self
-            .info_adapter
-            .as_ref()
-            .map(|adapter| adapter.config().clone());
+        crate::telemetry::timing::phase(crate::telemetry::timing::Phase::ServiceHandoff, async {
+            let transport = self.identity.transport().clone();
+            // Keep a previously constructed, validated deployment config when a
+            // reader is rebuilding an expired adapter. When there is no adapter
+            // yet, derive the INFO config from the same WebVPN identity profile
+            // used by portal recovery; silently switching to a second hard-coded
+            // origin would split the Cookie/handoff boundary.
+            let existing_config = self
+                .info_adapter
+                .as_ref()
+                .map(|adapter| adapter.config().clone());
 
-        if self.service_session_is_proven(ServiceId::Info) {
-            return Ok(());
-        }
-        if self.info_adapter.is_some()
-            || self
-                .coordinator
-                .registry()
-                .snapshot_for(ServiceId::Info)
-                .state
-                != ServiceSessionState::Anonymous
-        {
-            self.invalidate_service_session(ServiceId::Info);
-        }
-
-        {
-            let config = match existing_config {
-                Some(config) => config,
-                None => self
-                    .portal_info_config()
-                    .map_err(|error| self.record_error(format!("INFO config: {error}")))?,
-            };
-            let info = InfoSessionAdapter::new(config, transport.clone())
-                .map_err(|error| self.record_error(format!("INFO adapter: {error}")))?;
-            let result = match info
-                .establish_portal(&mut self.coordinator, user.clone(), self.portal_csrf.take())
-                .await
+            if self.service_session_is_proven(ServiceId::Info) {
+                return Ok(());
+            }
+            if self.info_adapter.is_some()
+                || self
+                    .coordinator
+                    .registry()
+                    .snapshot_for(ServiceId::Info)
+                    .state
+                    != ServiceSessionState::Anonymous
             {
-                Ok(result) => result,
-                Err(error) => {
-                    self.invalidate_service_session(ServiceId::Info);
-                    return Err(self.record_error(format!("INFO session: {error}")));
-                }
-            };
-            self.info_roaming_url = Some(result.roaming_url);
-            self.info_adapter = Some(info);
-        }
+                self.invalidate_service_session(ServiceId::Info);
+            }
 
-        if self.service_session_is_proven(ServiceId::Info) {
-            Ok(())
-        } else {
-            self.invalidate_service_session(ServiceId::Info);
-            Err(self.record_error("INFO 服务会话建立状态未确认"))
-        }
+            {
+                let config = match existing_config {
+                    Some(config) => config,
+                    None => self
+                        .portal_info_config()
+                        .map_err(|error| self.record_error(format!("INFO config: {error}")))?,
+                };
+                let info = InfoSessionAdapter::new(config, transport.clone())
+                    .map_err(|error| self.record_error(format!("INFO adapter: {error}")))?;
+                let result = match info
+                    .establish_portal(&mut self.coordinator, user.clone(), self.portal_csrf.take())
+                    .await
+                {
+                    Ok(result) => result,
+                    Err(error) => {
+                        self.invalidate_service_session(ServiceId::Info);
+                        return Err(self.record_error(format!("INFO session: {error}")));
+                    }
+                };
+                self.info_roaming_url = Some(result.roaming_url);
+                self.info_adapter = Some(info);
+            }
+
+            if self.service_session_is_proven(ServiceId::Info) {
+                Ok(())
+            } else {
+                self.invalidate_service_session(ServiceId::Info);
+                Err(self.record_error("INFO 服务会话建立状态未确认"))
+            }
+        })
+        .await
     }
 
     /// Reader-side INFO establishment includes the shared WebVPN portal
@@ -12166,54 +14155,59 @@ impl CampusRuntime {
     }
 
     async fn establish_learn_runtime(&mut self, user: &UserIdentity) -> Result<(), String> {
-        self.apply_reference_academic_stage(user);
-        // The aggregate resolver contains both Learn and Registrar clients.
-        // Once Learn is rebuilt, an old resolver would retain the previous
-        // Learn source/CSRF even if the Registrar session itself remains
-        // valid. Clear only that aggregate here; Registrar remains an
-        // independently usable service and can rebuild the resolver later.
-        self.resolver = None;
-        let transport = self.identity.transport().clone();
-        let (learn, _handoff_csrf) = match self.ensure_learn_session(&transport, user).await {
-            Ok(value) => value,
-            Err(error) => {
-                self.invalidate_learn_session();
-                return Err(error);
-            }
-        };
-        let bound_csrf = match self.resolve_semester(user, &learn, &transport).await {
-            Ok(csrf) => csrf,
-            Err(error) => {
-                self.invalidate_learn_session();
-                return Err(error);
-            }
-        };
+        crate::telemetry::timing::phase(crate::telemetry::timing::Phase::ServiceHandoff, async {
+            self.apply_reference_academic_stage(user);
+            // The aggregate resolver contains both Learn and Registrar clients.
+            // Once Learn is rebuilt, an old resolver would retain the previous
+            // Learn source/CSRF even if the Registrar session itself remains
+            // valid. Clear only that aggregate here; Registrar remains an
+            // independently usable service and can rebuild the resolver later.
+            self.resolver = None;
+            let transport = self.identity.transport().clone();
+            let (learn, _handoff_csrf) = match self.ensure_learn_session(&transport, user).await {
+                Ok(value) => value,
+                Err(error) => {
+                    self.invalidate_learn_session();
+                    return Err(error);
+                }
+            };
+            let bound_csrf = match self.resolve_semester(user, &learn, &transport).await {
+                Ok(csrf) => csrf,
+                Err(error) => {
+                    self.invalidate_learn_session();
+                    return Err(error);
+                }
+            };
 
-        let learn_only_registrar = match RegistrarClient::from_transport(
-            RegistrarClientConfig {
-                user_agent: DEFAULT_USER_AGENT.to_owned(),
-                learn_base_url: LEARN_WEBVPN_BASE_URL.to_owned(),
-                registrar_base_url: REGISTRAR_WEBVPN_BASE_URL.to_owned(),
-                ..RegistrarClientConfig::default()
-            },
-            transport.clone(),
-        ) {
-            Ok(registrar) => registrar,
-            Err(error) => {
-                self.invalidate_learn_session();
-                return Err(self.record_error(format!("learn source registrar client: {error}")));
-            }
-        };
+            let learn_only_registrar = match RegistrarClient::from_transport(
+                RegistrarClientConfig {
+                    user_agent: DEFAULT_USER_AGENT.to_owned(),
+                    learn_base_url: LEARN_WEBVPN_BASE_URL.to_owned(),
+                    registrar_base_url: REGISTRAR_WEBVPN_BASE_URL.to_owned(),
+                    ..RegistrarClientConfig::default()
+                },
+                transport.clone(),
+            ) {
+                Ok(registrar) => registrar,
+                Err(error) => {
+                    self.invalidate_learn_session();
+                    return Err(
+                        self.record_error(format!("learn source registrar client: {error}"))
+                    );
+                }
+            };
 
-        let source = match self.build_learn_source(learn, learn_only_registrar, bound_csrf) {
-            Ok(source) => source,
-            Err(error) => {
-                self.invalidate_learn_session();
-                return Err(self.record_error(format!("learn source: {error}")));
-            }
-        };
-        self.learn_source = Some(source);
-        Ok(())
+            let source = match self.build_learn_source(learn, learn_only_registrar, bound_csrf) {
+                Ok(source) => source,
+                Err(error) => {
+                    self.invalidate_learn_session();
+                    return Err(self.record_error(format!("learn source: {error}")));
+                }
+            };
+            self.learn_source = Some(source);
+            Ok(())
+        })
+        .await
     }
 
     /// Builds the live Learn-backed source after Learn authentication has
@@ -12259,8 +14253,11 @@ impl CampusRuntime {
     }
 
     async fn establish_registrar_runtime(&mut self, user: &UserIdentity) -> Result<(), String> {
-        self.establish_registrar_runtime_at(user, REGISTRAR_WEBVPN_BASE_URL)
-            .await
+        crate::telemetry::timing::phase(crate::telemetry::timing::Phase::ServiceHandoff, async {
+            self.establish_registrar_runtime_at(user, REGISTRAR_WEBVPN_BASE_URL)
+                .await
+        })
+        .await
     }
 
     async fn establish_registrar_runtime_at(
@@ -12610,6 +14607,13 @@ impl CampusRuntime {
                 .await;
             let mut floors = self.accept_library_discovery(floors)?;
             floors.areas.sort_by_key(|area| area.id);
+            self.library_floor_ids.extend(
+                floors
+                    .areas
+                    .iter()
+                    .filter(|area| area.id > 0)
+                    .map(|area| area.id),
+            );
             self.extend_library_section_ids(&floors.areas);
             for floor in floors
                 .areas
@@ -12633,6 +14637,13 @@ impl CampusRuntime {
                     .await;
                 let mut sections = self.accept_library_discovery(sections)?;
                 sections.areas.sort_by_key(|area| area.id);
+                self.library_seat_section_ids.extend(
+                    sections
+                        .areas
+                        .iter()
+                        .filter(|area| area.id > 0)
+                        .map(|area| area.id),
+                );
                 self.extend_library_section_ids(&sections.areas);
                 if let Some(section) = sections
                     .areas
@@ -12683,6 +14694,13 @@ impl CampusRuntime {
             }
         }
         self.library_section_ids.clear();
+        self.library_root_ids = areas
+            .iter()
+            .filter(|area| area.id > 0)
+            .map(|area| area.id)
+            .collect();
+        self.library_floor_ids.clear();
+        self.library_seat_section_ids.clear();
         visit(areas, &mut self.library_section_ids);
     }
 
@@ -12739,6 +14757,7 @@ impl CampusRuntime {
         self.semester_schedule_snapshot = None;
         self.learn_course_ids.clear();
         self.learn_course_records = None;
+        self.learn_homework.clear();
     }
 
     /// Drops only the Registrar proof and the aggregate resolver.  A failed
@@ -12790,14 +14809,22 @@ impl CampusRuntime {
             ServiceId::Info => {
                 self.info_adapter = None;
                 self.info_roaming_url = None;
+                self.thos.invalidate_snapshot();
                 self.info_news_links.clear();
                 self.info_news_link_owner = None;
+                self.info_subscription_selectors.clear();
+                self.info_subscription_owner = None;
+                self.info_subscription_at = None;
                 self.invalidate_classroom_session();
                 self.invalidate_electricity_session();
             }
             ServiceId::Library => {
                 self.library_adapter = None;
                 self.library_area_tree_prefetch = None;
+                self.library_root_ids.clear();
+                self.library_floor_ids.clear();
+                self.library_seat_section_ids.clear();
+                self.library_confirmed_seat_windows.clear();
                 self.library_section_ids.clear();
             }
             ServiceId::CampusCard => self.card_session = None,
@@ -13150,6 +15177,18 @@ impl CampusRuntime {
         message
     }
 
+    fn record_usereg_failure(
+        &mut self,
+        stage: &'static str,
+        error: &crate::usereg_adapter::UseregAdapterError,
+    ) -> String {
+        let reason = error.diagnostic_code();
+        tracing::warn!(target:"thyou::api",event="business_read_failure",service="usereg",business_stage=stage,reason);
+        let message = format!("网络自助服务处理失败（{reason}），请查看脱敏日志");
+        self.last_error = Some(message.clone());
+        message
+    }
+
     fn record_error(&mut self, error: impl std::fmt::Display) -> String {
         let message = public_error(error.to_string());
         self.last_error = Some(message.clone());
@@ -13285,8 +15324,7 @@ impl CampusRuntime {
             return;
         }
         let Some(password) = self.primary_password.as_deref() else {
-            self.credential_storage_warning =
-                Some("自动续接凭证未保留，请重新登录并重新选择自动续接".to_owned());
+            self.credential_storage_warning = Some("自动续接凭证未保留，请重新登录".to_owned());
             return;
         };
         let stage = self
@@ -13526,14 +15564,24 @@ impl CampusRuntime {
         self.semester_schedule_snapshot = None;
         self.learn_course_ids.clear();
         self.learn_course_records = None;
+        self.learn_homework = learn_homework_runtime::HomeworkRuntimeState::default();
         self.stage = self.stage_preference;
         self.stage_detected = !self.stage_auto_detection;
         self.info_adapter = None;
         self.info_roaming_url = None;
+        self.thos = thos_runtime::ThosRuntimeState::default();
         self.info_news_links.clear();
         self.info_news_link_owner = None;
+        self.info_subscription_selectors.clear();
+        self.info_subscription_owner = None;
+        self.info_subscription_at = None;
         self.library_adapter = None;
         self.library_area_tree_prefetch = None;
+        self.library_root_ids.clear();
+        self.library_floor_ids.clear();
+        self.library_seat_section_ids.clear();
+        self.library_confirmed_seat_windows.clear();
+        self.library_seat_hierarchy_active = false;
         self.library_section_ids.clear();
         self.classroom_adapter = None;
         self.classroom_buildings = None;
@@ -13575,20 +15623,124 @@ impl CampusRuntime {
     }
 }
 
-fn local_ipv4_address() -> Result<String, String> {
-    let socket = UdpSocket::bind("0.0.0.0:0")
-        .map_err(|error| format!("tunet local address bind failed: {error}"))?;
-    socket
-        .connect("auth4.tsinghua.edu.cn:443")
-        .map_err(|error| format!("tunet local address lookup failed: {error}"))?;
-    match socket
-        .local_addr()
-        .map_err(|error| format!("tunet local address read failed: {error}"))?
-        .ip()
-    {
-        IpAddr::V4(address) => Ok(address.to_string()),
-        IpAddr::V6(_) => Err(String::from("tunet requires an IPv4 network address")),
+fn valid_library_area_ids(areas: &[crate::library_read::LibraryAreaDto]) -> HashSet<u64> {
+    fn visit(areas: &[crate::library_read::LibraryAreaDto], ids: &mut HashSet<u64>) {
+        for area in areas {
+            if area.id > 0 && area.is_valid != Some(false) {
+                ids.insert(area.id);
+                visit(&area.child_areas, ids);
+            }
+        }
     }
+    let mut ids = HashSet::new();
+    visit(areas, &mut ids);
+    ids
+}
+
+fn local_ipv4_address() -> Result<String, String> {
+    // A UDP connect to auth4 reports the default route's source address.
+    // With a full-tunnel VPN this is utun's 198.18/15 proxy address, even
+    // though the campus Wi-Fi/Ethernet interface remains online. Enumerate
+    // active physical interfaces instead; this is a local OS read only.
+    select_physical_ipv4(local_ipv4_interfaces()?).map(|ip| ip.to_string())
+}
+
+#[derive(Debug)]
+struct LocalIpv4Interface {
+    name: String,
+    address: Ipv4Addr,
+    up: bool,
+    running: bool,
+}
+
+fn select_physical_ipv4(
+    interfaces: impl IntoIterator<Item = LocalIpv4Interface>,
+) -> Result<Ipv4Addr, String> {
+    let mut addresses = interfaces
+        .into_iter()
+        .filter(|interface| {
+            interface.up
+                && interface.running
+                && is_physical_interface_name(&interface.name)
+                && is_usable_local_ipv4(interface.address)
+        })
+        .map(|interface| interface.address)
+        .collect::<Vec<_>>();
+    addresses.sort_unstable();
+    addresses.dedup();
+    match addresses.as_slice() {
+        [address] => Ok(*address),
+        [] => Err("tunet physical IPv4 address unavailable".into()),
+        _ => Err("tunet physical IPv4 address ambiguous".into()),
+    }
+}
+
+fn is_physical_interface_name(name: &str) -> bool {
+    // macOS uses enN for Wi-Fi and Ethernet. Linux uses en*, eth* or wl*.
+    // TUN/utun, bridges, container adapters and loopback are intentionally
+    // excluded rather than allowing the default route to determine identity.
+    name.strip_prefix("en")
+        .is_some_and(|suffix| !suffix.is_empty())
+        || name.starts_with("eth")
+        || name.starts_with("wl")
+}
+
+fn is_usable_local_ipv4(address: Ipv4Addr) -> bool {
+    let [first, second, ..] = address.octets();
+    first != 0
+        && first != 127
+        && first < 224
+        && !(first == 169 && second == 254)
+        && !(first == 198 && (18..=19).contains(&second))
+}
+
+#[cfg(unix)]
+fn local_ipv4_interfaces() -> Result<Vec<LocalIpv4Interface>, String> {
+    use std::{ffi::CStr, ptr};
+
+    struct IfaddrsGuard(*mut libc::ifaddrs);
+    impl Drop for IfaddrsGuard {
+        fn drop(&mut self) {
+            // SAFETY: getifaddrs owns the list until this guard is dropped.
+            unsafe { libc::freeifaddrs(self.0) };
+        }
+    }
+
+    let mut head = ptr::null_mut();
+    // SAFETY: the out-pointer is valid and the OS initializes it on success.
+    if unsafe { libc::getifaddrs(&mut head) } != 0 {
+        return Err("tunet local interface enumeration failed".into());
+    }
+    let _guard = IfaddrsGuard(head);
+    let mut interfaces = Vec::new();
+    let mut current = head;
+    while !current.is_null() {
+        // SAFETY: current belongs to the live getifaddrs list. IPv4 sockaddr
+        // is cast only after checking sa_family; both pointers are checked.
+        let item = unsafe { &*current };
+        if !item.ifa_name.is_null() && !item.ifa_addr.is_null() {
+            let sockaddr = unsafe { &*item.ifa_addr };
+            if i32::from(sockaddr.sa_family) == libc::AF_INET {
+                let addr = unsafe { &*(item.ifa_addr as *const libc::sockaddr_in) };
+                let name = unsafe { CStr::from_ptr(item.ifa_name) };
+                if let Ok(name) = name.to_str() {
+                    interfaces.push(LocalIpv4Interface {
+                        name: name.to_owned(),
+                        address: Ipv4Addr::from(addr.sin_addr.s_addr.to_ne_bytes()),
+                        up: item.ifa_flags & (libc::IFF_UP as u32) != 0,
+                        running: item.ifa_flags & (libc::IFF_RUNNING as u32) != 0,
+                    });
+                }
+            }
+        }
+        current = item.ifa_next;
+    }
+    Ok(interfaces)
+}
+
+#[cfg(not(unix))]
+fn local_ipv4_interfaces() -> Result<Vec<LocalIpv4Interface>, String> {
+    Err("tunet physical IPv4 enumeration unavailable on this platform".into())
 }
 
 fn same_origin(left: &Url, right: &Url) -> bool {
@@ -13699,6 +15851,44 @@ fn validation_campus_date_range(date: NaiveDate) -> Result<DateRange, String> {
         .ok_or_else(|| String::from("campus validation end is invalid"))?
         .with_timezone(&Utc);
     DateRange::new(start, end).map_err(|error| error.to_string())
+}
+
+/// Clamp today's seat query to the current campus minute, matching the
+/// reference client. The exact upstream window is validated separately
+/// before this helper is called; expired or stale selections cannot dispatch
+/// an unbounded date/time request after a dialog remains open overnight.
+fn library_seat_request_start_at(
+    day: &str,
+    start_time: &str,
+    end_time: &str,
+    now: DateTime<Utc>,
+) -> Result<String, &'static str> {
+    let selected_day =
+        NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| "图书馆查询日期无效，请重新选择")?;
+    let today = campus_date_at(now);
+    let tomorrow = today.succ_opt().ok_or("图书馆查询日期无效，请重新选择")?;
+    if selected_day != today && selected_day != tomorrow {
+        return Err("图书馆查询日期已过期，请重新选择");
+    }
+    let start =
+        NaiveTime::parse_from_str(start_time, "%H:%M").map_err(|_| "图书馆时段无效，请重新选择")?;
+    let end =
+        NaiveTime::parse_from_str(end_time, "%H:%M").map_err(|_| "图书馆时段无效，请重新选择")?;
+    if start >= end {
+        return Err("图书馆时段无效，请重新选择");
+    }
+    if selected_day == tomorrow {
+        return Ok(start.format("%H:%M").to_string());
+    }
+    let campus_time = now.with_timezone(
+        &FixedOffset::east_opt(8 * 60 * 60).expect("campus timezone offset is valid"),
+    );
+    let current = NaiveTime::from_hms_opt(campus_time.hour(), campus_time.minute(), 0)
+        .expect("campus time is valid");
+    if current >= end {
+        return Err("图书馆该时段已结束，请选择其他时段");
+    }
+    Ok(std::cmp::max(start, current).format("%H:%M").to_string())
 }
 
 fn parse_semester_boundary_date(value: &str) -> Option<NaiveDate> {
@@ -14214,13 +16404,21 @@ fn registrar_exams_cache_payload_is_valid(
     payload: &RegistrarExamsCachePayload,
     username: &str,
     configured_semester: &str,
+    stage: AcademicStage,
 ) -> bool {
     if payload.account_scope != cache_account_scope(username)
-        || payload.stage != AcademicStage::Undergraduate
+        || payload.stage != stage
         || !cache_semester_is_safe(&payload.semester)
         || (configured_semester != AUTO_SEMESTER && payload.semester != configured_semester)
         || payload.generated_at > Utc::now() + chrono::Duration::minutes(5)
     {
+        return false;
+    }
+
+    if stage == AcademicStage::Graduate {
+        return graduate_exams::cache_rows_are_valid(payload);
+    }
+    if payload.calendar_window.is_some() {
         return false;
     }
 
@@ -14432,7 +16630,9 @@ fn info_news_detail_cache_payload_is_valid(
         || !cache_context_text_is_safe(&payload.article_id, false)
         || !cache_context_text_is_safe(&payload.bound_link, false)
         || payload.generated_at > Utc::now() + chrono::Duration::minutes(5)
-        || !cache_context_text_is_safe(&payload.title, false)
+        // Some pinned legacy policies intentionally have no title. A real
+        // body and strict account/article/link binding remain mandatory.
+        || !cache_context_text_is_safe(&payload.title, true)
         || !cache_markup_is_safe(&payload.content_html, true)
         || !cache_markup_is_safe(&payload.summary, true)
         || (payload.content_html.is_empty() && payload.summary.is_empty())
@@ -15212,26 +17412,21 @@ fn find_registrar_cache_semester(
             continue;
         }
 
-        if stage == AcademicStage::Undergraduate
-            && envelope.schema_version == REGISTRAR_EXAMS_CACHE_SCHEMA_VERSION
-            && envelope.service == REGISTRAR_EXAMS_CACHE_SERVICE
+        if envelope.schema_version == REGISTRAR_EXAMS_CACHE_SCHEMA_VERSION
+            && envelope.service == graduate_exams::cache_service(stage)
         {
             let Ok(payload) =
                 serde_json::from_value::<RegistrarExamsCachePayload>(envelope.payload)
             else {
                 continue;
             };
-            if !registrar_exams_cache_payload_is_valid(&payload, username, AUTO_SEMESTER)
+            if !registrar_exams_cache_payload_is_valid(&payload, username, AUTO_SEMESTER, stage)
                 || !registrar_exams_cache_is_usable(&payload.generated_at)
             {
                 continue;
             }
-            let expected_path = registrar_exams_cache_path(
-                base,
-                username,
-                &payload.semester,
-                AcademicStage::Undergraduate,
-            );
+            let expected_path =
+                registrar_exams_cache_path(base, username, &payload.semester, stage);
             if path != expected_path {
                 continue;
             }
@@ -15598,6 +17793,14 @@ fn public_error(error: String) -> String {
         "统一认证凭证已失效，请重新登录",
         "统一认证自动续接需要交互认证，请在登录页完成验证",
         "THYou 私有凭证库暂时不可用，请稍后重试",
+        "网络自助验证码错误，请刷新后重试",
+        "网络自助验证码已失效，请手动刷新图片后重试",
+        "网络自助登录页面已过期，请重新输入账号密码获取验证码",
+        "网络自助用户名或密码错误，请检查后重试",
+        "网络自助账号验证未通过，请检查输入后重试",
+        "请输入网络自助验证码",
+        "请输入网络自助账号",
+        "请输入网络自助密码",
     ] {
         if error == message {
             return message.to_owned();
@@ -15767,6 +17970,9 @@ fn public_error(error: String) -> String {
     // The identity layer already classified the failure. A generic "login
     // failed" must not turn captcha/session/service errors into a claim that
     // the user entered an incorrect password.
+    if normalized.contains("identity login page requires an image captcha") {
+        return String::from("统一认证需要图形验证码，App 暂未支持该验证流程，登录未完成");
+    }
     if normalized.contains("identity login failed: captcharequired") {
         return String::from("统一认证需要图形验证码，当前密码登录未完成");
     }
@@ -16033,6 +18239,14 @@ fn trusted_device_status_name(status: TrustedDeviceStatus) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    include!("runtime_graduate_exam_tests.rs");
+    include!("runtime_learn_discussions_tests.rs");
+    include!("runtime_learn_files_tests.rs");
+    include!("runtime_learn_calendar_tests.rs");
+    include!("runtime_school_calendar_tests.rs");
+    include!("runtime_learn_homework_tests.rs");
+    include!("runtime_thos_tests.rs");
+
     use super::{
         AUTO_SEMESTER, CAMPUS_CARD_ACCOUNT_CACHE_SCHEMA_VERSION, CAMPUS_CARD_ACCOUNT_CACHE_SERVICE,
         CAMPUS_OVERVIEW_CACHE_SCHEMA_VERSION, CAMPUS_OVERVIEW_CACHE_SERVICE,
@@ -18991,6 +21205,7 @@ mod tests {
             semester: semester.to_owned(),
             stage: AcademicStage::Undergraduate,
             generated_at,
+            calendar_window: None,
             exams,
         };
         JsonFileCache::<super::RegistrarExamsCachePayload>::new(
@@ -20566,7 +22781,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_grades_auto_semester_uses_cached_semester_index() {
         let base = unique_cache_base("grades-auto-fresh");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let semester_path = learn_semester_cache_path_for_account_stage(
             &base,
             &user.username,
@@ -20627,7 +22842,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_grades_auto_semester_discovers_report_without_learn_cache() {
         let base = unique_cache_base("grades-auto-report-only");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let grade_path = write_grades_cache(
             &base,
             &user.username,
@@ -20677,20 +22892,20 @@ mod tests {
         let base = unique_cache_base("registrar-semester-pointer");
         persist_registrar_current_semester_cache(
             &base,
-            "2026213469",
+            "2026000000",
             AcademicStage::Graduate,
             "2026-2027-1",
             Utc::now(),
         );
 
         assert_eq!(
-            read_registrar_current_semester_cache(&base, "2026213469", AcademicStage::Graduate,),
+            read_registrar_current_semester_cache(&base, "2026000000", AcademicStage::Graduate,),
             Some("2026-2027-1".to_owned())
         );
         assert_eq!(
             read_registrar_current_semester_cache(
                 &base,
-                "2026213469",
+                "2026000000",
                 AcademicStage::Undergraduate,
             ),
             None
@@ -20702,7 +22917,7 @@ mod tests {
 
         remove_cache_file(registrar_current_semester_cache_path(
             &base,
-            "2026213469",
+            "2026000000",
             AcademicStage::Graduate,
         ));
     }
@@ -20988,7 +23203,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_learn_fresh_course_cache_skips_live_handoff() {
         let base = unique_cache_base("learn-fresh");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_learn_course_cache(
             &base,
             &user.username,
@@ -21027,7 +23242,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_learn_auto_semester_discovers_course_cache_without_semester_cache() {
         let base = unique_cache_base("learn-auto-course-only");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_learn_course_cache(
             &base,
             &user.username,
@@ -21068,7 +23283,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_service_catalog_exposes_cache_reads_without_handoff() {
         let base = unique_cache_base("catalog-cache");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let course_cache = write_learn_course_cache(
             &base,
             &user.username,
@@ -21116,7 +23331,7 @@ mod tests {
     #[test]
     fn backend_repair_service_catalog_does_not_advertise_over_age_course_cache() {
         let base = unique_cache_base("catalog-course-too-old");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let course_cache = write_learn_course_cache(
             &base,
             &user.username,
@@ -21152,7 +23367,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_service_catalog_exposes_announcement_cache_without_course_cache() {
         let base = unique_cache_base("catalog-announcement-cache");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let announcement_cache = write_learn_announcement_cache(
             &base,
             &user.username,
@@ -21194,7 +23409,7 @@ mod tests {
     async fn backend_repair_service_catalog_exposes_auto_announcement_cache_without_semester_index()
     {
         let base = unique_cache_base("catalog-announcement-auto-cache");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let announcement_cache = write_learn_announcement_cache(
             &base,
             &user.username,
@@ -21236,7 +23451,7 @@ mod tests {
     #[test]
     fn backend_repair_service_catalog_announcement_scan_ignores_foreign_filename() {
         let base = unique_cache_base("catalog-announcement-foreign-name");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let announcement_cache = write_learn_announcement_cache(
             &base,
             &user.username,
@@ -21277,7 +23492,7 @@ mod tests {
     #[test]
     fn backend_repair_service_catalog_announcement_scan_rejects_schedule_filename_suffix() {
         let base = unique_cache_base("catalog-announcement-schedule-name");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let announcement_cache = write_learn_announcement_cache(
             &base,
             &user.username,
@@ -21323,7 +23538,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let base = unique_cache_base("catalog-announcement-permissions");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let announcement_cache = write_learn_announcement_cache(
             &base,
             &user.username,
@@ -21373,7 +23588,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_service_catalog_rejects_mismatched_cache_context() {
         let base = unique_cache_base("catalog-cache-mismatch");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_learn_course_cache(
             &base,
             &user.username,
@@ -21414,7 +23629,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_learn_fresh_announcement_cache_skips_live_handoff() {
         let base = unique_cache_base("learn-announcement-fresh");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_learn_announcement_cache(
             &base,
             &user.username,
@@ -21451,7 +23666,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_learn_announcement_cache_is_reader_reachable_without_course_cache() {
         let base = unique_cache_base("learn-announcement-only-cache");
-        let username = "2026213469";
+        let username = "2026000000";
         let cache_path = write_learn_announcement_cache(
             &base,
             username,
@@ -21508,7 +23723,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_learn_announcement_auto_cache_restores_semester_without_course_cache() {
         let base = unique_cache_base("learn-announcement-auto-cache");
-        let username = "2026213469";
+        let username = "2026000000";
         let cache_path = write_learn_announcement_cache(
             &base,
             username,
@@ -21566,7 +23781,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_learn_stale_announcement_cache_is_explicit_without_live_session() {
         let base = unique_cache_base("learn-announcement-stale");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_learn_announcement_cache(
             &base,
             &user.username,
@@ -21699,7 +23914,7 @@ mod tests {
 
     #[test]
     fn backend_repair_learn_announcement_cache_rejects_context_drift() {
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let payload = LearnAnnouncementCachePayload {
             account_scope: super::cache_account_scope(&user.username),
             semester: "2026-2027-1".to_owned(),
@@ -21729,25 +23944,25 @@ mod tests {
 
         for (account, semester, stage, course_id) in [
             (
-                "2026213468",
+                "2026000001",
                 "2026-2027-1",
                 AcademicStage::Graduate,
                 "course-a",
             ),
             (
-                "2026213469",
+                "2026000000",
                 "2026-2027-2",
                 AcademicStage::Graduate,
                 "course-a",
             ),
             (
-                "2026213469",
+                "2026000000",
                 "2026-2027-1",
                 AcademicStage::Undergraduate,
                 "course-a",
             ),
             (
-                "2026213469",
+                "2026000000",
                 "2026-2027-1",
                 AcademicStage::Graduate,
                 "course-b",
@@ -21767,7 +23982,7 @@ mod tests {
             body: String::new(),
         }]);
         let base = unique_cache_base("learn-stale");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_learn_course_cache(
             &base,
             &user.username,
@@ -21846,7 +24061,7 @@ mod tests {
             r#"{"message":"success","resultList":[{"wlkcid":"live-course","kch":"30240512","kcm":"实时课程"}]}"#,
         )]);
         let base = unique_cache_base("learn-live");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_learn_course_cache(
             &base,
             &user.username,
@@ -21892,7 +24107,7 @@ mod tests {
     async fn backend_repair_learn_fresh_semester_cache_skips_discovery_requests() {
         let server = FixtureServer::new(Vec::new());
         let base = unique_cache_base("learn-semester-fresh");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = learn_semester_cache_path_for_account_stage(
             &base,
             &user.username,
@@ -21976,7 +24191,7 @@ mod tests {
             Reply::json(r#"["2026-2027-1","2026-2027-2"]"#),
         ]);
         let base = unique_cache_base("learn-semester-expired");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = learn_semester_cache_path_for_account_stage(
             &base,
             &user.username,
@@ -22053,19 +24268,19 @@ mod tests {
         let base = unique_cache_base("learn-isolation");
         let graduate = learn_course_list_cache_path(
             &base,
-            "2026213469",
+            "2026000000",
             "2026-2027-1",
             AcademicStage::Graduate,
         );
         let undergraduate = learn_course_list_cache_path(
             &base,
-            "2026213469",
+            "2026000000",
             "2026-2027-1",
             AcademicStage::Undergraduate,
         );
         let other_semester = learn_course_list_cache_path(
             &base,
-            "2026213469",
+            "2026000000",
             "2026-2027-2",
             AcademicStage::Graduate,
         );
@@ -22078,13 +24293,13 @@ mod tests {
         assert_ne!(graduate, undergraduate);
         assert_ne!(graduate, other_semester);
         assert_ne!(graduate, other_account);
-        assert!(!graduate.to_string_lossy().contains("2026213469"));
+        assert!(!graduate.to_string_lossy().contains("2026000000"));
     }
 
     #[tokio::test]
     async fn backend_repair_schedule_fresh_cache_skips_registrar_handoff() {
         let base = unique_cache_base("schedule-fresh");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_schedule_cache(
             &base,
             &user.username,
@@ -22131,7 +24346,7 @@ mod tests {
     async fn backend_repair_schedule_fresh_cache_uses_expired_identity_context_without_private_credential_read()
      {
         let base = unique_cache_base("schedule-expired-identity-fresh");
-        let username = "2026213469";
+        let username = "2026000000";
         let user = test_user(username);
         let cache_path = write_schedule_cache(
             &base,
@@ -22187,7 +24402,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_schedule_stale_cache_uses_expired_identity_context_without_handoff() {
         let base = unique_cache_base("schedule-expired-identity-stale");
-        let username = "2026213469";
+        let username = "2026000000";
         let user = test_user(username);
         let cache_path = write_schedule_cache(
             &base,
@@ -22246,7 +24461,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_schedule_cache_rejects_mismatched_resume_account_context() {
         let base = unique_cache_base("schedule-expired-identity-mismatch");
-        let username = "2026213469";
+        let username = "2026000000";
         let cache_path = write_schedule_cache(
             &base,
             username,
@@ -22298,7 +24513,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_schedule_stale_cache_is_returned_without_registrar() {
         let base = unique_cache_base("schedule-stale");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_schedule_cache(
             &base,
             &user.username,
@@ -22340,7 +24555,7 @@ mod tests {
             body: "thyouCalendar([])".to_owned(),
         }]);
         let base = unique_cache_base("schedule-live");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let cache_path = write_schedule_cache(
             &base,
             &user.username,
@@ -22387,7 +24602,7 @@ mod tests {
     #[tokio::test]
     async fn backend_repair_schedule_cache_keeps_multiple_semesters_and_auto_index() {
         let base = unique_cache_base("schedule-multiple-semesters");
-        let user = test_user("2026213469");
+        let user = test_user("2026000000");
         let first_path = write_schedule_cache(
             &base,
             &user.username,
@@ -22499,9 +24714,12 @@ mod tests {
         let mut runtime = CampusRuntime::new("2026-2027-1".to_owned(), true, String::new())
             .expect("runtime config");
 
-        assert_eq!(
-            runtime.load_exams(String::new(), String::new()).await,
-            Err("研究生考试查询未接入：当前只验证了本科考试页面".to_owned())
+        assert!(
+            runtime
+                .load_exams(String::new(), String::new())
+                .await
+                .is_err(),
+            "graduate reads still require a proved account and term"
         );
     }
 

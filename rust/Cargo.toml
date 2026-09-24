@@ -42,7 +42,7 @@ sm2 = { version = "0.14.0-rc.15", default-features = false, features = [
 sm3 = { version = "0.5.0", default-features = false }
 sha1 = "0.11.0"
 thiserror = "2.0.20"
-tokio = { version = "1.53.1", features = ["rt", "sync", "time"] }
+tokio = { version = "1.53.1", features = ["rt", "sync", "time", "macros"] }
 uuid = { version = "1.26.1", features = ["serde", "v4"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
@@ -51,10 +51,10 @@ fs2 = "0.4.3"
 ring = "0.17.14"
 rpassword = { version = "7.5.4", optional = true }
 zeroize = { version = "1.9.0", optional = true }
-libc = { version = "0.2.189", optional = true }
+libc = "0.2.189"
 
 [features]
-terminal-check = ["dep:rpassword", "dep:zeroize", "dep:libc", "tokio/signal", "tokio/macros"]
+terminal-check = ["dep:rpassword", "dep:zeroize", "tokio/signal", "tokio/macros"]
 
 [[bin]]
 name = "thyou-check"

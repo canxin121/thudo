@@ -477,8 +477,7 @@ impl CampusCardClient {
             .get(reqwest::header::LOCATION)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|_| CampusCardAdapterError::Transport)?;
         if !same_origin(&self.config.base_url, &final_url)

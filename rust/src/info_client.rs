@@ -278,8 +278,7 @@ impl InfoClient {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|error| InfoClientError::Transport(TransportError::Decode(error)))?;
         let info_response = InfoHttpResponse {

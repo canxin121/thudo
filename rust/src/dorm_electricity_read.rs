@@ -573,9 +573,11 @@ impl DormElectricityAdapter {
         }) {
             return Err(DormElectricityAdapterError::UnexpectedPath);
         }
-        let body = response.text().await.map_err(|error| {
-            DormElectricityAdapterError::Transport(TransportError::Decode(error))
-        })?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(|error| {
+                DormElectricityAdapterError::Transport(TransportError::Decode(error))
+            })?;
         if body.len() > MAX_HTML_BYTES {
             return Err(DormElectricityAdapterError::UnexpectedDeployment);
         }
@@ -649,41 +651,43 @@ impl fmt::Debug for DormElectricityAdapter {
 pub fn parse_electricity_remainder_html(
     html: &str,
 ) -> Result<ElectricityRemainder, DormElectricityParseError> {
-    if html.trim_start_matches('\u{feff}').trim().is_empty() {
-        return Err(DormElectricityParseError::EmptyBody);
-    }
-    match classify_html_page(html) {
-        PageClassification::Login => return Err(DormElectricityParseError::LoginPage),
-        PageClassification::Expired => return Err(DormElectricityParseError::ExpiredPage),
-        PageClassification::AuthenticatedHtml => {}
-        PageClassification::Other => return Err(DormElectricityParseError::UnexpectedHtml),
-    }
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        if html.trim_start_matches('\u{feff}').trim().is_empty() {
+            return Err(DormElectricityParseError::EmptyBody);
+        }
+        match classify_html_page(html) {
+            PageClassification::Login => return Err(DormElectricityParseError::LoginPage),
+            PageClassification::Expired => return Err(DormElectricityParseError::ExpiredPage),
+            PageClassification::AuthenticatedHtml => {}
+            PageClassification::Other => return Err(DormElectricityParseError::UnexpectedHtml),
+        }
 
-    let remainder_text = unique_element_text(
-        html,
-        "Netweb_Home_electricity_DetailCtrl1_lblele",
-        "remainder",
-    )?;
-    let update_time = unique_element_text(
-        html,
-        "Netweb_Home_electricity_DetailCtrl1_lbltime",
-        "update_time",
-    )?;
-    if update_time.is_empty() {
-        return Err(DormElectricityParseError::EmptyField {
-            field: "update_time",
-        });
-    }
-    if !valid_legacy_timestamp(&update_time) {
-        return Err(DormElectricityParseError::InvalidTimestamp {
-            field: "update_time",
-        });
-    }
-    let remainder = parse_finite_number(&remainder_text, "remainder")?;
+        let remainder_text = unique_element_text(
+            html,
+            "Netweb_Home_electricity_DetailCtrl1_lblele",
+            "remainder",
+        )?;
+        let update_time = unique_element_text(
+            html,
+            "Netweb_Home_electricity_DetailCtrl1_lbltime",
+            "update_time",
+        )?;
+        if update_time.is_empty() {
+            return Err(DormElectricityParseError::EmptyField {
+                field: "update_time",
+            });
+        }
+        if !valid_legacy_timestamp(&update_time) {
+            return Err(DormElectricityParseError::InvalidTimestamp {
+                field: "update_time",
+            });
+        }
+        let remainder = parse_finite_number(&remainder_text, "remainder")?;
 
-    Ok(ElectricityRemainder {
-        remainder,
-        update_time,
+        Ok(ElectricityRemainder {
+            remainder,
+            update_time,
+        })
     })
 }
 
@@ -693,63 +697,65 @@ pub fn parse_electricity_remainder_html(
 pub fn parse_electricity_payment_history_html(
     html: &str,
 ) -> Result<ElectricityPaymentHistory, DormElectricityParseError> {
-    if html.trim_start_matches('\u{feff}').trim().is_empty() {
-        return Err(DormElectricityParseError::EmptyBody);
-    }
-    match classify_html_page(html) {
-        PageClassification::Login => return Err(DormElectricityParseError::LoginPage),
-        PageClassification::Expired => return Err(DormElectricityParseError::ExpiredPage),
-        PageClassification::AuthenticatedHtml => {}
-        PageClassification::Other => return Err(DormElectricityParseError::UnexpectedHtml),
-    }
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        if html.trim_start_matches('\u{feff}').trim().is_empty() {
+            return Err(DormElectricityParseError::EmptyBody);
+        }
+        match classify_html_page(html) {
+            PageClassification::Login => return Err(DormElectricityParseError::LoginPage),
+            PageClassification::Expired => return Err(DormElectricityParseError::ExpiredPage),
+            PageClassification::AuthenticatedHtml => {}
+            PageClassification::Other => return Err(DormElectricityParseError::UnexpectedHtml),
+        }
 
-    // The reference selector is `.myTable tr`, so keep the class selector
-    // independent of the wrapper tag. Some deployments put `myTable` on a
-    // surrounding div rather than directly on the table element. A page can
-    // also contain an empty or unrelated node with the same legacy class;
-    // only one structurally valid history table may establish the result.
-    let tables = find_elements_with_any_class(html, "myTable");
-    if tables.is_empty() {
-        return Err(DormElectricityParseError::MissingHistoryTable);
-    }
+        // The reference selector is `.myTable tr`, so keep the class selector
+        // independent of the wrapper tag. Some deployments put `myTable` on a
+        // surrounding div rather than directly on the table element. A page can
+        // also contain an empty or unrelated node with the same legacy class;
+        // only one structurally valid history table may establish the result.
+        let tables = find_elements_with_any_class(html, "myTable");
+        if tables.is_empty() {
+            return Err(DormElectricityParseError::MissingHistoryTable);
+        }
 
-    // Cheerio's `.myTable tr` selects each descendant row once. Legacy pages
-    // sometimes put the same class on a wrapper and on its nested table;
-    // parsing both scopes independently can manufacture an ambiguity even
-    // though the reference selector sees one row stream. Keep only the
-    // outermost matching scopes, while retaining the separate-sibling check
-    // below for genuinely conflicting legacy tables.
-    let outermost_tables = tables
-        .iter()
-        .copied()
-        .filter(|candidate| {
-            !tables.iter().any(|container| {
-                container.inner_start < candidate.inner_start
-                    && container.inner_end > candidate.inner_end
+        // Cheerio's `.myTable tr` selects each descendant row once. Legacy pages
+        // sometimes put the same class on a wrapper and on its nested table;
+        // parsing both scopes independently can manufacture an ambiguity even
+        // though the reference selector sees one row stream. Keep only the
+        // outermost matching scopes, while retaining the separate-sibling check
+        // below for genuinely conflicting legacy tables.
+        let outermost_tables = tables
+            .iter()
+            .copied()
+            .filter(|candidate| {
+                !tables.iter().any(|container| {
+                    container.inner_start < candidate.inner_start
+                        && container.inner_end > candidate.inner_end
+                })
             })
-        })
-        .collect::<Vec<_>>();
+            .collect::<Vec<_>>();
 
-    let mut valid_tables = Vec::new();
-    let mut first_error = None;
-    for table in outermost_tables {
-        let table_inner = &html[table.inner_start..table.inner_end];
-        match parse_history_table_inner(table_inner) {
-            Ok(history) => valid_tables.push(history),
-            Err(error) => {
-                first_error.get_or_insert(error);
+        let mut valid_tables = Vec::new();
+        let mut first_error = None;
+        for table in outermost_tables {
+            let table_inner = &html[table.inner_start..table.inner_end];
+            match parse_history_table_inner(table_inner) {
+                Ok(history) => valid_tables.push(history),
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
             }
         }
-    }
 
-    match valid_tables.as_slice() {
-        [] => return Err(first_error.unwrap_or(DormElectricityParseError::InvalidHistoryTable)),
-        [history] => return Ok(history.clone()),
-        histories if histories.windows(2).all(|pair| pair[0] == pair[1]) => {
-            return Ok(histories[0].clone());
+        match valid_tables.as_slice() {
+            [] => return Err(first_error.unwrap_or(DormElectricityParseError::InvalidHistoryTable)),
+            [history] => return Ok(history.clone()),
+            histories if histories.windows(2).all(|pair| pair[0] == pair[1]) => {
+                return Ok(histories[0].clone());
+            }
+            _ => return Err(DormElectricityParseError::DuplicateHistoryTable),
         }
-        _ => return Err(DormElectricityParseError::DuplicateHistoryTable),
-    }
+    })
 }
 
 fn parse_history_table_inner(

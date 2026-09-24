@@ -3,6 +3,7 @@
 // FRB 2.13 emits one newer lint name; keep older supported Rust toolchains
 // quiet while leaving the generated file itself untouched.
 #![allow(unknown_lints)]
+#![recursion_limit = "256"]
 
 pub mod api;
 pub mod cache;
@@ -25,6 +26,10 @@ pub mod info_session;
 pub mod learn;
 pub mod learn_announcements;
 pub mod learn_client;
+mod learn_discussions;
+mod learn_file_download;
+mod learn_files;
+mod learn_homework;
 pub mod learn_session;
 pub mod learn_todos;
 pub mod library_read;
@@ -46,11 +51,14 @@ pub mod usereg_adapter;
 pub mod usereg_client;
 pub mod webvpn_identity;
 
+mod captcha_image;
 mod credential_store;
 mod live_validation;
 mod portal_resume;
 mod request_gate;
+mod school_calendar;
 pub(crate) mod session_persistence;
+mod thos;
 mod webvpn_url;
 
 mod frb_generated;

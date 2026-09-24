@@ -16,6 +16,13 @@ pub(crate) struct Reply {
     pub body: String,
 }
 
+pub(crate) fn captcha_png() -> Vec<u8> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNIM575HwAEZwIymUV1gwAAAABJRU5ErkJggg==")
+        .unwrap()
+}
+
 impl Reply {
     pub fn json(body: &str) -> Self {
         Self {
@@ -44,6 +51,10 @@ pub(crate) struct FixtureServer {
 impl FixtureServer {
     pub fn new(replies: Vec<Reply>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        Self::from_listener(listener, replies)
+    }
+
+    pub(crate) fn from_listener(listener: TcpListener, replies: Vec<Reply>) -> Self {
         let base = format!("http://{}/", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
         let requests = Arc::new(Mutex::new(Vec::new()));

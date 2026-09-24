@@ -2,32 +2,28 @@
 //! Loopback fixtures are exempt; credentials and response bodies never enter
 //! the gate. A 429 delays subsequent dispatches but never replays a request.
 
-use std::{
-    net::IpAddr,
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::{Duration, Instant},
-};
-
 use chrono::{DateTime, Utc};
 use reqwest::{
     StatusCode, Url,
     header::{HeaderMap, RETRY_AFTER},
 };
-use tokio::sync::{Mutex, MutexGuard};
+use std::{
+    net::IpAddr,
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
+use tokio::sync::{Mutex, Semaphore, SemaphorePermit};
 
-const MIN_REQUEST_GAP: Duration = Duration::from_secs(2);
+/// Normal user reads are not a load test: no unconditional multi-second gap.
+/// Bound concurrent dispatches instead, and wait when the server asks us to.
+const MIN_REQUEST_GAP: Duration = Duration::ZERO;
+pub(crate) const MAX_READ_DISPATCHES: u32 = 4;
 const DEFAULT_RATE_LIMIT_COOLDOWN: Duration = Duration::from_secs(60);
-static TERMINAL_POLICY: AtomicBool = AtomicBool::new(false);
-pub(crate) fn enable_terminal_policy() {
-    TERMINAL_POLICY.store(true, Ordering::Relaxed);
-}
 
 pub(crate) struct RequestGate {
     gap: Duration,
     next_dispatch: Mutex<Instant>,
+    slots: Semaphore,
 }
 
 impl RequestGate {
@@ -35,26 +31,58 @@ impl RequestGate {
         Self {
             gap,
             next_dispatch: Mutex::new(Instant::now()),
+            slots: Semaphore::new(MAX_READ_DISPATCHES as usize),
         }
     }
 
-    /// Held through receipt of response headers, including each redirect hop.
-    pub(crate) async fn acquire(&self) -> MutexGuard<'_, Instant> {
-        let mut next = self.next_dispatch.lock().await;
-        if let Some(delay) = next.checked_duration_since(Instant::now()) {
-            tracing::trace!(target:"thyou::http",event="rate_limit_wait",wait_ms=delay.as_millis() as u64);
-            tokio::time::sleep(delay).await;
-        }
-        let gap = if TERMINAL_POLICY.load(Ordering::Relaxed) {
-            self.gap.max(Duration::from_secs(3))
-        } else {
-            self.gap
-        };
-        *next = Instant::now() + gap;
-        next
+    #[cfg(test)]
+    pub(crate) async fn acquire(&self) -> SemaphorePermit<'_> {
+        self.acquire_for(true).await.0
     }
 
-    pub(crate) fn observe(&self, next: &mut Instant, status: StatusCode, headers: &HeaderMap) {
+    #[cfg(test)]
+    pub(crate) async fn acquire_timed(&self) -> (SemaphorePermit<'_>, Duration, Duration) {
+        self.acquire_for(false).await
+    }
+
+    /// Auth submissions and consuming navigation acquire every permit. Other
+    /// requests may overlap up to the bounded limit. Permits are held through
+    /// response headers, not a global mutex across an entire HTTP round trip.
+    /// The fair semaphore prevents queued auth from starving behind new reads.
+    pub(crate) async fn acquire_for(
+        &self,
+        exclusive: bool,
+    ) -> (SemaphorePermit<'_>, Duration, Duration) {
+        let queued = Instant::now();
+        let permit = self
+            .slots
+            .acquire_many(if exclusive { MAX_READ_DISPATCHES } else { 1 })
+            .await
+            .expect("request gate is never closed");
+        let mut queue_wait = queued.elapsed();
+        let mut rate_wait = Duration::ZERO;
+        loop {
+            let locking = Instant::now();
+            let mut next = self.next_dispatch.lock().await;
+            queue_wait += locking.elapsed();
+            let now = Instant::now();
+            if let Some(delay) = next.checked_duration_since(now) {
+                // Do not reserve a stale deadline: a concurrent 429 can extend
+                // cooldown while this task sleeps. Recheck before dispatch.
+                drop(next);
+                tracing::trace!(target:"thyou::http",event="rate_limit_wait",wait_ms=delay.as_millis() as u64);
+                let started = Instant::now();
+                tokio::time::sleep(delay).await;
+                rate_wait += started.elapsed();
+            } else {
+                *next = now + self.gap;
+                break;
+            }
+        }
+        (permit, queue_wait, rate_wait)
+    }
+
+    fn observe(&self, next: &mut Instant, status: StatusCode, headers: &HeaderMap) {
         if let Some(delay) = retry_after(status, headers, Utc::now()) {
             tracing::warn!(target:"thyou::http",event="rate_limit_cooldown",http_status=status.as_u16(),cooldown_ms=delay.as_millis().min(u64::MAX as u128) as u64);
             if let Some(deadline) = Instant::now().checked_add(delay) {
@@ -62,18 +90,33 @@ impl RequestGate {
             }
         }
     }
+
+    pub(crate) async fn observe_response(&self, status: StatusCode, headers: &HeaderMap) {
+        // Extend cooldown before releasing the dispatch permit. A successful
+        // concurrent response must never erase a server-requested deadline.
+        let mut next = self.next_dispatch.lock().await;
+        self.observe(&mut next, status, headers);
+    }
+}
+
+pub(crate) fn configured_request_gap(value: Option<&str>) -> Duration {
+    value
+        .and_then(|text| text.parse::<u64>().ok())
+        .map(|ms| Duration::from_millis(ms.min(60_000)))
+        .unwrap_or(MIN_REQUEST_GAP)
 }
 
 pub(crate) fn campus_request_gate() -> &'static RequestGate {
     static GATE: OnceLock<RequestGate> = OnceLock::new();
     GATE.get_or_init(|| {
-        let configured = std::env::var("THYOU_REQUEST_INTERVAL_MS")
-            .ok()
-            .and_then(|s| s.parse::<u64>().ok())
-            .map(Duration::from_millis)
-            .unwrap_or(MIN_REQUEST_GAP);
-        RequestGate::new(configured.clamp(MIN_REQUEST_GAP, Duration::from_secs(60)))
+        RequestGate::new(configured_request_gap(
+            std::env::var("THYOU_REQUEST_INTERVAL_MS").ok().as_deref(),
+        ))
     })
+}
+
+pub(crate) fn request_gap_ms() -> u64 {
+    campus_request_gate().gap.as_millis() as u64
 }
 
 pub(crate) fn is_loopback(url: &Url) -> bool {
@@ -119,13 +162,28 @@ mod tests {
     use super::*;
     use reqwest::header::HeaderValue;
 
+    #[tokio::test]
+    async fn backend_repair_perf_gate_separates_lock_queue_from_throttle_sleep() {
+        let gate = RequestGate::new(Duration::from_millis(100));
+        let first = gate.acquire().await;
+        let release = async {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+            drop(first);
+        };
+        let waiting = gate.acquire_timed();
+        let ((), (permit, queued, paced)) = tokio::join!(release, waiting);
+        assert!(queued >= Duration::from_millis(10));
+        assert!(paced >= Duration::from_millis(50));
+        drop(permit);
+    }
+
     #[test]
     fn backend_repair_429_defers_following_dispatches_without_replaying() {
         let gate = RequestGate::new(MIN_REQUEST_GAP);
         let mut next = Instant::now();
         gate.observe(&mut next, StatusCode::TOO_MANY_REQUESTS, &HeaderMap::new());
         assert!(next.duration_since(Instant::now()) >= Duration::from_secs(59));
-        assert_eq!(MIN_REQUEST_GAP, Duration::from_secs(2));
+        assert_eq!(MIN_REQUEST_GAP, Duration::ZERO);
     }
 
     #[tokio::test]
@@ -186,3 +244,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "request_gate_latency_tests.rs"]
+mod latency_tests;

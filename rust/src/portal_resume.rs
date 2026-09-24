@@ -28,6 +28,10 @@ const MAX_BODY: usize = 2 * 1024 * 1024;
 #[path = "portal_thuinfo_tests.rs"]
 mod thuinfo_tests;
 
+#[cfg(test)]
+#[path = "portal_boundary_repair_tests.rs"]
+mod boundary_repair_tests;
+
 fn same_origin(left: &Url, right: &Url) -> bool {
     left.scheme() == right.scheme()
         && left.host_str() == right.host_str()
@@ -92,6 +96,36 @@ fn mapped_identity_path(url: &Url) -> bool {
 /// as a login page.
 pub(crate) fn mapped_identity_login_path(url: &Url) -> bool {
     mapped_identity_path(url)
+}
+
+/// Classify a server-selected identity form for a different campus app.
+/// This is only an authentication-boundary hint for the THOS read path: the
+/// URL is never dispatched or used to submit credentials by that reader.
+pub(crate) fn mapped_identity_dynamic_login_form_path(url: &Url) -> bool {
+    let Some(path) = normalized_webvpn_path(url) else {
+        return false;
+    };
+    let Some(route) = path.strip_prefix(IDENTITY_WEBVPN_PREFIX) else {
+        return false;
+    };
+    let Some(form) = route.strip_prefix("do/off/ui/auth/login/form/") else {
+        return false;
+    };
+    let mut segments = form.split('/');
+    let Some(app_id) = segments.next() else {
+        return false;
+    };
+    if app_id.len() != 32 || !app_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return false;
+    }
+    matches!(
+        (segments.next(), segments.next()),
+        (None, None) | (Some("0"), None)
+    )
+}
+
+pub(crate) fn inside_identity_webvpn_mapping(url: &Url) -> bool {
+    normalized_webvpn_path(url).is_some_and(|path| path.starts_with(IDENTITY_WEBVPN_PREFIX))
 }
 
 fn allowed(config: &WebVpnIdentityConfig, info_prefix: &str, url: &Url) -> bool {
@@ -694,6 +728,25 @@ fn navigation_success(status: StatusCode) -> bool {
     matches!(status.as_u16(), 200 | 201)
 }
 
+fn trusted_form_application(url: &Url) -> Option<&str> {
+    let mut parts = url
+        .path()
+        .strip_prefix("/do/off/ui/auth/login/form/")?
+        .split('/');
+    let app = parts.next()?;
+    if app.is_empty()
+        || app.len() > 128
+        || !app
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._~-".contains(&byte))
+        || !matches!(parts.next(), None | Some("0"))
+        || parts.next().is_some()
+    {
+        return None;
+    }
+    Some(app)
+}
+
 async fn navigate_from(
     identity: &IdentityExecutionClient,
     fingerprint: &str,
@@ -713,8 +766,11 @@ async fn navigate_from(
     next = broker_target(config, next)?;
     let mut visited = HashSet::new();
     let mut submitted = false;
+    let mut submitted_apps = HashSet::new();
+    let mut submission_confirmed = false;
     let mut continuation: Option<IdentityHttpResponse> = None;
     for hop in 0..12 {
+        let is_submission_response = continuation.is_some();
         let page = if let Some(page) = continuation.take() {
             page
         } else {
@@ -785,6 +841,9 @@ async fn navigate_from(
             .as_ref()
             .filter(|_| navigation_redirect(page.status))
         {
+            if is_submission_response {
+                submission_confirmed = true;
+            }
             // Preserve Location exactly as THUInfo's fetch loop does. In
             // particular a direct INFO Location must not replay lbredirect.
             trace_route(config, info_prefix, target, hop, "http_location");
@@ -796,6 +855,9 @@ async fn navigate_from(
             return Err("portal_navigation_location_missing");
         }
         if let Some(target) = success_navigation_target(identity, config, &page) {
+            if is_submission_response {
+                submission_confirmed = true;
+            }
             // THUInfo follows the explicit success handoff even when the
             // original form/default notice remains in the HTML template.
             // This remains navigation, never standalone authentication proof.
@@ -804,13 +866,16 @@ async fn navigate_from(
         }
         let evidence = identity.client().parse_login_page(page.body());
         if same_origin(&page.final_url, config.identity_origin()) {
-            if submitted
-                && identity
-                    .client()
-                    .service_check_single_action(&page.final_url, page.body())
-                    .is_some()
+            if identity
+                .client()
+                .service_check_single_action(&page.final_url, page.body())
+                .is_some()
             {
-                return Err("portal_resume_trusted_unconfirmed");
+                let app = trusted_form_application(&page.final_url)
+                    .ok_or("portal_resume_trusted_unconfirmed")?;
+                if submitted || !submitted_apps.insert(app.to_owned()) {
+                    return Err("portal_resume_trusted_unconfirmed");
+                }
             }
             if !submitted {
                 if let Some(response) = identity
@@ -879,12 +944,18 @@ async fn navigate_from(
             }
         }
         if same_origin(&page.final_url, config.webvpn_origin()) {
-            if !entered_portal
-                && matches!(page.final_url.path(), "/" | "/login")
-                && !evidence.has_login_form
-                && evidence.failure.is_none()
-            {
+            if !entered_portal && matches!(page.final_url.path(), "/" | "/login") && clean_page {
+                // WebVPN's dynamically selected Identity application and
+                // INFO's fixed application are distinct handoffs. Only a
+                // clean gateway landing after a confirmed submission may
+                // advance the phase. The application set survives this
+                // transition so /form/app and /form/app/0 cannot be replayed.
+                if submitted && !submission_confirmed {
+                    return Err("portal_resume_trusted_unconfirmed");
+                }
                 entered_portal = true;
+                submitted = false;
+                submission_confirmed = false;
                 next = config
                     .identity_origin()
                     .join(&format!("/do/off/ui/auth/login/form/{PORTAL_APP}"))

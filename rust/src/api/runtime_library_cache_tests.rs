@@ -4,7 +4,7 @@ use super::*;
 
 use crate::library_read::{LibraryAreaDto, LibraryDaySegmentDto, LibraryReadAdapter};
 use crate::reference_test_support::{FixtureServer, Reply};
-use chrono::{Duration as ChronoDuration, Utc};
+use chrono::{Duration as ChronoDuration, TimeZone, Utc};
 use reqwest::Url;
 
 fn cache_base(label: &str) -> std::path::PathBuf {
@@ -100,6 +100,170 @@ fn write_area_cache(
     .write(&payload)
     .expect("area cache writes");
     path
+}
+
+#[test]
+fn backend_repair_library_seat_start_tracks_campus_time_and_rejects_expired_windows() {
+    let now = Utc.with_ymd_and_hms(2026, 9, 24, 4, 35, 42).unwrap();
+    assert_eq!(
+        library_seat_request_start_at("2026-09-24", "08:00", "22:00", now),
+        Ok("12:35".to_owned())
+    );
+    assert_eq!(
+        library_seat_request_start_at("2026-09-24", "13:00", "22:00", now),
+        Ok("13:00".to_owned())
+    );
+    assert_eq!(
+        library_seat_request_start_at("2026-09-25", "08:00", "22:00", now),
+        Ok("08:00".to_owned())
+    );
+    assert_eq!(
+        library_seat_request_start_at("2026-09-24", "08:00", "12:35", now),
+        Err("图书馆该时段已结束，请选择其他时段")
+    );
+    assert_eq!(
+        library_seat_request_start_at("2026-09-23", "08:00", "22:00", now),
+        Err("图书馆查询日期已过期，请重新选择")
+    );
+    // 23:59 UTC is already the following campus day. OS-local time must not
+    // move the library request back into yesterday's window.
+    let rollover = Utc.with_ymd_and_hms(2026, 9, 24, 23, 59, 0).unwrap();
+    assert_eq!(
+        library_seat_request_start_at("2026-09-24", "08:00", "22:00", rollover),
+        Err("图书馆查询日期已过期，请重新选择")
+    );
+    assert_eq!(
+        library_seat_request_start_at("2026-09-25", "08:00", "22:00", rollover),
+        Ok("08:00".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn backend_repair_library_seat_directory_binds_selected_day_and_seat() {
+    let day = campus_date_at(Utc::now()).format("%Y-%m-%d").to_string();
+    let previous_day = campus_date_at(Utc::now())
+        .pred_opt()
+        .unwrap()
+        .format("%Y-%m-%d")
+        .to_string();
+    let server = FixtureServer::new(vec![
+        Reply::json(
+            r#"{"data":{"list":{"childArea":[{"id":352,"name":"阅览楼层","isValid":1}]}}}"#,
+        ),
+        Reply::json(
+            r#"{"data":{"list":{"childArea":[{"id":353,"name":"座位分区","isValid":1}]}}}"#,
+        ),
+        Reply::json(&format!(
+            r#"{{"data":{{"list":[{{"id":9000,"day":"{previous_day}","startTime":{{"date":"1970-01-01 08:00:00"}},"endTime":{{"date":"1970-01-01 22:00:00"}}}},{{"id":9001,"day":"{day}","startTime":{{"date":"1970-01-01 08:00:00"}},"endTime":{{"date":"1970-01-01 22:00:00"}}}}]}}}}"#
+        )),
+    ]);
+    let base = cache_base("seat-directory-levels");
+    let account = user("fixture-user");
+    let mut runtime = CampusRuntime::new_with_persistence(
+        "2026-2027-1".to_owned(),
+        false,
+        base.to_string_lossy().into_owned(),
+        false,
+    )
+    .unwrap();
+    install_library(&mut runtime, &account, &server);
+    runtime.remember_library_section_ids(&[area(351, "图书馆", vec![])]);
+
+    assert!(runtime.load_library_floors(999).await.is_err());
+    assert!(runtime.load_library_sections_for_day(351, 0).await.is_err());
+    assert!(runtime.load_library_sections_for_day(352, 2).await.is_err());
+    assert!(server.requests().is_empty());
+
+    let floors = runtime.load_library_floors(351).await.unwrap();
+    assert_eq!(floors.areas[0].id, 352);
+    let sections = runtime.load_library_sections_for_day(352, 0).await.unwrap();
+    assert_eq!(sections.areas[0].id, 353);
+    assert!(runtime.load_library_day_segments_result(351).await.is_err());
+    assert!(runtime.load_library_day_segments_result(352).await.is_err());
+    assert_eq!(server.requests().len(), 2);
+
+    let segments = runtime
+        .load_library_day_segments_for_day_result(353, 0)
+        .await
+        .unwrap();
+    assert_eq!(segments.segments.len(), 1);
+    assert_eq!(segments.segments[0].day, day);
+    assert!(
+        runtime
+            .load_library_seats(353, 9000, day.clone(), "08:00".into(), "22:00".into())
+            .await
+            .is_err()
+    );
+    assert!(
+        runtime
+            .load_library_seats(351, 9001, day.clone(), "08:00".into(), "22:00".into())
+            .await
+            .is_err()
+    );
+    let requests = server.requests();
+    assert_eq!(requests.len(), 3);
+    assert!(requests[0].contains("/api.php/areas/351 "));
+    assert!(requests[1].contains(&format!("/api.php/areas/352/date/{day} ")));
+    assert!(requests[2].contains("/api.php/areadays/353 "));
+}
+
+#[tokio::test]
+async fn backend_repair_library_previous_day_cache_without_selected_date_forces_live_read() {
+    let today = campus_date_at(Utc::now()).format("%Y-%m-%d").to_string();
+    let previous_day = campus_date_at(Utc::now())
+        .pred_opt()
+        .unwrap()
+        .format("%Y-%m-%d")
+        .to_string();
+    let server = FixtureServer::new(vec![Reply::json(&format!(
+        r#"{{"data":{{"list":[{{"id":9001,"day":"{today}","startTime":{{"date":"1970-01-01 08:00:00"}},"endTime":{{"date":"1970-01-01 22:00:00"}}}}]}}}}"#
+    ))]);
+    let base = cache_base("previous-day-selection");
+    let account = user("fixture-user");
+    let mut runtime = CampusRuntime::new_with_persistence(
+        "2026-2027-1".to_owned(),
+        false,
+        base.to_string_lossy().into_owned(),
+        false,
+    )
+    .unwrap();
+    install_library(&mut runtime, &account, &server);
+    runtime.library_section_ids.insert(353);
+    let campus_timezone = FixedOffset::east_opt(8 * 60 * 60).unwrap();
+    let old_local = campus_date_at(Utc::now())
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_local_timezone(campus_timezone)
+        .single()
+        .unwrap()
+        - ChronoDuration::minutes(5);
+    let old_payload = LibraryDaySegmentsCachePayload {
+        account_scope: cache_account_scope(&account.username),
+        section_id: 353,
+        generated_at: old_local.with_timezone(&Utc),
+        segments: vec![LibraryDaySegmentDto {
+            day: previous_day,
+            start_time: "08:00".into(),
+            end_time: "22:00".into(),
+            id: 9000,
+        }],
+    };
+    let cache_path = library_segment_cache_path(&base, &account.username, 353);
+    JsonFileCache::<LibraryDaySegmentsCachePayload>::new(
+        &cache_path,
+        LIBRARY_SEGMENT_CACHE_SCHEMA_VERSION,
+        LIBRARY_SEGMENT_CACHE_SERVICE,
+    )
+    .write(&old_payload)
+    .unwrap();
+    let result = runtime
+        .load_library_day_segments_for_day_result(353, 0)
+        .await
+        .unwrap();
+    assert_eq!(result.source, "live");
+    assert_eq!(result.segments.len(), 1);
+    assert_eq!(result.segments[0].day, today);
+    assert_eq!(server.requests().len(), 1);
 }
 
 fn write_segment_cache(

@@ -1171,95 +1171,97 @@ pub fn parse_verified_exam_page_response(
 pub fn parse_verified_exam_page_html(
     body: &str,
 ) -> Result<Vec<RegistrarExamRecord>, RegistrarExamError> {
-    if body.trim().is_empty() {
-        return Err(RegistrarExamError::EmptyResponse);
-    }
-    if verified_exam_body_looks_like_login(body) {
-        return Err(RegistrarExamError::AuthenticationRequired);
-    }
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        if body.trim().is_empty() {
+            return Err(RegistrarExamError::EmptyResponse);
+        }
+        if verified_exam_body_looks_like_login(body) {
+            return Err(RegistrarExamError::AuthenticationRequired);
+        }
 
-    let tables = extract_verified_exam_tables(body)?;
-    let expected_header = [
-        "开课系",
-        "课程号",
-        "课序号",
-        "课程名",
-        "课程分类",
-        "教师",
-        "人数",
-        "考试日期",
-        "考场",
-    ];
-    let Some(table) = tables.into_iter().find(|table| {
-        table.first().is_some_and(|row| {
-            row.len() == expected_header.len()
-                && row
-                    .iter()
-                    .map(String::as_str)
-                    .eq(expected_header.into_iter())
-        })
-    }) else {
-        if let Some(message) = verified_exam_business_failure(body) {
-            return Err(RegistrarExamError::BusinessFailure {
-                message: message.to_owned(),
+        let tables = extract_verified_exam_tables(body)?;
+        let expected_header = [
+            "开课系",
+            "课程号",
+            "课序号",
+            "课程名",
+            "课程分类",
+            "教师",
+            "人数",
+            "考试日期",
+            "考场",
+        ];
+        let Some(table) = tables.into_iter().find(|table| {
+            table.first().is_some_and(|row| {
+                row.len() == expected_header.len()
+                    && row
+                        .iter()
+                        .map(String::as_str)
+                        .eq(expected_header.into_iter())
+            })
+        }) else {
+            if let Some(message) = verified_exam_business_failure(body) {
+                return Err(RegistrarExamError::BusinessFailure {
+                    message: message.to_owned(),
+                });
+            }
+            return Err(RegistrarExamError::MissingExamTable);
+        };
+
+        let mut records = Vec::with_capacity(table.len().saturating_sub(1));
+        for (row_index, row) in table.into_iter().enumerate().skip(1) {
+            if row.iter().all(|cell| cell.is_empty()) {
+                continue;
+            }
+            if row.len() != expected_header.len() {
+                return Err(RegistrarExamError::InvalidHtmlRow {
+                    row: row_index,
+                    reason: "the row width differs from the confirmed examination header",
+                });
+            }
+
+            let course_code = exam_required_cell(&row, row_index, 1, "course code")?;
+            if !valid_course_code(&course_code) {
+                return Err(RegistrarExamError::InvalidHtmlRow {
+                    row: row_index,
+                    reason: "course code is not eight ASCII digits",
+                });
+            }
+            let course_sequence = exam_required_cell(&row, row_index, 2, "course sequence")?;
+            if !valid_course_sequence(&course_sequence) {
+                return Err(RegistrarExamError::InvalidHtmlRow {
+                    row: row_index,
+                    reason: "course sequence is not one to three ASCII digits",
+                });
+            }
+            let course_name = exam_required_cell(&row, row_index, 3, "course name")?;
+            let schedule_text = exam_required_cell(&row, row_index, 7, "exam schedule")?;
+            let schedule = parse_verified_exam_schedule(&schedule_text).ok_or(
+                RegistrarExamError::InvalidHtmlRow {
+                    row: row_index,
+                    reason: "exam schedule is not MM.DD weekday and session",
+                },
+            )?;
+            let location = exam_required_cell(&row, row_index, 8, "exam location")?;
+
+            let headcount = parse_optional_exam_headcount(&row[6]);
+
+            records.push(RegistrarExamRecord {
+                source: RegistrarExamRecordSource::HtmlPage,
+                course_code,
+                course_sequence,
+                course_name,
+                schedule,
+                location,
+                department: non_empty_exam_cell(&row[0]),
+                category: non_empty_exam_cell(&row[4]),
+                instructor: non_empty_exam_cell(&row[5]),
+                headcount,
             });
         }
-        return Err(RegistrarExamError::MissingExamTable);
-    };
 
-    let mut records = Vec::with_capacity(table.len().saturating_sub(1));
-    for (row_index, row) in table.into_iter().enumerate().skip(1) {
-        if row.iter().all(|cell| cell.is_empty()) {
-            continue;
-        }
-        if row.len() != expected_header.len() {
-            return Err(RegistrarExamError::InvalidHtmlRow {
-                row: row_index,
-                reason: "the row width differs from the confirmed examination header",
-            });
-        }
-
-        let course_code = exam_required_cell(&row, row_index, 1, "course code")?;
-        if !valid_course_code(&course_code) {
-            return Err(RegistrarExamError::InvalidHtmlRow {
-                row: row_index,
-                reason: "course code is not eight ASCII digits",
-            });
-        }
-        let course_sequence = exam_required_cell(&row, row_index, 2, "course sequence")?;
-        if !valid_course_sequence(&course_sequence) {
-            return Err(RegistrarExamError::InvalidHtmlRow {
-                row: row_index,
-                reason: "course sequence is not one to three ASCII digits",
-            });
-        }
-        let course_name = exam_required_cell(&row, row_index, 3, "course name")?;
-        let schedule_text = exam_required_cell(&row, row_index, 7, "exam schedule")?;
-        let schedule = parse_verified_exam_schedule(&schedule_text).ok_or(
-            RegistrarExamError::InvalidHtmlRow {
-                row: row_index,
-                reason: "exam schedule is not MM.DD weekday and session",
-            },
-        )?;
-        let location = exam_required_cell(&row, row_index, 8, "exam location")?;
-
-        let headcount = parse_optional_exam_headcount(&row[6]);
-
-        records.push(RegistrarExamRecord {
-            source: RegistrarExamRecordSource::HtmlPage,
-            course_code,
-            course_sequence,
-            course_name,
-            schedule,
-            location,
-            department: non_empty_exam_cell(&row[0]),
-            category: non_empty_exam_cell(&row[4]),
-            instructor: non_empty_exam_cell(&row[5]),
-            headcount,
-        });
-    }
-
-    Ok(records)
+        Ok(records)
+    })
 }
 
 fn exam_required_cell(

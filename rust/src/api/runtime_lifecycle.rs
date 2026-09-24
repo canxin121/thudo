@@ -11,6 +11,8 @@ pub(super) enum RecoveryFailureKind {
     Unconfirmed,
 }
 
+// Default is internal recovery bookkeeping, never a public bridge factory.
+#[frb(ignore)]
 #[derive(Clone, Default)]
 pub(super) struct RecoveryLifecycle {
     pub retry_at: HashMap<ServiceId, std::time::Instant>,
@@ -21,6 +23,7 @@ pub(super) struct RecoveryLifecycle {
     pub login_required: bool,
     pub login_reason: Option<&'static str>,
     pub resume_retry_at: Option<std::time::Instant>,
+    pub resume_failures: u32,
 }
 
 pub(super) fn transient_proof_failure(reason: &str) -> bool {
@@ -184,6 +187,23 @@ impl CampusRuntime {
             if service != ServiceId::Identity {
                 self.recovery.awaiting_business.insert(service);
             }
+            return;
+        }
+        // A child reader may be waiting for a new primary-login bootstrap.
+        // That bootstrap recorded its own witness after replacing transport;
+        // preserve its safe retry deadline instead of sealing the child forever.
+        if result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error == reference_recovery::RETRY_NOTICE)
+            && let Some(deadline) = self.recovery.resume_retry_at
+        {
+            self.recovery.retry_at.insert(service, deadline);
+            self.recovery
+                .failure_kinds
+                .insert(service, RecoveryFailureKind::RetryableProbe);
+            self.automatic_refresh_results
+                .insert(service, result.clone());
             return;
         }
         let kind = if self.status().state == "requires_second_factor" {

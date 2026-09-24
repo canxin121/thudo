@@ -596,7 +596,9 @@ impl IdentityExecutionClient {
                 .and_then(|value| final_url.join(value).ok());
 
             if !is_identity_redirect_status(status) {
-                let body = response.text().await.map_err(TransportError::Decode)?;
+                let body = crate::telemetry::timing::read_text(response)
+                    .await
+                    .map_err(TransportError::Decode)?;
                 return Ok(IdentityHttpResponse {
                     status,
                     final_url,
@@ -607,7 +609,9 @@ impl IdentityExecutionClient {
             }
 
             let Some(target) = target else {
-                let body = response.text().await.map_err(TransportError::Decode)?;
+                let body = crate::telemetry::timing::read_text(response)
+                    .await
+                    .map_err(TransportError::Decode)?;
                 return Ok(IdentityHttpResponse {
                     status,
                     final_url,
@@ -621,7 +625,9 @@ impl IdentityExecutionClient {
             // same-origin redirects. A cross-origin Location is returned to
             // identity_client for its explicit service/WebVPN allowlist.
             if !same_identity_origin(&final_url, &target) {
-                let body = response.text().await.map_err(TransportError::Decode)?;
+                let body = crate::telemetry::timing::read_text(response)
+                    .await
+                    .map_err(TransportError::Decode)?;
                 return Ok(IdentityHttpResponse {
                     status,
                     final_url,
@@ -654,7 +660,9 @@ impl IdentityExecutionClient {
                         .as_ref()
                         .is_some_and(|anchor| anchor.ticket.is_some())
             ) {
-                let body = response.text().await.map_err(TransportError::Decode)?;
+                let body = crate::telemetry::timing::read_text(response)
+                    .await
+                    .map_err(TransportError::Decode)?;
                 return Ok(IdentityHttpResponse {
                     status,
                     final_url,
@@ -671,7 +679,9 @@ impl IdentityExecutionClient {
             // The body is deliberately discarded for an intermediate
             // redirect, but consuming it keeps the local fixture and the
             // deployed HTTP/1.1 connection well behaved.
-            response.bytes().await.map_err(TransportError::Decode)?;
+            crate::telemetry::timing::read_bytes(response)
+                .await
+                .map_err(TransportError::Decode)?;
             let mut next = retry_request.ok_or(IdentityExecutionError::RequestBuild)?;
             *next.url_mut() = target;
             if status == StatusCode::SEE_OTHER

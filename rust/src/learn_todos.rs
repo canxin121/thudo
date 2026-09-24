@@ -191,6 +191,104 @@ pub enum LearnTodoParseError {
     },
 }
 
+// Real-account diagnostics must not contain an assignment, course, date, or
+// response value. The fixed codes only identify which parser contract failed.
+fn safe_homework_parse_reason(error: &LearnTodoParseError) -> &'static str {
+    match error {
+        LearnTodoParseError::Decode { .. } => "invalid_json",
+        LearnTodoParseError::InvalidRoot => "invalid_root",
+        LearnTodoParseError::ResultFailure { .. } => "result_failure",
+        LearnTodoParseError::InvalidCollection => "invalid_collection",
+        LearnTodoParseError::InvalidRecord { .. } => "invalid_record",
+        LearnTodoParseError::InvalidField { .. } => "invalid_field",
+        LearnTodoParseError::MissingField { .. } => "missing_field",
+        LearnTodoParseError::InvalidDate { .. } => "invalid_date",
+        LearnTodoParseError::CourseMismatch { .. } => "course_mismatch",
+    }
+}
+
+fn safe_homework_parse_field(error: &LearnTodoParseError) -> &'static str {
+    let field: &str = match error {
+        LearnTodoParseError::InvalidField { field, .. }
+        | LearnTodoParseError::MissingField { field, .. } => field,
+        LearnTodoParseError::InvalidDate { field, .. } => field,
+        _ => return "none",
+    };
+    match field {
+        "course id" => "course_id",
+        "student assignment id" => "student_id",
+        "assignment id" => "base_id",
+        "title" => "title",
+        "deadline" => "deadline",
+        "late deadline" => "late_deadline",
+        "submission time" => "submission_time",
+        "grade time" => "grade_time",
+        "creation time" => "creation_time",
+        _ => "other",
+    }
+}
+
+fn safe_homework_body_shape(body: &str) -> &'static str {
+    match body.trim_start().chars().next() {
+        Some('{') => "json_object",
+        Some('[') => "json_array",
+        Some('<') => "html",
+        Some(_) => "other",
+        None => "empty",
+    }
+}
+
+fn safe_homework_date_shape(error: &LearnTodoParseError) -> (&'static str, &'static str) {
+    let LearnTodoParseError::InvalidDate { value, .. } = error else {
+        return ("none", "none");
+    };
+    let value = value.trim();
+    let width = match value.len() {
+        10 => "w10",
+        13 => "w13",
+        16 => "w16",
+        19 => "w19",
+        21 => "w21",
+        23 => "w23",
+        24 => "w24",
+        25 => "w25",
+        29 => "w29",
+        _ => "other",
+    };
+    let shape = if value.is_empty() {
+        "empty"
+    } else if value.starts_with("/Date(") {
+        "dotnet"
+    } else if value.bytes().all(|byte| byte.is_ascii_digit()) {
+        "digits"
+    } else if !value.is_ascii() {
+        "unicode"
+    } else if matches!(value.as_bytes().get(10), Some(b'T' | b't')) {
+        if value.ends_with('Z') || value.ends_with('z') || value.contains('+') {
+            "iso_t_zone"
+        } else {
+            "iso_t_local"
+        }
+    } else if value.contains('/') {
+        "slash"
+    } else if value.contains('-') && value.contains(' ') {
+        if value.bytes().any(|byte| byte.is_ascii_alphabetic()) {
+            "dash_space_alpha"
+        } else if value.contains('+') {
+            "dash_space_zone"
+        } else {
+            "dash_space"
+        }
+    } else if value.contains('-') {
+        "dash_date"
+    } else if value.contains('.') {
+        "dot"
+    } else {
+        "other"
+    };
+    (shape, width)
+}
+
 /// Parses one student assignment-list response.
 ///
 /// The learning service wraps rows as `{ result: "success", object: { aaData:
@@ -208,31 +306,34 @@ fn parse_homework_list_for_course(
     bucket: HomeworkBucket,
     course_id: Option<&str>,
 ) -> Result<Vec<LearnHomeworkRecord>, LearnTodoParseError> {
-    let value: Value = serde_json::from_str(body).map_err(|error| LearnTodoParseError::Decode {
-        message: error.to_string(),
-    })?;
-    let object = value.as_object().ok_or(LearnTodoParseError::InvalidRoot)?;
+    crate::telemetry::timing::measure_sync(crate::telemetry::timing::Phase::Decode, || {
+        let value: Value =
+            serde_json::from_str(body).map_err(|error| LearnTodoParseError::Decode {
+                message: error.to_string(),
+            })?;
+        let object = value.as_object().ok_or(LearnTodoParseError::InvalidRoot)?;
 
-    if !result_is_success(object.get("result")) {
-        return Err(LearnTodoParseError::ResultFailure {
-            message: scalar_text(object.get("msg").or_else(|| object.get("message")))
-                .unwrap_or_else(|| "unknown learning response".to_owned()),
-        });
-    }
+        if !result_is_success(object.get("result")) {
+            return Err(LearnTodoParseError::ResultFailure {
+                message: scalar_text(object.get("msg").or_else(|| object.get("message")))
+                    .unwrap_or_else(|| "unknown learning response".to_owned()),
+            });
+        }
 
-    let rows = match object.get("object") {
-        None | Some(Value::Null) => return Err(LearnTodoParseError::InvalidCollection),
-        Some(Value::Object(payload)) => payload.get("aaData"),
-        Some(_) => None,
-    };
-    let Some(Value::Array(rows)) = rows else {
-        return Err(LearnTodoParseError::InvalidCollection);
-    };
+        let rows = match object.get("object") {
+            None | Some(Value::Null) => return Err(LearnTodoParseError::InvalidCollection),
+            Some(Value::Object(payload)) => payload.get("aaData"),
+            Some(_) => None,
+        };
+        let Some(Value::Array(rows)) = rows else {
+            return Err(LearnTodoParseError::InvalidCollection);
+        };
 
-    rows.iter()
-        .enumerate()
-        .map(|(index, value)| parse_homework_record(value, index, bucket, course_id))
-        .collect()
+        rows.iter()
+            .enumerate()
+            .map(|(index, value)| parse_homework_record(value, index, bucket, course_id))
+            .collect()
+    })
 }
 
 fn parse_homework_record(
@@ -405,6 +506,36 @@ impl LearnTodoSource {
         Ok(records)
     }
 
+    /// A course workspace needs the exact failure category, while the older
+    /// domain-facing method above keeps its ServiceError contract.
+    pub(crate) async fn list_course_homework_read(
+        &self,
+        course_id: &str,
+    ) -> Result<Vec<LearnHomeworkRecord>, CampusTodoFailureKind> {
+        validate_homework_course_id(course_id).map_err(|_| CampusTodoFailureKind::RouteDrift)?;
+        if !matches!(self.learn.config().profile.role, CourseRole::Student) {
+            return Err(CampusTodoFailureKind::RouteDrift);
+        }
+
+        let mut records = Vec::new();
+        for bucket in [
+            HomeworkBucket::Pending,
+            HomeworkBucket::Submitted,
+            HomeworkBucket::Graded,
+        ] {
+            records.extend(
+                self.fetch_homework_page(course_id, bucket)
+                    .await
+                    .map_err(|error| error.kind)?,
+            );
+        }
+        let (records, conflicts) = consistent_homework_records(records);
+        if conflicts != 0 {
+            return Err(CampusTodoFailureKind::MalformedResponse);
+        }
+        Ok(records)
+    }
+
     async fn fetch_course_records(&self) -> Result<Vec<LearnCourseRecord>, ServiceError> {
         let csrf = self
             .csrf
@@ -484,6 +615,21 @@ impl LearnTodoSource {
             ));
         }
         parse_homework_list_for_course(&body, bucket, Some(course_id)).map_err(|error| {
+            let (date_shape, date_width) = safe_homework_date_shape(&error);
+            tracing::warn!(
+                target: "thyou::api",
+                event = "homework_parse_rejected",
+                bucket = match bucket {
+                    HomeworkBucket::Pending => "pending",
+                    HomeworkBucket::Submitted => "submitted",
+                    HomeworkBucket::Graded => "graded",
+                },
+                parse_reason = safe_homework_parse_reason(&error),
+                parse_field = safe_homework_parse_field(&error),
+                body_shape = safe_homework_body_shape(&body),
+                date_shape,
+                date_width,
+            );
             let kind = match &error {
                 LearnTodoParseError::ResultFailure { message }
                     if is_login_failure_message(message) =>
@@ -514,8 +660,7 @@ impl LearnTodoSource {
             .map(|value| value.to_str().map(str::to_owned))
             .transpose()
             .map_err(|_| LearnTodoProviderError::new(CampusTodoFailureKind::RouteDrift))?;
-        let body = response
-            .text()
+        let body = crate::telemetry::timing::read_text(response)
             .await
             .map_err(|_| LearnTodoProviderError::new(CampusTodoFailureKind::Transport))?;
         Ok((status, final_url, redirect_location, body))
@@ -940,6 +1085,12 @@ fn parse_learning_datetime(value: &str) -> Option<DateTime<Utc>> {
     if let Ok(value) = DateTime::parse_from_rfc3339(value) {
         return Some(value.with_timezone(&Utc));
     }
+    // The current student list may send a Unix millisecond number, matching
+    // the reference client's `new Date(h.jzsj)`. Require exactly thirteen
+    // ASCII digits so a seconds value or malformed timestamp is not guessed.
+    if value.len() == 13 && value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return DateTime::<Utc>::from_timestamp_millis(value.parse::<i64>().ok()?);
+    }
     let local_offset = FixedOffset::east_opt(BEIJING_OFFSET_SECONDS)?;
     for format in [
         "%Y-%m-%d %H:%M:%S%.f",
@@ -1147,6 +1298,66 @@ mod tests {
         session::SessionRegistry,
         transport::CampusHttpTransport,
     };
+
+    #[test]
+    fn backend_repair_homework_live_parse_diagnostic_exposes_only_fixed_codes() {
+        let bad_date = LearnTodoParseError::InvalidDate {
+            index: 7,
+            field: "deadline".into(),
+            value: "fixture-private-date".into(),
+        };
+        assert_eq!(safe_homework_parse_reason(&bad_date), "invalid_date");
+        assert_eq!(safe_homework_parse_field(&bad_date), "deadline");
+        let mismatch = LearnTodoParseError::CourseMismatch {
+            index: 0,
+            expected: "fixture-private-course-one".into(),
+            actual: "fixture-private-course-two".into(),
+        };
+        assert_eq!(safe_homework_parse_reason(&mismatch), "course_mismatch");
+        assert_eq!(safe_homework_parse_field(&mismatch), "none");
+        assert_eq!(
+            safe_homework_body_shape(" <p>fixture-private-body</p>"),
+            "html"
+        );
+    }
+
+    #[test]
+    fn backend_repair_homework_date_shape_diagnostic_never_contains_date_value() {
+        let error = LearnTodoParseError::InvalidDate {
+            index: 0,
+            field: "deadline".into(),
+            value: "2031-07-09T12:34:56".into(),
+        };
+        assert_eq!(safe_homework_date_shape(&error), ("iso_t_local", "w19"));
+        let error = LearnTodoParseError::InvalidDate {
+            index: 0,
+            field: "deadline".into(),
+            value: "2031-07-09 12:34:56 CST".into(),
+        };
+        assert_eq!(
+            safe_homework_date_shape(&error),
+            ("dash_space_alpha", "w23")
+        );
+    }
+
+    #[test]
+    fn backend_repair_homework_epoch_milliseconds_keep_absolute_deadline() {
+        let deadline = Utc.with_ymd_and_hms(2026, 10, 2, 15, 30, 0).unwrap();
+        let millis = deadline.timestamp_millis();
+        let response = format!(
+            r#"{{"result":"success","object":{{"aaData":[{{"wlkcid":"fixture-course","xszyid":"fixture-student","zyid":"fixture-base","bt":"Fixture","jzsj":{millis}}}]}}}}"#,
+        );
+        let records = parse_homework_list_for_course(
+            &response,
+            HomeworkBucket::Pending,
+            Some("fixture-course"),
+        )
+        .unwrap();
+        assert_eq!(records[0].due_at, Some(deadline));
+        assert_eq!(parse_learning_datetime(&millis.to_string()), Some(deadline));
+        assert!(parse_learning_datetime("1721234567").is_none());
+        assert!(parse_learning_datetime("17212345678901").is_none());
+    }
 
     #[tokio::test]
     async fn backend_repair_overview_proven_course_input_is_request_local_and_skips_course_get() {
@@ -1797,3 +2008,7 @@ mod tests {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 }
+
+#[cfg(test)]
+#[path = "learn_todos_request_audit_tests.rs"]
+mod request_audit_tests;

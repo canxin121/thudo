@@ -22,9 +22,11 @@ use crate::{
     info::{InfoError, InfoParameterEncoding, InfoPortalProfile},
     info_client::{InfoClient, InfoClientConfig, InfoClientError, InfoHtmlClassification},
     info_news::{
-        NewsDetail, NewsFeedKind, NewsPage, NewsParseError, NewsProfile, NewsRequestPlan,
-        NewsSearchInput, parse_news_detail, parse_news_legacy_detail, parse_news_page,
-        parse_news_pdf, parse_news_system_pdf,
+        NewsChannelOption, NewsDetail, NewsFeedKind, NewsItem, NewsPage, NewsParseError,
+        NewsProfile, NewsRequestPlan, NewsSearchInput, NewsSourceOption, NewsSubscriptionRule,
+        parse_news_channels, parse_news_detail, parse_news_favorite_page, parse_news_page,
+        parse_news_pdf, parse_news_sources, parse_news_subscription_page, parse_news_subscriptions,
+        parse_news_system_pdf,
     },
     protocol::{CsrfToken, ServiceId, ServiceSessionState, UserIdentity},
     session::{SessionCoordinator, SessionError, SessionSnapshot},
@@ -43,6 +45,20 @@ const DEFAULT_PORTAL_REDIRECT_PATH: &str =
     "/b/yyfw/vyyfwxx/info/portal_fg/common/onlineAppRedirect";
 const DEFAULT_PDF_STREAM_PATH: &str = "/b/info/wj/downloadPdfStream";
 const DEFAULT_SYSTEM_PDF_PATH: &str = "/tsinghua.war/yct.www.api/publish";
+const NEWS_SOURCES_PATH: &str = "/b/info/gxfw_fg/common/querySubscribeInformationUnitList";
+const NEWS_CHANNELS_PATH: &str = "/b/info/xxfb_fg/teacher/lm/subscribe/getlmListByDwh";
+const NEWS_SUBSCRIPTIONS_PATH: &str = "/b/info/gxfw_fg/common/querySubscribeConditionNameList/XXFB";
+const NEWS_FAVORITES_PATH: &str = "/b/info/gxfw_fg/common/queryFavoriteXxfbPageList";
+const NEWS_SUBSCRIPTION_FEED_PATH: &str = "/b/info/gxfw_fg/common/querySubscribeInfomationPageList";
+
+enum PersonalNewsRequest<'a> {
+    Rules,
+    Favorites(u32),
+    Subscription { page: u32, rule_id: &'a str },
+}
+// Pinned to THUInfo's SYSC_PDF_NEWS_PREFIX; not an inferred host mapping.
+const SYSTEM_PUBLICATION_MAPPING_ID: &str =
+    "77726476706e69737468656265737421e3f5468534367f1e6d119aafd641303ceb8f9190006d6afc78336870";
 const LOGIN_MARKERS: &[&str] = &[
     "name=\"i_user\"",
     "name='i_user'",
@@ -333,6 +349,9 @@ enum NewsLinkResolution {
 }
 
 struct NewsDocumentResponse {
+    // Fragment identifiers belong to browser navigation, not the HTTP target.
+    // Preserve the validated hash separately from reqwest's response URL.
+    navigation_fragment: Option<String>,
     status: StatusCode,
     final_url: Url,
     content_type: Option<String>,
@@ -449,7 +468,9 @@ impl InfoSessionAdapter {
             .get(CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
         if is_login_page(&final_url, content_type.as_deref(), &body) {
             return Err(InfoSessionError::LoginRequired);
         }
@@ -681,7 +702,20 @@ impl InfoSessionAdapter {
         // proved, rather than the stale entry point from `roamingurl`; the
         // caller will append service routes to this opaque mapping.
         let mapped = self.map_additional_roaming(yyfwid, roaming.roaming_url())?;
-        let final_url = self.probe_additional_roaming_page(mapped.as_str()).await?;
+        let final_url = if yyfwid == crate::thos::ROAM_ID {
+            crate::thos::follow_handoff(
+                &self.transport,
+                &self.config.webvpn_base_url,
+                mapped.as_str(),
+            )
+            .await
+            .map_err(|error| match error {
+                crate::thos::ThosError::Session => InfoSessionError::LoginRequired,
+                _ => InfoSessionError::HandoffUnexpectedPath,
+            })?
+        } else {
+            self.probe_additional_roaming_page(mapped.as_str()).await?
+        };
         crate::info::OpaqueUrl::new(final_url.to_string()).map_err(InfoSessionError::Profile)
     }
 
@@ -709,6 +743,7 @@ impl InfoSessionAdapter {
                 "https",
                 "77726476706e69737468656265737421fcf2408e297e7c4377068ea48d546d30ca8cc97bcc",
             ),
+            crate::thos::ROAM_ID => ("thos.tsinghua.edu.cn", "https", crate::thos::MAPPING),
             _ => {
                 if same_origin(&self.config.webvpn_base_url, &url) {
                     return Ok(target.clone());
@@ -828,7 +863,9 @@ impl InfoSessionAdapter {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
         let redirect_target = redirect_location
             .as_deref()
             .map(|location| resolve_location(&final_url, location))
@@ -913,7 +950,9 @@ impl InfoSessionAdapter {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
         let redirect_target = redirect_location
             .as_deref()
             .map(|location| resolve_location(&final_url, location))
@@ -994,7 +1033,9 @@ impl InfoSessionAdapter {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok());
         let content_type = content_type.map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
         let redirect_target = redirect_location
             .as_deref()
             .map(|location| resolve_location(&final_url, location))
@@ -1075,7 +1116,9 @@ impl InfoSessionAdapter {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
 
         if let Some(location) = redirect_location.as_deref() {
             let location = resolve_location(&final_url, location)?;
@@ -1137,6 +1180,291 @@ impl InfoSessionAdapter {
             .map_err(|error| InfoSessionError::InvalidConfig(error.to_string()))?;
         self.execute_news(coordinator, plan, NewsFeedKind::Search)
             .await
+    }
+
+    pub async fn fetch_news_sources(
+        &self,
+        coordinator: &SessionCoordinator,
+    ) -> Result<Vec<NewsSourceOption>, InfoSessionError> {
+        let body = self
+            .read_news_catalog(coordinator, NEWS_SOURCES_PATH, true)
+            .await?;
+        parse_news_sources(&body).map_err(map_news_detail_error)
+    }
+
+    pub async fn fetch_news_channels(
+        &self,
+        coordinator: &SessionCoordinator,
+    ) -> Result<Vec<NewsChannelOption>, InfoSessionError> {
+        let body = self
+            .read_news_catalog(coordinator, NEWS_CHANNELS_PATH, false)
+            .await?;
+        parse_news_channels(&body).map_err(map_news_detail_error)
+    }
+
+    /// One fixed INFO subscription list. The server's rule IDs remain in
+    /// Rust; neither Flutter nor a log receives the underlying request URL.
+    pub async fn fetch_news_subscriptions(
+        &self,
+        coordinator: &SessionCoordinator,
+    ) -> Result<Vec<NewsSubscriptionRule>, InfoSessionError> {
+        let body = self
+            .read_personal_news(coordinator, PersonalNewsRequest::Rules)
+            .await?;
+        parse_news_subscriptions(&body).map_err(map_news_detail_error)
+    }
+
+    /// One read-only page for a rule ID previously read from this session's
+    /// subscription list. Runtime owns the opaque selector/ID binding.
+    pub async fn fetch_news_by_subscription(
+        &self,
+        coordinator: &SessionCoordinator,
+        page: u32,
+        rule_id: &str,
+    ) -> Result<NewsPage, InfoSessionError> {
+        let body = self
+            .read_personal_news(
+                coordinator,
+                PersonalNewsRequest::Subscription { page, rule_id },
+            )
+            .await?;
+        parse_news_subscription_page(&body).map_err(map_news_detail_error)
+    }
+
+    /// Reads every favorite page under one proven INFO session. A changing
+    /// page count, duplicate ID, missing page, or upper bound is an error;
+    /// none of those conditions can become a successful partial list.
+    pub async fn fetch_all_favorite_news(
+        &self,
+        coordinator: &SessionCoordinator,
+    ) -> Result<Vec<NewsItem>, InfoSessionError> {
+        let first = self
+            .read_personal_news(coordinator, PersonalNewsRequest::Favorites(1))
+            .await?;
+        let first = parse_news_favorite_page(&first).map_err(map_news_detail_error)?;
+        let total_pages = first.total_pages;
+        let mut items = first.items;
+        let mut ids = items
+            .iter()
+            .map(|item| item.id.clone())
+            .collect::<std::collections::HashSet<_>>();
+        if ids.len() != items.len() || items.len() > 5_000 {
+            return Err(InfoSessionError::News(
+                NewsParseError::CatalogMalformedPayload { kind: "favorites" },
+            ));
+        }
+        for page in 2..=total_pages {
+            let body = self
+                .read_personal_news(coordinator, PersonalNewsRequest::Favorites(page))
+                .await?;
+            let next = parse_news_favorite_page(&body).map_err(map_news_detail_error)?;
+            if next.total_pages != total_pages || next.items.is_empty() {
+                return Err(InfoSessionError::News(
+                    NewsParseError::CatalogMalformedPayload { kind: "favorites" },
+                ));
+            }
+            for item in next.items {
+                if !ids.insert(item.id.clone()) || items.len() >= 5_000 {
+                    return Err(InfoSessionError::News(
+                        NewsParseError::CatalogMalformedPayload { kind: "favorites" },
+                    ));
+                }
+                items.push(item);
+            }
+        }
+        Ok(items)
+    }
+
+    /// Only three pinned reference routes are admitted. All share the normal
+    /// INFO CSRF bootstrap, cookie jar and CampusHttpTransport gate.
+    async fn read_personal_news(
+        &self,
+        coordinator: &SessionCoordinator,
+        operation: PersonalNewsRequest<'_>,
+    ) -> Result<String, InfoSessionError> {
+        let (path, stage, form) = match operation {
+            PersonalNewsRequest::Rules => (NEWS_SUBSCRIPTIONS_PATH, "info_subscriptions", None),
+            PersonalNewsRequest::Favorites(page)
+                if (1..=crate::info_news::MAX_FAVORITE_PAGES).contains(&page) =>
+            {
+                (
+                    NEWS_FAVORITES_PATH,
+                    "info_favorites",
+                    Some(vec![("currentPage", page.to_string())]),
+                )
+            }
+            PersonalNewsRequest::Subscription { page, rule_id }
+                if (1..=100).contains(&page)
+                    && !rule_id.is_empty()
+                    && rule_id.len() <= 128
+                    && !rule_id.chars().any(|character| {
+                        character.is_control()
+                            || character.is_whitespace()
+                            || matches!(character, '/' | '\\' | '?' | '#' | '&' | '=')
+                    }) =>
+            {
+                (
+                    NEWS_SUBSCRIPTION_FEED_PATH,
+                    "info_subscription_feed",
+                    Some(vec![
+                        ("currentPage", page.to_string()),
+                        ("dyid", rule_id.to_owned()),
+                    ]),
+                )
+            }
+            _ => {
+                return Err(InfoSessionError::InvalidConfig(
+                    "INFO personal news selector is invalid".to_owned(),
+                ));
+            }
+        };
+        let csrf = self.news_csrf(coordinator).await?;
+        let endpoint = self.config.target_url(path)?;
+        let expected_path = endpoint.path().to_owned();
+        let query = [("_csrf".to_owned(), csrf.as_str().to_owned())];
+        let request = match form {
+            Some(form) => self
+                .transport
+                .client()
+                .post(endpoint)
+                .query(&query)
+                .form(&form)
+                .build()
+                .map_err(TransportError::Request)?,
+            None => self
+                .transport
+                .client()
+                .get(endpoint)
+                .query(&query)
+                .build()
+                .map_err(TransportError::Request)?,
+        };
+        let response = self
+            .transport
+            .execute(request)
+            .await
+            .map_err(TransportError::Request)?;
+        let status = response.status();
+        let final_url = response.url().clone();
+        let location = response
+            .headers()
+            .get(LOCATION)
+            .map(|value| value.to_str().map(str::to_owned))
+            .transpose()
+            .map_err(|_| InfoSessionError::NewsUnexpectedOrigin)?;
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        tracing::info!(target: "thyou::validation", event = "info_personal_response",
+            business_stage = stage, http_status = status.as_u16(), redirect_present = location.is_some());
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
+        if !same_origin(&self.config.webvpn_base_url, &final_url) {
+            return Err(InfoSessionError::NewsUnexpectedOrigin);
+        }
+        if self.config.is_identity_login_target(&final_url)
+            || location.as_deref().is_some_and(|value| {
+                resolve_location(&final_url, value)
+                    .is_ok_and(|target| self.config.is_identity_login_target(&target))
+            })
+            || is_authentication_status(status)
+            || is_login_page(&final_url, content_type.as_deref(), &body)
+        {
+            return Err(InfoSessionError::LoginRequired);
+        }
+        if location.is_some()
+            || !status.is_success()
+            || final_url.path() != expected_path
+            || !path_has_prefix(final_url.path(), &self.config.target_prefix)
+            || !query_matches(&query, &final_url)
+        {
+            return Err(if !status.is_success() && location.is_none() {
+                InfoSessionError::NewsHttpStatus { status }
+            } else {
+                InfoSessionError::NewsUnexpectedPath
+            });
+        }
+        Ok(body)
+    }
+
+    async fn read_news_catalog(
+        &self,
+        coordinator: &SessionCoordinator,
+        path: &'static str,
+        include_empty_channel: bool,
+    ) -> Result<String, InfoSessionError> {
+        let csrf = self.news_csrf(coordinator).await?;
+        let endpoint = self.config.target_url(path)?;
+        let expected_path = endpoint.path().to_owned();
+        let mut query = Vec::with_capacity(2);
+        if include_empty_channel {
+            query.push(("lmid".to_owned(), String::new()));
+        }
+        query.push(("_csrf".to_owned(), csrf.as_str().to_owned()));
+        let request = self
+            .transport
+            .client()
+            .get(endpoint)
+            .query(&query)
+            .build()
+            .map_err(TransportError::Request)?;
+        let response = self
+            .transport
+            .execute(request)
+            .await
+            .map_err(TransportError::Request)?;
+        let status = response.status();
+        let final_url = response.url().clone();
+        let location = response
+            .headers()
+            .get(LOCATION)
+            .map(|value| value.to_str().map(str::to_owned))
+            .transpose()
+            .map_err(|_| InfoSessionError::NewsUnexpectedOrigin)?;
+        let business_stage = if path == NEWS_SOURCES_PATH {
+            "info_catalog_sources"
+        } else {
+            "info_catalog_channels"
+        };
+        tracing::info!(target: "thyou::validation", event = "info_catalog_response",
+            business_stage, http_status = status.as_u16(), redirect_present = location.is_some());
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
+        if !same_origin(&self.config.webvpn_base_url, &final_url) {
+            return Err(InfoSessionError::NewsUnexpectedOrigin);
+        }
+        if self.config.is_identity_login_target(&final_url)
+            || location.as_deref().is_some_and(|value| {
+                resolve_location(&final_url, value)
+                    .is_ok_and(|target| self.config.is_identity_login_target(&target))
+            })
+            || is_authentication_status(status)
+            || is_login_page(&final_url, content_type.as_deref(), &body)
+        {
+            return Err(InfoSessionError::LoginRequired);
+        }
+        if location.is_some()
+            || !status.is_success()
+            || final_url.path() != expected_path
+            || !path_has_prefix(final_url.path(), &self.config.target_prefix)
+            || !query_matches(&query, &final_url)
+        {
+            return Err(if !status.is_success() && location.is_none() {
+                InfoSessionError::NewsHttpStatus { status }
+            } else {
+                InfoSessionError::NewsUnexpectedPath
+            });
+        }
+        Ok(body)
     }
 
     /// Fetches and parses one INFO article through the same authenticated
@@ -1202,11 +1530,10 @@ impl InfoSessionAdapter {
         // page. The article navigation itself intentionally carries no CSRF
         // query parameter; the subsequent JSON detail request does.
         self.news_csrf(coordinator).await?;
-        let (endpoint, _initial_mapping, initial_publication_id) = self.news_link_target(link)?;
-        let response = self.get_news_document(endpoint.clone()).await?;
+        let (endpoint, _initial_mapping, _) = self.news_link_target(link)?;
+        let response = self.get_news_document(endpoint).await?;
         let mapping_prefix = self.approved_news_mapping(&response.final_url)?;
-        let publication_id =
-            safe_publication_fragment(response.final_url.fragment())?.or(initial_publication_id);
+        let publication_id = safe_publication_fragment(response.navigation_fragment.as_deref())?;
         self.validate_news_document_response(&response, &mapping_prefix, None)?;
 
         if is_pdf_response(&response.final_url, response.content_type.as_deref()) {
@@ -1216,21 +1543,20 @@ impl InfoSessionAdapter {
         }
 
         let body = document_text(&response)?;
+        if let Some(publication_id) = publication_id {
+            return self
+                .fetch_system_pdf(coordinator, &mapping_prefix, &publication_id)
+                .await
+                .map(NewsLinkResolution::CompleteDetail);
+        }
         if let Some(xxid) = extract_news_xxid(&body) {
             return Ok(NewsLinkResolution::ApiArticleId(xxid));
         }
 
         if contains_play_file_marker(&body) {
             return self
-                .resolve_play_file(coordinator, endpoint, mapping_prefix, &body)
+                .resolve_play_file(coordinator, response.final_url.clone(), &body)
                 .await;
-        }
-
-        if let Some(publication_id) = publication_id {
-            return self
-                .fetch_system_pdf(coordinator, &mapping_prefix, &publication_id)
-                .await
-                .map(NewsLinkResolution::CompleteDetail);
         }
 
         crate::info_news::parse_news_legacy_detail_for_url(&body, response.final_url.as_str())
@@ -1328,7 +1654,8 @@ impl InfoSessionAdapter {
         let mut endpoint = self.config.webvpn_base_url.clone();
         endpoint.set_path(&path);
         endpoint.set_query(query.as_deref());
-        endpoint.set_fragment(None);
+        let fragment = publication_id.as_ref().map(|id| format!("/publish/{id}"));
+        endpoint.set_fragment(fragment.as_deref());
         if !same_origin(&self.config.webvpn_base_url, &endpoint)
             || !path_has_prefix(endpoint.path(), &mapping_prefix)
         {
@@ -1350,41 +1677,56 @@ impl InfoSessionAdapter {
     async fn resolve_play_file(
         &self,
         coordinator: &SessionCoordinator,
-        endpoint: Url,
-        mapping_prefix: String,
+        final_endpoint: Url,
         initial_body: &str,
     ) -> Result<NewsLinkResolution, InfoSessionError> {
-        // The reference client performs a second GET to observe the final
-        // file redirect.  Repeating that GET through the same transport keeps
-        // the Cookie jar and the WebVPN redirect policy identical to the
-        // initial article navigation.
-        let navigation = self.get_news_document(endpoint).await?;
-        self.validate_news_document_response(&navigation, &mapping_prefix, None)?;
+        if let Some(file_id) =
+            extract_file_id_from_url(&final_endpoint).or_else(|| extract_play_file_id(initial_body))
+        {
+            return self
+                .fetch_pdf_stream(coordinator, &file_id)
+                .await
+                .map(NewsLinkResolution::CompleteDetail);
+        }
+        // Some reference deployments reveal fileId only on a second GET.
+        // Never revisit an original ticket-bearing entry URL; retain the
+        // transport's existing consuming-navigation guard for this boundary.
+        let request = self
+            .transport
+            .client()
+            .get(final_endpoint.clone())
+            .build()
+            .map_err(TransportError::Request)?;
+        if CampusHttpTransport::dispatch_requires_exclusivity(&request) {
+            return Err(InfoSessionError::News(
+                NewsParseError::DetailLinkMissingFileId,
+            ));
+        }
+        let navigation = self.get_news_document(final_endpoint).await?;
+        let mapping = self.approved_news_mapping(&navigation.final_url)?;
+        self.validate_news_document_response(&navigation, &mapping, None)?;
         if is_pdf_response(&navigation.final_url, navigation.content_type.as_deref()) {
             return parse_news_pdf(&navigation.body)
                 .map(NewsLinkResolution::CompleteDetail)
                 .map_err(map_news_detail_error);
         }
-
-        let navigation_body = document_text(&navigation)?;
+        let body = document_text(&navigation)?;
         let file_id = extract_file_id_from_url(&navigation.final_url)
-            .or_else(|| extract_play_file_id(&navigation_body))
-            .or_else(|| extract_play_file_id(initial_body))
+            .or_else(|| extract_play_file_id(body))
             .ok_or(InfoSessionError::News(
                 NewsParseError::DetailLinkMissingFileId,
             ))?;
-        let detail = self
-            .fetch_pdf_stream(coordinator, &mapping_prefix, &file_id)
-            .await?;
-        Ok(NewsLinkResolution::CompleteDetail(detail))
+        self.fetch_pdf_stream(coordinator, &file_id)
+            .await
+            .map(NewsLinkResolution::CompleteDetail)
     }
 
     async fn fetch_pdf_stream(
         &self,
         coordinator: &SessionCoordinator,
-        mapping_prefix: &str,
         file_id: &str,
     ) -> Result<NewsDetail, InfoSessionError> {
+        let mapping_prefix = &self.config.target_prefix;
         validate_detail_component(file_id, "file_id")?;
         let path = format!("{DEFAULT_PDF_STREAM_PATH}/{file_id}");
         let endpoint = self.mapped_target_url(mapping_prefix, &path)?;
@@ -1414,22 +1756,24 @@ impl InfoSessionAdapter {
         mapping_prefix: &str,
         publication_id: &str,
     ) -> Result<NewsDetail, InfoSessionError> {
+        self.ensure_info_snapshot(coordinator)?;
+        if !news_navigation::is_system_publication_mapping(mapping_prefix) {
+            return Err(InfoSessionError::NewsUnexpectedPath);
+        }
         validate_detail_component(publication_id, "publication_id")?;
         let path = format!("{DEFAULT_SYSTEM_PDF_PATH}/{publication_id}");
         let endpoint = self.mapped_target_url(mapping_prefix, &path)?;
-        let csrf = self.news_csrf(coordinator).await?;
         let request = self
             .transport
             .client()
             .get(endpoint.clone())
-            .query(&[("_csrf", csrf.as_str())])
             .build()
             .map_err(|error| {
                 InfoSessionError::InvalidConfig(format!("INFO system PDF request: {error}"))
             })?;
         let response = self
             .transport
-            .execute(request)
+            .execute_once(self.transport.client(), request)
             .await
             .map_err(TransportError::Request)?;
         let response = self.read_news_response(response, false).await?;
@@ -1486,19 +1830,18 @@ impl InfoSessionAdapter {
             .map(str::to_owned);
         let binary_hint = binary_hint || is_pdf_response(&final_url, content_type.as_deref());
         let body = if binary_hint {
-            response
-                .bytes()
+            crate::telemetry::timing::read_bytes(response)
                 .await
                 .map_err(TransportError::Decode)?
                 .to_vec()
         } else {
-            response
-                .text()
+            crate::telemetry::timing::read_text(response)
                 .await
                 .map_err(TransportError::Decode)?
                 .into_bytes()
         };
         Ok(NewsDocumentResponse {
+            navigation_fragment: None,
             status,
             final_url,
             content_type,
@@ -1520,19 +1863,21 @@ impl InfoSessionAdapter {
             .map(|location| resolve_location(&response.final_url, location))
             .transpose()
             .map_err(|_| InfoSessionError::NewsUnexpectedOrigin)?;
-        if !same_origin(&self.config.webvpn_base_url, &response.final_url)
-            || redirect_target
-                .as_ref()
-                .is_some_and(|target| !same_origin(&self.config.webvpn_base_url, target))
-        {
+        if !same_origin(&self.config.webvpn_base_url, &response.final_url) {
             return Err(InfoSessionError::NewsUnexpectedOrigin);
         }
-        if self.config.is_identity_login_target(&response.final_url)
+        if self.news_login_target(&response.final_url)
             || redirect_target
                 .as_ref()
-                .is_some_and(|target| self.config.is_identity_login_target(target))
+                .is_some_and(|target| self.news_login_target(target))
         {
             return Err(InfoSessionError::LoginRequired);
+        }
+        if redirect_target
+            .as_ref()
+            .is_some_and(|target| !same_origin(&self.config.webvpn_base_url, target))
+        {
+            return Err(InfoSessionError::NewsUnexpectedOrigin);
         }
         if is_authentication_status(response.status) {
             return Err(InfoSessionError::LoginRequired);
@@ -1617,7 +1962,9 @@ impl InfoSessionAdapter {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
         let redirect_target = redirect_location
             .as_deref()
             .map(|location| resolve_location(&final_url, location))
@@ -1721,7 +2068,9 @@ impl InfoSessionAdapter {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
-        let body = response.text().await.map_err(TransportError::Decode)?;
+        let body = crate::telemetry::timing::read_text(response)
+            .await
+            .map_err(TransportError::Decode)?;
         let redirect_target = redirect_location
             .as_deref()
             .map(|location| resolve_location(&final_url, location))
@@ -1772,17 +2121,35 @@ impl InfoSessionAdapter {
         })
     }
 
-    async fn news_csrf(
+    fn ensure_info_snapshot(
         &self,
         coordinator: &SessionCoordinator,
-    ) -> Result<CsrfToken, InfoSessionError> {
-        let session = coordinator.registry().snapshot_for(ServiceId::Info);
-        if session.state != ServiceSessionState::Authenticated {
+    ) -> Result<(), InfoSessionError> {
+        let info = coordinator.registry().snapshot_for(ServiceId::Info);
+        let identity = coordinator.registry().snapshot_for(ServiceId::Identity);
+        if info.state != ServiceSessionState::Authenticated
+            || identity.state != ServiceSessionState::Authenticated
+        {
             return Err(InfoSessionError::IdentityNotAuthenticated);
+        }
+        let owner = identity
+            .user
+            .as_ref()
+            .ok_or(InfoSessionError::IdentityUserMissing)?;
+        if info.user.as_ref().map(|user| &user.username) != Some(&owner.username) {
+            return Err(InfoSessionError::IdentityUserMismatch);
         }
         if coordinator.bound_csrf(ServiceId::Info).is_none() {
             return Err(InfoSessionError::SessionProofMissing);
         }
+        Ok(())
+    }
+
+    async fn news_csrf(
+        &self,
+        coordinator: &SessionCoordinator,
+    ) -> Result<CsrfToken, InfoSessionError> {
+        self.ensure_info_snapshot(coordinator)?;
 
         // The reference client performs the WebVPN cookie exchange before
         // each INFO operation.  Repeating it here keeps the request's `_csrf`
@@ -2097,6 +2464,10 @@ fn query_matches(expected: &[(String, String)], candidate: &Url) -> bool {
     expected == actual
 }
 
+#[cfg(test)]
+#[path = "info_session_personal_tests.rs"]
+mod personal_tests;
+
 fn looks_like_news_link(value: &str) -> bool {
     value.starts_with('/') || value.contains("://")
 }
@@ -2386,26 +2757,30 @@ fn validate_detail_component(value: &str, field: &str) -> Result<(), InfoSession
     Ok(())
 }
 
-/// The legacy system-publication route is selected by the browser hash
-/// marker. Accept that one marker, and an optional `/<id>/publish` form used
-/// by older deployments; arbitrary fragments are rejected because they are
-/// not part of the server request contract.
+/// THUInfo uses #/publish/<id>. Retain the historical <id>/publish spelling
+/// as well, but never treat arbitrary hash routes or empty ids as publications.
 fn safe_publication_fragment(fragment: Option<&str>) -> Result<Option<String>, InfoSessionError> {
     let Some(fragment) = fragment else {
         return Ok(None);
     };
-    let fragment = fragment.trim();
-    if fragment.is_empty() {
+    if fragment.is_empty()
+        || fragment
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
         return Err(InfoSessionError::NewsUnexpectedPath);
     }
-    let marker = fragment.trim_start_matches('/');
-    if marker.eq_ignore_ascii_case("publish") {
-        return Ok(None);
-    }
-    let Some(id) = marker.strip_suffix("/publish") else {
+    let marker = fragment.strip_prefix('/').unwrap_or(fragment);
+    let id = marker
+        .strip_prefix("publish/")
+        .or_else(|| marker.strip_suffix("/publish"))
+        .ok_or(InfoSessionError::NewsUnexpectedPath)?;
+    // Publication IDs are opaque scalar components, not encoded routes.
+    if id.len() > 512 || id.contains('%') {
         return Err(InfoSessionError::NewsUnexpectedPath);
-    };
-    validate_detail_component(id, "publication_id")?;
+    }
+    validate_detail_component(id, "publication_id")
+        .map_err(|_| InfoSessionError::NewsUnexpectedPath)?;
     Ok(Some(id.to_owned()))
 }
 
@@ -3859,3 +4234,7 @@ mod lastmile_tests;
 
 #[path = "info_news_navigation.rs"]
 mod news_navigation;
+
+#[cfg(test)]
+#[path = "info_news_redirect_repair_tests.rs"]
+mod news_redirect_repair_tests;

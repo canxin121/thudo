@@ -44,6 +44,37 @@ pub(super) struct LearnValidationEvidence {
     courses: Vec<LearnCourseRecord>,
 }
 impl LearnValidationEvidence {
+    /// Revalidate captured input provenance without issuing another request.
+    pub(super) fn require_current(&self, runtime: &CampusRuntime) -> Result<(), String> {
+        runtime.allow_live_operation()?;
+        if !runtime.service_session_is_proven(ServiceId::Identity)
+            || !runtime.service_session_is_proven(ServiceId::Learn)
+            || runtime
+                .coordinator
+                .registry()
+                .snapshot_for(ServiceId::Identity)
+                .user
+                .as_ref()
+                != Some(&self.owner)
+            || runtime
+                .coordinator
+                .registry()
+                .snapshot_for(ServiceId::Learn)
+                .user
+                .as_ref()
+                != Some(&self.owner)
+            || runtime.semester != self.semester
+            || runtime.stage != self.stage
+            || !Arc::ptr_eq(
+                runtime.identity.transport().cookie_jar(),
+                self.transport.cookie_jar(),
+            )
+        {
+            return Err("course_evidence_context_mismatch".into());
+        }
+        Ok(())
+    }
+
     pub(super) fn ids(&self) -> Vec<String> {
         self.courses
             .iter()
