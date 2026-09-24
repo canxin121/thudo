@@ -18,7 +18,14 @@ enum ServiceCatalogRepositoryFailure { source, invalidPayload, invalidEntry }
 /// bridge fixtures.
 const serviceCatalogAdvertisedCapabilityMatrix = <String, List<String>>{
   'identity': ['authenticate'],
-  'learn': ['refresh', 'read_courses', 'read_schedule', 'read_announcements'],
+  'learn': [
+    'refresh',
+    'read_courses',
+    'read_term_calendar',
+    'read_school_calendar',
+    'read_schedule',
+    'read_announcements',
+  ],
   'registrar': ['refresh', 'read_grades', 'read_exams'],
   'info': ['refresh', 'read_announcements'],
   'classroom': ['refresh', 'read_classroom_availability'],
@@ -65,6 +72,8 @@ const serviceCatalogCapabilityPresentationMatrix =
       'learn': {
         'refresh': ['action', 'identity_and_service_session'],
         'read_courses': ['read', 'identity_and_service_session'],
+        'read_term_calendar': ['read', 'identity_and_service_session'],
+        'read_school_calendar': ['read', 'identity_and_service_session'],
         'read_schedule': ['read', 'identity_and_service_session'],
         'read_announcements': ['read', 'identity_and_service_session'],
       },
@@ -94,8 +103,8 @@ const serviceCatalogCapabilityPresentationMatrix =
       },
       'tunet': {
         'refresh': ['action', 'service_session'],
-        'read_network_status': ['read', 'service_session'],
-        'connect_network': ['action', 'service_session'],
+        'read_network_status': ['read', 'anonymous'],
+        'connect_network': ['action', 'anonymous'],
         'disconnect_network': ['action', 'service_session'],
       },
       'library': {
@@ -118,6 +127,8 @@ const serviceCatalogCapabilityProofMatrix = <String, Map<String, String>>{
   'learn': {
     'refresh': 'learn_service_session',
     'read_courses': 'learn_service_session',
+    'read_term_calendar': 'learn_service_session',
+    'read_school_calendar': 'learn_service_session',
     'read_schedule': 'overview_resolver',
     'read_announcements': 'learn_service_session',
   },
@@ -147,8 +158,8 @@ const serviceCatalogCapabilityProofMatrix = <String, Map<String, String>>{
   },
   'tunet': {
     'refresh': 'tunet_service_session',
-    'read_network_status': 'tunet_service_session',
-    'connect_network': 'tunet_service_session',
+    'read_network_status': 'tunet_local_status',
+    'connect_network': 'tunet_login_action',
     'disconnect_network': 'tunet_service_session',
   },
   'library': {
@@ -172,6 +183,8 @@ const serviceCatalogCapabilityRouteMatrix = <String, Map<String, String>>{
   'learn': {
     'refresh': 'refresh',
     'read_courses': 'learn_courses',
+    'read_term_calendar': 'learn_calendar',
+    'read_school_calendar': 'school_calendar',
     'read_schedule': 'overview',
     'read_announcements': 'learn_announcements',
   },
@@ -478,6 +491,27 @@ class ServiceCatalogBridgeDecoder {
         ServiceCatalogRepositoryFailure.invalidEntry,
       );
     }
+    if (availability == 'load_on_demand' &&
+        (!const {
+              'learn',
+              'registrar',
+              'info',
+              'library',
+              'classroom',
+              'electricity',
+              'campus_card',
+            }.contains(id) ||
+            capabilityMetadata.isEmpty ||
+            capabilityMetadata.any(
+              (capability) =>
+                  !capability.key.startsWith('read_') ||
+                  capability.access != 'read' ||
+                  capability.authentication != 'identity_and_service_session',
+            ))) {
+      throw const ServiceCatalogRepositoryException(
+        ServiceCatalogRepositoryFailure.invalidEntry,
+      );
+    }
     return ServiceCatalogEntrySnapshot(
       id: id,
       category: category,
@@ -611,7 +645,9 @@ class ServiceCatalogBridgeDecoder {
   }
 
   bool _availabilityRequiresCapabilityProof(String availability) {
-    return availability == 'available' || availability == 'degraded';
+    return availability == 'available' ||
+        availability == 'degraded' ||
+        availability == 'load_on_demand';
   }
 }
 
@@ -725,7 +761,8 @@ class ServiceCatalogMapper {
   static String? _statusLabel(String value, String authenticationSource) {
     return switch (_wireValue(value)) {
       'requires_authentication' => '需登录',
-      'requires_service_session' => '需建立服务会话',
+      'requires_service_session' => '连接待恢复',
+      'load_on_demand' => '自动加载',
       'requires_independent_login' => '需登录服务',
       'requires_second_factor' => '需二次认证',
       'not_configured' =>
@@ -880,6 +917,7 @@ bool _validCapabilityAccess(String? value) {
 
 bool _validServiceAvailability(String value) {
   return const {
+    'load_on_demand',
     'unknown',
     'available',
     'requires_authentication',

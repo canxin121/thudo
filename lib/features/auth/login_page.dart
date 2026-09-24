@@ -9,7 +9,6 @@ class LoginPage extends StatefulWidget {
     required this.onSubmit,
     this.onInferAcademicStage,
     this.initialUsername,
-    this.initialRememberCredentials = true,
     this.errorMessage,
     this.isSubmitting = false,
     this.onRetry,
@@ -21,12 +20,10 @@ class LoginPage extends StatefulWidget {
     bool graduate,
     bool stageSelectionExplicit,
     bool trustDevice,
-    bool rememberCredentials,
   )
   onSubmit;
   final Future<bool?> Function(String username)? onInferAcademicStage;
   final String? initialUsername;
-  final bool initialRememberCredentials;
   final String? errorMessage;
   final bool isSubmitting;
   final VoidCallback? onRetry;
@@ -41,7 +38,6 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
   bool _trustDevice = false;
-  bool _rememberCredentials = true;
   bool? _inferredGraduate;
   bool? _selectedGraduate;
   bool _stageManuallySelected = false;
@@ -56,7 +52,6 @@ class _LoginPageState extends State<LoginPage> {
       text: widget.initialUsername ?? '',
     );
     _passwordController = TextEditingController();
-    _rememberCredentials = widget.initialRememberCredentials;
     if (_usernameController.text.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -78,10 +73,6 @@ class _LoginPageState extends State<LoginPage> {
         selection: TextSelection.collapsed(offset: newUsername.length),
       );
       _refreshAcademicStage(newUsername);
-    }
-    if (oldWidget.initialRememberCredentials !=
-        widget.initialRememberCredentials) {
-      _rememberCredentials = widget.initialRememberCredentials;
     }
   }
 
@@ -106,7 +97,6 @@ class _LoginPageState extends State<LoginPage> {
       graduate,
       _stageManuallySelected,
       _trustDevice,
-      _rememberCredentials,
     );
   }
 
@@ -319,21 +309,6 @@ class _LoginPageState extends State<LoginPage> {
                               contentPadding: EdgeInsets.zero,
                               controlAffinity: ListTileControlAffinity.leading,
                               title: const Text('信任此设备'),
-                            ),
-                            CheckboxListTile(
-                              value: _rememberCredentials,
-                              onChanged: widget.isSubmitting
-                                  ? null
-                                  : (value) => setState(
-                                      () =>
-                                          _rememberCredentials = value ?? false,
-                                    ),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: const Text('允许自动续接（THYou 私有凭证库）'),
-                              subtitle: const Text(
-                                '默认保存到 THYou 私有应用数据目录，仅由 Rust 使用；取消勾选即可清除。',
-                              ),
                             ),
                             const SizedBox(height: ThyouSpacing.sm),
                             SizedBox(

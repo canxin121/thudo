@@ -72,9 +72,8 @@ class RegistrarScheduleActionDialog extends StatelessWidget {
   }
 }
 
-/// The macOS action surface for the independently verified undergraduate
-/// examination page. The repository method has no date parameters and always
-/// reaches the complete page contract with empty dates in the Rust gateway.
+/// The examination surface. Rust selects the account-bound academic stage
+/// and source; Flutter only presents the normalized report.
 class RegistrarExamsActionDialog extends StatelessWidget {
   const RegistrarExamsActionDialog({
     super.key,
@@ -90,10 +89,10 @@ class RegistrarExamsActionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ServiceActionDialog<RegistrarExamReport>(
-      title: '本科考试安排',
+      title: '考试安排',
       width: 700,
       height: 500,
-      load: repository.loadUndergraduateExams,
+      load: repository.loadExams,
       errorMessage: registrarErrorMessage,
       onError: onError,
       onSessionExpired: onSessionExpired,
@@ -357,10 +356,14 @@ class RegistrarExamReportView extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?provenance,
-          const Expanded(
+          Expanded(
             child: ServiceActionEmptyView(
-              title: '当前没有本科考试安排',
-              message: '教务页面已确认当前没有本科考试安排',
+              title: report.stage == 'graduate'
+                  ? '当前学期教学日历未列出考试安排'
+                  : '当前没有本科考试安排',
+              message: report.stage == 'graduate'
+                  ? '已读取研究生教学日历；仅展示学校明确标为考试的记录'
+                  : '教务页面已确认当前没有本科考试安排',
             ),
           ),
         ],
@@ -389,7 +392,7 @@ class RegistrarExamReportView extends StatelessWidget {
               final details = <String>[
                 exam.examWeekday,
                 exam.examSession,
-                exam.location,
+                exam.location.trim().isEmpty ? '地点未提供' : exam.location,
                 if (exam.instructor case final value?
                     when value.trim().isNotEmpty)
                   '教师 $value',
@@ -453,12 +456,18 @@ class RegistrarExamReportView extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${exam.courseCode}-${exam.courseSequence}',
-                      style: Theme.of(context).textTheme.labelMedium,
-                      textAlign: TextAlign.end,
-                    ),
+                    if (exam.courseCode.isNotEmpty ||
+                        exam.courseSequence.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        [
+                          exam.courseCode,
+                          exam.courseSequence,
+                        ].where((value) => value.isNotEmpty).join('-'),
+                        style: Theme.of(context).textTheme.labelMedium,
+                        textAlign: TextAlign.end,
+                      ),
+                    ],
                   ],
                 ),
               );

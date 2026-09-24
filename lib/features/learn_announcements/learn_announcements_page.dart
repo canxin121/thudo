@@ -254,11 +254,11 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       return;
     }
     setState(() {
-        _selectedCourseId = courseId;
-        _errorMessage = null;
-        _announcementSource = null;
-        _announcementStatus = null;
-        _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
+      _selectedCourseId = courseId;
+      _errorMessage = null;
+      _announcementSource = null;
+      _announcementStatus = null;
+      _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
       _announcements = const [];
     });
     unawaited(_loadSelectedAnnouncements());
@@ -347,7 +347,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
-            child: const Text('重新建立会话'),
+            child: const Text('重试连接'),
           ),
         if (!_isBusy &&
             (_phase == _LearnAnnouncementsPhase.ready ||

@@ -747,6 +747,253 @@ class _SourceAwareLibraryFixtureGateway extends FixtureGateway
   }
 }
 
+class _HierarchicalLibraryFixtureGateway
+    extends _SourceAwareLibraryFixtureGateway
+    implements LibrarySeatDirectoryRuntimeGateway {
+  final dayOffsets = <int>[];
+
+  @override
+  Future<LibraryAreaTreeResult> loadLibraryAreaTreeResult() async {
+    hit('areas-result');
+    return runtime_api.LibraryAreaTreeResultDto(
+      areas: [
+        library_api.LibraryAreaDto(
+          id: BigInt.from(351),
+          name: '测试图书馆',
+          isValid: true,
+          childAreas: const [],
+        ),
+      ],
+      generatedAt: '2026-09-19T00:00:00Z',
+      source: 'cache',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<LibraryAreaTree> loadLibraryFloors({required BigInt libraryId}) async {
+    expect(libraryId, BigInt.from(351));
+    hit('floors');
+    return LibraryAreaTree(
+      areas: [
+        library_api.LibraryAreaDto(
+          id: BigInt.from(352),
+          name: '测试楼层',
+          isValid: true,
+          childAreas: const [],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<LibraryAreaTree> loadLibrarySectionsForDay({
+    required BigInt floorId,
+    required int dayOffset,
+  }) async {
+    expect(floorId, BigInt.from(352));
+    dayOffsets.add(dayOffset);
+    hit('sections');
+    return LibraryAreaTree(
+      areas: [
+        library_api.LibraryAreaDto(
+          id: BigInt.from(353),
+          name: '测试座位分区',
+          isValid: true,
+          childAreas: const [],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<LibraryDaySegmentsResult> loadLibraryDaySegmentsResult({
+    required BigInt sectionId,
+  }) async {
+    expect(sectionId, BigInt.from(353));
+    hit('segments-result');
+    return runtime_api.LibraryDaySegmentsResultDto(
+      sectionId: sectionId,
+      segments: [
+        library_api.LibraryDaySegmentDto(
+          day: '2026-09-19',
+          startTime: '08:00',
+          endTime: '22:00',
+          id: BigInt.from(9001),
+        ),
+      ],
+      generatedAt: '2026-09-19T00:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<LibraryDaySegmentsResult> loadLibraryDaySegmentsForDayResult({
+    required BigInt sectionId,
+    required int dayOffset,
+  }) async {
+    dayOffsets.add(dayOffset);
+    return loadLibraryDaySegmentsResult(sectionId: sectionId);
+  }
+}
+
+class _UnknownTunetFixtureGateway extends FixtureGateway {
+  _UnknownTunetFixtureGateway() : super('tunet');
+
+  @override
+  Future<TunetNetworkStatus> loadTunetStatus() async {
+    hit('network');
+    return const TunetNetworkStatus(
+      state: 'unknown',
+      online: false,
+      signal: 'unknown',
+    );
+  }
+}
+
+class _NewsCatalogFixtureGateway extends FixtureGateway
+    implements InfoNewsCatalogRuntimeGateway, InfoNewsPersonalRuntimeGateway {
+  _NewsCatalogFixtureGateway() : super('info');
+
+  final listFilters = <(String?, String?)>[];
+  final searches = <String>[];
+  var catalogReads = 0;
+  var failFirstList = false;
+  var invalidFirstCatalog = false;
+  var partialCatalog = false;
+  var partialObservedChannels = false;
+  var favoriteReads = 0;
+  var subscriptionReads = 0;
+  var subscriptionPageReads = 0;
+  var failFirstFavorites = false;
+
+  @override
+  Future<InfoNewsFavorites> loadInfoNewsFavorites() async {
+    favoriteReads++;
+    if (failFirstFavorites && favoriteReads == 1) {
+      throw StateError('收藏读取失败');
+    }
+    return const InfoNewsFavorites(
+      items: [
+        InfoNewsItem(
+          id: 'favorite_1',
+          title: '已收藏的校园通知',
+          link: '/article/favorite_1',
+          publishedAt: '2026-09-24',
+          source: '教务处',
+          topped: false,
+          channel: 'LM_JWGG',
+          favorited: true,
+        ),
+      ],
+      empty: false,
+      generatedAt: '2026-09-24T00:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<InfoNewsSubscriptions> loadInfoNewsSubscriptions() async {
+    subscriptionReads++;
+    return const InfoNewsSubscriptions(
+      rules: [
+        InfoNewsSubscription(
+          selector: '0123456789abcdef0123456789abcdef',
+          title: '教学通知订阅',
+          order: 1,
+          sources: ['教务处'],
+          channels: ['教务通知'],
+          keyword: '',
+        ),
+      ],
+      generatedAt: '2026-09-24T00:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<InfoNewsPage> loadInfoNewsSubscriptionPage({
+    required String selector,
+    required int page,
+  }) async {
+    subscriptionPageReads++;
+    expect(selector, '0123456789abcdef0123456789abcdef');
+    return const InfoNewsPage(
+      feed: 'subscription',
+      items: [
+        InfoNewsItem(
+          id: 'subscription-news-1',
+          title: '订阅匹配的校园通知',
+          link: '/article/subscription-news-1',
+          publishedAt: '2026-09-24',
+          source: '教务处',
+          topped: false,
+          channel: 'LM_JWGG',
+          favorited: false,
+        ),
+      ],
+      empty: false,
+      generatedAt: '2026-09-24T00:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<InfoNewsPage> loadInfoNews({
+    required int page,
+    required int pageSize,
+    String? sourceId,
+    String? channelId,
+  }) async {
+    listFilters.add((sourceId, channelId));
+    if (failFirstList && listFilters.length == 1) {
+      throw StateError('新闻列表暂时不可用');
+    }
+    return super.loadInfoNews(
+      page: page,
+      pageSize: pageSize,
+      sourceId: sourceId,
+      channelId: channelId,
+    );
+  }
+
+  @override
+  Future<InfoNewsPage> searchInfoNews({
+    required int page,
+    required String keyword,
+    String? channelFilterLabel,
+    bool exactMatch = false,
+  }) async {
+    searches.add(keyword);
+    return const InfoNewsPage(feed: 'search', items: [], empty: true);
+  }
+
+  @override
+  Future<InfoNewsCatalog> loadInfoNewsCatalog() async {
+    catalogReads++;
+    return runtime_api.InfoNewsCatalogDto(
+      sources: const [
+        runtime_api.InfoNewsFilterDto(id: 'unit_1', label: '教学单位'),
+      ],
+      channels: partialCatalog && !partialObservedChannels
+          ? const []
+          : const [runtime_api.InfoNewsFilterDto(id: 'LM_1', label: '通知公告')],
+      generatedAt: '2026-09-24T00:00:00Z',
+      source: invalidFirstCatalog && catalogReads == 1 ? 'cache' : 'live',
+      status: partialCatalog ? 'partial' : 'ready',
+      channelError: partialCatalog
+          ? partialObservedChannels
+                ? 'INFO 栏目目录接口不存在；仅显示最新新闻中已发现的栏目'
+                : 'INFO 栏目目录接口不存在，当前仅可按来源筛选'
+          : null,
+    );
+  }
+}
+
 Future<void> _size(WidgetTester tester, Size size) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -768,6 +1015,10 @@ Future<void> _app(
     ),
   );
   await tester.pumpAndSettle();
+  if (find.byType(ServiceCard).evaluate().isEmpty) {
+    await tester.tap(find.text('全部服务'));
+    await tester.pumpAndSettle();
+  }
   final card = find.byType(ServiceCard).first;
   await tester.ensureVisible(card);
   await tester.tap(card);
@@ -843,6 +1094,175 @@ void main() {
       },
     );
   }
+  testWidgets('news catalog filters the live list and search clears filters', (
+    tester,
+  ) async {
+    final gateway = _NewsCatalogFixtureGateway()..richData = true;
+    expect(
+      ServiceCatalogMapper.fromBridge(await gateway.serviceCatalog()),
+      isNotEmpty,
+    );
+    await _app(tester, gateway, size: const Size(390, 844));
+    expect(gateway.catalogReads, 1);
+    expect(
+      find.byKey(const ValueKey('info-news-source-filter')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('info-news-channel-filter')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('info-news-source-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('教学单位').last);
+    await tester.pumpAndSettle();
+    expect(gateway.listFilters.last, ('unit_1', null));
+
+    await tester.tap(find.byKey(const ValueKey('info-news-channel-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('通知公告').last);
+    await tester.pumpAndSettle();
+    expect(gateway.listFilters.last, ('unit_1', 'LM_1'));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('info-news-search-field')),
+      '清华',
+    );
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(gateway.searches, ['清华']);
+    await tester.ensureVisible(find.text('清除搜索'));
+    await tester.tap(find.text('清除搜索'));
+    await tester.pumpAndSettle();
+    expect(gateway.listFilters.last, (null, null));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('news list and catalog errors retry without invented options', (
+    tester,
+  ) async {
+    final gateway = _NewsCatalogFixtureGateway()
+      ..failFirstList = true
+      ..invalidFirstCatalog = true;
+    await _app(tester, gateway, size: const Size(390, 844));
+    expect(gateway.catalogReads, 0);
+    expect(find.byKey(const ValueKey('info-news-error')), findsOneWidget);
+    await tester.tap(find.text('重试').last);
+    await tester.pumpAndSettle();
+    expect(gateway.listFilters.length, 2);
+    expect(gateway.catalogReads, 1);
+    expect(
+      find.byKey(const ValueKey('info-news-catalog-error')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('info-news-source-filter')), findsNothing);
+    await tester.tap(find.text('重试筛选'));
+    await tester.pumpAndSettle();
+    expect(gateway.catalogReads, 2);
+    expect(
+      find.byKey(const ValueKey('info-news-source-filter')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('news source filter remains usable when channel route is 404', (
+    tester,
+  ) async {
+    final gateway = _NewsCatalogFixtureGateway()..partialCatalog = true;
+    await _app(tester, gateway, size: const Size(390, 844));
+    expect(
+      find.byKey(const ValueKey('info-news-catalog-error')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('info-news-source-filter')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('info-news-channel-filter')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('info-news-source-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('教学单位').last);
+    await tester.pumpAndSettle();
+    expect(gateway.listFilters.last, ('unit_1', null));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('news observed channels remain selectable with partial warning', (
+    tester,
+  ) async {
+    final gateway = _NewsCatalogFixtureGateway()
+      ..partialCatalog = true
+      ..partialObservedChannels = true;
+    await _app(tester, gateway, size: const Size(390, 844));
+    expect(find.textContaining('仅显示最新新闻中已发现的栏目'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('info-news-catalog-error')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('info-news-channel-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('通知公告').last);
+    await tester.pumpAndSettle();
+    expect(gateway.listFilters.last, (null, 'LM_1'));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'news favorites retry and subscriptions use read-only live data',
+    (tester) async {
+      final gateway = _NewsCatalogFixtureGateway()..failFirstFavorites = true;
+      await _app(tester, gateway, size: const Size(390, 844));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('info-open-favorites')),
+      );
+      await tester.tap(find.byKey(const ValueKey('info-open-favorites')));
+      await tester.pumpAndSettle();
+      expect(gateway.favoriteReads, 1);
+      expect(find.byKey(const ValueKey('info-personal-error')), findsOneWidget);
+      expect(find.text('已收藏的校园通知'), findsNothing);
+      await tester.tap(find.text('重试收藏'));
+      await tester.pumpAndSettle();
+      expect(gateway.favoriteReads, 2);
+      expect(find.text('已收藏的校园通知'), findsOneWidget);
+      await tester.tap(find.text('返回公告'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('info-open-subscriptions')),
+      );
+      await tester.tap(find.byKey(const ValueKey('info-open-subscriptions')));
+      await tester.pumpAndSettle();
+      expect(gateway.subscriptionReads, 1);
+      expect(find.text('教学通知订阅'), findsOneWidget);
+      expect(find.text('来源：教务处'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('news subscription rule opens its live first page', (
+    tester,
+  ) async {
+    final gateway = _NewsCatalogFixtureGateway();
+    await _app(tester, gateway, size: const Size(390, 844));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('info-open-subscriptions')),
+    );
+    await tester.tap(find.byKey(const ValueKey('info-open-subscriptions')));
+    await tester.pumpAndSettle();
+    expect(find.text('教学通知订阅'), findsOneWidget);
+    await tester.tap(find.text('查看订阅新闻'));
+    await tester.pumpAndSettle();
+    expect(gateway.subscriptionPageReads, 1);
+    expect(
+      find.byKey(const ValueKey('info-subscription-feed-list')),
+      findsOneWidget,
+    );
+    expect(find.text('订阅匹配的校园通知'), findsOneWidget);
+    await tester.tap(find.text('返回订阅'));
+    await tester.pumpAndSettle();
+    expect(find.text('教学通知订阅'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'functional card tabs load lazily and offer an actual date-range picker',
     (tester) async {
@@ -903,6 +1323,35 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'library seat reader follows library, floor, dated section, segment',
+    (tester) async {
+      final gateway = _HierarchicalLibraryFixtureGateway();
+      await _app(tester, gateway, size: const Size(390, 844));
+      expect(gateway.calls['areas-result'], 1);
+      expect(gateway.calls['floors'], 1);
+      expect(gateway.calls['sections'], 1);
+      expect(gateway.calls['segments-result'], 1);
+      expect(gateway.calls['seats'], 1);
+      expect(gateway.queriedArea, BigInt.from(353));
+      expect(gateway.queriedSegment, BigInt.from(9001));
+      expect(find.text('测试图书馆'), findsOneWidget);
+      expect(find.text('测试楼层'), findsOneWidget);
+      expect(find.text('测试座位分区'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('unknown portal state does not claim the Wi-Fi is disconnected', (
+    tester,
+  ) async {
+    final gateway = _UnknownTunetFixtureGateway();
+    await _app(tester, gateway, size: const Size(390, 844));
+    expect(gateway.calls['network'], 1);
+    expect(find.text('TUNet 门户状态未确认'), findsOneWidget);
+    expect(find.text('校园网未连接'), findsNothing);
+    expect(find.textContaining('不代表已验证 Wi-Fi 的 802.1X 账号'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'functional course search stays local and selected course reaches announcements',
     (tester) async {

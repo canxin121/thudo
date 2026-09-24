@@ -40,11 +40,13 @@ class ServiceCard extends StatelessWidget {
     required this.service,
     this.onTap,
     this.compact = false,
+    this.preview,
   });
 
   final ServiceItem service;
   final VoidCallback? onTap;
   final bool compact;
+  final Widget? preview;
 
   @override
   Widget build(BuildContext context) {
@@ -80,10 +82,11 @@ class ServiceCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                ServiceStatusBadge(
-                  status: service.status,
-                  label: service.resolvedStatusLabel,
-                ),
+                if (!service.canRead)
+                  ServiceStatusBadge(
+                    status: service.status,
+                    label: service.resolvedStatusLabel,
+                  ),
               ],
             ),
             SizedBox(height: compact ? ThyouSpacing.md : ThyouSpacing.lg),
@@ -108,13 +111,8 @@ class ServiceCard extends StatelessWidget {
                 ],
               ],
             ),
-            const SizedBox(height: ThyouSpacing.xs),
-            Text(
-              service.category.label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+
+            ?preview,
             if (service.summary case final summary?
                 when summary.trim().isNotEmpty) ...[
               const SizedBox(height: ThyouSpacing.sm),

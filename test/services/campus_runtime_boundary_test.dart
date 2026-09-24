@@ -417,6 +417,21 @@ void main() {
       );
 
       expect(isCampusServiceLoginConfirmed(primarySignedOut, service), isTrue);
+      expect(isTunetLoginConfirmed(primarySignedOut, service), isFalse);
+      expect(
+        isTunetLoginConfirmed(
+          primarySignedOut,
+          const ServiceItem(
+            id: 'tunet',
+            title: '校园网',
+            category: ServiceCategory.connectivity,
+            status: ServiceStatus.available,
+            availability: 'available',
+            capabilities: ['read_network_status', 'disconnect_network'],
+          ),
+        ),
+        isTrue,
+      );
       expect(
         isCampusServiceLoginConfirmed(
           const runtime_api.CampusRuntimeStatusDto(

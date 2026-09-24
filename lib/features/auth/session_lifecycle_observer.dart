@@ -1,15 +1,17 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
 
-/// Foreground reconciliation reads only Rust's local status. It never logs in,
-/// renews a credential or starts a business read from Flutter.
+/// Foreground events request Rust-owned session reconciliation. This widget
+/// never handles credentials or implements network/authentication retries.
 class SessionLifecycleObserver extends StatefulWidget {
   const SessionLifecycleObserver({
     super.key,
     required this.onResume,
+    this.onBackground,
     required this.child,
   });
   final Future<void> Function() onResume;
+  final VoidCallback? onBackground;
   final Widget child;
   @override
   State<SessionLifecycleObserver> createState() =>
@@ -19,7 +21,6 @@ class SessionLifecycleObserver extends StatefulWidget {
 class _SessionLifecycleObserverState extends State<SessionLifecycleObserver>
     with WidgetsBindingObserver {
   bool _backgrounded = false;
-  bool _inFlight = false;
   @override
   void initState() {
     super.initState();
@@ -38,16 +39,13 @@ class _SessionLifecycleObserverState extends State<SessionLifecycleObserver>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       _backgrounded = true;
-    } else if (state == AppLifecycleState.resumed &&
-        _backgrounded &&
-        !_inFlight) {
+      widget.onBackground?.call();
+    } else if (state == AppLifecycleState.resumed && _backgrounded) {
       _backgrounded = false;
-      _inFlight = true;
-      unawaited(
-        widget.onResume().whenComplete(() {
-          _inFlight = false;
-        }),
-      );
+      // Always report the visibility transition, even if the prior native
+      // reconciliation is still pending. The auth controller shares that
+      // operation; skipping this callback would leave it marked backgrounded.
+      unawaited(widget.onResume().catchError((Object _) {}));
     }
   }
 

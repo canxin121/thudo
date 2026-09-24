@@ -8,3 +8,5 @@ export 'design_system/thyou_typography.dart';
 export 'widgets/thyou_responsive.dart';
 export 'widgets/thyou_section_header.dart';
 export 'widgets/thyou_surface.dart';
+
+export 'widgets/thyou_activity_indicator.dart';

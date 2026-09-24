@@ -8,13 +8,21 @@ import 'package:forui/forui.dart';
 
 import 'core/core.dart';
 import 'data/campus_runtime.dart';
+import 'data/campus_clock.dart';
+import 'data/experience_preferences.dart';
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/second_factor_page.dart';
 import 'features/auth/session_lifecycle_observer.dart';
+import 'features/auth/session_recovery_notice.dart';
+import 'features/auth/usereg_login_page.dart';
 import 'features/learn_announcements/learn_announcements_page.dart';
-import 'features/overview/overview_data.dart';
+import 'features/learn_calendar/learn_term_calendar_dialog.dart';
+import 'features/school_calendar/school_calendar_page.dart';
+import 'features/learn_files/learn_course_files_dialog.dart';
+import 'features/learn_discussions/learn_course_discussions_dialog.dart';
+import 'features/learn_homework/learn_course_homework_dialog.dart';
 import 'features/registrar/registrar_read_pages.dart';
 import 'features/schedule/semester_schedule_page.dart';
 import 'features/services/service_models.dart';
@@ -23,8 +31,11 @@ import 'features/services/widgets/service_feature_frame.dart';
 import 'features/services/widgets/service_action_views.dart';
 import 'features/shell/app_loading_state.dart';
 import 'features/shell/app_shell.dart';
+import 'features/thos/thos_pending.dart';
 import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
+import 'state/thos_controller.dart';
+import 'state/experience_controller.dart';
 import 'state/service_action_state.dart';
 
 part 'features/services/service_workspace_content.dart';
@@ -65,6 +76,8 @@ enum CampusServiceActionRoute {
   refresh,
   overview,
   learnCourses,
+  learnCalendar,
+  schoolCalendar,
   grades,
   exams,
   learnAnnouncements,
@@ -145,6 +158,9 @@ CampusServiceActionRoute serviceActionRouteFor(
     ) =>
       CampusServiceActionRoute.refresh,
     ('learn', 'read_courses') => CampusServiceActionRoute.learnCourses,
+    ('learn', 'read_term_calendar') => CampusServiceActionRoute.learnCalendar,
+    ('learn', 'read_school_calendar') =>
+      CampusServiceActionRoute.schoolCalendar,
     ('learn', 'read_schedule') => CampusServiceActionRoute.overview,
     ('registrar', 'read_grades') => CampusServiceActionRoute.grades,
     ('registrar', 'read_exams') => CampusServiceActionRoute.exams,
@@ -213,6 +229,13 @@ bool isCampusServiceLoginConfirmed(
           service.status == ServiceStatus.degraded);
 }
 
+/// TUNet exposes a public status reader, so coarse availability is not an
+/// account-bound SRun login proof. Logout is advertised only after that proof.
+bool isTunetLoginConfirmed(CampusRuntimeStatus status, ServiceItem? service) =>
+    isCampusServiceLoginConfirmed(status, service) &&
+    service?.id == 'tunet' &&
+    (service?.capabilities.contains('disconnect_network') ?? false);
+
 String _serviceActionErrorMessage(Object error) {
   final message = error.toString();
   if (message.contains('INFO 服务会话未建立')) {
@@ -260,7 +283,7 @@ String _serviceActionErrorMessage(Object error) {
   if (message.contains('learn announcement') || message.contains('公告响应未确认')) {
     return '网络学堂公告暂时无法显示，请稍后重试';
   }
-  if (message.contains('研究生考试查询')) {
+  if (message.contains('研究生考试查询未接入')) {
     return '研究生考试安排暂未开放，目前可查看本科考试安排';
   }
   if (message.contains('考试页面没有已确认的日期筛选语义')) {
@@ -323,6 +346,10 @@ class _CampusCardTransactionsDisplay {
   final String? error;
 }
 
+final _useregLoginRouteGuardProvider = Provider(
+  (ref) => UseregLoginRouteGuard(),
+);
+
 class ThyouApp extends ConsumerWidget {
   const ThyouApp({super.key});
 
@@ -354,11 +381,11 @@ class ThyouApp extends ConsumerWidget {
       final beganAuthenticatedSession =
           !old.isAuthenticated && current.isAuthenticated;
       if (changedAccount || endedSession || beganAuthenticatedSession) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!context.mounted) return;
-          ref.invalidate(overviewProvider);
-          ref.invalidate(serviceCatalogRepositoryProvider);
-        });
+        // Invalidate before the new account shell mounts, not after its first
+        // frame has already started an identical overview read.
+        ref.invalidate(overviewProvider);
+        ref.invalidate(thosPendingProvider);
+        ref.invalidate(serviceCatalogRepositoryProvider);
       }
       if (changedAccount || endedSession || enteredVerification) {
         // Rebuilding MaterialApp.home alone leaves pushed feature pages
@@ -397,9 +424,10 @@ class ThyouApp extends ConsumerWidget {
         child: FTooltipGroup(
           child: FToaster(
             child: SessionLifecycleObserver(
-              onResume: () => ref
-                  .read(campusAuthProvider.notifier)
-                  .synchronizeFromRuntime(),
+              onResume: () =>
+                  ref.read(campusAuthProvider.notifier).resumeSessionRecovery(),
+              onBackground: () =>
+                  ref.read(campusAuthProvider.notifier).pauseSessionRecovery(),
               child: child ?? const SizedBox.shrink(),
             ),
           ),
@@ -419,7 +447,6 @@ class ThyouApp extends ConsumerWidget {
     }
     if (authentication.hasError) {
       return LoginPage(
-        initialRememberCredentials: true,
         errorMessage: runtimeErrorMessage(authentication.error!),
         onRetry: () {
           ref.invalidate(campusRuntimeProvider);
@@ -434,7 +461,6 @@ class ThyouApp extends ConsumerWidget {
               graduate,
               stageSelectionExplicit,
               trustDevice,
-              rememberCredentials,
             ) => ref
                 .read(campusAuthProvider.notifier)
                 .login(
@@ -443,7 +469,8 @@ class ThyouApp extends ConsumerWidget {
                   graduate: graduate,
                   stageSelectionExplicit: stageSelectionExplicit,
                   trustDevice: trustDevice,
-                  rememberCredentials: rememberCredentials,
+                  // Normal App login always enables Rust-owned session recovery.
+                  rememberCredentials: true,
                 ),
       );
     }
@@ -465,13 +492,57 @@ class ThyouApp extends ConsumerWidget {
         session.phase == CampusAuthPhase.expired && session.username != null;
     if (session.isAuthenticated || cacheOnly) {
       final overview = ref.watch(overviewProvider);
+      final preferences = ref.watch(experiencePreferencesProvider);
+      final gateway = ref.watch(campusRuntimeProvider).value;
       return ThyouAppShell(
         key: ValueKey('account-shell:${session.username}:$cacheOnly'),
         overview: overview,
+        todosSection: ThosTodoCard(
+          onViewAll: () => unawaited(_openTodosWorkspace(ref)),
+        ),
+        preferences: preferences.isLoading || preferences.hasError
+            ? const DashboardPreferences(autoRefresh: false, preload: false)
+            : preferences.requireValue,
+        preferencesReady: !preferences.isLoading,
+        preferencesError: preferences.hasError
+            ? '首页设置读取失败，可在「定制首页」中重新保存'
+            : null,
+        onSavePreferences: (value) =>
+            ref.read(experiencePreferencesProvider.notifier).save(value),
+        onAutomaticRefresh: () => unawaited(
+          ref.read(overviewProvider.notifier).refresh(force: false),
+        ),
+        onPrefetch: gateway is WorkspacePrefetchRuntimeGateway
+            ? (gateway as WorkspacePrefetchRuntimeGateway).prefetchCourses
+            : null,
+        onCancelPrefetch: gateway is WorkspacePrefetchRuntimeGateway
+            ? (gateway as WorkspacePrefetchRuntimeGateway).cancelQueuedPrefetch
+            : null,
+        onLoadServiceGlance: gateway is HomepageGlanceRuntimeGateway
+            ? (gateway as HomepageGlanceRuntimeGateway).loadServiceGlance
+            : null,
         serviceCatalogRepository: ref.watch(serviceCatalogRepositoryProvider),
         accountLabel: session.username,
         cacheOnly: cacheOnly,
-        onRetry: () => ref.read(overviewProvider.notifier).refresh(),
+        recoveryNotice:
+            cacheOnly ||
+                session.isRecoveringSession ||
+                session.sessionRecoveryScheduled
+            ? SessionRecoveryNotice(
+                recovering: session.isRecoveringSession,
+                scheduled: session.sessionRecoveryScheduled,
+                error: session.error,
+                onRetry: () => unawaited(
+                  ref.read(campusAuthProvider.notifier).reconcileSession(),
+                ),
+                onLogin: () =>
+                    ref.read(campusAuthProvider.notifier).requestLogin(),
+              )
+            : null,
+        onRetry: () {
+          unawaited(ref.read(overviewProvider.notifier).refresh());
+          unawaited(ref.read(thosPendingProvider.notifier).refresh());
+        },
         onLogout: () => ref.read(campusAuthProvider.notifier).logout(),
         onRequestLogin: () =>
             ref.read(campusAuthProvider.notifier).requestLogin(),
@@ -488,9 +559,6 @@ class ThyouApp extends ConsumerWidget {
 
     return LoginPage(
       initialUsername: session.username,
-      initialRememberCredentials:
-          session.automaticRecoveryEnabled ||
-          session.phase == CampusAuthPhase.signedOut,
       errorMessage: session.phase == CampusAuthPhase.expired
           ? (session.error ?? '统一认证已过期，请重新登录')
           : session.error,
@@ -505,7 +573,6 @@ class ThyouApp extends ConsumerWidget {
             graduate,
             stageSelectionExplicit,
             trustDevice,
-            rememberCredentials,
           ) => ref
               .read(campusAuthProvider.notifier)
               .login(
@@ -514,7 +581,8 @@ class ThyouApp extends ConsumerWidget {
                 graduate: graduate,
                 stageSelectionExplicit: stageSelectionExplicit,
                 trustDevice: trustDevice,
-                rememberCredentials: rememberCredentials,
+                // Normal App login always enables Rust-owned session recovery.
+                rememberCredentials: true,
               ),
     );
   }
@@ -585,6 +653,12 @@ class ThyouApp extends ConsumerWidget {
         return;
       case CampusServiceActionRoute.learnCourses:
         unawaited(_showLearnCourses(actionContext, ref, service));
+        return;
+      case CampusServiceActionRoute.learnCalendar:
+        unawaited(_showLearnCalendar(actionContext, ref, service));
+        return;
+      case CampusServiceActionRoute.schoolCalendar:
+        unawaited(_showSchoolCalendar(actionContext, ref, service));
         return;
       case CampusServiceActionRoute.grades:
         unawaited(_showGrades(actionContext, ref, service));
@@ -928,6 +1002,58 @@ class ThyouApp extends ConsumerWidget {
     );
   }
 
+  Future<void> _showLearnCalendar(
+    BuildContext context,
+    WidgetRef ref,
+    ServiceItem service,
+  ) async {
+    try {
+      final runtime = await ref.read(campusRuntimeProvider.future);
+      if (runtime is! LearnCalendarRuntimeGateway) {
+        throw StateError('当前 runtime 没有学期日历能力');
+      }
+      if (!context.mounted) return;
+      await showServicePage<void>(
+        context: context,
+        builder: (_) => LearnTermCalendarDialog(
+          gateway: runtime as LearnCalendarRuntimeGateway,
+          onRequestError: (_) =>
+              ref.invalidate(serviceCatalogRepositoryProvider),
+          onSessionExpired: () =>
+              unawaited(_establishServiceSession(context, ref, service)),
+        ),
+      );
+    } on Object catch (error) {
+      _reportActionError(ref, error);
+    }
+  }
+
+  Future<void> _showSchoolCalendar(
+    BuildContext context,
+    WidgetRef ref,
+    ServiceItem service,
+  ) async {
+    try {
+      final runtime = await ref.read(campusRuntimeProvider.future);
+      if (runtime is! SchoolCalendarRuntimeGateway) {
+        throw StateError('当前 runtime 没有学校校历能力');
+      }
+      if (!context.mounted) return;
+      await showServicePage<void>(
+        context: context,
+        builder: (_) => SchoolCalendarPage(
+          gateway: runtime as SchoolCalendarRuntimeGateway,
+          onRequestError: (_) =>
+              ref.invalidate(serviceCatalogRepositoryProvider),
+          onSessionExpired: () =>
+              unawaited(_establishServiceSession(context, ref, service)),
+        ),
+      );
+    } on Object catch (error) {
+      _reportActionError(ref, error);
+    }
+  }
+
   Future<InfoNewsRuntimeGateway> _readInfoRuntime(WidgetRef ref) async {
     final runtime = await ref.read(campusRuntimeProvider.future);
     if (runtime case final InfoNewsRuntimeGateway info) {
@@ -1095,6 +1221,7 @@ class ThyouApp extends ConsumerWidget {
   ) async {
     final usernameController = TextEditingController();
     final passwordController = TextEditingController();
+    var openUseregAfterClose = false;
     final status = await showServicePage<CampusRuntimeStatus>(
       context: context,
       builder: (dialogContext) {
@@ -1128,13 +1255,11 @@ class ThyouApp extends ConsumerWidget {
                   }
                   return;
                 }
-                // `loginTunet` returns the primary runtime status.  TUNet is
-                // an independent service, so a signed-out primary identity
-                // is compatible with a successfully proven TUNet session.
-                // The service catalog below is the success proof for this
-                // action.
+                // The service itself is available for read-only portal
+                // status even without SRun login. Only the logout capability
+                // proves that this Runtime owns an account-bound SRun session.
                 final actual = await _runtimeService(runtime, 'tunet');
-                if (!isCampusServiceLoginConfirmed(result, actual)) {
+                if (!isTunetLoginConfirmed(result, actual)) {
                   ref.invalidate(serviceCatalogRepositoryProvider);
                   if (dialogContext.mounted) {
                     setState(
@@ -1160,7 +1285,7 @@ class ThyouApp extends ConsumerWidget {
             }
 
             return ServiceFeatureFrame(
-              title: const Text('登录校园网'),
+              title: const Text('登录 TUNet 门户'),
               content: SizedBox(
                 width: 360,
                 child: Column(
@@ -1168,21 +1293,40 @@ class ThyouApp extends ConsumerWidget {
                   children: [
                     const Align(
                       alignment: Alignment.centerLeft,
-                      child: Text('校园网使用独立网络账号。统一认证会话会继续保留。'),
+                      child: Text(
+                        '此入口只用于 TUNet 网页门户认证，不会设置或登录 Tsinghua-Secure Wi-Fi。已在系统 Wi-Fi 设置中连接 Tsinghua-Secure 时，可直接查看门户状态；Wi-Fi 的 802.1X 密码可能与 TUNet、网络自助密码不同。查询流量、余额或设备请使用网络自助。',
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: isSubmitting
+                            ? null
+                            : () {
+                                openUseregAfterClose = true;
+                                Navigator.of(dialogContext).pop();
+                              },
+                        icon: const Icon(Icons.open_in_new),
+                        label: const Text('转到网络自助（图片验证码）'),
+                      ),
                     ),
                     const SizedBox(height: 18),
                     TextField(
                       controller: usernameController,
                       autofocus: true,
                       enabled: !isSubmitting,
-                      decoration: const InputDecoration(labelText: '校园网账号'),
+                      decoration: const InputDecoration(
+                        labelText: 'TUNet 门户账号',
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: passwordController,
                       enabled: !isSubmitting,
                       obscureText: true,
-                      decoration: const InputDecoration(labelText: '校园网密码'),
+                      decoration: const InputDecoration(
+                        labelText: 'TUNet 门户密码',
+                      ),
                       onSubmitted: isSubmitting ? null : (_) => submit(),
                     ),
                     if (errorMessage case final message?) ...[
@@ -1225,6 +1369,11 @@ class ThyouApp extends ConsumerWidget {
     usernameController.dispose();
     passwordController.dispose();
 
+    if (openUseregAfterClose && context.mounted) {
+      await _showUseregLoginDialog(context, ref);
+      return;
+    }
+
     if (status != null) {
       ref.invalidate(serviceCatalogRepositoryProvider);
       if (context.mounted) {
@@ -1233,7 +1382,12 @@ class ThyouApp extends ConsumerWidget {
     }
   }
 
-  Future<void> _showUseregLoginDialog(
+  Future<void> _showUseregLoginDialog(BuildContext context, WidgetRef ref) =>
+      ref
+          .read(_useregLoginRouteGuardProvider)
+          .open(() => _showSingleUseregLoginPage(context, ref));
+
+  Future<void> _showSingleUseregLoginPage(
     BuildContext context,
     WidgetRef ref,
   ) async {
@@ -1241,7 +1395,20 @@ class ThyouApp extends ConsumerWidget {
         ref.read(campusAuthProvider).value?.username?.trim() ?? '';
     final status = await showServicePage<CampusRuntimeStatus>(
       context: context,
-      builder: (_) => _UseregLoginDialog(initialUsername: initialUsername),
+      builder: (_) => UseregLoginPage(
+        initialUsername: initialUsername,
+        runtime: ref.read(campusRuntimeProvider.future).then((runtime) {
+          if (runtime is UseregRuntimeGateway) {
+            return runtime as UseregRuntimeGateway;
+          }
+          throw StateError('当前 runtime 没有网络自助登录能力');
+        }),
+        onSessionChanged: () {
+          if (ref.context.mounted) {
+            ref.invalidate(serviceCatalogRepositoryProvider);
+          }
+        },
+      ),
     );
 
     if (status == null || !context.mounted) {
@@ -1821,8 +1988,8 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (confirmContext) => AlertDialog(
-        title: const Text('断开校园网'),
-        content: const Text('确定断开当前校园网连接吗？'),
+        title: const Text('退出 TUNet 门户'),
+        content: const Text('确定退出当前 TUNet 网页门户会话吗？此操作不会断开 Tsinghua-Secure Wi-Fi。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(confirmContext).pop(),
@@ -1886,7 +2053,7 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
           );
 
     return ServiceFeatureFrame(
-      title: const Text('校园网状态'),
+      title: const Text('TUNet 门户状态'),
       content: SizedBox(width: 620, height: 330, child: content),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
@@ -2174,6 +2341,19 @@ List<_LibraryAreaChoice> _flattenLibraryAreaChoices(
   return choices;
 }
 
+List<_LibraryAreaChoice> _directLibraryAreaChoices(
+  Iterable<LibraryArea> areas,
+) => [
+  for (final area in areas)
+    if (area.id > BigInt.zero && area.isValid != false)
+      _LibraryAreaChoice(
+        area: area,
+        label: _trimmedText(area.name).isEmpty
+            ? '未命名区域'
+            : _trimmedText(area.name),
+      ),
+];
+
 class _LibrarySeatDialog extends StatefulWidget {
   const _LibrarySeatDialog({
     required this.runtimeFuture,
@@ -2192,8 +2372,14 @@ class _LibrarySeatDialog extends StatefulWidget {
 class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
   CampusReadRuntimeGateway? _runtime;
   LibraryDirectoryResultRuntimeGateway? _directoryGateway;
+  LibrarySeatDirectoryRuntimeGateway? _seatDirectoryGateway;
   LibraryAreaTreeResult? _areaResult;
   LibraryDaySegmentsResult? _segmentResult;
+  List<_LibraryAreaChoice> _libraries = const [];
+  _LibraryAreaChoice? _selectedLibrary;
+  List<_LibraryAreaChoice> _floors = const [];
+  _LibraryAreaChoice? _selectedFloor;
+  int _dayOffset = 0;
   List<_LibraryAreaChoice> _choices = const [];
   _LibraryAreaChoice? _selectedArea;
   List<LibraryDaySegment> _segments = const [];
@@ -2218,8 +2404,13 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
     setState(() {
       _isBusy = true;
       _directoryGateway = null;
+      _seatDirectoryGateway = null;
       _areaResult = null;
       _segmentResult = null;
+      _libraries = const [];
+      _selectedLibrary = null;
+      _floors = const [];
+      _selectedFloor = null;
       _choices = const [];
       _selectedArea = null;
       _segments = const [];
@@ -2243,52 +2434,67 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
             );
       final areas =
           areaResult?.areas ?? (await runtime.loadLibraryAreaTree()).areas;
-      final choices = _flattenLibraryAreaChoices(areas);
+      final hierarchy = runtime is LibrarySeatDirectoryRuntimeGateway
+          ? runtime as LibrarySeatDirectoryRuntimeGateway
+          : null;
+      final choices = hierarchy == null
+          ? _flattenLibraryAreaChoices(areas)
+          : _directLibraryAreaChoices(areas);
       if (!mounted) {
         return;
       }
       setState(() {
         _directoryGateway = sourceAware;
+        _seatDirectoryGateway = hierarchy;
         _areaResult = areaResult;
-        _choices = List<_LibraryAreaChoice>.unmodifiable(choices);
-        _selectedArea = choices.isEmpty ? null : choices.first;
+        if (hierarchy == null) {
+          _choices = List<_LibraryAreaChoice>.unmodifiable(choices);
+          _selectedArea = choices.isEmpty ? null : choices.first;
+        } else {
+          _libraries = List<_LibraryAreaChoice>.unmodifiable(choices);
+          _selectedLibrary = choices.isEmpty ? null : choices.first;
+        }
         _areaResponseReceived = true;
       });
       if (choices.isEmpty) {
         return;
       }
 
-      try {
-        final areaId = choices.first.area.id;
-        final segmentResult = sourceAware == null
-            ? null
-            : validateLibraryDaySegmentsResult(
-                await sourceAware.loadLibraryDaySegmentsResult(
-                  sectionId: areaId,
-                ),
-                areaId,
-              );
-        final segments =
-            segmentResult?.segments ??
-            (await runtime.loadLibraryDaySegments(sectionId: areaId)).segments;
-        if (!mounted) {
-          return;
-        }
-        setState(() {
-          _segmentResult = segmentResult;
-          _segments = List<LibraryDaySegment>.unmodifiable(segments);
-          _selectedSegment = segments.isEmpty ? null : segments.first;
-          _segmentResponseReceived = true;
-          _errorScope = 'segments';
-          _errorMessage = null;
-        });
-      } on Object catch (error) {
-        if (mounted) {
+      if (hierarchy == null) {
+        try {
+          final areaId = choices.first.area.id;
+          final segmentResult = sourceAware == null
+              ? null
+              : validateLibraryDaySegmentsResult(
+                  await sourceAware.loadLibraryDaySegmentsResult(
+                    sectionId: areaId,
+                  ),
+                  areaId,
+                );
+          final segments =
+              segmentResult?.segments ??
+              (await runtime.loadLibraryDaySegments(
+                sectionId: areaId,
+              )).segments;
+          if (!mounted) {
+            return;
+          }
           setState(() {
+            _segmentResult = segmentResult;
+            _segments = List<LibraryDaySegment>.unmodifiable(segments);
+            _selectedSegment = segments.isEmpty ? null : segments.first;
+            _segmentResponseReceived = true;
             _errorScope = 'segments';
-            _errorMessage = runtimeErrorMessage(error);
+            _errorMessage = null;
           });
-          widget.onSessionChanged();
+        } on Object catch (error) {
+          if (mounted) {
+            setState(() {
+              _errorScope = 'segments';
+              _errorMessage = runtimeErrorMessage(error);
+            });
+            widget.onSessionChanged();
+          }
         }
       }
     } on Object catch (error) {
@@ -2303,6 +2509,97 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       if (mounted) {
         setState(() => _isBusy = false);
       }
+    }
+    if (mounted &&
+        _errorMessage == null &&
+        _seatDirectoryGateway != null &&
+        _selectedLibrary != null) {
+      await _loadFloors();
+      return;
+    }
+    if (mounted && _errorMessage == null && _selectedSegment != null) {
+      await _loadSeats();
+    }
+  }
+
+  Future<void> _loadFloors() async {
+    final gateway = _seatDirectoryGateway;
+    final library = _selectedLibrary;
+    if (_isBusy || gateway == null || library == null) return;
+    setState(() {
+      _isBusy = true;
+      _floors = const [];
+      _selectedFloor = null;
+      _choices = const [];
+      _selectedArea = null;
+      _segments = const [];
+      _selectedSegment = null;
+      _segmentResult = null;
+      _availability = null;
+      _segmentResponseReceived = false;
+      _errorMessage = null;
+      _errorScope = 'floor';
+    });
+    try {
+      final result = await gateway.loadLibraryFloors(
+        libraryId: library.area.id,
+      );
+      final floors = _directLibraryAreaChoices(result.areas);
+      if (!mounted) return;
+      setState(() {
+        _floors = List<_LibraryAreaChoice>.unmodifiable(floors);
+        _selectedFloor = floors.firstOrNull;
+      });
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = runtimeErrorMessage(error));
+        widget.onSessionChanged();
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+    if (mounted && _errorMessage == null && _selectedFloor != null) {
+      await _loadSections();
+    }
+  }
+
+  Future<void> _loadSections() async {
+    final gateway = _seatDirectoryGateway;
+    final floor = _selectedFloor;
+    if (_isBusy || gateway == null || floor == null) return;
+    setState(() {
+      _isBusy = true;
+      _choices = const [];
+      _selectedArea = null;
+      _segments = const [];
+      _selectedSegment = null;
+      _segmentResult = null;
+      _availability = null;
+      _segmentResponseReceived = false;
+      _errorMessage = null;
+      _errorScope = 'section';
+    });
+    try {
+      final result = await gateway.loadLibrarySectionsForDay(
+        floorId: floor.area.id,
+        dayOffset: _dayOffset,
+      );
+      final sections = _flattenLibraryAreaChoices(result.areas);
+      if (!mounted) return;
+      setState(() {
+        _choices = List<_LibraryAreaChoice>.unmodifiable(sections);
+        _selectedArea = sections.firstOrNull;
+      });
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = runtimeErrorMessage(error));
+        widget.onSessionChanged();
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+    if (mounted && _errorMessage == null && _selectedArea != null) {
+      await _loadSegments();
     }
   }
 
@@ -2323,7 +2620,16 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
     });
     try {
       final sourceAware = _directoryGateway;
-      final segmentResult = sourceAware == null
+      final hierarchy = _seatDirectoryGateway;
+      final segmentResult = hierarchy != null
+          ? validateLibraryDaySegmentsResult(
+              await hierarchy.loadLibraryDaySegmentsForDayResult(
+                sectionId: area.area.id,
+                dayOffset: _dayOffset,
+              ),
+              area.area.id,
+            )
+          : sourceAware == null
           ? null
           : validateLibraryDaySegmentsResult(
               await sourceAware.loadLibraryDaySegmentsResult(
@@ -2357,6 +2663,9 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       if (mounted) {
         setState(() => _isBusy = false);
       }
+    }
+    if (mounted && _errorMessage == null && _selectedSegment != null) {
+      await _loadSeats();
     }
   }
 
@@ -2406,10 +2715,73 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
     if (_errorScope == 'area' || !_areaResponseReceived) {
       return _initialize();
     }
+    if (_errorScope == 'floor') return _loadFloors();
+    if (_errorScope == 'section') return _loadSections();
     if (_errorScope == 'segments' || !_segmentResponseReceived) {
       return _loadSegments();
     }
     return _loadSeats();
+  }
+
+  List<Widget> _seatDirectorySelectors() {
+    if (_seatDirectoryGateway == null || _libraries.isEmpty) return const [];
+    return [
+      DropdownButtonFormField<_LibraryAreaChoice>(
+        key: ValueKey('library-${_selectedLibrary?.area.id}'),
+        isExpanded: true,
+        initialValue: _selectedLibrary,
+        decoration: const InputDecoration(labelText: '图书馆'),
+        items: [
+          for (final choice in _libraries)
+            DropdownMenuItem(value: choice, child: Text(choice.label)),
+        ],
+        onChanged: _isBusy
+            ? null
+            : (value) {
+                if (value == null) return;
+                setState(() => _selectedLibrary = value);
+                unawaited(_loadFloors());
+              },
+      ),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<_LibraryAreaChoice>(
+        key: ValueKey(
+          'floor-${_selectedLibrary?.area.id}-${_selectedFloor?.area.id}',
+        ),
+        isExpanded: true,
+        initialValue: _selectedFloor,
+        decoration: const InputDecoration(labelText: '楼层'),
+        items: [
+          for (final choice in _floors)
+            DropdownMenuItem(value: choice, child: Text(choice.label)),
+        ],
+        onChanged: _isBusy || _floors.isEmpty
+            ? null
+            : (value) {
+                if (value == null) return;
+                setState(() => _selectedFloor = value);
+                unawaited(_loadSections());
+              },
+      ),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<int>(
+        key: ValueKey('library-day-$_dayOffset'),
+        initialValue: _dayOffset,
+        decoration: const InputDecoration(labelText: '查询日期'),
+        items: const [
+          DropdownMenuItem(value: 0, child: Text('今天')),
+          DropdownMenuItem(value: 1, child: Text('明天')),
+        ],
+        onChanged: _isBusy || _selectedFloor == null
+            ? null
+            : (value) {
+                if (value == null) return;
+                setState(() => _dayOffset = value);
+                unawaited(_loadSections());
+              },
+      ),
+      const SizedBox(height: 12),
+    ];
   }
 
   Widget _resultContent() {
@@ -2499,11 +2871,20 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                   generatedAt: areaResult.generatedAt,
                   error: areaResult.error,
                 ),
-              const Expanded(
-                child: ServiceActionEmptyView(
-                  title: '当前没有可查询区域',
-                  message: '当前没有可查询的区域',
-                ),
+              ..._seatDirectorySelectors(),
+              Expanded(
+                child: _errorMessage != null
+                    ? ServiceActionErrorView(
+                        message: _errorMessage!,
+                        sessionExpired: isServiceSessionProblem(_errorMessage!),
+                        onRetry: _retry,
+                      )
+                    : _isBusy
+                    ? const ServiceActionLoadingView(message: '正在读取座位分区…')
+                    : const ServiceActionEmptyView(
+                        title: '当前没有可查询分区',
+                        message: '所选楼层和日期没有可查询的座位分区',
+                      ),
               ),
             ],
           )
@@ -2518,10 +2899,12 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                   generatedAt: areaResult.generatedAt,
                   error: areaResult.error,
                 ),
+              ..._seatDirectorySelectors(),
               DropdownButtonFormField<_LibraryAreaChoice>(
+                key: ValueKey('seat-section-${selectedArea?.area.id}'),
                 isExpanded: true,
                 initialValue: selectedArea,
-                decoration: const InputDecoration(labelText: '图书馆区域'),
+                decoration: const InputDecoration(labelText: '座位分区'),
                 items: [
                   for (final choice in choices)
                     DropdownMenuItem<_LibraryAreaChoice>(
@@ -2589,11 +2972,15 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                   ],
                   onChanged: _isBusy || _segments.isEmpty
                       ? null
-                      : (value) => setState(() {
-                          _selectedSegment = value;
-                          _availability = null;
-                          _errorMessage = null;
-                        }),
+                      : (value) {
+                          if (value == null) return;
+                          setState(() {
+                            _selectedSegment = value;
+                            _availability = null;
+                            _errorMessage = null;
+                          });
+                          unawaited(_loadSeats());
+                        },
                 ),
                 const SizedBox(height: 8),
                 Align(
@@ -2606,11 +2993,13 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                 ),
                 if (_availability != null) ...[
                   const SizedBox(height: 12),
-                  Text('服务返回 ${_availability!.seats.length} 个座位'),
-                  const SizedBox(height: 4),
                   Expanded(child: _resultContent()),
                 ] else if (_errorMessage == null)
-                  const Expanded(child: Center(child: Text('选择时间段后查询座位'))),
+                  Expanded(
+                    child: _isBusy
+                        ? const ServiceActionLoadingView(message: '正在读取座位')
+                        : const SizedBox.shrink(),
+                  ),
               ],
               if (_errorMessage case final message?) ...[
                 const SizedBox(height: 10),
@@ -2638,7 +3027,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
-            child: const Text('重新建立会话'),
+            child: const Text('重试连接'),
           ),
         FilledButton(
           onPressed: _isBusy || selectedSegment == null ? null : _loadSeats,
@@ -2932,7 +3321,9 @@ class _LibrarySocketStatusDialogState
               ] else if (_statuses == null && _isBusy)
                 const Expanded(child: ServiceActionLoadingView())
               else if (_statuses == null)
-                const Expanded(child: Center(child: Text('正在读取插座状态…')))
+                const Expanded(
+                  child: ServiceActionLoadingView(message: '正在读取插座状态'),
+                )
               else ...[
                 Text('已确认 ${_statuses!.records.length} 条插座状态记录'),
                 const SizedBox(height: 4),
@@ -2952,7 +3343,7 @@ class _LibrarySocketStatusDialogState
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
-            child: const Text('重新建立会话'),
+            child: const Text('重试连接'),
           ),
         if (_areaResponseReceived && choices.isNotEmpty)
           TextButton(
@@ -2972,6 +3363,8 @@ String _librarySocketStateLabel(LibrarySocketState state) {
     LibrarySocketState.unknown => '未知（服务返回）',
   };
 }
+
+enum _InfoNewsView { news, favorites, subscriptions, subscriptionFeed }
 
 class _InfoNewsDialog extends StatefulWidget {
   const _InfoNewsDialog({
@@ -2994,10 +3387,23 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
   late final TextEditingController _searchController;
   InfoNewsRuntimeGateway? _gateway;
   InfoNewsPage? _page;
+  InfoNewsCatalog? _catalog;
+  InfoNewsFavorites? _favorites;
+  InfoNewsSubscriptions? _subscriptions;
+  InfoNewsPage? _subscriptionPage;
+  String? _subscriptionSelector;
+  String? _subscriptionTitle;
+  int _subscriptionPageNumber = 1;
+  _InfoNewsView _view = _InfoNewsView.news;
+  String? _personalError;
   String _activeKeyword = '';
+  String? _sourceId;
+  String? _channelId;
   int _pageNumber = 1;
   String? _errorMessage;
+  String? _catalogError;
   var _isBusy = false;
+  var _catalogBusy = false;
   var _initialized = false;
 
   @override
@@ -3038,6 +3444,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
         _errorMessage = null;
         _isBusy = false;
       });
+      unawaited(_loadCatalog());
     } on Object catch (error) {
       widget.onRequestError?.call(error);
       if (!mounted) {
@@ -3048,6 +3455,38 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
         _errorMessage = _serviceActionErrorMessage(error);
         _isBusy = false;
       });
+    }
+  }
+
+  Future<void> _loadCatalog() async {
+    final gateway = _gateway;
+    if (gateway is! InfoNewsCatalogRuntimeGateway) return;
+    if (_catalogBusy) return;
+    final catalogGateway = gateway as InfoNewsCatalogRuntimeGateway;
+    setState(() {
+      _catalogBusy = true;
+      _catalogError = null;
+    });
+    try {
+      final catalog = validateInfoNewsCatalog(
+        await catalogGateway.loadInfoNewsCatalog(),
+      );
+      if (mounted) {
+        setState(() {
+          _catalog = catalog;
+          _catalogError = catalog.channelError;
+        });
+      }
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (mounted) {
+        setState(() {
+          _catalog = null;
+          _catalogError = _serviceActionErrorMessage(error);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _catalogBusy = false);
     }
   }
 
@@ -3074,7 +3513,12 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     try {
       final result = validateInfoNewsPage(
         normalizedKeyword.isEmpty
-            ? await gateway.loadInfoNews(page: page, pageSize: _listPageSize)
+            ? await gateway.loadInfoNews(
+                page: page,
+                pageSize: _listPageSize,
+                sourceId: _sourceId,
+                channelId: _channelId,
+              )
             : await gateway.searchInfoNews(
                 page: page,
                 keyword: normalizedKeyword,
@@ -3102,16 +3546,245 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     }
   }
 
-  Future<void> _submitSearch() =>
-      _loadPage(page: 1, keyword: _searchController.text);
+  Future<void> _submitSearch() {
+    if (_searchController.text.trim().isNotEmpty) {
+      setState(() {
+        _sourceId = null;
+        _channelId = null;
+      });
+    }
+    return _loadPage(page: 1, keyword: _searchController.text);
+  }
+
+  Future<void> _applyFilter({String? sourceId, String? channelId}) {
+    if (_isBusy) return Future<void>.value();
+    _searchController.clear();
+    setState(() {
+      _sourceId = sourceId;
+      _channelId = channelId;
+    });
+    return _loadPage(page: 1, keyword: '');
+  }
 
   Future<void> _clearSearch() {
     _searchController.clear();
     return _loadPage(page: 1, keyword: '');
   }
 
-  Future<void> _retry() =>
-      _loadPage(page: _pageNumber, keyword: _activeKeyword);
+  Future<void> _loadPersonal(_InfoNewsView view) async {
+    if (_isBusy ||
+        view == _InfoNewsView.news ||
+        view == _InfoNewsView.subscriptionFeed) {
+      return;
+    }
+    final gateway = _gateway;
+    if (gateway is! InfoNewsPersonalRuntimeGateway) return;
+    final personalGateway = gateway as InfoNewsPersonalRuntimeGateway;
+    setState(() {
+      _view = view;
+      _isBusy = true;
+      _personalError = null;
+      if (view == _InfoNewsView.favorites) {
+        _favorites = null;
+      } else {
+        _subscriptions = null;
+      }
+    });
+    try {
+      if (view == _InfoNewsView.favorites) {
+        final result = validateInfoNewsFavorites(
+          await personalGateway.loadInfoNewsFavorites(),
+        );
+        if (mounted) setState(() => _favorites = result);
+      } else {
+        final result = validateInfoNewsSubscriptions(
+          await personalGateway.loadInfoNewsSubscriptions(),
+        );
+        if (mounted) setState(() => _subscriptions = result);
+      }
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (mounted) {
+        setState(() => _personalError = _serviceActionErrorMessage(error));
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _loadSubscriptionPage({
+    required String selector,
+    required String title,
+    required int page,
+  }) async {
+    if (_isBusy) return;
+    final gateway = _gateway;
+    if (gateway is! InfoNewsPersonalRuntimeGateway) return;
+    final personalGateway = gateway as InfoNewsPersonalRuntimeGateway;
+    setState(() {
+      _view = _InfoNewsView.subscriptionFeed;
+      _subscriptionSelector = selector;
+      _subscriptionTitle = title;
+      _subscriptionPageNumber = page;
+      _subscriptionPage = null;
+      _personalError = null;
+      _isBusy = true;
+    });
+    try {
+      final result = validateInfoNewsPage(
+        await personalGateway.loadInfoNewsSubscriptionPage(
+          selector: selector,
+          page: page,
+        ),
+      );
+      if (result.feed != 'subscription' ||
+          result.source != 'live' ||
+          result.status != 'ready') {
+        throw StateError('INFO 订阅新闻来源未确认，请稍后重试');
+      }
+      if (mounted) setState(() => _subscriptionPage = result);
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (mounted) {
+        setState(() => _personalError = _serviceActionErrorMessage(error));
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Widget _buildPersonalContent(BuildContext context) {
+    final favorites = _favorites;
+    final subscriptions = _subscriptions;
+    final subscriptionPage = _subscriptionPage;
+    final error = _personalError;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (error != null) ...[
+          Text(
+            error,
+            key: const ValueKey<String>('info-personal-error'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Expanded(
+          child: _isBusy
+              ? const Center(child: CircularProgressIndicator())
+              : _view == _InfoNewsView.subscriptionFeed
+              ? subscriptionPage == null
+                    ? Center(
+                        child: FilledButton.tonal(
+                          onPressed: _subscriptionSelector == null
+                              ? null
+                              : () => unawaited(
+                                  _loadSubscriptionPage(
+                                    selector: _subscriptionSelector!,
+                                    title: _subscriptionTitle ?? '',
+                                    page: _subscriptionPageNumber,
+                                  ),
+                                ),
+                          child: const Text('重试订阅新闻'),
+                        ),
+                      )
+                    : subscriptionPage.empty
+                    ? const Center(child: Text('本页没有订阅新闻'))
+                    : ListView.separated(
+                        key: const ValueKey<String>(
+                          'info-subscription-feed-list',
+                        ),
+                        itemCount: subscriptionPage.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        itemBuilder: (_, index) {
+                          final item = subscriptionPage.items[index];
+                          return _WorkspaceNewsCard(
+                            item: item,
+                            onTap: () => unawaited(_openDetail(item)),
+                          );
+                        },
+                      )
+              : _view == _InfoNewsView.favorites
+              ? favorites == null
+                    ? Center(
+                        child: FilledButton.tonal(
+                          onPressed: () => unawaited(_loadPersonal(_view)),
+                          child: const Text('重试收藏'),
+                        ),
+                      )
+                    : favorites.empty
+                    ? const Center(child: Text('暂无收藏新闻'))
+                    : ListView.separated(
+                        key: const ValueKey<String>('info-favorites-list'),
+                        itemCount: favorites.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        itemBuilder: (_, index) {
+                          final item = favorites.items[index];
+                          return _WorkspaceNewsCard(
+                            item: item,
+                            onTap: () => unawaited(_openDetail(item)),
+                          );
+                        },
+                      )
+              : subscriptions == null
+              ? Center(
+                  child: FilledButton.tonal(
+                    onPressed: () => unawaited(_loadPersonal(_view)),
+                    child: const Text('重试订阅'),
+                  ),
+                )
+              : subscriptions.rules.isEmpty
+              ? const Center(child: Text('暂无新闻订阅规则'))
+              : ListView.separated(
+                  key: const ValueKey<String>('info-subscriptions-list'),
+                  itemCount: subscriptions.rules.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  itemBuilder: (_, index) {
+                    final rule = subscriptions.rules[index];
+                    final descriptions = [
+                      if (rule.channels.isNotEmpty)
+                        '栏目：${rule.channels.join('、')}',
+                      if (rule.sources.isNotEmpty)
+                        '来源：${rule.sources.join('、')}',
+                      if (rule.keyword.trim().isNotEmpty) '关键词：${rule.keyword}',
+                    ];
+                    return ThyouSurface(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            rule.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          for (final description in descriptions) ...[
+                            const SizedBox(height: 5),
+                            Text(description),
+                          ],
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () => unawaited(
+                              _loadSubscriptionPage(
+                                selector: rule.selector,
+                                title: rule.title,
+                                page: 1,
+                              ),
+                            ),
+                            child: const Text('查看订阅新闻'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _retry() => _initialized
+      ? _loadPage(page: _pageNumber, keyword: _activeKeyword)
+      : _initialize();
 
   Future<void> _openDetail(InfoNewsItem item) async {
     if (_isBusy) {
@@ -3279,116 +3952,309 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     final hasSearch = _activeKeyword.isNotEmpty;
 
     return ServiceFeatureFrame(
-      title: Text(hasSearch ? '公告搜索' : '校园公告'),
+      title: Text(switch (_view) {
+        _InfoNewsView.news => hasSearch ? '公告搜索' : '校园公告',
+        _InfoNewsView.favorites => '我的收藏新闻',
+        _InfoNewsView.subscriptions => '我的新闻订阅',
+        _InfoNewsView.subscriptionFeed => _subscriptionTitle ?? '订阅新闻',
+      }),
       content: SizedBox(
         width: 720,
         height: 560,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey<String>('info-news-search-field'),
-                    controller: _searchController,
-                    enabled: !_isBusy,
-                    decoration: const InputDecoration(
-                      labelText: '搜索公告',
-                      hintText: '输入标题或关键词',
+        child: _view == _InfoNewsView.news
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_gateway is InfoNewsPersonalRuntimeGateway) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const ValueKey<String>('info-open-favorites'),
+                          onPressed: _isBusy
+                              ? null
+                              : () => unawaited(
+                                  _loadPersonal(_InfoNewsView.favorites),
+                                ),
+                          icon: const Icon(Icons.star_outline_rounded),
+                          label: const Text('我的收藏'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey<String>(
+                            'info-open-subscriptions',
+                          ),
+                          onPressed: _isBusy
+                              ? null
+                              : () => unawaited(
+                                  _loadPersonal(_InfoNewsView.subscriptions),
+                                ),
+                          icon: const Icon(Icons.subscriptions_outlined),
+                          label: const Text('我的订阅'),
+                        ),
+                      ],
                     ),
-                    onSubmitted: (_) => unawaited(_submitSearch()),
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey<String>('info-news-search-field'),
+                          controller: _searchController,
+                          enabled: !_isBusy,
+                          decoration: const InputDecoration(
+                            labelText: '搜索公告',
+                            hintText: '输入标题或关键词',
+                          ),
+                          onSubmitted: (_) => unawaited(_submitSearch()),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FilledButton(
+                        onPressed: _isBusy
+                            ? null
+                            : () => unawaited(_submitSearch()),
+                        child: const Text('搜索'),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _isBusy ? null : () => unawaited(_submitSearch()),
-                  child: const Text('搜索'),
-                ),
-              ],
-            ),
-            if (page?.source == 'cache') ...[
-              const SizedBox(height: 10),
-              Text(
-                page?.status == 'stale' ? '公告列表：已验证缓存（实时服务暂时不可用）' : '公告列表：缓存数据',
-                key: const ValueKey<String>('info-news-cache-provenance'),
-              ),
-            ],
-            if (errorMessage case final message?) ...[
-              const SizedBox(height: 12),
-              Text(
-                message,
-                key: const ValueKey<String>('info-news-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            if (_isBusy && page != null) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(),
-            ],
-            const SizedBox(height: 12),
-            Expanded(
-              child: _isBusy && page == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : page == null
-                  ? Center(
-                      child: FilledButton.tonal(
-                        onPressed: () => unawaited(_retry()),
-                        child: const Text('重试'),
-                      ),
-                    )
-                  : page.items.isEmpty
-                  ? Center(
-                      child: Text(
-                        page.empty
-                            ? hasSearch
-                                  ? '没有匹配公告'
-                                  : '暂无公告'
-                            : '公告暂时无法显示，请刷新重试',
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: page.items.length,
-                      padding: const EdgeInsets.only(bottom: 4),
-                      separatorBuilder: (_, _) => const SizedBox(height: 9),
-                      itemBuilder: (_, index) {
-                        final item = page.items[index];
-                        return Opacity(
-                          opacity: _isBusy ? 0.6 : 1,
-                          child: IgnorePointer(
-                            ignoring: _isBusy,
-                            child: _WorkspaceNewsCard(
-                              item: item,
-                              onTap: () => unawaited(_openDetail(item)),
+                  if (_catalogBusy) ...[
+                    const SizedBox(height: 8),
+                    const Text('正在读取来源与栏目…'),
+                  ],
+                  if (_catalogError case final catalogError?) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            catalogError,
+                            key: const ValueKey<String>(
+                              'info-news-catalog-error',
+                            ),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
                             ),
                           ),
-                        );
-                      },
+                        ),
+                        TextButton(
+                          onPressed: _catalogBusy
+                              ? null
+                              : () => unawaited(_loadCatalog()),
+                          child: const Text('重试筛选'),
+                        ),
+                      ],
                     ),
-            ),
-          ],
-        ),
+                  ],
+                  if (_catalog case final catalog?) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButton<String>(
+                            key: const ValueKey<String>(
+                              'info-news-source-filter',
+                            ),
+                            value: _sourceId ?? '',
+                            isExpanded: true,
+                            hint: const Text('来源'),
+                            items: [
+                              const DropdownMenuItem(
+                                value: '',
+                                child: Text('全部来源'),
+                              ),
+                              for (final option in catalog.sources)
+                                DropdownMenuItem(
+                                  value: option.id,
+                                  child: Text(
+                                    option.label,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: _isBusy || hasSearch
+                                ? null
+                                : (id) => unawaited(
+                                    _applyFilter(
+                                      sourceId: id == null || id.isEmpty
+                                          ? null
+                                          : id,
+                                      channelId: _channelId,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        if (catalog.channels.isNotEmpty) ...[
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: DropdownButton<String>(
+                              key: const ValueKey<String>(
+                                'info-news-channel-filter',
+                              ),
+                              value: _channelId ?? '',
+                              isExpanded: true,
+                              hint: const Text('栏目'),
+                              items: [
+                                const DropdownMenuItem(
+                                  value: '',
+                                  child: Text('全部栏目'),
+                                ),
+                                for (final option in catalog.channels)
+                                  DropdownMenuItem(
+                                    value: option.id,
+                                    child: Text(
+                                      option.label,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: _isBusy || hasSearch
+                                  ? null
+                                  : (id) => unawaited(
+                                      _applyFilter(
+                                        sourceId: _sourceId,
+                                        channelId: id == null || id.isEmpty
+                                            ? null
+                                            : id,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                  if (page?.source == 'cache') ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      page?.status == 'stale'
+                          ? '公告列表：已验证缓存（实时服务暂时不可用）'
+                          : '公告列表：缓存数据',
+                      key: const ValueKey<String>('info-news-cache-provenance'),
+                    ),
+                  ],
+                  if (errorMessage case final message?) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      message,
+                      key: const ValueKey<String>('info-news-error'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  if (_isBusy && page != null) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(),
+                  ],
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: _isBusy && page == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : page == null
+                        ? Center(
+                            child: FilledButton.tonal(
+                              onPressed: () => unawaited(_retry()),
+                              child: const Text('重试'),
+                            ),
+                          )
+                        : page.items.isEmpty
+                        ? Center(
+                            child: Text(
+                              page.empty
+                                  ? hasSearch
+                                        ? '没有匹配公告'
+                                        : '暂无公告'
+                                  : '公告暂时无法显示，请刷新重试',
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: page.items.length,
+                            padding: const EdgeInsets.only(bottom: 4),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 9),
+                            itemBuilder: (_, index) {
+                              final item = page.items[index];
+                              return Opacity(
+                                opacity: _isBusy ? 0.6 : 1,
+                                child: IgnorePointer(
+                                  ignoring: _isBusy,
+                                  child: _WorkspaceNewsCard(
+                                    item: item,
+                                    onTap: () => unawaited(_openDetail(item)),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              )
+            : _buildPersonalContent(context),
       ),
       actions: [
-        if (isServiceSessionProblem(_errorMessage ?? ''))
+        if (isServiceSessionProblem(
+          _view == _InfoNewsView.news
+              ? (_errorMessage ?? _catalogError ?? '')
+              : (_personalError ?? ''),
+        ))
           TextButton(
             onPressed: _isBusy
                 ? null
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
-            child: const Text('重新建立会话'),
+            child: const Text('重试连接'),
           ),
-        if (hasSearch)
+        if (_view == _InfoNewsView.news && hasSearch)
           TextButton(
             onPressed: _isBusy ? null : () => unawaited(_clearSearch()),
             child: const Text('清除搜索'),
           ),
-        TextButton(
-          onPressed: _isBusy ? null : () => unawaited(_retry()),
-          child: const Text('刷新'),
-        ),
-        if (_pageNumber > 1)
+        if (_view == _InfoNewsView.news)
+          TextButton(
+            onPressed: _isBusy ? null : () => unawaited(_retry()),
+            child: const Text('刷新'),
+          )
+        else if (_view == _InfoNewsView.subscriptionFeed) ...[
+          TextButton(
+            onPressed: _isBusy || _subscriptionSelector == null
+                ? null
+                : () => unawaited(
+                    _loadSubscriptionPage(
+                      selector: _subscriptionSelector!,
+                      title: _subscriptionTitle ?? '',
+                      page: _subscriptionPageNumber,
+                    ),
+                  ),
+            child: const Text('刷新'),
+          ),
+          TextButton(
+            onPressed: _isBusy
+                ? null
+                : () => setState(() {
+                    _view = _InfoNewsView.subscriptions;
+                    _personalError = null;
+                  }),
+            child: const Text('返回订阅'),
+          ),
+        ] else ...[
+          TextButton(
+            onPressed: _isBusy ? null : () => unawaited(_loadPersonal(_view)),
+            child: const Text('刷新'),
+          ),
+          TextButton(
+            onPressed: _isBusy
+                ? null
+                : () => setState(() {
+                    _view = _InfoNewsView.news;
+                    _personalError = null;
+                  }),
+            child: const Text('返回公告'),
+          ),
+        ],
+        if (_view == _InfoNewsView.news && _pageNumber > 1)
           TextButton(
             onPressed: _isBusy
                 ? null
@@ -3397,12 +4263,42 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                   ),
             child: const Text('上一页'),
           ),
-        if (_canLoadNextPage)
+        if (_view == _InfoNewsView.news && _canLoadNextPage)
           TextButton(
             onPressed: _isBusy
                 ? null
                 : () => unawaited(
                     _loadPage(page: _pageNumber + 1, keyword: _activeKeyword),
+                  ),
+            child: const Text('下一页'),
+          ),
+        if (_view == _InfoNewsView.subscriptionFeed &&
+            _subscriptionPageNumber > 1)
+          TextButton(
+            onPressed: _isBusy || _subscriptionSelector == null
+                ? null
+                : () => unawaited(
+                    _loadSubscriptionPage(
+                      selector: _subscriptionSelector!,
+                      title: _subscriptionTitle ?? '',
+                      page: _subscriptionPageNumber - 1,
+                    ),
+                  ),
+            child: const Text('上一页'),
+          ),
+        if (_view == _InfoNewsView.subscriptionFeed &&
+            _subscriptionPage != null &&
+            _subscriptionPage!.items.isNotEmpty &&
+            _subscriptionPageNumber < 100)
+          TextButton(
+            onPressed: _isBusy || _subscriptionSelector == null
+                ? null
+                : () => unawaited(
+                    _loadSubscriptionPage(
+                      selector: _subscriptionSelector!,
+                      title: _subscriptionTitle ?? '',
+                      page: _subscriptionPageNumber + 1,
+                    ),
                   ),
             child: const Text('下一页'),
           ),
@@ -3486,268 +4382,6 @@ class _LibraryAreaChoice {
 
   final LibraryArea area;
   final String label;
-}
-
-class _UseregLoginDialog extends ConsumerStatefulWidget {
-  const _UseregLoginDialog({required this.initialUsername});
-
-  final String initialUsername;
-
-  @override
-  ConsumerState<_UseregLoginDialog> createState() => _UseregLoginDialogState();
-}
-
-class _UseregLoginDialogState extends ConsumerState<_UseregLoginDialog> {
-  late final TextEditingController _usernameController;
-  late final TextEditingController _passwordController;
-  late final TextEditingController _verifyCodeController;
-  late final TextEditingController _smsCodeController;
-
-  UseregCaptcha? _captcha;
-  String? _errorMessage;
-  bool _isBusy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _usernameController = TextEditingController(text: widget.initialUsername);
-    _passwordController = TextEditingController();
-    _verifyCodeController = TextEditingController();
-    _smsCodeController = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _usernameController.dispose();
-    _passwordController.dispose();
-    _verifyCodeController.dispose();
-    _smsCodeController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _startLogin() async {
-    final username = _usernameController.text.trim();
-    final password = _passwordController.text;
-    if (username.isEmpty) {
-      setState(() => _errorMessage = '请输入网络自助账号');
-      return;
-    }
-    if (password.isEmpty) {
-      setState(() => _errorMessage = '请输入网络自助密码');
-      return;
-    }
-
-    setState(() {
-      _isBusy = true;
-      _errorMessage = null;
-    });
-    try {
-      final captcha = await ref
-          .read(campusAuthProvider.notifier)
-          .startUseregLogin(username: username, password: password);
-      if (mounted) {
-        setState(() => _captcha = captcha);
-      }
-    } on Object catch (error) {
-      ref.invalidate(serviceCatalogRepositoryProvider);
-      if (mounted) {
-        setState(() => _errorMessage = runtimeErrorMessage(error));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isBusy = false);
-      }
-    }
-  }
-
-  Future<void> _refreshCaptcha() async {
-    if (_captcha == null) {
-      await _startLogin();
-      return;
-    }
-    setState(() {
-      _isBusy = true;
-      _errorMessage = null;
-    });
-    try {
-      final captcha = await ref
-          .read(campusAuthProvider.notifier)
-          .refreshUseregCaptcha();
-      if (mounted) {
-        setState(() => _captcha = captcha);
-      }
-    } on Object catch (error) {
-      ref.invalidate(serviceCatalogRepositoryProvider);
-      if (mounted) {
-        setState(() => _errorMessage = runtimeErrorMessage(error));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isBusy = false);
-      }
-    }
-  }
-
-  Future<void> _completeLogin() async {
-    if (_captcha == null) {
-      setState(() => _errorMessage = '请先获取验证码');
-      return;
-    }
-    final verifyCode = _verifyCodeController.text.trim();
-    if (verifyCode.isEmpty) {
-      setState(() => _errorMessage = '请输入网络自助验证码');
-      return;
-    }
-
-    setState(() {
-      _isBusy = true;
-      _errorMessage = null;
-    });
-    try {
-      final status = await ref
-          .read(campusAuthProvider.notifier)
-          .completeUseregLogin(
-            verifyCode: verifyCode,
-            smsCode: _smsCodeController.text,
-          );
-      if (!mounted) {
-        return;
-      }
-      if (status.error case final error? when _trimmedText(error).isNotEmpty) {
-        ref.invalidate(serviceCatalogRepositoryProvider);
-        setState(() => _errorMessage = runtimeErrorMessage(error));
-        return;
-      }
-      // This DTO reports the primary identity state.  USEREG owns an
-      // independent session, so its service proof is checked by the parent
-      // after this dialog closes instead of requiring primary identity to be
-      // authenticated.
-      Navigator.of(context).pop(status);
-    } on Object catch (error) {
-      ref.invalidate(serviceCatalogRepositoryProvider);
-      if (mounted) {
-        setState(() => _errorMessage = runtimeErrorMessage(error));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isBusy = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasCaptcha = _captcha != null;
-    return ServiceFeatureFrame(
-      title: const Text('登录网络自助'),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('账号默认使用当前统一认证用户名，也可以修改。'),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _usernameController,
-                enabled: !_isBusy,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: '网络自助账号'),
-                onChanged: (_) {
-                  if (_captcha != null) {
-                    setState(() => _captcha = null);
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _passwordController,
-                enabled: !_isBusy,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: '网络自助密码'),
-                onChanged: (_) {
-                  if (_captcha != null) {
-                    setState(() => _captcha = null);
-                  }
-                },
-                onSubmitted: _isBusy ? null : (_) => _startLogin(),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: hasCaptcha
-                        ? DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border.all(
-                                color: theme.colorScheme.outlineVariant,
-                              ),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: SizedBox(
-                              height: 72,
-                              child: Image.memory(
-                                _captcha!.bytes,
-                                fit: BoxFit.contain,
-                                gaplessPlayback: true,
-                                errorBuilder: (_, _, _) =>
-                                    const Center(child: Text('验证码图片无法显示')),
-                              ),
-                            ),
-                          )
-                        : const Text('先填写账号和密码，再获取验证码图片'),
-                  ),
-                  const SizedBox(width: 12),
-                  TextButton.icon(
-                    onPressed: _isBusy ? null : _refreshCaptcha,
-                    icon: const Icon(Icons.refresh),
-                    label: Text(hasCaptcha ? '刷新' : '获取验证码'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _verifyCodeController,
-                enabled: !_isBusy && hasCaptcha,
-                decoration: const InputDecoration(labelText: '图片验证码'),
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _smsCodeController,
-                enabled: !_isBusy && hasCaptcha,
-                decoration: const InputDecoration(labelText: '短信验证码（可选）'),
-                keyboardType: TextInputType.number,
-                onSubmitted: _isBusy ? null : (_) => _completeLogin(),
-              ),
-              if (_errorMessage case final message?) ...[
-                const SizedBox(height: 12),
-                Text(message, style: TextStyle(color: theme.colorScheme.error)),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _isBusy ? null : () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: _isBusy || !hasCaptcha ? null : _completeLogin,
-          child: _isBusy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('登录'),
-        ),
-      ],
-    );
-  }
 }
 
 /// Queries the real classroom directory first and then uses only the returned
@@ -4080,7 +4714,9 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
               if (_stateResponseReceived && result != null)
                 Expanded(child: _stateContent(result))
               else if (_errorMessage == null)
-                const Expanded(child: Center(child: Text('正在读取教室状态…')))
+                const Expanded(
+                  child: ServiceActionLoadingView(message: '正在读取教室状态'),
+                )
               else
                 Expanded(
                   child: ServiceActionErrorView(
@@ -4103,7 +4739,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
-            child: const Text('重新建立会话'),
+            child: const Text('重试连接'),
           ),
         FilledButton(
           onPressed: _isBusy || _selectedBuilding == null ? null : _loadState,

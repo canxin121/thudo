@@ -56,6 +56,12 @@ class TodoItem {
 class OverviewData {
   const OverviewData({
     this.isLoading = false,
+    this.isRefreshing = false,
+    this.refreshError,
+    this.generatedAt,
+    this.date,
+    this.pendingTodoCount,
+    this.nextSchedule,
     this.greeting = '早上好，同学',
     this.semesterLabel = '校园生活 · 今日',
     this.source = OverviewSource.unknown,
@@ -68,6 +74,12 @@ class OverviewData {
   const OverviewData.loading() : this(isLoading: true);
 
   final bool isLoading;
+  final bool isRefreshing;
+  final String? refreshError;
+  final DateTime? generatedAt;
+  final String? date;
+  final int? pendingTodoCount;
+  final Course? nextSchedule;
   final String greeting;
   final String semesterLabel;
   final OverviewSource source;
@@ -75,4 +87,22 @@ class OverviewData {
   final List<Course> courses;
   final List<TodoItem> todos;
   final OverviewSectionErrors sectionErrors;
+
+  OverviewData withRefresh({required bool refreshing, String? error}) =>
+      OverviewData(
+        isLoading: isLoading,
+        isRefreshing: refreshing,
+        refreshError: error,
+        generatedAt: generatedAt,
+        date: date,
+        pendingTodoCount: pendingTodoCount,
+        nextSchedule: nextSchedule,
+        greeting: greeting,
+        semesterLabel: semesterLabel,
+        source: source,
+        freshness: freshness,
+        courses: courses,
+        todos: todos,
+        sectionErrors: sectionErrors,
+      );
 }

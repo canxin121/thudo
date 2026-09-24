@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:thyou/features/overview/overview_data.dart';
 import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'campus_clock.dart';
 
 typedef CampusOverviewLoader =
     Future<campus_api.CampusOverviewFacadeDto> Function({required String date});
@@ -26,9 +27,37 @@ enum OverviewRepositoryFailure {
 }
 
 class OverviewRepository {
-  const OverviewRepository({this.loader});
+  const OverviewRepository({
+    this.loader,
+    this.peekLoader,
+    this.refreshLoader,
+    this.clock,
+  });
 
   final CampusOverviewLoader? loader;
+  final Future<campus_api.CampusOverviewFacadeDto?> Function({
+    required String date,
+  })?
+  peekLoader;
+  final CampusOverviewLoader? refreshLoader;
+  final DateTime Function()? clock;
+
+  DateTime get _now => clock?.call() ?? DateTime.now();
+
+  Future<OverviewData?> loadCached() async {
+    final peek = peekLoader;
+    if (peek == null) return null;
+    final date = campusDate(_now);
+    final payload = await peek(date: date);
+    return payload == null ? null : _mapPayload(payload, date);
+  }
+
+  Future<OverviewData> refresh() async {
+    final refresh = refreshLoader;
+    if (refresh == null) return load();
+    final date = campusDate(_now);
+    return _mapPayload(await refresh(date: date), date);
+  }
 
   Future<OverviewData> load() async {
     final loadPayload = loader;
@@ -37,8 +66,15 @@ class OverviewRepository {
         OverviewRepositoryFailure.loaderNotConfigured,
       );
     }
-    final requestedDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final requestedDate = campusDate(_now);
     final payload = await loadPayload(date: requestedDate);
+    return _mapPayload(payload, requestedDate);
+  }
+
+  OverviewData _mapPayload(
+    campus_api.CampusOverviewFacadeDto payload,
+    String requestedDate,
+  ) {
     try {
       return _fromFacade(payload, requestedDate: requestedDate);
     } on OverviewRepositoryException {
@@ -264,14 +300,7 @@ class OverviewRepository {
 
   bool _isTimestamp(String value) => _parseTimestamp(value) != null;
 
-  DateTime? _parseTimestamp(String value) {
-    final trimmed = value.trim();
-    if (!trimmed.contains('T') ||
-        !RegExp(r'(?:Z|[+-]\d{2}:?\d{2})$').hasMatch(trimmed)) {
-      return null;
-    }
-    return DateTime.tryParse(trimmed);
-  }
+  DateTime? _parseTimestamp(String value) => parseCampusInstant(value);
 
   OverviewData _fromRust(
     campus_api.CampusOverviewDto payload, {
@@ -288,7 +317,18 @@ class OverviewRepository {
         .toList(growable: false);
     final semester = payload.semester;
     return OverviewData(
-      greeting: '早上好，同学',
+      greeting: switch (campusWallTime(_now).hour) {
+        < 6 => '夜深了，同学',
+        < 12 => '早上好，同学',
+        < 18 => '下午好，同学',
+        _ => '晚上好，同学',
+      },
+      generatedAt: DateTime.parse(payload.generatedAt),
+      date: payload.date,
+      pendingTodoCount: payload.pendingTodoCount,
+      nextSchedule: payload.nextSchedule == null
+          ? null
+          : _courseFromSchedule(payload.nextSchedule!),
       semesterLabel: semester == null ? '校园生活 · 今日' : _semesterLabel(semester),
       source: source,
       freshness: freshness,
@@ -318,17 +358,19 @@ class OverviewRepository {
   }
 
   Course _courseFromSchedule(campus_api.CampusScheduleDto item) {
-    final start = DateTime.parse(item.startsAt).toLocal();
+    final start = campusWallTime(DateTime.parse(item.startsAt));
     final end = item.endsAt == null
-        ? start.add(const Duration(minutes: 95))
-        : DateTime.parse(item.endsAt!).toLocal();
+        ? null
+        : campusWallTime(DateTime.parse(item.endsAt!));
     return Course(
       startTime: DateFormat('HH:mm').format(start),
-      endTime: DateFormat('HH:mm').format(end),
+      endTime: end == null
+          ? '待确认'
+          : '${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${DateFormat('HH:mm').format(end)}',
       title: item.title,
       location: item.location ?? '待确认地点',
       accent: _courseAccent(item.title),
-      isCurrent: _isCurrent(start, end),
+      isCurrent: end != null && _isCurrent(start, end),
     );
   }
 
@@ -338,13 +380,13 @@ class OverviewRepository {
       title: item.title,
       dueLabel: dueAt == null
           ? '未设置截止时间'
-          : DateFormat('今天 HH:mm').format(DateTime.parse(dueAt).toLocal()),
+          : campusDeadlineLabel(DateTime.parse(dueAt), _now),
       isCompleted: item.status == 'completed' || item.status == 'archived',
     );
   }
 
   bool _isCurrent(DateTime start, DateTime end) {
-    final now = DateTime.now();
+    final now = campusWallTime(_now);
     return !now.isBefore(start) && now.isBefore(end);
   }
 

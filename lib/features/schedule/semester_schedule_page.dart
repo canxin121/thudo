@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:thyou/core/core.dart';
+import 'package:thyou/data/campus_clock.dart';
 import 'package:thyou/data/campus_runtime.dart';
 import 'package:thyou/data/registrar_repository.dart';
 import 'package:thyou/data/semester_schedule_repository.dart';
@@ -196,7 +197,7 @@ class _ScheduleError extends StatelessWidget {
                     if (needsSession && onSessionExpired != null)
                       FilledButton(
                         onPressed: onSessionExpired,
-                        child: const Text('重新建立会话'),
+                        child: const Text('重试连接'),
                       ),
                   ],
                 ),
@@ -692,7 +693,7 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
     _lastDayRevealKey = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_bodyHorizontalController.hasClients) return;
-      final today = DateTime.now();
+      final today = campusWallTime(DateTime.now());
       final todayIndex = widget.days.indexWhere(
         (day) => DateUtils.isSameDay(day, today),
       );
@@ -724,32 +725,30 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
 
   @override
   Widget build(BuildContext context) {
-    final layout = buildScheduleBoardLayout();
     final timedEvents = widget.events.where((event) => !event.allDay).toList();
     final allDayEvents = widget.events.where((event) => event.allDay).toList();
+    final hasEarly = timedEvents.any((event) {
+      final start = campusWallDateTime(event.startsAt);
+      final end = event.endsAt == null
+          ? null
+          : campusWallDateTime(event.endsAt!);
+      return start != null &&
+          end != null &&
+          (start.hour < 7 || !DateUtils.isSameDay(start, end));
+    });
+    final layout = buildScheduleBoardLayout(firstMinute: hasEarly ? 0 : 420);
     final grouped = <int, List<campus_api.CampusScheduleDto>>{
-      for (var index = 0; index < widget.days.length; index++)
-        index: <campus_api.CampusScheduleDto>[],
+      for (var i = 0; i < widget.days.length; i++)
+        i: timedEvents
+            .where((event) => scheduleEventOverlapsDay(event, widget.days[i]))
+            .toList(),
     };
-    for (final event in timedEvents) {
-      final date = campusWallDate(event.startsAt);
-      if (date == null) continue;
-      final index = date.difference(widget.days.first).inDays;
-      if (index >= 0 && index < widget.days.length) grouped[index]!.add(event);
-    }
-
     final allDayGrouped = <int, List<campus_api.CampusScheduleDto>>{
-      for (var index = 0; index < widget.days.length; index++)
-        index: <campus_api.CampusScheduleDto>[],
+      for (var i = 0; i < widget.days.length; i++)
+        i: allDayEvents
+            .where((event) => scheduleEventOverlapsDay(event, widget.days[i]))
+            .toList(),
     };
-    for (final event in allDayEvents) {
-      final date = campusWallDate(event.startsAt);
-      if (date == null) continue;
-      final index = date.difference(widget.days.first).inDays;
-      if (index >= 0 && index < widget.days.length) {
-        allDayGrouped[index]!.add(event);
-      }
-    }
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -774,7 +773,11 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
         final bodyWidth = dayWidth * widget.days.length;
         final dayLayouts = <List<PlacedScheduleEvent>>[
           for (var index = 0; index < widget.days.length; index++)
-            placeScheduleEvents(layout, grouped[index]!),
+            placeScheduleEvents(
+              layout,
+              grouped[index]!,
+              day: widget.days[index],
+            ),
         ];
         final hasAllDay = allDayEvents.isNotEmpty;
 
@@ -1011,7 +1014,8 @@ class _DayHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isToday = active && DateUtils.isSameDay(DateTime.now(), day);
+    final isToday =
+        active && DateUtils.isSameDay(campusWallTime(DateTime.now()), day);
     final foreground = !active
         ? scheme.onSurfaceVariant.withValues(alpha: 0.45)
         : isToday
@@ -1242,9 +1246,9 @@ class _ScheduleGridBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final todayIndex = days.indexWhere(
-      (day) => DateUtils.isSameDay(day, DateTime.now()),
+      (day) => DateUtils.isSameDay(day, campusWallTime(DateTime.now())),
     );
-    final now = DateTime.now();
+    final now = campusWallTime(DateTime.now());
     final currentMinute = now.hour * 60 + now.minute;
     final todayIsInSemester =
         todayIndex >= 0 &&
@@ -1361,14 +1365,9 @@ class _ScheduleGridBody extends StatelessWidget {
     final end = event.endsAt == null ? null : campusWallDateTime(event.endsAt!);
     if (day == null || start == null || end == null) return 0;
 
-    final today = DateTime(now.year, now.month, now.day);
-    if (day.isBefore(today)) return 1;
-    if (day.isAfter(today)) return 0;
-
-    final startMinute = start.hour * 60 + start.minute;
-    final endMinute = math.max(startMinute + 1, end.hour * 60 + end.minute);
-    final currentMinute = now.hour * 60 + now.minute;
-    return ((currentMinute - startMinute) / (endMinute - startMinute))
+    final duration = end.difference(start).inMicroseconds;
+    if (duration <= 0) return 0;
+    return (now.difference(start).inMicroseconds / duration)
         .clamp(0.0, 1.0)
         .toDouble();
   }
@@ -1488,7 +1487,7 @@ class _CourseBlock extends StatelessWidget {
     final timeLabel = start == null
         ? null
         : '${_formatMinute(start.hour * 60 + start.minute)}'
-              '${end == null ? '' : '–${_formatMinute(end.hour * 60 + end.minute)}'}';
+              '${end == null ? '' : '–${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${_formatMinute(end.hour * 60 + end.minute)}'}';
     final location = event.location?.trim();
     final label = [
       event.title,
@@ -1697,7 +1696,7 @@ Future<void> _showEventDetails(
                   text:
                       '${_weekdays[day.weekday - 1]} ${day.month}/${day.day}'
                       '${start == null ? '' : ' · ${_formatMinute(start.hour * 60 + start.minute)}'}'
-                      '${end == null ? '' : '–${_formatMinute(end.hour * 60 + end.minute)}'}',
+                      '${end == null ? '' : '–${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${_formatMinute(end.hour * 60 + end.minute)}'}',
                 ),
               if (event.location?.trim().isNotEmpty == true)
                 _DetailLine(
@@ -1760,8 +1759,15 @@ List<campus_api.CampusScheduleDto> _eventsForWeek(
 ) {
   return events
       .where((event) {
-        final day = campusWallDate(event.startsAt);
-        return day != null && !day.isBefore(first) && !day.isAfter(last);
+        final start = campusWallDateTime(event.startsAt);
+        final end = event.endsAt == null
+            ? null
+            : campusWallDateTime(event.endsAt!);
+        return start != null &&
+            end != null &&
+            end.isAfter(start) &&
+            start.isBefore(last.add(const Duration(days: 1))) &&
+            end.isAfter(first);
       })
       .toList(growable: false);
 }

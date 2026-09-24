@@ -316,10 +316,7 @@ void main() {
       );
       expect(registrarVerifiedCapabilityKeys, isNot(contains('read_courses')));
       expect(RegistrarCapability.schedule.isVerifiedRead, isTrue);
-      expect(
-        RegistrarCapability.graduateExams.unavailableReason,
-        contains('研究生考试安排暂未开放'),
-      );
+      expect(RegistrarCapability.graduateExams.unavailableReason, isEmpty);
       expect(RegistrarCapability.schedule.unavailableReason, contains('已同步'));
     },
   );

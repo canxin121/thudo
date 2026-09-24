@@ -1,19 +1,31 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:thyou/src/rust/campus_card_read.dart' as card_api;
 import 'package:thyou/src/rust/library_read.dart' as library_api;
 import 'package:thyou/src/rust/api/academic.dart' as academic_api;
 import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:thyou/src/rust/api/experience.dart' as experience_api;
 import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thyou/src/rust/api/service_catalog.dart' as service_catalog_api;
+import 'package:thyou/src/rust/api/thos.dart' as thos_api;
 
 import 'registrar_repository.dart' as registrar;
 import 'runtime_lifecycle.dart';
+import 'experience_preferences.dart';
 export 'runtime_lifecycle.dart' show CampusRuntimeStatusSource;
 
 typedef CampusRuntimeStatus = runtime_api.CampusRuntimeStatusDto;
 typedef CampusOverviewFacade = campus_api.CampusOverviewFacadeDto;
+typedef ThosPending = thos_api.ThosPendingDto;
+typedef ThosTask = thos_api.ThosTaskDto;
+typedef ThosTaskList = thos_api.ThosTaskListDto;
+typedef ThosPhaseSteps = thos_api.ThosPhaseStepsDto;
+typedef ThosPhaseStep = thos_api.ThosPhaseStepDto;
+typedef ThosPhaseStepItem = thos_api.ThosPhaseStepItemDto;
+typedef ThosServices = thos_api.ThosServicesDto;
+typedef ThosService = thos_api.ThosServiceDto;
 typedef CampusSemesterSchedule = campus_api.CampusSemesterScheduleDto;
 typedef CampusGrade = academic_api.CampusGradeDto;
 typedef CampusGradeReport = academic_api.CampusGradeReportDto;
@@ -23,10 +35,29 @@ typedef InfoNewsPage = runtime_api.InfoNewsPageDto;
 typedef InfoNewsItem = runtime_api.InfoNewsItemDto;
 typedef InfoNewsDetail = runtime_api.InfoNewsDetailDto;
 typedef InfoNewsDetailResult = runtime_api.InfoNewsDetailResultDto;
+typedef InfoNewsCatalog = runtime_api.InfoNewsCatalogDto;
+typedef InfoNewsFilter = runtime_api.InfoNewsFilterDto;
+typedef InfoNewsFavorites = runtime_api.InfoNewsFavoritesDto;
+typedef InfoNewsSubscriptions = runtime_api.InfoNewsSubscriptionsDto;
+typedef InfoNewsSubscription = runtime_api.InfoNewsSubscriptionDto;
 typedef LearnCourse = runtime_api.LearnCourseDto;
 typedef LearnCourseList = runtime_api.LearnCourseListDto;
+typedef LearnTermCalendar = runtime_api.LearnTermCalendarDto;
+typedef LearnTerm = runtime_api.LearnTermDto;
+typedef SchoolCalendar = runtime_api.SchoolCalendarDto;
 typedef LearnAnnouncement = runtime_api.LearnAnnouncementDto;
 typedef LearnAnnouncementList = runtime_api.LearnAnnouncementListDto;
+typedef LearnFile = runtime_api.LearnFileDto;
+typedef LearnFileList = runtime_api.LearnFileListDto;
+typedef LearnFileCategory = runtime_api.LearnFileCategoryDto;
+typedef LearnFileCategoryList = runtime_api.LearnFileCategoryListDto;
+typedef LearnFileDownload = runtime_api.LearnFileDownloadDto;
+typedef LearnDiscussion = runtime_api.LearnDiscussionDto;
+typedef LearnDiscussionList = runtime_api.LearnDiscussionListDto;
+typedef LearnHomework = runtime_api.LearnHomeworkDto;
+typedef LearnHomeworkList = runtime_api.LearnHomeworkListDto;
+typedef LearnHomeworkDetail = runtime_api.LearnHomeworkDetailDto;
+typedef LearnHomeworkAttachment = runtime_api.LearnHomeworkAttachmentDto;
 typedef ClassroomBuilding = runtime_api.ClassroomBuildingDto;
 typedef ClassroomState = runtime_api.ClassroomStateDto;
 typedef ClassroomStateResult = runtime_api.ClassroomStateResultDto;
@@ -114,23 +145,7 @@ InfoNewsPage validateInfoNewsPage(InfoNewsPage value) {
   if (feed.isEmpty || !_isSafeRuntimeText(feed)) {
     throw StateError('INFO 新闻列表来源未确认，请稍后重试');
   }
-  if (value.items.any(
-        (item) =>
-            item.id.trim().isEmpty ||
-            item.title.trim().isEmpty ||
-            item.link.trim().isEmpty ||
-            item.publishedAt.trim().isEmpty ||
-            item.source.trim().isEmpty ||
-            item.channel.trim().isEmpty ||
-            !_isSafeRuntimeText(item.id) ||
-            !_isSafeRuntimeText(item.title) ||
-            !_isSafeRuntimeText(item.link) ||
-            !_isSafeRuntimeText(item.publishedAt) ||
-            !_isSafeRuntimeText(item.source) ||
-            !_isSafeRuntimeText(item.channel),
-      ) ||
-      value.items.map((item) => item.id).toSet().length != value.items.length ||
-      value.items.isEmpty != value.empty) {
+  if (!_validInfoNewsItems(value.items, value.empty)) {
     throw StateError('INFO 新闻列表响应未确认，请稍后重试');
   }
   if (!hasProvenance) {
@@ -138,7 +153,7 @@ InfoNewsPage validateInfoNewsPage(InfoNewsPage value) {
   }
   const sources = {'live', 'cache'};
   const statuses = {'ready', 'stale'};
-  if (!{'list', 'search'}.contains(feed) ||
+  if (!{'list', 'search', 'subscription'}.contains(feed) ||
       source == null ||
       status == null ||
       generatedAt == null ||
@@ -152,6 +167,94 @@ InfoNewsPage validateInfoNewsPage(InfoNewsPage value) {
       (source == 'live' && error != null) ||
       (error != null && (error.isEmpty || !_isSafeRuntimeText(error)))) {
     throw StateError('INFO 新闻列表来源未确认，请稍后重试');
+  }
+  return value;
+}
+
+bool _validInfoNewsItems(List<InfoNewsItem> items, bool empty) =>
+    items.length <= 5000 &&
+    !items.any(
+      (item) =>
+          item.id.trim().isEmpty ||
+          item.title.trim().isEmpty ||
+          item.link.trim().isEmpty ||
+          item.publishedAt.trim().isEmpty ||
+          item.source.trim().isEmpty ||
+          item.channel.trim().isEmpty ||
+          !_isSafeRuntimeText(item.id) ||
+          !_isSafeRuntimeText(item.title) ||
+          !_isSafeRuntimeText(item.link) ||
+          !_isSafeRuntimeText(item.publishedAt) ||
+          !_isSafeRuntimeText(item.source) ||
+          !_isSafeRuntimeText(item.channel),
+    ) &&
+    items.map((item) => item.id).toSet().length == items.length &&
+    items.isEmpty == empty;
+
+InfoNewsFavorites validateInfoNewsFavorites(InfoNewsFavorites value) {
+  if (value.source != 'live' ||
+      value.status != 'ready' ||
+      !_isTimestamp(value.generatedAt) ||
+      !_validInfoNewsItems(value.items, value.empty) ||
+      value.items.any((item) => !item.favorited)) {
+    throw StateError('INFO 收藏新闻数据未确认，请稍后重试');
+  }
+  return value;
+}
+
+InfoNewsSubscriptions validateInfoNewsSubscriptions(
+  InfoNewsSubscriptions value,
+) {
+  bool safe(String text, {bool empty = false}) =>
+      (empty || text.trim().isNotEmpty) &&
+      text.length <= 512 &&
+      !text.contains(RegExp(r'[<>]')) &&
+      _isSafeRuntimeText(text);
+  if (value.source != 'live' ||
+      value.status != 'ready' ||
+      !_isTimestamp(value.generatedAt) ||
+      value.rules.length > 1000 ||
+      value.rules.any(
+        (rule) =>
+            !safe(rule.title) ||
+            !RegExp(r'^[0-9a-f]{32}$').hasMatch(rule.selector) ||
+            !safe(rule.keyword, empty: true) ||
+            rule.sources.length > 100 ||
+            rule.channels.length > 100 ||
+            rule.sources.any((source) => !safe(source)) ||
+            rule.channels.any((channel) => !safe(channel)),
+      )) {
+    throw StateError('INFO 新闻订阅数据未确认，请稍后重试');
+  }
+  return value;
+}
+
+InfoNewsCatalog validateInfoNewsCatalog(InfoNewsCatalog value) {
+  bool safe(String text) =>
+      text.trim().isNotEmpty && _isSafeRuntimeText(text) && text.length <= 256;
+  bool validOptions(List<InfoNewsFilter> options) =>
+      options.length <= 1000 &&
+      options.map((option) => option.id).toSet().length == options.length &&
+      options.every(
+        (option) =>
+            safe(option.id) &&
+            safe(option.label) &&
+            option.id.length <= 128 &&
+            !option.id.contains(RegExp(r'[\s/\\?#&=]')),
+      );
+  final channelError = value.channelError?.trim();
+  if (value.source != 'live' ||
+      !{'ready', 'partial'}.contains(value.status) ||
+      !_isTimestamp(value.generatedAt) ||
+      !validOptions(value.sources) ||
+      !validOptions(value.channels) ||
+      (value.status == 'ready' && channelError != null) ||
+      (value.status == 'partial' &&
+          (value.sources.isEmpty ||
+              channelError == null ||
+              channelError.isEmpty ||
+              !_isSafeRuntimeText(channelError)))) {
+    throw StateError('INFO 新闻来源与栏目数据格式未确认，请稍后重试');
   }
   return value;
 }
@@ -172,8 +275,10 @@ InfoNewsDetailResult validateInfoNewsDetailResult(
   final source = value.source.trim();
   final status = value.status.trim();
   final error = value.error?.trim();
+  // Rust's pinned legacy article policies allow no title; the page uses the
+  // already-verified list title. Non-empty content and provenance are still
+  // required, and no title/content is invented at this boundary.
   if (id.isEmpty ||
-      title.isEmpty ||
       !sources.contains(source) ||
       !statuses.contains(status) ||
       !_isTimestamp(value.generatedAt) ||
@@ -261,6 +366,65 @@ LearnCourseList validateLearnCourseList(LearnCourseList value) {
     error: error,
     courses: courses,
   );
+}
+
+/// The dates and teaching-week calculation come from Rust. Flutter checks
+/// only the finite bridge shape before showing a claimed live term timeline.
+LearnTermCalendar validateLearnTermCalendar(LearnTermCalendar value) {
+  final day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+  bool validDay(String text) {
+    final parsed = DateTime.tryParse(text);
+    return day.hasMatch(text) &&
+        parsed != null &&
+        parsed.toIso8601String().startsWith(text);
+  }
+
+  bool validTerm(LearnTerm term) =>
+      RegExp(r'^\d{4}-\d{4}-[123]$').hasMatch(term.id) &&
+      term.label.trim().isNotEmpty &&
+      _isSafeRuntimeText(term.label) &&
+      validDay(term.startDate) &&
+      validDay(term.endDate) &&
+      validDay(term.firstDay) &&
+      term.weekCount >= 1 &&
+      term.weekCount <= 80 &&
+      DateTime.parse(
+        term.startDate,
+      ).isBefore(DateTime.parse(term.endDate).add(const Duration(days: 1))) &&
+      !DateTime.parse(term.firstDay).isAfter(DateTime.parse(term.endDate));
+  final ids = [value.current.id, ...value.upcoming.map((term) => term.id)];
+  if (value.source != 'live' ||
+      value.status != 'ready' ||
+      !_isTimestamp(value.generatedAt) ||
+      !validTerm(value.current) ||
+      value.upcoming.length > 8 ||
+      !value.upcoming.every(validTerm) ||
+      ids.toSet().length != ids.length) {
+    throw StateError('网络学堂学期日历数据未确认，请稍后重试');
+  }
+  return value;
+}
+
+SchoolCalendar validateSchoolCalendar(SchoolCalendar value) {
+  final bytes = value.imageBytes;
+  if (value.source != 'live' ||
+      value.status != 'ready' ||
+      !_isTimestamp(value.generatedAt) ||
+      value.latestYear < 2000 ||
+      value.latestYear > 2100 ||
+      value.year < 2000 ||
+      value.year > value.latestYear ||
+      !const {'spring', 'autumn'}.contains(value.semester) ||
+      !const {'zh', 'en'}.contains(value.language) ||
+      bytes.length < 4 ||
+      bytes.length > 12 * 1024 * 1024 ||
+      bytes[0] != 0xff ||
+      bytes[1] != 0xd8 ||
+      bytes[bytes.length - 2] != 0xff ||
+      bytes[bytes.length - 1] != 0xd9) {
+    throw StateError('学校校历图片数据未确认，请稍后重试');
+  }
+  return value;
 }
 
 /// Compatibility adapter for small test/fallback gateways that predate the
@@ -379,6 +543,190 @@ LearnAnnouncementList validateLearnAnnouncementList(
   );
 }
 
+LearnFileList validateLearnFileList(
+  LearnFileList value, {
+  required String courseId,
+}) {
+  final ids = <String>{};
+  if (courseId.trim().isEmpty ||
+      value.courseId != courseId ||
+      !_isSafeRuntimeText(value.courseId) ||
+      value.source != 'live' ||
+      value.status != (value.complete ? 'ready' : 'partial') ||
+      value.complete != (value.error == null) ||
+      (!value.complete && value.files.length != 200) ||
+      (value.error != null &&
+          (value.error!.trim().isEmpty || !_isSafeRuntimeText(value.error!))) ||
+      !_isTimestamp(value.generatedAt) ||
+      value.files.length > 200 ||
+      value.files.any(
+        (file) =>
+            file.id.trim().isEmpty ||
+            !ids.add(file.id) ||
+            file.title.trim().isEmpty ||
+            !_isSafeRuntimeText(file.id) ||
+            !_isSafeRuntimeText(file.title) ||
+            file.suggestedFilename.trim().isEmpty ||
+            file.suggestedFilename.length > 255 ||
+            file.suggestedFilename == '.' ||
+            file.suggestedFilename == '..' ||
+            file.suggestedFilename.contains(RegExp(r'[/\\]')) ||
+            !_isSafeRuntimeText(file.suggestedFilename) ||
+            (file.categorySelector != null &&
+                (file.categorySelector!.trim().isEmpty ||
+                    !_isSafeRuntimeText(file.categorySelector!))) ||
+            ![
+              file.description,
+              file.size,
+              file.uploadedAt,
+              file.fileType,
+            ].every(_isSafeOptionalRuntimeText),
+      )) {
+    throw StateError('网络学堂课程资料数据格式未确认，请稍后重试');
+  }
+  return value;
+}
+
+LearnFileDownload validateLearnFileDownload(
+  LearnFileDownload value, {
+  required String courseId,
+  required String fileId,
+}) {
+  if (value.courseId != courseId ||
+      value.fileId != fileId ||
+      !_isSafeRuntimeText(value.courseId) ||
+      !_isSafeRuntimeText(value.fileId) ||
+      value.bytesWritten <= BigInt.zero ||
+      value.bytesWritten > BigInt.from(512 * 1024 * 1024) ||
+      !_isTimestamp(value.generatedAt) ||
+      value.source != 'live' ||
+      value.status != 'ready') {
+    throw StateError('网络学堂资料下载结果未确认，请检查所选文件');
+  }
+  return value;
+}
+
+LearnDiscussionList validateLearnDiscussionList(
+  LearnDiscussionList value, {
+  required String courseId,
+}) {
+  final selectors = <String>{};
+  if (courseId.trim().isEmpty ||
+      value.courseId != courseId ||
+      !_isSafeRuntimeText(value.courseId) ||
+      value.source != 'live' ||
+      value.status != (value.complete ? 'ready' : 'partial') ||
+      value.complete != (value.error == null) ||
+      (!value.complete && value.items.length != 200) ||
+      value.items.length > 200 ||
+      !_isTimestamp(value.generatedAt) ||
+      (value.error != null &&
+          (value.error!.trim().isEmpty || !_isSafeRuntimeText(value.error!))) ||
+      value.items.any(
+        (item) =>
+            item.selector.trim().isEmpty ||
+            !selectors.add(item.selector) ||
+            !_isSafeRuntimeText(item.selector) ||
+            item.title.trim().isEmpty ||
+            !_isSafeRuntimeText(item.title) ||
+            item.publisherName.trim().isEmpty ||
+            !_isSafeRuntimeText(item.publisherName) ||
+            item.publishedAt.trim().isEmpty ||
+            !_isSafeRuntimeText(item.publishedAt) ||
+            !_isSafeOptionalRuntimeText(item.lastReplyAt) ||
+            item.replyCount < 0 ||
+            item.replyCount > 1000000,
+      )) {
+    throw StateError('网络学堂课程讨论数据格式未确认，请稍后重试');
+  }
+  return value;
+}
+
+LearnFileCategoryList validateLearnFileCategoryList(
+  LearnFileCategoryList value, {
+  required String courseId,
+}) {
+  final selectors = <String>{};
+  if (courseId.trim().isEmpty ||
+      value.courseId != courseId ||
+      !_isSafeRuntimeText(value.courseId) ||
+      value.source != 'live' ||
+      value.status != 'ready' ||
+      !_isTimestamp(value.generatedAt) ||
+      value.categories.length > 200 ||
+      value.categories.any(
+        (category) =>
+            category.selector.trim().isEmpty ||
+            category.title.trim().isEmpty ||
+            !_isSafeRuntimeText(category.selector) ||
+            !_isSafeRuntimeText(category.title) ||
+            !selectors.add(category.selector),
+      )) {
+    throw StateError('网络学堂课程资料分类数据格式未确认，请稍后重试');
+  }
+  return value;
+}
+
+LearnHomeworkList validateLearnHomeworkList(
+  LearnHomeworkList value, {
+  required String courseId,
+}) {
+  final selectors = <String>{};
+  if (courseId.trim().isEmpty ||
+      value.courseId != courseId ||
+      value.source != 'live' ||
+      value.status != 'ready' ||
+      !_isTimestamp(value.generatedAt) ||
+      value.items.length >= 500 ||
+      value.items.any(
+        (item) =>
+            item.selector.trim().isEmpty ||
+            !selectors.add(item.selector) ||
+            item.title.trim().isEmpty ||
+            !_isSafeRuntimeText(item.selector) ||
+            !_isSafeRuntimeText(item.title) ||
+            !['pending', 'submitted', 'graded'].contains(item.state) ||
+            !_isTimestamp(item.dueAt) ||
+            (item.lateDueAt != null && !_isTimestamp(item.lateDueAt!)) ||
+            (item.submittedAt != null && !_isTimestamp(item.submittedAt!)) ||
+            (item.gradedAt != null && !_isTimestamp(item.gradedAt!)),
+      )) {
+    throw StateError('网络学堂课程作业数据格式未确认，请稍后重试');
+  }
+  return value;
+}
+
+LearnHomeworkDetail validateLearnHomeworkDetail(
+  LearnHomeworkDetail value, {
+  required String selector,
+}) {
+  if (value.selector != selector ||
+      value.source != 'live' ||
+      value.status != 'ready' ||
+      !_isTimestamp(value.generatedAt) ||
+      ![
+        value.description,
+        value.answerContent,
+        value.submittedContent,
+      ].every(_isSafeOptionalRuntimeText) ||
+      value.attachments.length > 4 ||
+      value.attachments.any(
+        (file) =>
+            ![
+              'assignment',
+              'answer',
+              'submitted',
+              'grade',
+            ].contains(file.kind) ||
+            file.name.trim().isEmpty ||
+            !_isSafeRuntimeText(file.name) ||
+            !_isSafeOptionalRuntimeText(file.size),
+      )) {
+    throw StateError('网络学堂作业详情数据格式未确认，请稍后重试');
+  }
+  return value;
+}
+
 bool _isSafeRuntimeText(String value, {bool allowMultiline = false}) {
   if (allowMultiline) {
     return !value.contains(
@@ -489,6 +837,9 @@ Future<T> _runLearnRuntimeOperation<T>(Future<T> Function() operation) async {
   try {
     return await operation();
   } on Object catch (error, stackTrace) {
+    if (error is RuntimeOperationCancelled) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
     final safeMessage = learnRuntimeErrorMessage(error);
     if (safeMessage == null) {
       Error.throwWithStackTrace(error, stackTrace);
@@ -563,6 +914,24 @@ abstract interface class AcademicStageInferenceRuntimeGateway {
   Future<bool?> inferAcademicStage({required String username});
 }
 
+/// Status and scheduling hint only. All decisions about Cookie validation,
+/// saved credentials, retry eligibility and backoff are made by Rust.
+class SessionRecoveryResult {
+  const SessionRecoveryResult({required this.status, this.retryAfter});
+  final CampusRuntimeStatus status;
+  final Duration? retryAfter;
+}
+
+abstract interface class SessionRecoveryRuntimeGateway {
+  Future<SessionRecoveryResult> reconcileSession();
+}
+
+/// Local, account-scoped status hydration must not wait for an online probe.
+/// Only gateways that implement this contract may use cache-first startup.
+abstract interface class LocalSessionHydrationRuntimeGateway {
+  Future<CampusRuntimeStatus> hydrateLocalSession();
+}
+
 /// Session operations that affect a named service and can be verified again
 /// through the runtime catalog. The returned status describes the primary
 /// runtime, so callers must use [serviceCatalog] to confirm the target service
@@ -603,13 +972,22 @@ abstract interface class UseregRuntimeGateway {
   });
 }
 
+/// Backend-owned lifecycle of an unfinished independent login. These fixed
+/// states contain no credentials, URLs, CSRF values or Cookie material.
+enum UseregLoginPhase { captchaReady, refreshRequired, restartRequired }
+
+abstract interface class UseregLoginLifecycleRuntimeGateway {
+  Future<UseregLoginPhase> useregLoginPhase();
+  Future<void> cancelUseregLogin();
+}
+
 /// Optional read capabilities for services whose authenticated sessions are
 /// owned by Rust. Keeping these methods separate preserves small fake runtime
 /// implementations used by the authentication and overview tests.
 abstract interface class CampusReadRuntimeGateway {
-  /// Reads the complete verified undergraduate exam page. The current page
-  /// contract has no confirmed date filter, so callers pass empty date values
-  /// and must not treat the rows as calendar events with inferred times.
+  /// Reads the stage-bound exam report. Rust selects the undergraduate exam
+  /// page or the graduate calendar's complete confirmed semester window.
+  /// Callers pass empty dates; no client-supplied date filter is supported.
   Future<CampusExamReport> loadExams({
     required String startDate,
     required String endDate,
@@ -889,6 +1267,22 @@ abstract interface class LibraryDirectoryResultRuntimeGateway {
   });
 }
 
+/// On-demand, server-bound seat directory levels. A root library is never a
+/// selectable seat section; the Rust runtime checks each parent selector.
+abstract interface class LibrarySeatDirectoryRuntimeGateway {
+  Future<LibraryAreaTree> loadLibraryFloors({required BigInt libraryId});
+
+  Future<LibraryAreaTree> loadLibrarySectionsForDay({
+    required BigInt floorId,
+    required int dayOffset,
+  });
+
+  Future<LibraryDaySegmentsResult> loadLibraryDaySegmentsForDayResult({
+    required BigInt sectionId,
+    required int dayOffset,
+  });
+}
+
 LibraryAreaTreeResult validateLibraryAreaTreeResult(
   LibraryAreaTreeResult value,
 ) {
@@ -1014,6 +1408,21 @@ abstract interface class InfoNewsDetailResultRuntimeGateway {
   });
 }
 
+/// Optional live catalog capability for server-provided news source and
+/// channel filters. No fixed or front-end invented option list is accepted.
+abstract interface class InfoNewsCatalogRuntimeGateway {
+  Future<InfoNewsCatalog> loadInfoNewsCatalog();
+}
+
+abstract interface class InfoNewsPersonalRuntimeGateway {
+  Future<InfoNewsSubscriptions> loadInfoNewsSubscriptions();
+  Future<InfoNewsFavorites> loadInfoNewsFavorites();
+  Future<InfoNewsPage> loadInfoNewsSubscriptionPage({
+    required String selector,
+    required int page,
+  });
+}
+
 /// Read-only Learn announcements backed by the same authenticated Rust
 /// runtime as courses and assignments. The course list is loaded first so the
 /// UI can only submit a course ID returned by Learn itself.
@@ -1043,6 +1452,44 @@ abstract interface class LearnCourseListRuntimeGateway {
   Future<LearnCourseList> loadLearnCourseList();
 }
 
+abstract interface class LearnCalendarRuntimeGateway {
+  Future<LearnTermCalendar> loadLearnTermCalendar();
+}
+
+abstract interface class SchoolCalendarRuntimeGateway {
+  Future<SchoolCalendar> loadSchoolCalendar({
+    int? year,
+    required String semester,
+    required String language,
+  });
+}
+
+abstract interface class LearnFilesRuntimeGateway {
+  Future<LearnFileList> loadLearnFiles({required String courseId});
+
+  Future<LearnFileCategoryList> loadLearnFileCategories({
+    required String courseId,
+  });
+
+  Future<LearnFileDownload> downloadLearnFile({
+    required String courseId,
+    required String fileId,
+    required String outputPath,
+  });
+}
+
+abstract interface class LearnDiscussionsRuntimeGateway {
+  Future<LearnDiscussionList> loadLearnDiscussions({required String courseId});
+}
+
+abstract interface class LearnHomeworkRuntimeGateway {
+  Future<LearnHomeworkList> loadLearnHomework({required String courseId});
+
+  Future<LearnHomeworkDetail> loadLearnHomeworkDetail({
+    required String selector,
+  });
+}
+
 /// Independent network service capabilities. TUNet and USEREG credentials
 /// are never represented by these DTOs; they remain inside Rust.
 abstract interface class NetworkRuntimeGateway {
@@ -1059,17 +1506,44 @@ abstract interface class NetworkRuntimeGateway {
   Future<CampusRuntimeStatus> disconnectUseregDevice({required int index});
 }
 
+abstract interface class OverviewSnapshotRuntimeGateway {
+  Future<CampusOverviewFacade?> peekOverview({required String date});
+  Future<CampusOverviewFacade> refreshOverview({required String date});
+}
+
+abstract interface class ThosRuntimeGateway {
+  Future<ThosPending> loadThosPending({bool forceRefresh = false});
+  Future<ThosServices> loadThosServices({bool forceRefresh = false});
+  Future<ThosTaskList> loadThosTaskList({
+    required String kind,
+    bool forceRefresh = false,
+  });
+  Future<ThosPhaseSteps> loadThosPhaseSteps({
+    required String taskId,
+    bool forceRefresh = false,
+  });
+}
+
 class FrbCampusRuntimeGateway
     implements
         CampusRuntimeGateway,
         CampusRuntimeStatusSource,
+        SessionRecoveryRuntimeGateway,
+        LocalSessionHydrationRuntimeGateway,
+        OverviewSnapshotRuntimeGateway,
+        ThosRuntimeGateway,
+        ExperienceRuntimeGateway,
+        WorkspacePrefetchRuntimeGateway,
+        HomepageGlanceRuntimeGateway,
         SemesterScheduleRuntimeGateway,
         AcademicStageInferenceRuntimeGateway,
         CampusServiceSessionRuntimeGateway,
         registrar.RegistrarRuntimeGateway,
         UseregRuntimeGateway,
+        UseregLoginLifecycleRuntimeGateway,
         CampusReadRuntimeGateway,
         LibraryDirectoryResultRuntimeGateway,
+        LibrarySeatDirectoryRuntimeGateway,
         ClassroomRuntimeGateway,
         ClassroomBuildingsResultRuntimeGateway,
         ElectricityRuntimeGateway,
@@ -1079,9 +1553,16 @@ class FrbCampusRuntimeGateway
         CampusCardTransactionsResultRuntimeGateway,
         InfoNewsRuntimeGateway,
         InfoNewsDetailResultRuntimeGateway,
+        InfoNewsCatalogRuntimeGateway,
+        InfoNewsPersonalRuntimeGateway,
         LearnAnnouncementsRuntimeGateway,
         LearnAnnouncementListRuntimeGateway,
         LearnCourseListRuntimeGateway,
+        LearnCalendarRuntimeGateway,
+        SchoolCalendarRuntimeGateway,
+        LearnFilesRuntimeGateway,
+        LearnDiscussionsRuntimeGateway,
+        LearnHomeworkRuntimeGateway,
         NetworkRuntimeGateway {
   FrbCampusRuntimeGateway(this._runtime);
 
@@ -1100,6 +1581,256 @@ class FrbCampusRuntimeGateway
   @override
   Future<CampusRuntimeStatus> status() async =>
       validateCampusRuntimeStatus(await _runtime.status());
+
+  @override
+  Future<CampusRuntimeStatus> hydrateLocalSession() => status();
+
+  @override
+  Future<SessionRecoveryResult> reconcileSession() => _lifecycle.run(
+    () async {
+      final status = validateCampusRuntimeStatus(
+        await _runtime.resumeRestoredSession(),
+      );
+      final seconds = await _runtime.sessionRecoveryRetrySeconds();
+      return SessionRecoveryResult(
+        status: status,
+        retryAfter: seconds == null ? null : Duration(seconds: seconds),
+      );
+    },
+    coalesceKey: 'session-reconciliation',
+    priority: RuntimeOperationPriority.interactive,
+  );
+
+  @override
+  Future<CampusOverviewFacade?> peekOverview({required String date}) =>
+      _lifecycle.run(
+        () => _runtime.peekOverview(date: date),
+        accountBound: true,
+        coalesceKey: 'overview-snapshot:$date',
+        priority: RuntimeOperationPriority.interactive,
+      );
+
+  @override
+  Future<CampusOverviewFacade> refreshOverview({required String date}) =>
+      _runLearnRuntimeOperation(
+        () => _lifecycle.run(
+          () => _runtime.refreshOverview(date: date),
+          accountBound: true,
+          coalesceKey: 'overview-refresh:$date',
+        ),
+      );
+
+  @override
+  Future<ThosPending> loadThosPending({bool forceRefresh = false}) =>
+      _lifecycle.run(
+        () => _runtime.loadThosPending(forceRefresh: forceRefresh),
+        accountBound: true,
+        coalesceKey: 'thos-pending:$forceRefresh',
+      );
+
+  @override
+  Future<ThosServices> loadThosServices({bool forceRefresh = false}) =>
+      _lifecycle.run(
+        () => _runtime.loadThosServices(forceRefresh: forceRefresh),
+        accountBound: true,
+        coalesceKey: 'thos-services:$forceRefresh',
+      );
+
+  @override
+  Future<ThosTaskList> loadThosTaskList({
+    required String kind,
+    bool forceRefresh = false,
+  }) => _lifecycle.run(
+    () => _runtime.loadThosTaskList(kind: kind, forceRefresh: forceRefresh),
+    accountBound: true,
+    coalesceKey: 'thos-task-list:$kind:$forceRefresh',
+  );
+
+  @override
+  Future<ThosPhaseSteps> loadThosPhaseSteps({
+    required String taskId,
+    bool forceRefresh = false,
+  }) => _lifecycle.run(
+    () =>
+        _runtime.loadThosPhaseSteps(taskId: taskId, forceRefresh: forceRefresh),
+    accountBound: true,
+    coalesceKey: 'thos-phase-steps:$taskId:$forceRefresh',
+  );
+
+  DashboardPreferences _preferences(
+    experience_api.ExperiencePreferencesDto value,
+  ) => DashboardPreferences(
+    compact: value.compact,
+    autoRefresh: value.autoRefresh,
+    preload: value.preload,
+    sectionOrder: List.unmodifiable(value.sectionOrder),
+    hiddenSections: List.unmodifiable(value.hiddenSections),
+    pinnedServices: List.unmodifiable(value.pinnedServices),
+  );
+
+  @override
+  Future<DashboardPreferences> loadExperiencePreferences() async =>
+      _preferences(
+        await _lifecycle.run(
+          () => _runtime.loadExperiencePreferences(),
+          accountBound: true,
+          coalesceKey: 'experience-preferences',
+          priority: RuntimeOperationPriority.interactive,
+        ),
+      );
+
+  @override
+  Future<DashboardPreferences> saveExperiencePreferences(
+    DashboardPreferences value,
+  ) async => _preferences(
+    await _lifecycle.run(
+      () => _runtime.saveExperiencePreferences(
+        preferences: experience_api.ExperiencePreferencesDto(
+          compact: value.compact,
+          autoRefresh: value.autoRefresh,
+          preload: value.preload,
+          sectionOrder: value.sectionOrder,
+          hiddenSections: value.hiddenSections,
+          pinnedServices: value.pinnedServices,
+        ),
+      ),
+      accountBound: true,
+      priority: RuntimeOperationPriority.interactive,
+    ),
+  );
+
+  @override
+  void cancelQueuedPrefetch() => _lifecycle.cancelQueuedPrefetch();
+
+  @override
+  Future<ServiceGlanceData> loadServiceGlance(String serviceId) async {
+    switch (serviceId) {
+      case 'library':
+        final value = validateLibraryAreaTreeResult(
+          await _lifecycle.run(
+            () => _runtime.loadLibraryAreaTreeResult(),
+            accountBound: true,
+            coalesceKey: 'library-areas',
+            priority: RuntimeOperationPriority.prefetch,
+          ),
+        );
+        return ServiceGlanceData(
+          headline: '${value.areas.length} 个场馆',
+          detail: value.areas.isEmpty
+              ? '暂无开放场馆'
+              : value.areas.take(2).map((area) => area.name).join(' · '),
+          source: value.source,
+          status: value.status,
+          generatedAt: value.generatedAt,
+        );
+      case 'classroom':
+        final value = validateClassroomBuildingsResult(
+          await _lifecycle.run(
+            () => _runtime.loadClassroomBuildingsResult(),
+            accountBound: true,
+            coalesceKey: 'classroom-buildings',
+            priority: RuntimeOperationPriority.prefetch,
+          ),
+        );
+        return ServiceGlanceData(
+          headline: '${value.buildings.length} 栋教学楼',
+          detail: value.buildings.isEmpty
+              ? '暂无可查询楼栋'
+              : value.buildings.take(2).map((item) => item.name).join(' · '),
+          source: value.source,
+          status: value.status,
+          generatedAt: value.generatedAt,
+        );
+      case 'info':
+        final value = validateInfoNewsPage(
+          await _lifecycle.run(
+            () => _runtime.loadInfoNews(page: 1, pageSize: 20),
+            accountBound: true,
+            coalesceKey: 'info-news:1:20',
+            priority: RuntimeOperationPriority.prefetch,
+          ),
+        );
+        if (value.source == null ||
+            value.status == null ||
+            value.generatedAt == null) {
+          throw StateError('校园资讯来源未确认');
+        }
+        return ServiceGlanceData(
+          headline: value.items.isEmpty ? '暂无新资讯' : value.items.first.title,
+          detail: value.items.length > 1 ? value.items[1].title : '校园资讯',
+          source: value.source!,
+          status: value.status!,
+          generatedAt: value.generatedAt!,
+        );
+      case 'campus_card':
+        final value = validateCampusCardAccountResult(
+          await _lifecycle.run(
+            () => _runtime.loadCampusCardAccountResult(),
+            accountBound: true,
+            coalesceKey: 'card-account',
+            priority: RuntimeOperationPriority.prefetch,
+          ),
+        );
+        return ServiceGlanceData(
+          headline:
+              '¥${(value.account.balanceCents.toInt() / 100).toStringAsFixed(2)}',
+          detail: '校园卡余额',
+          source: value.source,
+          status: value.status,
+          generatedAt: value.generatedAt,
+        );
+      case 'electricity':
+        final value = validateElectricityRemainderResult(
+          await _lifecycle.run(
+            () => _runtime.loadElectricityRemainderResult(),
+            accountBound: true,
+            coalesceKey: 'electricity-remainder',
+            priority: RuntimeOperationPriority.prefetch,
+          ),
+        );
+        return ServiceGlanceData(
+          headline: '${value.remainder}',
+          detail: '宿舍电费余额 · ${value.updateTime}',
+          source: value.source,
+          status: value.status,
+          generatedAt: value.generatedAt,
+        );
+      case 'learn':
+        final value = validateLearnCourseList(
+          await _lifecycle.run(
+            () => _runtime.loadLearnCourses(),
+            accountBound: true,
+            coalesceKey: 'learn-course-list',
+            priority: RuntimeOperationPriority.prefetch,
+          ),
+        );
+        return ServiceGlanceData(
+          headline: '${value.courses.length} 门课程',
+          detail: value.courses.isEmpty
+              ? '本学期暂无课程'
+              : value.courses.take(2).map((course) => course.title).join(' · '),
+          source: value.source,
+          status: value.status,
+          generatedAt: value.generatedAt,
+        );
+      default:
+        throw StateError('此服务没有已验证的首页摘要');
+    }
+  }
+
+  @override
+  Future<void> prefetchCourses() async {
+    // Overview has already proven Learn before the coordinator enables this.
+    // Share the exact read with an opening Courses page; no Flutter data cache.
+    validateLearnCourseList(
+      await _lifecycle.run(
+        () => _runtime.loadLearnCourses(),
+        accountBound: true,
+        coalesceKey: 'learn-course-list',
+        priority: RuntimeOperationPriority.prefetch,
+      ),
+    );
+  }
 
   @override
   Future<CampusRuntimeStatus> login({
@@ -1154,6 +1885,7 @@ class FrbCampusRuntimeGateway
         () => _lifecycle.run(
           () => _runtime.loadOverview(date: date),
           accountBound: true,
+          coalesceKey: 'overview:$date',
         ),
       );
 
@@ -1166,6 +1898,7 @@ class FrbCampusRuntimeGateway
     return _lifecycle.run(
       () => _runtime.loadSemesterSchedule(),
       accountBound: true,
+      coalesceKey: 'semester-schedule',
     );
   }
 
@@ -1177,6 +1910,7 @@ class FrbCampusRuntimeGateway
     final report = await _lifecycle.run(
       () => _runtime.loadGrades(),
       accountBound: true,
+      coalesceKey: 'registrar-grades',
     );
     return registrar.validateRegistrarGradeReport(report);
   }
@@ -1195,14 +1929,13 @@ class FrbCampusRuntimeGateway
     final report = await _lifecycle.run(
       () => _runtime.loadExams(startDate: startDate, endDate: endDate),
       accountBound: true,
+      coalesceKey: jsonEncode(['registrar-exams', startDate, endDate]),
     );
     return registrar.validateRegistrarExamReport(report);
   }
 
-  /// Calls the independently verified undergraduate exam page.  The Rust
-  /// bridge retains the legacy date parameters, but this Registrar adapter
-  /// intentionally supplies empty values because the page has no confirmed
-  /// date-filter contract.
+  /// Legacy adapter name for the stage-bound Rust exam reader. Empty dates
+  /// let Rust choose the verified undergraduate page or graduate term window.
   @override
   Future<CampusExamReport> loadRegistrarUndergraduateExams() =>
       loadExams(startDate: '', endDate: '');
@@ -1222,14 +1955,77 @@ class FrbCampusRuntimeGateway
         channelId: channelId,
       ),
       accountBound: true,
+      coalesceKey: sourceId == null && channelId == null
+          ? 'info-news:$page:$pageSize'
+          : jsonEncode([
+              'info-news-filtered',
+              page,
+              pageSize,
+              sourceId,
+              channelId,
+            ]),
     ),
   );
+
+  @override
+  Future<InfoNewsCatalog> loadInfoNewsCatalog() async =>
+      validateInfoNewsCatalog(
+        await _lifecycle.run(
+          () => _runtime.loadInfoNewsCatalog(),
+          accountBound: true,
+          coalesceKey: 'info-news-catalog',
+        ),
+      );
+
+  @override
+  Future<InfoNewsSubscriptions> loadInfoNewsSubscriptions() async =>
+      validateInfoNewsSubscriptions(
+        await _lifecycle.run(
+          () => _runtime.loadInfoNewsSubscriptions(),
+          accountBound: true,
+          coalesceKey: 'info-news-subscriptions',
+        ),
+      );
+
+  @override
+  Future<InfoNewsFavorites> loadInfoNewsFavorites() async =>
+      validateInfoNewsFavorites(
+        await _lifecycle.run(
+          () => _runtime.loadInfoNewsFavorites(),
+          accountBound: true,
+          coalesceKey: 'info-news-favorites',
+        ),
+      );
+
+  @override
+  Future<InfoNewsPage> loadInfoNewsSubscriptionPage({
+    required String selector,
+    required int page,
+  }) async {
+    final result = validateInfoNewsPage(
+      await _lifecycle.run(
+        () => _runtime.loadInfoNewsSubscriptionPage(
+          selector: selector,
+          page: page,
+        ),
+        accountBound: true,
+        coalesceKey: jsonEncode(['info-subscription-feed', selector, page]),
+      ),
+    );
+    if (result.feed != 'subscription' ||
+        result.source != 'live' ||
+        result.status != 'ready') {
+      throw StateError('INFO 订阅新闻来源未确认，请稍后重试');
+    }
+    return result;
+  }
 
   @override
   Future<InfoNewsDetail> loadInfoNewsDetail({required String articleId}) =>
       _lifecycle.run(
         () => _runtime.loadInfoNewsDetail(articleId: articleId),
         accountBound: true,
+        coalesceKey: jsonEncode(['info-detail', articleId]),
       );
 
   @override
@@ -1239,6 +2035,7 @@ class FrbCampusRuntimeGateway
     final result = await _lifecycle.run(
       () => _runtime.loadInfoNewsDetailResult(articleId: articleId),
       accountBound: true,
+      coalesceKey: jsonEncode(['info-detail-result', articleId]),
     );
     return validateInfoNewsDetailResult(result, requestedArticleId: articleId);
   }
@@ -1258,6 +2055,13 @@ class FrbCampusRuntimeGateway
         exactMatch: exactMatch,
       ),
       accountBound: true,
+      coalesceKey: jsonEncode([
+        'info-search',
+        page,
+        keyword,
+        channelFilterLabel,
+        exactMatch,
+      ]),
     ),
   );
 
@@ -1270,10 +2074,45 @@ class FrbCampusRuntimeGateway
   @override
   Future<LearnCourseList> loadLearnCourseList() async {
     final payload = await _runLearnRuntimeOperation(
-      () =>
-          _lifecycle.run(() => _runtime.loadLearnCourses(), accountBound: true),
+      () => _lifecycle.run(
+        () => _runtime.loadLearnCourses(),
+        accountBound: true,
+        coalesceKey: 'learn-course-list',
+      ),
     );
     return validateLearnCourseList(payload);
+  }
+
+  @override
+  Future<LearnTermCalendar> loadLearnTermCalendar() async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadLearnTermCalendar(),
+        accountBound: true,
+        coalesceKey: 'learn-term-calendar',
+      ),
+    );
+    return validateLearnTermCalendar(payload);
+  }
+
+  @override
+  Future<SchoolCalendar> loadSchoolCalendar({
+    int? year,
+    required String semester,
+    required String language,
+  }) async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadSchoolCalendar(
+          year: year,
+          semester: semester,
+          language: language,
+        ),
+        accountBound: true,
+        coalesceKey: 'school-calendar-$year-$semester-$language',
+      ),
+    );
+    return validateSchoolCalendar(payload);
   }
 
   @override
@@ -1288,6 +2127,7 @@ class FrbCampusRuntimeGateway
       () => _lifecycle.run(
         () => _runtime.loadLearnAnnouncements(courseId: courseId),
         accountBound: true,
+        coalesceKey: jsonEncode(['learn-announcements', courseId]),
       ),
     );
     return validateLearnAnnouncements(announcements, courseId: courseId);
@@ -1301,9 +2141,98 @@ class FrbCampusRuntimeGateway
       () => _lifecycle.run(
         () => _runtime.loadLearnAnnouncementList(courseId: courseId),
         accountBound: true,
+        coalesceKey: jsonEncode(['learn-announcement-list', courseId]),
       ),
     );
     return validateLearnAnnouncementList(payload, courseId: courseId);
+  }
+
+  @override
+  Future<LearnFileList> loadLearnFiles({required String courseId}) async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadLearnFiles(courseId: courseId),
+        accountBound: true,
+        coalesceKey: jsonEncode(['learn-file-list', courseId]),
+      ),
+    );
+    return validateLearnFileList(payload, courseId: courseId);
+  }
+
+  @override
+  Future<LearnFileCategoryList> loadLearnFileCategories({
+    required String courseId,
+  }) async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadLearnFileCategories(courseId: courseId),
+        accountBound: true,
+        coalesceKey: jsonEncode(['learn-file-categories', courseId]),
+      ),
+    );
+    return validateLearnFileCategoryList(payload, courseId: courseId);
+  }
+
+  @override
+  Future<LearnFileDownload> downloadLearnFile({
+    required String courseId,
+    required String fileId,
+    required String outputPath,
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.downloadLearnFile(
+        courseId: courseId,
+        fileId: fileId,
+        outputPath: outputPath,
+      ),
+      accountBound: true,
+      priority: RuntimeOperationPriority.interactive,
+    );
+    return validateLearnFileDownload(
+      result,
+      courseId: courseId,
+      fileId: fileId,
+    );
+  }
+
+  @override
+  Future<LearnDiscussionList> loadLearnDiscussions({
+    required String courseId,
+  }) async {
+    final payload = await _lifecycle.run(
+      () => _runtime.loadLearnDiscussions(courseId: courseId),
+      accountBound: true,
+      coalesceKey: jsonEncode(['learn-discussions', courseId]),
+    );
+    return validateLearnDiscussionList(payload, courseId: courseId);
+  }
+
+  @override
+  Future<LearnHomeworkList> loadLearnHomework({
+    required String courseId,
+  }) async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadLearnHomework(courseId: courseId),
+        accountBound: true,
+        coalesceKey: jsonEncode(['learn-homework-list', courseId]),
+      ),
+    );
+    return validateLearnHomeworkList(payload, courseId: courseId);
+  }
+
+  @override
+  Future<LearnHomeworkDetail> loadLearnHomeworkDetail({
+    required String selector,
+  }) async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadLearnHomeworkDetail(selector: selector),
+        accountBound: true,
+        coalesceKey: jsonEncode(['learn-homework-detail', selector]),
+      ),
+    );
+    return validateLearnHomeworkDetail(payload, selector: selector);
   }
 
   @override
@@ -1336,8 +2265,11 @@ class FrbCampusRuntimeGateway
   /// Loads the catalog from the same opaque Rust runtime that owns the
   /// authenticated cookies and service session registry.
   @override
-  Future<CampusServiceCatalog> serviceCatalog() =>
-      _lifecycle.run(() => _runtime.serviceCatalog());
+  Future<CampusServiceCatalog> serviceCatalog() => _lifecycle.run(
+    () => _runtime.serviceCatalog(),
+    coalesceKey: 'service-catalog',
+    priority: RuntimeOperationPriority.interactive,
+  );
 
   /// Performs the independent TUNet login inside the Rust runtime.  The
   /// primary identity password never participates in this request.
@@ -1367,6 +2299,21 @@ class FrbCampusRuntimeGateway
   Future<CampusRuntimeStatus> logout() async => validateCampusRuntimeStatus(
     await _lifecycle.run(() => _runtime.logout(), sessionBoundary: true),
   );
+
+  @override
+  Future<UseregLoginPhase> useregLoginPhase() async {
+    final phase = await _lifecycle.run(() => _runtime.useregLoginPhase());
+    return switch (phase) {
+      'captcha_ready' => UseregLoginPhase.captchaReady,
+      'refresh_required' => UseregLoginPhase.refreshRequired,
+      'restart_required' => UseregLoginPhase.restartRequired,
+      _ => throw StateError('网络自助登录状态未确认'),
+    };
+  }
+
+  @override
+  Future<void> cancelUseregLogin() =>
+      _lifecycle.run(() => _runtime.cancelUseregLogin());
 
   @override
   Future<UseregCaptcha> startUseregLogin({
@@ -1400,8 +2347,11 @@ class FrbCampusRuntimeGateway
   }
 
   @override
-  Future<LibraryAreaTree> loadLibraryAreaTree() =>
-      _lifecycle.run(() => _runtime.loadLibraryAreaTree(), accountBound: true);
+  Future<LibraryAreaTree> loadLibraryAreaTree() => _lifecycle.run(
+    () => _runtime.loadLibraryAreaTree(),
+    accountBound: true,
+    coalesceKey: 'library-areas-legacy',
+  );
 
   @override
   Future<LibraryAreaTreeResult> loadLibraryAreaTreeResult() async =>
@@ -1409,8 +2359,54 @@ class FrbCampusRuntimeGateway
         await _lifecycle.run(
           () => _runtime.loadLibraryAreaTreeResult(),
           accountBound: true,
+          coalesceKey: 'library-areas',
         ),
       );
+
+  @override
+  Future<LibraryAreaTree> loadLibraryFloors({required BigInt libraryId}) =>
+      _lifecycle.run(
+        () => _runtime.loadLibraryFloors(libraryId: libraryId),
+        accountBound: true,
+        coalesceKey: jsonEncode(['library-floors', libraryId.toString()]),
+      );
+
+  @override
+  Future<LibraryAreaTree> loadLibrarySectionsForDay({
+    required BigInt floorId,
+    required int dayOffset,
+  }) => _lifecycle.run(
+    () => _runtime.loadLibrarySectionsForDay(
+      floorId: floorId,
+      dayOffset: dayOffset,
+    ),
+    accountBound: true,
+    coalesceKey: jsonEncode([
+      'library-sections',
+      floorId.toString(),
+      dayOffset,
+    ]),
+  );
+
+  @override
+  Future<LibraryDaySegmentsResult> loadLibraryDaySegmentsForDayResult({
+    required BigInt sectionId,
+    required int dayOffset,
+  }) async => validateLibraryDaySegmentsResult(
+    await _lifecycle.run(
+      () => _runtime.loadLibraryDaySegmentsForDayResult(
+        sectionId: sectionId,
+        dayOffset: dayOffset,
+      ),
+      accountBound: true,
+      coalesceKey: jsonEncode([
+        'library-segments-for-day',
+        sectionId.toString(),
+        dayOffset,
+      ]),
+    ),
+    sectionId,
+  );
 
   @override
   Future<LibraryDaySegments> loadLibraryDaySegments({
@@ -1418,6 +2414,7 @@ class FrbCampusRuntimeGateway
   }) => _lifecycle.run(
     () => _runtime.loadLibraryDaySegments(sectionId: sectionId),
     accountBound: true,
+    coalesceKey: jsonEncode(['library-segments', sectionId.toString()]),
   );
 
   @override
@@ -1427,6 +2424,10 @@ class FrbCampusRuntimeGateway
     await _lifecycle.run(
       () => _runtime.loadLibraryDaySegmentsResult(sectionId: sectionId),
       accountBound: true,
+      coalesceKey: jsonEncode([
+        'library-segments-result',
+        sectionId.toString(),
+      ]),
     ),
     sectionId,
   );
@@ -1447,6 +2448,14 @@ class FrbCampusRuntimeGateway
       endTime: endTime,
     ),
     accountBound: true,
+    coalesceKey: jsonEncode([
+      'library-seats',
+      areaId.toString(),
+      segmentId.toString(),
+      day,
+      startTime,
+      endTime,
+    ]),
   );
 
   @override
@@ -1455,12 +2464,14 @@ class FrbCampusRuntimeGateway
   }) => _lifecycle.run(
     () => _runtime.loadLibrarySocketStatus(sectionId: sectionId),
     accountBound: true,
+    coalesceKey: jsonEncode(['library-sockets', sectionId.toString()]),
   );
 
   @override
   Future<CampusCardAccount> loadCampusCardAccount() => _lifecycle.run(
     () => _runtime.loadCampusCardAccount(),
     accountBound: true,
+    coalesceKey: 'card-account-legacy',
   );
 
   @override
@@ -1469,6 +2480,7 @@ class FrbCampusRuntimeGateway
         await _lifecycle.run(
           () => _runtime.loadCampusCardAccountResult(),
           accountBound: true,
+          coalesceKey: 'card-account',
         ),
       );
 
@@ -1482,6 +2494,7 @@ class FrbCampusRuntimeGateway
       endDate: endDate,
     ),
     accountBound: true,
+    coalesceKey: jsonEncode(['card-transactions', startDate, endDate]),
   );
 
   @override
@@ -1497,6 +2510,12 @@ class FrbCampusRuntimeGateway
         transactionType: transactionType,
       ),
       accountBound: true,
+      coalesceKey: jsonEncode([
+        'card-transactions-result',
+        startDate,
+        endDate,
+        transactionType,
+      ]),
     );
     return validateCampusCardTransactionsResult(
       result,
@@ -1510,6 +2529,7 @@ class FrbCampusRuntimeGateway
   Future<List<ClassroomBuilding>> loadClassroomBuildings() => _lifecycle.run(
     () => _runtime.loadClassroomBuildings(),
     accountBound: true,
+    coalesceKey: 'classroom-buildings-legacy',
   );
 
   @override
@@ -1518,6 +2538,7 @@ class FrbCampusRuntimeGateway
         await _lifecycle.run(
           () => _runtime.loadClassroomBuildingsResult(),
           accountBound: true,
+          coalesceKey: 'classroom-buildings',
         ),
       );
 
@@ -1531,12 +2552,14 @@ class FrbCampusRuntimeGateway
       weekNumber: weekNumber,
     ),
     accountBound: true,
+    coalesceKey: jsonEncode(['classroom-state', buildingIndex, weekNumber]),
   );
 
   @override
   Future<ElectricityRemainder> loadElectricityRemainder() => _lifecycle.run(
     () => _runtime.loadElectricityRemainder(),
     accountBound: true,
+    coalesceKey: 'electricity-remainder-legacy',
   );
 
   @override
@@ -1545,6 +2568,7 @@ class FrbCampusRuntimeGateway
         await _lifecycle.run(
           () => _runtime.loadElectricityRemainderResult(),
           accountBound: true,
+          coalesceKey: 'electricity-remainder',
         ),
       );
 
@@ -1553,6 +2577,7 @@ class FrbCampusRuntimeGateway
       _lifecycle.run(
         () => _runtime.loadElectricityPaymentHistory(),
         accountBound: true,
+        coalesceKey: 'electricity-history-legacy',
       );
 
   @override
@@ -1562,6 +2587,7 @@ class FrbCampusRuntimeGateway
         await _lifecycle.run(
           () => _runtime.loadElectricityPaymentHistoryResult(),
           accountBound: true,
+          coalesceKey: 'electricity-history-result',
         ),
       );
 }
@@ -1578,9 +2604,8 @@ Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
     graduate: false,
     cachePath: '',
   );
-  // Runtime owns session hydration.  A restored snapshot only revalidates the
-  // shared portal here; Learn/Registrar/other service handoffs remain lazy so
-  // Rust can serve an already verified cache without an eager network chain.
-  await runtime.resumeRestoredSession();
+  // Construction hydrates only local, account-bound state. The controller
+  // restores the online session after publishing that state, not before the
+  // first cache-backed frame. Never run the same startup probe twice here.
   return FrbCampusRuntimeGateway(runtime);
 }

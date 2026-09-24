@@ -10,6 +10,20 @@ import 'campus_auth_controller.dart';
 final overviewRepositoryProvider = Provider<OverviewRepository>((ref) {
   final runtime = ref.watch(campusRuntimeProvider.future);
   return OverviewRepository(
+    peekLoader: ({required date}) async {
+      final gateway = await runtime;
+      return gateway is OverviewSnapshotRuntimeGateway
+          ? (gateway as OverviewSnapshotRuntimeGateway).peekOverview(date: date)
+          : null;
+    },
+    refreshLoader: ({required date}) async {
+      final gateway = await runtime;
+      return gateway is OverviewSnapshotRuntimeGateway
+          ? (gateway as OverviewSnapshotRuntimeGateway).refreshOverview(
+              date: date,
+            )
+          : gateway.loadOverview(date: date);
+    },
     loader: ({required date}) async {
       final gateway = await runtime;
       try {
@@ -28,22 +42,59 @@ final overviewRepositoryProvider = Provider<OverviewRepository>((ref) {
 final overviewProvider =
     AsyncNotifierProvider.autoDispose<OverviewController, OverviewData>(
       OverviewController.new,
+      retry: (_, _) => null,
     );
 
 class OverviewController extends AsyncNotifier<OverviewData> {
+  Future<OverviewData>? _initial;
+  Future<void>? _refresh;
+  int _generation = 0;
+
   @override
   FutureOr<OverviewData> build() {
-    return ref.watch(overviewRepositoryProvider).load();
+    final generation = ++_generation;
+    _refresh = null;
+    ref.onDispose(() => _generation++);
+    final repository = ref.watch(overviewRepositoryProvider);
+    return _initial = () async {
+      final cached = await repository.loadCached();
+      if (!ref.mounted || generation != _generation) {
+        throw StateError('概览会话已改变');
+      }
+      return cached ?? await repository.load();
+    }();
   }
 
-  Future<void> refresh() async {
-    // Keep the last source-backed result visible while Rust decides whether
-    // the read is a fresh-cache hit, a bounded live refresh, or a stale-cache
-    // fallback. Replacing it with a bare loading state would make a brief
-    // foreground transition look like an empty/error page and would discard
-    // the exact result that the cache layer is meant to preserve.
-    state = await AsyncValue.guard(
-      () => ref.read(overviewRepositoryProvider).load(),
-    );
+  Future<void> refresh({bool force = true}) {
+    if (_refresh != null) return _refresh!;
+    if (state.isLoading && !state.hasValue && _initial != null) {
+      return _initial!.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    }
+    final generation = _generation;
+    final previous = state.value;
+    state = previous == null
+        ? const AsyncLoading()
+        : AsyncData(previous.withRefresh(refreshing: true));
+    final repository = ref.read(overviewRepositoryProvider);
+    final work = () async {
+      try {
+        final result = await (force ? repository.refresh() : repository.load());
+        if (ref.mounted && generation == _generation) state = AsyncData(result);
+      } on Object catch (error, stack) {
+        if (!ref.mounted || generation != _generation) return;
+        state = previous == null
+            ? AsyncError(error, stack)
+            : AsyncData(
+                previous.withRefresh(
+                  refreshing: false,
+                  error: '更新未完成，正在显示上次成功读取的内容',
+                ),
+              );
+      } finally {
+        if (generation == _generation) _refresh = null;
+      }
+    }();
+    _refresh = work;
+    return work;
   }
 }

@@ -5,8 +5,10 @@
 
 import 'api/academic.dart';
 import 'api/campus.dart';
+import 'api/experience.dart';
 import 'api/runtime.dart';
 import 'api/service_catalog.dart';
+import 'api/thos.dart';
 import 'campus_card_read.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -71,11 +73,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CampusOverviewDto dco_decode_box_autoadd_campus_overview_dto(dynamic raw);
 
   @protected
+  CampusOverviewFacadeDto dco_decode_box_autoadd_campus_overview_facade_dto(
+    dynamic raw,
+  );
+
+  @protected
   CampusOverviewSectionErrorsDto
   dco_decode_box_autoadd_campus_overview_section_errors_dto(dynamic raw);
 
   @protected
   CampusScheduleDto dco_decode_box_autoadd_campus_schedule_dto(dynamic raw);
+
+  @protected
+  ExperiencePreferencesDto dco_decode_box_autoadd_experience_preferences_dto(
+    dynamic raw,
+  );
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
@@ -180,6 +192,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ExperiencePreferencesDto dco_decode_experience_preferences_dto(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -192,16 +207,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InfoNewsAttachmentDto dco_decode_info_news_attachment_dto(dynamic raw);
 
   @protected
+  InfoNewsCatalogDto dco_decode_info_news_catalog_dto(dynamic raw);
+
+  @protected
   InfoNewsDetailDto dco_decode_info_news_detail_dto(dynamic raw);
 
   @protected
   InfoNewsDetailResultDto dco_decode_info_news_detail_result_dto(dynamic raw);
 
   @protected
+  InfoNewsFavoritesDto dco_decode_info_news_favorites_dto(dynamic raw);
+
+  @protected
+  InfoNewsFilterDto dco_decode_info_news_filter_dto(dynamic raw);
+
+  @protected
   InfoNewsItemDto dco_decode_info_news_item_dto(dynamic raw);
 
   @protected
   InfoNewsPageDto dco_decode_info_news_page_dto(dynamic raw);
+
+  @protected
+  InfoNewsSubscriptionDto dco_decode_info_news_subscription_dto(dynamic raw);
+
+  @protected
+  InfoNewsSubscriptionsDto dco_decode_info_news_subscriptions_dto(dynamic raw);
 
   @protected
   LearnAnnouncementDto dco_decode_learn_announcement_dto(dynamic raw);
@@ -214,6 +244,47 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LearnCourseListDto dco_decode_learn_course_list_dto(dynamic raw);
+
+  @protected
+  LearnDiscussionDto dco_decode_learn_discussion_dto(dynamic raw);
+
+  @protected
+  LearnDiscussionListDto dco_decode_learn_discussion_list_dto(dynamic raw);
+
+  @protected
+  LearnFileCategoryDto dco_decode_learn_file_category_dto(dynamic raw);
+
+  @protected
+  LearnFileCategoryListDto dco_decode_learn_file_category_list_dto(dynamic raw);
+
+  @protected
+  LearnFileDownloadDto dco_decode_learn_file_download_dto(dynamic raw);
+
+  @protected
+  LearnFileDto dco_decode_learn_file_dto(dynamic raw);
+
+  @protected
+  LearnFileListDto dco_decode_learn_file_list_dto(dynamic raw);
+
+  @protected
+  LearnHomeworkAttachmentDto dco_decode_learn_homework_attachment_dto(
+    dynamic raw,
+  );
+
+  @protected
+  LearnHomeworkDetailDto dco_decode_learn_homework_detail_dto(dynamic raw);
+
+  @protected
+  LearnHomeworkDto dco_decode_learn_homework_dto(dynamic raw);
+
+  @protected
+  LearnHomeworkListDto dco_decode_learn_homework_list_dto(dynamic raw);
+
+  @protected
+  LearnTermCalendarDto dco_decode_learn_term_calendar_dto(dynamic raw);
+
+  @protected
+  LearnTermDto dco_decode_learn_term_dto(dynamic raw);
 
   @protected
   LibraryAreaDto dco_decode_library_area_dto(dynamic raw);
@@ -292,7 +363,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<InfoNewsFilterDto> dco_decode_list_info_news_filter_dto(dynamic raw);
+
+  @protected
   List<InfoNewsItemDto> dco_decode_list_info_news_item_dto(dynamic raw);
+
+  @protected
+  List<InfoNewsSubscriptionDto> dco_decode_list_info_news_subscription_dto(
+    dynamic raw,
+  );
 
   @protected
   List<LearnAnnouncementDto> dco_decode_list_learn_announcement_dto(
@@ -301,6 +380,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LearnCourseDto> dco_decode_list_learn_course_dto(dynamic raw);
+
+  @protected
+  List<LearnDiscussionDto> dco_decode_list_learn_discussion_dto(dynamic raw);
+
+  @protected
+  List<LearnFileCategoryDto> dco_decode_list_learn_file_category_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<LearnFileDto> dco_decode_list_learn_file_dto(dynamic raw);
+
+  @protected
+  List<LearnHomeworkAttachmentDto>
+  dco_decode_list_learn_homework_attachment_dto(dynamic raw);
+
+  @protected
+  List<LearnHomeworkDto> dco_decode_list_learn_homework_dto(dynamic raw);
+
+  @protected
+  List<LearnTermDto> dco_decode_list_learn_term_dto(dynamic raw);
 
   @protected
   List<LibraryAreaDto> dco_decode_list_library_area_dto(dynamic raw);
@@ -333,6 +433,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ThosPhaseStepDto> dco_decode_list_thos_phase_step_dto(dynamic raw);
+
+  @protected
+  List<ThosPhaseStepItemDto> dco_decode_list_thos_phase_step_item_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<ThosServiceDto> dco_decode_list_thos_service_dto(dynamic raw);
+
+  @protected
+  List<ThosTaskDto> dco_decode_list_thos_task_dto(dynamic raw);
+
+  @protected
   List<UseregDeviceDto> dco_decode_list_usereg_device_dto(dynamic raw);
 
   @protected
@@ -345,6 +459,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CampusOverviewDto? dco_decode_opt_box_autoadd_campus_overview_dto(
     dynamic raw,
   );
+
+  @protected
+  CampusOverviewFacadeDto?
+  dco_decode_opt_box_autoadd_campus_overview_facade_dto(dynamic raw);
 
   @protected
   CampusOverviewSectionErrorsDto?
@@ -371,6 +489,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuntimeServiceProofs dco_decode_runtime_service_proofs(dynamic raw);
 
   @protected
+  SchoolCalendarDto dco_decode_school_calendar_dto(dynamic raw);
+
+  @protected
   ServiceCapabilityMetadataDto dco_decode_service_capability_metadata_dto(
     dynamic raw,
   );
@@ -383,6 +504,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ServicePresentationDto dco_decode_service_presentation_dto(dynamic raw);
+
+  @protected
+  ThosPendingDto dco_decode_thos_pending_dto(dynamic raw);
+
+  @protected
+  ThosPhaseStepDto dco_decode_thos_phase_step_dto(dynamic raw);
+
+  @protected
+  ThosPhaseStepItemDto dco_decode_thos_phase_step_item_dto(dynamic raw);
+
+  @protected
+  ThosPhaseStepsDto dco_decode_thos_phase_steps_dto(dynamic raw);
+
+  @protected
+  ThosServiceDto dco_decode_thos_service_dto(dynamic raw);
+
+  @protected
+  ThosServicesDto dco_decode_thos_services_dto(dynamic raw);
+
+  @protected
+  ThosTaskDto dco_decode_thos_task_dto(dynamic raw);
+
+  @protected
+  ThosTaskListDto dco_decode_thos_task_list_dto(dynamic raw);
 
   @protected
   TunetNetworkStatusDto dco_decode_tunet_network_status_dto(dynamic raw);
@@ -462,6 +607,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CampusOverviewFacadeDto sse_decode_box_autoadd_campus_overview_facade_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusOverviewSectionErrorsDto
   sse_decode_box_autoadd_campus_overview_section_errors_dto(
     SseDeserializer deserializer,
@@ -469,6 +619,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CampusScheduleDto sse_decode_box_autoadd_campus_schedule_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ExperiencePreferencesDto sse_decode_box_autoadd_experience_preferences_dto(
     SseDeserializer deserializer,
   );
 
@@ -601,6 +756,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ExperiencePreferencesDto sse_decode_experience_preferences_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -615,6 +775,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InfoNewsCatalogDto sse_decode_info_news_catalog_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   InfoNewsDetailDto sse_decode_info_news_detail_dto(
     SseDeserializer deserializer,
   );
@@ -625,10 +790,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InfoNewsFavoritesDto sse_decode_info_news_favorites_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InfoNewsFilterDto sse_decode_info_news_filter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   InfoNewsItemDto sse_decode_info_news_item_dto(SseDeserializer deserializer);
 
   @protected
   InfoNewsPageDto sse_decode_info_news_page_dto(SseDeserializer deserializer);
+
+  @protected
+  InfoNewsSubscriptionDto sse_decode_info_news_subscription_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InfoNewsSubscriptionsDto sse_decode_info_news_subscriptions_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LearnAnnouncementDto sse_decode_learn_announcement_dto(
@@ -647,6 +832,63 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LearnCourseListDto sse_decode_learn_course_list_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  LearnDiscussionDto sse_decode_learn_discussion_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnDiscussionListDto sse_decode_learn_discussion_list_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnFileCategoryDto sse_decode_learn_file_category_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnFileCategoryListDto sse_decode_learn_file_category_list_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnFileDownloadDto sse_decode_learn_file_download_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnFileDto sse_decode_learn_file_dto(SseDeserializer deserializer);
+
+  @protected
+  LearnFileListDto sse_decode_learn_file_list_dto(SseDeserializer deserializer);
+
+  @protected
+  LearnHomeworkAttachmentDto sse_decode_learn_homework_attachment_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnHomeworkDetailDto sse_decode_learn_homework_detail_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnHomeworkDto sse_decode_learn_homework_dto(SseDeserializer deserializer);
+
+  @protected
+  LearnHomeworkListDto sse_decode_learn_homework_list_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnTermCalendarDto sse_decode_learn_term_calendar_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnTermDto sse_decode_learn_term_dto(SseDeserializer deserializer);
 
   @protected
   LibraryAreaDto sse_decode_library_area_dto(SseDeserializer deserializer);
@@ -747,7 +989,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<InfoNewsFilterDto> sse_decode_list_info_news_filter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<InfoNewsItemDto> sse_decode_list_info_news_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<InfoNewsSubscriptionDto> sse_decode_list_info_news_subscription_dto(
     SseDeserializer deserializer,
   );
 
@@ -758,6 +1010,35 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LearnCourseDto> sse_decode_list_learn_course_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LearnDiscussionDto> sse_decode_list_learn_discussion_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LearnFileCategoryDto> sse_decode_list_learn_file_category_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LearnFileDto> sse_decode_list_learn_file_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LearnHomeworkAttachmentDto>
+  sse_decode_list_learn_homework_attachment_dto(SseDeserializer deserializer);
+
+  @protected
+  List<LearnHomeworkDto> sse_decode_list_learn_homework_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LearnTermDto> sse_decode_list_learn_term_dto(
     SseDeserializer deserializer,
   );
 
@@ -798,6 +1079,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ThosPhaseStepDto> sse_decode_list_thos_phase_step_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ThosPhaseStepItemDto> sse_decode_list_thos_phase_step_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ThosServiceDto> sse_decode_list_thos_service_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ThosTaskDto> sse_decode_list_thos_task_dto(SseDeserializer deserializer);
+
+  @protected
   List<UseregDeviceDto> sse_decode_list_usereg_device_dto(
     SseDeserializer deserializer,
   );
@@ -810,6 +1109,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CampusOverviewDto? sse_decode_opt_box_autoadd_campus_overview_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusOverviewFacadeDto?
+  sse_decode_opt_box_autoadd_campus_overview_facade_dto(
     SseDeserializer deserializer,
   );
 
@@ -844,6 +1149,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SchoolCalendarDto sse_decode_school_calendar_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ServiceCapabilityMetadataDto sse_decode_service_capability_metadata_dto(
     SseDeserializer deserializer,
   );
@@ -862,6 +1172,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ServicePresentationDto sse_decode_service_presentation_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  ThosPendingDto sse_decode_thos_pending_dto(SseDeserializer deserializer);
+
+  @protected
+  ThosPhaseStepDto sse_decode_thos_phase_step_dto(SseDeserializer deserializer);
+
+  @protected
+  ThosPhaseStepItemDto sse_decode_thos_phase_step_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ThosPhaseStepsDto sse_decode_thos_phase_steps_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ThosServiceDto sse_decode_thos_service_dto(SseDeserializer deserializer);
+
+  @protected
+  ThosServicesDto sse_decode_thos_services_dto(SseDeserializer deserializer);
+
+  @protected
+  ThosTaskDto sse_decode_thos_task_dto(SseDeserializer deserializer);
+
+  @protected
+  ThosTaskListDto sse_decode_thos_task_list_dto(SseDeserializer deserializer);
 
   @protected
   TunetNetworkStatusDto sse_decode_tunet_network_status_dto(
@@ -951,6 +1289,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_campus_overview_facade_dto(
+    CampusOverviewFacadeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_campus_overview_section_errors_dto(
     CampusOverviewSectionErrorsDto self,
     SseSerializer serializer,
@@ -959,6 +1303,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_campus_schedule_dto(
     CampusScheduleDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_experience_preferences_dto(
+    ExperiencePreferencesDto self,
     SseSerializer serializer,
   );
 
@@ -1116,6 +1466,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_experience_preferences_dto(
+    ExperiencePreferencesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -1127,6 +1483,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_info_news_attachment_dto(
     InfoNewsAttachmentDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_info_news_catalog_dto(
+    InfoNewsCatalogDto self,
     SseSerializer serializer,
   );
 
@@ -1143,6 +1505,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_info_news_favorites_dto(
+    InfoNewsFavoritesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_info_news_filter_dto(
+    InfoNewsFilterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_info_news_item_dto(
     InfoNewsItemDto self,
     SseSerializer serializer,
@@ -1151,6 +1525,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_info_news_page_dto(
     InfoNewsPageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_info_news_subscription_dto(
+    InfoNewsSubscriptionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_info_news_subscriptions_dto(
+    InfoNewsSubscriptionsDto self,
     SseSerializer serializer,
   );
 
@@ -1177,6 +1563,78 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     LearnCourseListDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_learn_discussion_dto(
+    LearnDiscussionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_discussion_list_dto(
+    LearnDiscussionListDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_file_category_dto(
+    LearnFileCategoryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_file_category_list_dto(
+    LearnFileCategoryListDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_file_download_dto(
+    LearnFileDownloadDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_file_dto(LearnFileDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_learn_file_list_dto(
+    LearnFileListDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_homework_attachment_dto(
+    LearnHomeworkAttachmentDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_homework_detail_dto(
+    LearnHomeworkDetailDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_homework_dto(
+    LearnHomeworkDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_homework_list_dto(
+    LearnHomeworkListDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_term_calendar_dto(
+    LearnTermCalendarDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_term_dto(LearnTermDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_library_area_dto(
@@ -1302,8 +1760,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_info_news_filter_dto(
+    List<InfoNewsFilterDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_info_news_item_dto(
     List<InfoNewsItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_info_news_subscription_dto(
+    List<InfoNewsSubscriptionDto> self,
     SseSerializer serializer,
   );
 
@@ -1316,6 +1786,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_learn_course_dto(
     List<LearnCourseDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_discussion_dto(
+    List<LearnDiscussionDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_file_category_dto(
+    List<LearnFileCategoryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_file_dto(
+    List<LearnFileDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_homework_attachment_dto(
+    List<LearnHomeworkAttachmentDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_homework_dto(
+    List<LearnHomeworkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_term_dto(
+    List<LearnTermDto> self,
     SseSerializer serializer,
   );
 
@@ -1368,6 +1874,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_thos_phase_step_dto(
+    List<ThosPhaseStepDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_thos_phase_step_item_dto(
+    List<ThosPhaseStepItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_thos_service_dto(
+    List<ThosServiceDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_thos_task_dto(
+    List<ThosTaskDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_usereg_device_dto(
     List<UseregDeviceDto> self,
     SseSerializer serializer,
@@ -1382,6 +1912,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_campus_overview_dto(
     CampusOverviewDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_campus_overview_facade_dto(
+    CampusOverviewFacadeDto? self,
     SseSerializer serializer,
   );
 
@@ -1419,6 +1955,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_school_calendar_dto(
+    SchoolCalendarDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_service_capability_metadata_dto(
     ServiceCapabilityMetadataDto self,
     SseSerializer serializer,
@@ -1439,6 +1981,51 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_service_presentation_dto(
     ServicePresentationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_pending_dto(
+    ThosPendingDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_phase_step_dto(
+    ThosPhaseStepDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_phase_step_item_dto(
+    ThosPhaseStepItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_phase_steps_dto(
+    ThosPhaseStepsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_service_dto(
+    ThosServiceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_services_dto(
+    ThosServicesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_task_dto(ThosTaskDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_thos_task_list_dto(
+    ThosTaskListDto self,
     SseSerializer serializer,
   );
 

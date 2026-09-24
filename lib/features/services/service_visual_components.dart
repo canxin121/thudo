@@ -187,40 +187,28 @@ class _WorkspaceProvenanceNotice extends StatelessWidget {
     final normalizedSource = source.trim();
     final normalizedStatus = status.trim();
     final label = normalizedSource == 'live'
-        ? '实时数据'
+        ? '在线'
         : normalizedStatus == 'stale'
-        ? '已验证过期缓存'
-        : '已验证缓存';
-    final text = prefix == null || prefix!.trim().isEmpty
-        ? label
-        : '${prefix!.trim()}：$label';
-    final normalizedGeneratedAt = generatedAt?.trim();
-    final normalizedError = error?.trim();
+        ? '缓存 · 可能已变化'
+        : '缓存';
+    final instant = generatedAt == null
+        ? null
+        : DateTime.tryParse(generatedAt!);
+    final observed = instant == null ? null : campusWallTime(instant);
+    final stamp = observed == null
+        ? ''
+        : ' · ${observed.month}/${observed.day} ${observed.hour.toString().padLeft(2, '0')}:${observed.minute.toString().padLeft(2, '0')}';
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(text, style: Theme.of(context).textTheme.bodySmall),
-          if (normalizedGeneratedAt != null &&
-              normalizedGeneratedAt.isNotEmpty) ...[
-            const SizedBox(height: 3),
+          Text('$label$stamp', style: Theme.of(context).textTheme.bodySmall),
+          if (error?.trim().isNotEmpty == true)
             Text(
-              '生成时间：$normalizedGeneratedAt',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              error!.trim(),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          ],
-          if (normalizedError != null && normalizedError.isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              normalizedError,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.error,
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -624,8 +612,13 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final online = status.online && status.state == 'online';
-    final title = online ? '校园网已连接' : '校园网未连接';
-    final subtitle = _networkSignalLabel(status.signal);
+    final offline = status.state == 'offline';
+    final title = online
+        ? '当前设备的 TUNet 门户状态：在线'
+        : offline
+        ? '当前设备的 TUNet 门户状态：离线'
+        : 'TUNet 门户状态未确认';
+    final subtitle = '按本机物理网卡地址查询；不代表已验证 Wi-Fi 的 802.1X 账号。';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -673,7 +666,11 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               _WorkspaceStatusPill(
-                label: online ? '在线' : '离线',
+                label: online
+                    ? '在线'
+                    : offline
+                    ? '离线'
+                    : '未知',
                 positive: online,
                 icon: online ? Icons.check_circle_outline : Icons.circle,
               ),
@@ -684,14 +681,18 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
         _WorkspaceMetricStrip(
           items: [
             _WorkspaceMetricData(
-              label: '连接状态',
-              value: online ? '在线' : '离线',
+              label: '门户状态',
+              value: online
+                  ? '在线'
+                  : offline
+                  ? '离线'
+                  : '未知',
               icon: online ? Icons.link_rounded : Icons.link_off_rounded,
               accent: online ? ThyouThemeExtension.of(context).success : null,
             ),
             _WorkspaceMetricData(
               label: '服务信号',
-              value: subtitle,
+              value: _networkSignalLabel(status.signal),
               icon: Icons.router_outlined,
             ),
           ],

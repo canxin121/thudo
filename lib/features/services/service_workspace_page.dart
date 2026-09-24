@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/core.dart';
 import 'service_models.dart';
 import 'widgets/service_action_views.dart';
-import 'widgets/service_card.dart';
 import 'widgets/service_feature_frame.dart';
-import 'widgets/service_status_badge.dart';
 
 @immutable
 class ServiceFeature {
@@ -21,6 +19,12 @@ class ServiceFeature {
 const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
   'learn': [
     ServiceFeature('read_courses', '我的课程', Icons.auto_stories_outlined),
+    ServiceFeature('read_term_calendar', '学期时间线', Icons.date_range_outlined),
+    ServiceFeature(
+      'read_school_calendar',
+      '学校校历',
+      Icons.calendar_view_month_outlined,
+    ),
     ServiceFeature('read_announcements', '课程公告', Icons.campaign_outlined),
     ServiceFeature('read_schedule', '课表', Icons.calendar_month_outlined),
   ],
@@ -65,7 +69,7 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
     ),
   ],
   'tunet': [
-    ServiceFeature('read_network_status', '校园网连接', Icons.wifi_outlined),
+    ServiceFeature('read_network_status', 'TUNet 门户状态', Icons.wifi_outlined),
   ],
 };
 
@@ -111,6 +115,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
   String? _error;
   int _generation = 0;
   int _contentRevision = 0;
+  int _readerRefreshRevision = 0;
   Widget? _feature;
   bool _initialFeatureChosen = false;
   bool _wasBackgrounded = false;
@@ -148,6 +153,10 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     }
     if (state != AppLifecycleState.resumed || !_wasBackgrounded) return;
     _wasBackgrounded = false;
+    if (!TickerMode.valuesOf(context).enabled ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
 
     final now = DateTime.now();
     final previous = _lastForegroundRefresh;
@@ -162,11 +171,15 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     // the Rust reader still chooses fresh cache, bounded live refresh, or a
     // validated stale fallback for this feature.
     if (!_loading && !_connecting) {
-      unawaited(_load(resetContent: true));
+      unawaited(_load(quiet: true, refreshSelected: true));
     }
   }
 
-  Future<void> _load({bool resetContent = false, bool quiet = false}) async {
+  Future<void> _load({
+    bool resetContent = false,
+    bool quiet = false,
+    bool refreshSelected = false,
+  }) async {
     final generation = ++_generation;
     if (!mounted) return;
     if (!quiet) {
@@ -183,16 +196,14 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           .toList();
       if (matches.length != 1) throw StateError('服务目录未确认此功能');
       final latest = matches.single;
-      final changed =
-          _service?.availability != latest.availability ||
-          _service?.capabilities.join('|') != latest.capabilities.join('|');
+      final readerRevoked =
+          _service?.canRead == true &&
+          (!latest.canRead || !latest.capabilities.contains(_selected));
       setState(() {
         _service = latest;
         _loading = false;
         _error = null;
-        if (!_initialFeatureChosen &&
-            (latest.status == ServiceStatus.available ||
-                latest.status == ServiceStatus.degraded)) {
+        if (!_initialFeatureChosen && latest.canRead) {
           final explicit = _features.any(
             (feature) => feature.key == widget.initialFeature,
           );
@@ -207,9 +218,18 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           }
           _initialFeatureChosen = true;
         }
-        if (resetContent || changed) {
+        // A lazy reader establishing its service must not remount itself and
+        // issue the same request a second time after the catalog changes.
+        if (resetContent || readerRevoked) {
           _feature = null;
           _contentRevision++;
+        } else if (refreshSelected &&
+            latest.canRead &&
+            _selected.startsWith('read_') &&
+            latest.capabilities.contains(_selected)) {
+          // The retained reader refreshes in place. Do not destroy its state
+          // and do not send this signal to auth, connection or write actions.
+          _readerRefreshRevision++;
         }
       });
     } on Object catch (_) {
@@ -227,9 +247,6 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
   Future<void> _connect() async {
     final service = _service;
     if (_connecting || _loading || service == null) return;
-    final wasUsable =
-        service.status == ServiceStatus.available ||
-        service.status == ServiceStatus.degraded;
     setState(() {
       _connecting = true;
       _error = null;
@@ -244,26 +261,10 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     if (!mounted) return;
     await _load(resetContent: true);
     if (mounted) {
-      final confirmed =
-          error == null &&
-          !wasUsable &&
-          _service != null &&
-          (_service!.status == ServiceStatus.available ||
-              _service!.status == ServiceStatus.degraded);
       setState(() {
         _connecting = false;
         _error = error ?? _error;
       });
-      if (confirmed) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text('${_service!.title}服务会话已确认'),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-      }
     }
   }
 
@@ -281,7 +282,6 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
   @override
   Widget build(BuildContext context) {
     final service = _service;
-    final title = service?.title ?? '校园服务';
     final selected = _features
         .where((item) => item.key == _selected)
         .firstOrNull;
@@ -306,8 +306,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         title: '${selected.title}尚未配置',
         message: '此服务暂未开放，当前无法查看这项功能。',
       );
-    } else if (service.status != ServiceStatus.available &&
-        service.status != ServiceStatus.degraded) {
+    } else if (!service.canRead) {
       final secondFactor = service.availability == 'requires_second_factor';
       body = _WorkspaceConnectionCard(
         service: service,
@@ -331,45 +330,22 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           () => unawaited(_load(quiet: true)),
         ),
       );
-      body = ServicePageScope(child: _feature!);
+      body = ServicePageScope(
+        showTitle: false,
+        readRefreshRevision: _readerRefreshRevision,
+        child: _feature!,
+      );
     }
     return Scaffold(
       key: ValueKey('workspace-${widget.serviceId}'),
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.embedded,
-        title: Text(title),
-        actions: [
-          IconButton(
-            tooltip: '更新服务状态',
-            onPressed: _loading || _connecting
-                ? null
-                : () => unawaited(_load(resetContent: true)),
-            icon: const Icon(Icons.refresh),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
+      appBar: widget.embedded
+          ? null
+          : AppBar(toolbarHeight: 44, title: Text(selected?.title ?? '校园服务')),
       body: SafeArea(
         top: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (service != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: _WorkspaceHero(
-                      service: service,
-                      selectedFeature: selected,
-                      loading: _loading,
-                      connecting: _connecting,
-                    ),
-                  ),
-                ),
-              ),
             if (_features.length > 1)
               _WorkspaceFeatureNav(
                 features: _features,
@@ -379,7 +355,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
               ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
@@ -391,111 +367,6 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _WorkspaceHero extends StatelessWidget {
-  const _WorkspaceHero({
-    required this.service,
-    required this.selectedFeature,
-    required this.loading,
-    required this.connecting,
-  });
-
-  final ServiceItem service;
-  final ServiceFeature? selectedFeature;
-  final bool loading;
-  final bool connecting;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = ThyouThemeExtension.of(context);
-    final accent = serviceCategoryAccent(context, service.category);
-    final subtitle = service.summary?.trim();
-    return ThyouSurface(
-      tone: ThyouSurfaceTone.subtle,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 620;
-          final identity = Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: ThyouRadius.medium,
-                ),
-                child: SizedBox.square(
-                  dimension: 48,
-                  child: Icon(service.icon.data, color: accent, size: 24),
-                ),
-              ),
-              const SizedBox(width: 13),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      service.category.label,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: accent,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(service.title, style: theme.textTheme.titleLarge),
-                    if (subtitle != null && subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        maxLines: compact ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          );
-          final status = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ServiceStatusBadge(
-                status: service.status,
-                label: service.resolvedStatusLabel,
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                service.status == ServiceStatus.available
-                    ? Icons.verified_outlined
-                    : Icons.info_outline,
-                size: 18,
-                color: service.status == ServiceStatus.available
-                    ? tokens.success
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          );
-          if (compact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [identity, const SizedBox(height: 12), status],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: identity),
-              const SizedBox(width: 18),
-              status,
-            ],
-          );
-        },
       ),
     );
   }
@@ -645,13 +516,13 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                 Text(
                   secondFactor
                       ? '完成验证后查看${feature.title}'
-                      : '连接${service.title}后查看${feature.title}',
+                      : '登录后查看${feature.title}',
                   style: Theme.of(context).textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 9),
                 Text(
-                  secondFactor ? '服务需要一次额外验证。完成后会回到当前功能。' : '连接成功后即可查看这项服务的数据。',
+                  secondFactor ? '需要额外验证，完成后继续加载。' : '当前登录信息不可用，请登录后继续。',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -664,13 +535,7 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                   icon: Icon(
                     secondFactor ? Icons.verified_user_outlined : Icons.login,
                   ),
-                  label: Text(
-                    secondFactor
-                        ? '继续验证'
-                        : service.availability == 'requires_service_session'
-                        ? '使用统一认证建立会话'
-                        : '连接并查看',
-                  ),
+                  label: Text(secondFactor ? '继续验证' : '登录并继续'),
                 ),
               ],
             ),

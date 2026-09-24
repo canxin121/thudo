@@ -81,10 +81,6 @@ class ServiceDetailMapper {
         label: RegistrarCapability.schedule.title,
         value: RegistrarCapability.schedule.unavailableReason,
       ),
-      ServiceDetailEntry(
-        label: RegistrarCapability.graduateExams.title,
-        value: RegistrarCapability.graduateExams.unavailableReason,
-      ),
     ];
   }
 
@@ -164,7 +160,7 @@ class ServiceDetailMapper {
         ServiceDetailEntry(label: '访问', value: '需要登录'),
       ],
       _ServiceStatusKind.requiresServiceSession => const [
-        ServiceDetailEntry(label: '访问', value: '需要建立服务会话'),
+        ServiceDetailEntry(label: '访问', value: '连接暂不可用，可重试'),
         ServiceDetailEntry(label: '认证', value: '复用统一认证'),
       ],
       _ServiceStatusKind.requiresIndependentLogin => const [
@@ -235,7 +231,7 @@ class ServiceDetailMapper {
           addAction(
             const ServiceAction(
               id: 'establish_identity_session',
-              label: '使用统一认证建立会话',
+              label: '重试连接',
               icon: Icons.verified_user_outlined,
               style: ServiceActionStyle.primary,
             ),
@@ -341,7 +337,7 @@ class ServiceDetailMapper {
   String _serviceLoginLabel(ServiceItem service) {
     return switch (service.id) {
       'usereg' => '登录网络自助',
-      'tunet' => '登录校园网',
+      'tunet' => '登录 TUNet 门户',
       _ => '登录服务',
     };
   }
@@ -466,6 +462,26 @@ const _capabilitySpecs = <String, _ServiceCapabilitySpec>{
       icon: Icons.auto_stories_outlined,
     ),
   ),
+  'read_term_calendar': _ServiceCapabilitySpec(
+    label: '学期时间线',
+    accessLabel: '只读',
+    authenticationLabel: '需统一认证与网络学堂会话',
+    action: ServiceAction(
+      id: 'read_term_calendar',
+      label: '查看学期时间线',
+      icon: Icons.date_range_outlined,
+    ),
+  ),
+  'read_school_calendar': _ServiceCapabilitySpec(
+    label: '学校校历',
+    accessLabel: '只读',
+    authenticationLabel: '需统一认证与网络学堂会话',
+    action: ServiceAction(
+      id: 'read_school_calendar',
+      label: '查看学校校历',
+      icon: Icons.calendar_view_month_outlined,
+    ),
+  ),
   'read_schedule': _ServiceCapabilitySpec(
     label: '课表',
     accessLabel: '只读',
@@ -567,9 +583,9 @@ const _capabilitySpecs = <String, _ServiceCapabilitySpec>{
     ),
   ),
   'read_network_status': _ServiceCapabilitySpec(
-    label: '网络状态',
+    label: 'TUNet 门户状态',
     accessLabel: '只读',
-    authenticationLabel: '需服务会话',
+    authenticationLabel: '无需登录',
     action: ServiceAction(
       id: 'read_network_status',
       label: '查看状态',
@@ -577,12 +593,12 @@ const _capabilitySpecs = <String, _ServiceCapabilitySpec>{
     ),
   ),
   'connect_network': _ServiceCapabilitySpec(
-    label: '连接网络',
+    label: '登录 TUNet 门户',
     accessLabel: '操作',
-    authenticationLabel: '需服务会话',
+    authenticationLabel: '使用独立账号',
     action: ServiceAction(
       id: 'connect_network',
-      label: '连接网络',
+      label: '登录 TUNet 门户',
       icon: Icons.wifi_outlined,
       style: ServiceActionStyle.primary,
     ),

@@ -2,6 +2,7 @@ import 'package:thyou/src/rust/api/campus.dart' as campus_api;
 
 import 'campus_runtime.dart';
 import 'registrar_repository.dart';
+import 'campus_clock.dart';
 
 typedef SemesterScheduleReport = campus_api.CampusSemesterScheduleDto;
 
@@ -31,7 +32,7 @@ SemesterScheduleReport validateSemesterSchedule(SemesterScheduleReport report) {
   final status = report.status.trim();
   final firstDay = _parseDate(report.firstDay);
   final lastDay = _parseDate(report.lastDay);
-  final generatedAt = DateTime.tryParse(report.generatedAt);
+  final generatedAt = parseCampusInstant(report.generatedAt);
   const stages = {'undergraduate', 'graduate'};
   const sources = {'live', 'cache'};
   const statuses = {'ready', 'stale'};
@@ -77,12 +78,11 @@ void _validateSemesterScheduleEvent(
 }) {
   final id = event.id.trim();
   final title = event.title.trim();
-  final startsAt = DateTime.tryParse(event.startsAt);
-  final endsAt = event.endsAt == null ? null : DateTime.tryParse(event.endsAt!);
+  final startsAt = parseCampusWallTimestamp(event.startsAt);
+  final endsAt = event.endsAt == null
+      ? null
+      : parseCampusWallTimestamp(event.endsAt!);
   const kinds = {'course', 'exam', 'event', 'deadline', 'reminder'};
-  final eventDay = _parseDate(
-    event.startsAt.length >= 10 ? event.startsAt.substring(0, 10) : '',
-  );
   if (id.isEmpty ||
       title.isEmpty ||
       !_safeText(id) ||
@@ -91,9 +91,8 @@ void _validateSemesterScheduleEvent(
       startsAt == null ||
       endsAt == null ||
       !endsAt.isAfter(startsAt) ||
-      eventDay == null ||
-      eventDay.isBefore(firstDay) ||
-      eventDay.isAfter(lastDay) ||
+      !endsAt.isAfter(firstDay) ||
+      !startsAt.isBefore(lastDay.add(const Duration(days: 1))) ||
       !_safeOptionalText(event.location) ||
       !_safeOptionalText(event.description) ||
       !ids.add(id)) {
@@ -105,11 +104,7 @@ void _validateSemesterScheduleEvent(
 }
 
 DateTime? _parseDate(String value) {
-  final trimmed = value.trim();
-  if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(trimmed)) {
-    return null;
-  }
-  return DateTime.tryParse(trimmed);
+  return parseCampusCalendarDate(value);
 }
 
 int _weekCount(DateTime firstDay, DateTime lastDay) {

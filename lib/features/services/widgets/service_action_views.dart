@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/thyou_activity_indicator.dart';
+import '../../../data/runtime_lifecycle.dart';
 
 import '../../../state/service_action_state.dart';
 import 'service_feature_frame.dart';
@@ -47,9 +49,36 @@ class ServiceActionDialog<T> extends StatefulWidget {
 }
 
 class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
+  final _readScope = RuntimeReadScope(
+    priority: RuntimeOperationPriority.foreground,
+  );
   ServiceRequestState<T> _state = const ServiceRequestState.loading();
   var _requestGeneration = 0;
   bool _inFlight = false;
+  bool _refreshing = false;
+  String? _refreshError;
+  int? _lastRefreshRevision;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final revision = ServicePageScope.readRefreshOf(context);
+    final previous = _lastRefreshRevision;
+    _lastRefreshRevision = revision;
+    if (previous != null &&
+        previous != revision &&
+        !_inFlight &&
+        _refreshError == null &&
+        (_state.hasValue || _state.phase == ServiceRequestPhase.empty)) {
+      Future<void>.microtask(_load);
+    }
+  }
+
+  @override
+  void dispose() {
+    _readScope.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -74,12 +103,19 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
     if (!mounted || _inFlight) return;
     _inFlight = true;
     final generation = ++_requestGeneration;
+    final previous = _state;
+    final retainContent =
+        previous.hasValue || previous.phase == ServiceRequestPhase.empty;
     if (mounted) {
-      setState(() => _state = const ServiceRequestState.loading());
+      setState(() {
+        _refreshError = null;
+        _refreshing = retainContent;
+        if (!retainContent) _state = const ServiceRequestState.loading();
+      });
     }
 
     try {
-      final value = await widget.load();
+      final value = await _readScope.run(widget.load);
       if (!mounted || generation != _requestGeneration) {
         return;
       }
@@ -96,14 +132,27 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
       widget.onError?.call(error);
       final rawMessage = widget.errorMessage?.call(error) ?? '服务暂时无法显示，请重试';
       final message = rawMessage.trim().isEmpty ? '数据暂时无法确认，请重试' : rawMessage;
-      setState(
-        () => _state = ServiceRequestState.error(
-          message,
-          sessionExpired: isServiceSessionProblem(message),
-        ),
-      );
+      final sessionProblem =
+          isServiceSessionProblem(message) ||
+          isServiceSessionProblem(error.toString()) ||
+          error.toString().contains('登录会话已') ||
+          error.toString().contains('账号上下文');
+      setState(() {
+        if (retainContent && !sessionProblem) {
+          _state = previous;
+          _refreshError = '更新未完成，以下为上次读取的结果。$message';
+        } else {
+          _state = ServiceRequestState.error(
+            message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
     } finally {
       _inFlight = false;
+      if (mounted && generation == _requestGeneration) {
+        setState(() => _refreshing = false);
+      }
     }
   }
 
@@ -129,16 +178,24 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
 
     final actions = <Widget>[
       if (state.phase == ServiceRequestPhase.error)
-        TextButton(onPressed: _load, child: const Text('重试')),
+        TextButton(
+          onPressed: _inFlight ? null : _load,
+          child: const Text('重试'),
+        ),
       if (state.phase == ServiceRequestPhase.ready ||
           state.phase == ServiceRequestPhase.empty)
-        TextButton(onPressed: _load, child: const Text('刷新')),
+        TextButton(
+          onPressed: _inFlight ? null : _load,
+          child: _refreshing
+              ? const ThyouActivityIndicator(label: '正在更新')
+              : const Icon(Icons.refresh, semanticLabel: '刷新'),
+        ),
       if (state.sessionExpired && widget.onSessionExpired != null)
         TextButton(
           onPressed: () {
             recoverServiceSession(context, widget.onSessionExpired!);
           },
-          child: const Text('重新建立会话'),
+          child: const Text('继续登录'),
         ),
       if (state.phase == ServiceRequestPhase.ready &&
           state.value != null &&
@@ -155,8 +212,14 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (state.isLoading) const LinearProgressIndicator(),
-            if (state.isLoading) const SizedBox(height: 14),
+            if (_refreshError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  _refreshError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             Expanded(child: content),
           ],
         ),
@@ -176,17 +239,7 @@ class ServiceActionLoadingView extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      label: message,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 14),
-            Text(message),
-          ],
-        ),
-      ),
+      child: Center(child: ThyouActivityIndicator(size: 30, label: message)),
     );
   }
 }
@@ -244,7 +297,7 @@ class ServiceActionErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = sessionExpired ? '服务会话需要重新建立' : '数据加载失败';
+    final title = sessionExpired ? '需要登录或验证' : '数据加载失败';
     return Semantics(
       container: true,
       liveRegion: true,

@@ -57,7 +57,6 @@ void main() {
       expect(boundary.entries.map((entry) => entry.label), [
         RegistrarCapability.courses.title,
         RegistrarCapability.schedule.title,
-        RegistrarCapability.graduateExams.title,
       ]);
       expect(
         boundary.entries.map((entry) => entry.value),
@@ -65,7 +64,7 @@ void main() {
       );
       expect(
         boundary.entries.map((entry) => entry.value),
-        contains(contains('研究生考试安排暂未开放')),
+        isNot(contains(contains('研究生考试安排暂未开放'))),
       );
     },
   );

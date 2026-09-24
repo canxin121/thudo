@@ -227,10 +227,7 @@ void main() {
   testWidgets(
     'unsupported Registrar routes explain the boundary without login or fake empty data',
     (tester) async {
-      for (final capability in const [
-        RegistrarCapability.courses,
-        RegistrarCapability.graduateExams,
-      ]) {
+      for (final capability in const [RegistrarCapability.courses]) {
         await tester.pumpWidget(
           _host(RegistrarUnsupportedPage(capability: capability)),
         );

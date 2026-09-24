@@ -210,7 +210,7 @@ class _ServiceDetailContent extends StatelessWidget {
         return _supportsSharedIdentity(serviceId)
             ? const ServiceAction(
                 id: ServiceActionId.establishIdentitySession,
-                label: '使用统一认证建立会话',
+                label: '重试连接',
                 icon: Icons.verified_user_outlined,
                 style: ServiceActionStyle.primary,
               )
@@ -249,7 +249,7 @@ class _ServiceDetailContent extends StatelessWidget {
       ),
       'tunet' => const ServiceAction(
         id: ServiceActionId.loginService,
-        label: '登录校园网',
+        label: '登录 TUNet 门户',
         icon: Icons.login,
         style: ServiceActionStyle.primary,
       ),

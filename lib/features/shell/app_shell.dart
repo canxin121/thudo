@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/service_catalog_repository.dart';
+import '../../data/experience_preferences.dart';
 import '../overview/overview_data.dart';
 import '../overview/overview_page.dart';
 import '../services/service_models.dart';
@@ -13,6 +14,7 @@ class ThyouAppShell extends StatelessWidget {
     required this.onRetry,
     this.accountLabel,
     this.cacheOnly = false,
+    this.recoveryNotice,
     this.serviceCatalogRepository,
     this.onLogout,
     this.onRequestLogin,
@@ -21,6 +23,15 @@ class ThyouAppShell extends StatelessWidget {
     this.coursesPageBuilder,
     this.onNotifications,
     this.onTodos,
+    this.todosSection,
+    this.preferences = const DashboardPreferences(),
+    this.preferencesReady = true,
+    this.preferencesError,
+    this.onSavePreferences,
+    this.onAutomaticRefresh,
+    this.onPrefetch,
+    this.onCancelPrefetch,
+    this.onLoadServiceGlance,
   });
 
   final AsyncValue<OverviewData> overview;
@@ -31,6 +42,7 @@ class ThyouAppShell extends StatelessWidget {
   /// render Rust-validated cache results, but it must not imply that live
   /// authentication is available.
   final bool cacheOnly;
+  final Widget? recoveryNotice;
   final ServiceCatalogRepository? serviceCatalogRepository;
   final VoidCallback? onLogout;
   final VoidCallback? onRequestLogin;
@@ -41,62 +53,58 @@ class ThyouAppShell extends StatelessWidget {
   final WidgetBuilder? coursesPageBuilder;
   final VoidCallback? onNotifications;
   final VoidCallback? onTodos;
+  final Widget? todosSection;
+
+  final DashboardPreferences preferences;
+  final bool preferencesReady;
+  final String? preferencesError;
+  final Future<void> Function(DashboardPreferences)? onSavePreferences;
+  final VoidCallback? onAutomaticRefresh;
+  final Future<void> Function()? onPrefetch;
+  final VoidCallback? onCancelPrefetch;
+  final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
 
   @override
   Widget build(BuildContext context) {
-    return overview.when(
-      loading: () => OverviewPage(
-        data: const OverviewData.loading(),
-        onRetry: onRetry,
-        accountLabel: accountLabel,
-        cacheOnly: cacheOnly,
-        serviceCatalogRepository: serviceCatalogRepository,
-        onLogout: onLogout,
-        onRequestLogin: onRequestLogin,
-        onServiceAction: onServiceAction,
-        schedulePageBuilder: schedulePageBuilder,
-        coursesPageBuilder: coursesPageBuilder,
-        onNotifications: onNotifications,
-        onTodos: onTodos,
-      ),
-      data: (data) => OverviewPage(
-        data: data,
-        onRetry: onRetry,
-        accountLabel: accountLabel,
-        cacheOnly: cacheOnly,
-        serviceCatalogRepository: serviceCatalogRepository,
-        onLogout: onLogout,
-        onRequestLogin: onRequestLogin,
-        onServiceAction: onServiceAction,
-        schedulePageBuilder: schedulePageBuilder,
-        coursesPageBuilder: coursesPageBuilder,
-        onNotifications: onNotifications,
-        onTodos: onTodos,
-      ),
-      error: (_, _) => OverviewPage(
-        // Keep the authenticated shell usable when a downstream handoff
-        // failed.  The service catalog can retry Learn/Registrar with the
-        // identity session that already succeeded, so replacing the entire
-        // shell with a global error page would make that recovery impossible.
-        data: const OverviewData(),
-        sectionErrors: const OverviewSectionErrors(
-          courses: '暂时无法加载概览',
-          schedule: '暂时无法加载概览',
-          todos: '暂时无法加载概览',
-          updates: '暂时无法加载概览',
-        ),
-        onRetry: onRetry,
-        accountLabel: accountLabel,
-        cacheOnly: cacheOnly,
-        serviceCatalogRepository: serviceCatalogRepository,
-        onLogout: onLogout,
-        onRequestLogin: onRequestLogin,
-        onServiceAction: onServiceAction,
-        schedulePageBuilder: schedulePageBuilder,
-        coursesPageBuilder: coursesPageBuilder,
-        onNotifications: onNotifications,
-        onTodos: onTodos,
-      ),
+    // Provider invalidation may retain a previous AsyncValue internally.
+    // Never project it into a newly mounted account shell. In-place refreshes
+    // use OverviewData.isRefreshing and therefore keep their safe current data.
+    final data = overview.isLoading
+        ? const OverviewData.loading()
+        : overview.hasError
+        ? const OverviewData()
+        : overview.requireValue;
+    return OverviewPage(
+      data: data,
+      sectionErrors: overview.hasError
+          ? const OverviewSectionErrors(
+              courses: '暂时无法加载概览',
+              schedule: '暂时无法加载概览',
+              todos: '暂时无法加载概览',
+              updates: '暂时无法加载概览',
+            )
+          : null,
+      onRetry: onRetry,
+      accountLabel: accountLabel,
+      cacheOnly: cacheOnly,
+      recoveryNotice: recoveryNotice,
+      serviceCatalogRepository: serviceCatalogRepository,
+      onLogout: onLogout,
+      onRequestLogin: onRequestLogin,
+      onServiceAction: onServiceAction,
+      schedulePageBuilder: schedulePageBuilder,
+      coursesPageBuilder: coursesPageBuilder,
+      onNotifications: onNotifications,
+      onTodos: onTodos,
+      todosSection: todosSection,
+      preferences: preferences,
+      preferencesReady: preferencesReady,
+      preferencesError: preferencesError,
+      onSavePreferences: onSavePreferences,
+      onAutomaticRefresh: onAutomaticRefresh,
+      onPrefetch: onPrefetch,
+      onCancelPrefetch: onCancelPrefetch,
+      onLoadServiceGlance: onLoadServiceGlance,
     );
   }
 }

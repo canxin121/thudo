@@ -169,6 +169,13 @@ class ServiceItem {
   /// authentication state from a localized Chinese label.
   final String availability;
 
+  /// Rust authorizes these read entry points before lazy handoff; this must
+  /// not be used as proof that a remote service or independent login succeeded.
+  bool get canRead =>
+      status == ServiceStatus.available ||
+      status == ServiceStatus.degraded ||
+      availability == 'load_on_demand';
+
   /// Coarse authentication boundary supplied by Rust.  It never contains a
   /// credential or a session value.
   final String authenticationSource;

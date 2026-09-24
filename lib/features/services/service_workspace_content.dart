@@ -257,6 +257,24 @@ Widget _workspaceFeature(
       gateway is SemesterScheduleRuntimeGateway) {
     return _WorkspaceSchedule(gateway: gateway, recover: recover);
   }
+  if (service.id == 'learn' &&
+      key == 'read_term_calendar' &&
+      gateway is LearnCalendarRuntimeGateway) {
+    return LearnTermCalendarDialog(
+      gateway: gateway as LearnCalendarRuntimeGateway,
+      onSessionExpired: recover,
+      onRequestError: error,
+    );
+  }
+  if (service.id == 'learn' &&
+      key == 'read_school_calendar' &&
+      gateway is SchoolCalendarRuntimeGateway) {
+    return SchoolCalendarPage(
+      gateway: gateway as SchoolCalendarRuntimeGateway,
+      onSessionExpired: recover,
+      onRequestError: error,
+    );
+  }
   if (service.id == 'learn' && gateway is LearnAnnouncementsRuntimeGateway) {
     if (key == 'read_courses') {
       return ServiceActionDialog<LearnCourseList>(
@@ -301,6 +319,41 @@ Widget _workspaceFeature(
                           onRequestError: error,
                         ),
                       ),
+                      onOpenFiles: gateway is LearnFilesRuntimeGateway
+                          ? (course) => showServicePage<void>(
+                              context: context,
+                              builder: (_) => LearnCourseFilesDialog(
+                                course: course,
+                                gateway: gateway as LearnFilesRuntimeGateway,
+                                onSessionExpired: recover,
+                                onRequestError: error,
+                              ),
+                            )
+                          : null,
+                      onOpenHomework: gateway is LearnHomeworkRuntimeGateway
+                          ? (course) => showServicePage<void>(
+                              context: context,
+                              builder: (_) => LearnCourseHomeworkDialog(
+                                course: course,
+                                gateway: gateway as LearnHomeworkRuntimeGateway,
+                                onSessionExpired: recover,
+                                onRequestError: error,
+                              ),
+                            )
+                          : null,
+                      onOpenDiscussions:
+                          gateway is LearnDiscussionsRuntimeGateway
+                          ? (course) => showServicePage<void>(
+                              context: context,
+                              builder: (_) => LearnCourseDiscussionsDialog(
+                                course: course,
+                                gateway:
+                                    gateway as LearnDiscussionsRuntimeGateway,
+                                onSessionExpired: recover,
+                                onRequestError: error,
+                              ),
+                            )
+                          : null,
                     ),
             ),
           ],
@@ -919,9 +972,18 @@ class _WorkspaceAreaState extends State<_WorkspaceArea> {
 }
 
 class _WorkspaceCourses extends StatefulWidget {
-  const _WorkspaceCourses({required this.courses, required this.onOpen});
+  const _WorkspaceCourses({
+    required this.courses,
+    required this.onOpen,
+    this.onOpenFiles,
+    this.onOpenHomework,
+    this.onOpenDiscussions,
+  });
   final List<LearnCourse> courses;
   final void Function(LearnCourse)? onOpen;
+  final void Function(LearnCourse)? onOpenFiles;
+  final void Function(LearnCourse)? onOpenHomework;
+  final void Function(LearnCourse)? onOpenDiscussions;
   @override
   State<_WorkspaceCourses> createState() => _WorkspaceCoursesState();
 }
@@ -980,7 +1042,7 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
         const SizedBox(height: 14),
         Text(
           _query.trim().isEmpty
-              ? '本学期课程 · 点击课程查看公告'
+              ? '本学期课程 · 点击课程查看公告，或打开资料、作业与讨论'
               : '匹配到 ${courses.length} 门课程',
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
@@ -998,7 +1060,7 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                           : constraints.maxWidth >= 660
                           ? 2
                           : 1,
-                      mainAxisExtent: 188,
+                      mainAxisExtent: 270,
                       crossAxisSpacing: 14,
                       mainAxisSpacing: 14,
                     ),
@@ -1068,6 +1130,43 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                                   color: accent,
                                 ),
                               ),
+                            Wrap(
+                              spacing: 4,
+                              runSpacing: 0,
+                              alignment: WrapAlignment.end,
+                              children: [
+                                if (widget.onOpenFiles != null)
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        widget.onOpenFiles!(course),
+                                    icon: const Icon(
+                                      Icons.folder_open_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('课程资料'),
+                                  ),
+                                if (widget.onOpenHomework != null)
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        widget.onOpenHomework!(course),
+                                    icon: const Icon(
+                                      Icons.assignment_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('课程作业'),
+                                  ),
+                                if (widget.onOpenDiscussions != null)
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        widget.onOpenDiscussions!(course),
+                                    icon: const Icon(
+                                      Icons.forum_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('课程讨论'),
+                                  ),
+                              ],
+                            ),
                           ],
                         ),
                       );
@@ -1530,81 +1629,7 @@ Widget _buildScheduleWorkspace(WidgetRef ref, {bool embedded = false}) =>
 Future<void> _openTodosWorkspace(WidgetRef ref) async {
   final context = ThyouApp._navigatorKey.currentContext;
   if (context == null) return;
-  await showServicePage<void>(
-    context: context,
-    builder: (_) => ServiceActionDialog<OverviewData>(
-      title: '待办事项',
-      load: () => ref.read(overviewRepositoryProvider).load(),
-      errorMessage: _serviceActionErrorMessage,
-      contentBuilder: (_, data) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _WorkspaceMetricStrip(
-            items: [
-              _WorkspaceMetricData(
-                label: '待办总数',
-                value: '${data.todos.length}',
-                icon: Icons.checklist_outlined,
-              ),
-              _WorkspaceMetricData(
-                label: '未完成',
-                value:
-                    '${data.todos.where((item) => !item.isCompleted).length}',
-                icon: Icons.pending_actions_outlined,
-                accent: Theme.of(context).colorScheme.tertiary,
-              ),
-              _WorkspaceMetricData(
-                label: '已完成',
-                value: '${data.todos.where((item) => item.isCompleted).length}',
-                icon: Icons.task_alt_outlined,
-                accent: ThyouThemeExtension.of(context).success,
-              ),
-            ],
-          ),
-          if (data.sectionErrors.todos != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(data.sectionErrors.todos!),
-            ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: data.todos.isEmpty
-                ? Center(
-                    child: Text(
-                      data.sectionErrors.todos == null
-                          ? '当前没有待办事项'
-                          : '待办读取未完成，请刷新',
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: data.todos.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 9),
-                    itemBuilder: (_, i) {
-                      final item = data.todos[i];
-                      return _WorkspaceRecordCard(
-                        icon: item.isCompleted
-                            ? Icons.check_circle_outline
-                            : Icons.pending_actions_outlined,
-                        title: item.title,
-                        subtitle: item.dueLabel,
-                        trailing: item.isCompleted ? '已完成' : '待处理',
-                        trailingColor: item.isCompleted
-                            ? ThyouThemeExtension.of(context).success
-                            : Theme.of(context).colorScheme.tertiary,
-                        badge: _WorkspaceStatusPill(
-                          label: item.isCompleted ? '已完成' : '待处理',
-                          positive: item.isCompleted,
-                          warning: !item.isCompleted,
-                          icon: item.isCompleted
-                              ? Icons.check_circle_outline
-                              : Icons.schedule_outlined,
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    ),
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => const ThosPendingPage()),
   );
 }

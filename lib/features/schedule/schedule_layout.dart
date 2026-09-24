@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import '../../data/campus_clock.dart';
 
 /// The Registrar period boundaries used by the reference schedule view.
 ///
@@ -107,6 +108,7 @@ class PlacedScheduleEvent {
 }
 
 ScheduleBoardLayout buildScheduleBoardLayout({
+  int firstMinute = 420,
   double periodHeight = 64,
   double minGapHeight = 8,
   double lunchGapHeight = 28,
@@ -141,7 +143,7 @@ ScheduleBoardLayout buildScheduleBoardLayout({
 
   addRow(
     kind: ScheduleTimelineKind.early,
-    beginMinute: 420,
+    beginMinute: firstMinute.clamp(0, 479),
     endMinute: schedulePeriods.first.beginMinute,
     height: earlyHeight,
   );
@@ -215,6 +217,7 @@ List<PlacedScheduleEvent> placeScheduleEvents(
   ScheduleBoardLayout layout,
   List<campus_api.CampusScheduleDto> events, {
   double minimumEventHeight = 30,
+  DateTime? day,
 }) {
   final intervals = <_ScheduleInterval>[];
   for (var index = 0; index < events.length; index++) {
@@ -222,14 +225,17 @@ List<PlacedScheduleEvent> placeScheduleEvents(
     if (event.allDay) continue;
     final start = campusWallDateTime(event.startsAt);
     final end = event.endsAt == null ? null : campusWallDateTime(event.endsAt!);
-    if (start == null || end == null) continue;
-    var startMinute = start.hour * 60 + start.minute;
-    var endMinute = end.hour * 60 + end.minute;
-    if (endMinute <= startMinute) {
-      // A timestamp crossing midnight is still a valid event.  Do not let it
-      // become a zero-height card in the final part of the day.
-      endMinute = 1440;
-    }
+    if (start == null || end == null || !end.isAfter(start)) continue;
+    final viewedDay = day ?? start;
+    final midnight = DateTime.utc(
+      viewedDay.year,
+      viewedDay.month,
+      viewedDay.day,
+    );
+    final nextDay = midnight.add(const Duration(days: 1));
+    if (!start.isBefore(nextDay) || !end.isAfter(midnight)) continue;
+    var startMinute = start.difference(midnight).inMinutes.clamp(0, 1440);
+    var endMinute = end.difference(midnight).inMinutes.clamp(0, 1440);
     startMinute = startMinute.clamp(
       layout.rows.first.beginMinute,
       layout.rows.last.endMinute,
@@ -305,18 +311,23 @@ List<PlacedScheduleEvent> placeScheduleEvents(
 }
 
 DateTime? campusWallDate(String value) {
-  final trimmed = value.trim();
-  if (trimmed.length < 10) return null;
-  final date = DateTime.tryParse(trimmed.substring(0, 10));
-  return date == null ? null : DateTime(date.year, date.month, date.day);
+  final date =
+      parseCampusCalendarDate(value) ?? parseCampusWallTimestamp(value);
+  return date == null ? null : DateTime.utc(date.year, date.month, date.day);
 }
 
-DateTime? campusWallDateTime(String value) {
-  final trimmed = value.trim();
-  if (trimmed.length < 16) return null;
-  return DateTime.tryParse(
-    '${trimmed.substring(0, 10)} ${trimmed.substring(11, 16)}',
-  );
+DateTime? campusWallDateTime(String value) => parseCampusWallTimestamp(value);
+
+bool scheduleEventOverlapsDay(
+  campus_api.CampusScheduleDto event,
+  DateTime day,
+) {
+  final start = campusWallDateTime(event.startsAt);
+  final end = event.endsAt == null ? null : campusWallDateTime(event.endsAt!);
+  if (start == null || end == null || !end.isAfter(start)) return false;
+  final midnight = DateTime.utc(day.year, day.month, day.day);
+  return start.isBefore(midnight.add(const Duration(days: 1))) &&
+      end.isAfter(midnight);
 }
 
 class _ScheduleInterval {

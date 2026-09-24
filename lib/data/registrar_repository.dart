@@ -18,7 +18,7 @@ typedef RegistrarScheduleLoader =
 /// The Registrar action surface is deliberately smaller than the old
 /// compatibility route table. Courses belong to Learn. The schedule is the
 /// verified Registrar calendar projection exposed by the runtime overview
-/// facade, while grades and the undergraduate exam page are direct Registrar
+/// facade, while grades and stage-specific examinations are direct Registrar
 /// reads.
 const registrarVerifiedCapabilityKeys = <String>{
   'refresh',
@@ -46,25 +46,26 @@ extension RegistrarCapabilityPresentation on RegistrarCapability {
 
   bool get isVerifiedRead => switch (this) {
     RegistrarCapability.grades ||
-    RegistrarCapability.undergraduateExams => true,
-    RegistrarCapability.courses || RegistrarCapability.graduateExams => false,
+    RegistrarCapability.undergraduateExams ||
+    RegistrarCapability.graduateExams => true,
+    RegistrarCapability.courses => false,
     RegistrarCapability.schedule => true,
   };
 
   String get unavailableReason => switch (this) {
     RegistrarCapability.courses => '教务课程暂未开放；课程列表请前往网络学堂查看。',
     RegistrarCapability.schedule => '可查看已同步的教务课表安排。',
-    RegistrarCapability.graduateExams => '研究生考试安排暂未开放；目前可查看本科考试安排。',
-    RegistrarCapability.grades || RegistrarCapability.undergraduateExams => '',
+    RegistrarCapability.grades ||
+    RegistrarCapability.undergraduateExams ||
+    RegistrarCapability.graduateExams => '',
   };
 }
 
 /// The single Rust-to-Dart boundary used by Registrar read pages.
 ///
 /// The exam method intentionally has no date arguments.  Its implementation
-/// must call the verified undergraduate page with two empty date values; a
-/// caller cannot accidentally invent a date-filter contract or route a
-/// calendar response into the exam page.
+/// calls Rust with two empty date values. Rust selects the undergraduate page
+/// or the graduate current-term calendar from its verified account context.
 abstract interface class RegistrarRuntimeGateway {
   Future<RegistrarGradeReport> loadRegistrarGrades();
 
@@ -167,6 +168,10 @@ class RegistrarReadRepository {
   }
 
   Future<RegistrarExamReport> loadUndergraduateExams() {
+    return loadExams();
+  }
+
+  Future<RegistrarExamReport> loadExams() {
     return _read(
       gateway.loadRegistrarUndergraduateExams,
       validateRegistrarExamReport,
@@ -489,7 +494,8 @@ RegistrarGradeReport validateRegistrarGradeReport(RegistrarGradeReport report) {
 }
 
 RegistrarExamReport validateRegistrarExamReport(RegistrarExamReport report) {
-  if (_wireKey(report.stage) != 'undergraduate') {
+  final graduate = _wireKey(report.stage) == 'graduate';
+  if (!graduate && _wireKey(report.stage) != 'undergraduate') {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
       '考试响应的学业阶段未确认，请重试',
@@ -510,13 +516,31 @@ RegistrarExamReport validateRegistrarExamReport(RegistrarExamReport report) {
   );
 
   for (final exam in report.exams) {
-    _requireText(exam.courseCode, '考试响应缺少课程号');
-    _requireText(exam.courseSequence, '考试响应缺少课序号');
+    if (!graduate) {
+      _requireText(exam.courseCode, '考试响应缺少课程号');
+      _requireText(exam.courseSequence, '考试响应缺少课序号');
+    } else {
+      _requireOptionalText(
+        exam.courseCode.isEmpty ? null : exam.courseCode,
+        '考试响应的课程号无效',
+      );
+      _requireOptionalText(
+        exam.courseSequence.isEmpty ? null : exam.courseSequence,
+        '考试响应的课序号无效',
+      );
+    }
     _requireText(exam.courseName, '考试响应缺少课程名称');
     _requireText(exam.examWeekday, '考试响应缺少星期信息');
     _requireText(exam.examSession, '考试响应缺少场次信息');
     _requireText(exam.scheduleRaw, '考试响应缺少原始安排');
-    _requireText(exam.location, '考试响应缺少考场');
+    if (!graduate) {
+      _requireText(exam.location, '考试响应缺少考场');
+    } else {
+      _requireOptionalText(
+        exam.location.isEmpty ? null : exam.location,
+        '考试响应的考场信息无效',
+      );
+    }
     _requireOptionalText(exam.department, '考试响应的院系信息无效');
     _requireOptionalText(exam.category, '考试响应的考试类别无效');
     _requireOptionalText(exam.instructor, '考试响应的教师信息无效');

@@ -8,15 +8,17 @@ import '../frb_generated.dart';
 import '../library_read.dart';
 import 'academic.dart';
 import 'campus.dart';
+import 'experience.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 import 'service_catalog.dart';
+import 'thos.dart';
 part 'runtime.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `academic_cache_path`, `academic_schedule_cache_index_path_for_account_stage`, `academic_schedule_cache_path_for_account_stage`, `academic_schedule_cache_path`, `academic_stage_name`, `account_cache_candidate_matches_base`, `account_cache_path`, `adopt_learn_course_cache_payload`, `adopt_schedule_cache_context`, `allow_live_operation`, `allow_new_identity_handoff`, `allow_second_factor_operation`, `build_full_source`, `build_learn_source`, `cache_account_scope`, `cache_capabilities_for_catalog`, `cache_context_text_is_safe`, `cache_is_fresh`, `cache_is_usable`, `cache_markup_is_safe`, `cache_semester_for_read`, `cache_semester_is_safe`, `cache_snapshot`, `cache_user_for_read`, `campus_card_account_cache_is_available_for_catalog`, `campus_card_account_cache_is_fresh`, `campus_card_account_cache_is_usable`, `campus_card_account_cache_path`, `campus_card_account_cache_payload_is_valid`, `campus_card_transaction_cache_is_fresh`, `campus_card_transaction_cache_is_usable`, `campus_card_transaction_cache_path`, `campus_card_transaction_cache_payload_is_valid`, `campus_card_transaction_type_name`, `campus_card_transactions_cache_is_available_for_catalog`, `campus_date_range_between`, `campus_overview_cache_payload_is_valid`, `campus_overview_cache_saved_at_is_usable`, `card_probe_allows_initial_handoff`, `card_probe_reason`, `card_target_from_identity_evidence`, `catalog_semester_for_user`, `catalog_stage_for_user`, `classroom_building_cache_is_fresh`, `classroom_building_cache_is_usable`, `classroom_building_cache_path`, `classroom_building_cache_payload_is_valid`, `classroom_service_is_proven`, `classroom_slot_status_name`, `clear_automatic_refresh_state`, `complete_service_second_factor_with_method`, `completed_service_second_factor_handoff`, `configured_card_origin`, `current_semester_week`, `current_service_second_factor`, `days_in_month`, `debug_portal_handoff`, `electricity_history_cache_is_available_for_catalog`, `electricity_history_cache_is_fresh`, `electricity_history_cache_is_usable`, `electricity_history_cache_path`, `electricity_history_cache_payload_is_valid`, `electricity_remainder_cache_is_fresh`, `electricity_remainder_cache_is_usable`, `electricity_remainder_cache_path`, `electricity_remainder_cache_payload_is_valid`, `electricity_service_is_proven`, `ensure_academic_reader_session`, `ensure_campus_card_reader_session`, `ensure_card_client`, `ensure_card_session`, `ensure_classroom_directory_matches_cached`, `ensure_classroom_reader_session`, `ensure_classroom_session`, `ensure_electricity_reader_session`, `ensure_electricity_session`, `ensure_identity_proven_for_read`, `ensure_identity_user_for_live_read`, `ensure_info_and_library`, `ensure_info_reader_session`, `ensure_info_session`, `ensure_learn_session_with_client`, `ensure_learn_session`, `ensure_library_reader_session`, `ensure_portal_bootstrap_inner_with_adapter_and_config`, `ensure_portal_bootstrap_inner_with_adapter`, `ensure_portal_bootstrap_inner`, `ensure_portal_bootstrap`, `establish_electricity_read_at`, `establish_info_and_library_fresh`, `establish_learn_runtime`, `establish_library_read_at`, `establish_registrar_runtime_at`, `establish_registrar_runtime`, `fail`, `fetch_info_news_detail_once`, `fetch_info_news_list_once`, `fetch_live_learn_course_records`, `find_info_news_detail_cache`, `find_learn_announcement_cache`, `find_semester_schedule_cache`, `finish_authenticated_identity_only`, `finish_authenticated_inner`, `finish_authenticated`, `finish_card_handoff`, `finish_downstream_sessions`, `finish_portal_target_with_adapter`, `finish_portal_target`, `identity_available_for_portal_probe`, `info_client_failure_code`, `info_failure_code`, `info_news_cache_is_available_for_catalog`, `info_news_cache_is_fresh`, `info_news_cache_is_usable`, `info_news_cache_option_is_valid`, `info_news_cache_option_matches`, `info_news_cache_path`, `info_news_cache_payload_is_valid`, `info_news_detail_cache_is_fresh`, `info_news_detail_cache_is_usable`, `info_news_detail_cache_path`, `info_news_detail_cache_payload_is_valid`, `info_session_context_exists`, `invalidate_academic_sessions`, `invalidate_classroom_session`, `invalidate_electricity_session`, `invalidate_learn_session`, `invalidate_registrar_session`, `invalidate_service_session`, `is_device_fingerprint`, `learn_announcement_cache_is_available_for_catalog`, `learn_announcement_cache_is_fresh`, `learn_announcement_cache_is_usable`, `learn_announcement_cache_path`, `learn_announcement_cache_payload_is_valid`, `learn_cache_is_fresh`, `learn_course_cache_is_available_for_catalog`, `learn_course_cache_is_usable`, `learn_course_list_cache_path`, `learn_course_list_cache_payload_is_valid`, `learn_failure_code`, `learn_semester_cache_path_for_account_stage`, `learn_semester_cache_payload_is_valid`, `library_area_cache_is_available_for_catalog`, `library_area_cache_is_fresh`, `library_area_cache_is_usable`, `library_area_cache_path`, `library_area_tree_cache_payload_is_valid`, `library_day_segments_cache_payload_is_valid`, `library_segment_cache_is_fresh`, `library_segment_cache_is_usable`, `library_segment_cache_path`, `load_overview_live_once`, `load_private_credential_for_boundary`, `local_ipv4_address`, `login_tunet_using`, `login_with_credentials`, `map_campus_card_account_cache_payload`, `map_campus_card_transactions_cache_payload`, `map_classroom_building_cache_payload`, `map_classroom_buildings`, `map_classroom_state`, `map_electricity_history_cache_payload`, `map_electricity_history_records`, `map_electricity_remainder_cache_payload`, `map_electricity_remainder`, `map_exam_cache_payload`, `map_exam_record`, `map_exam_report_with_provenance`, `map_exam_report`, `map_grade_cache_payload`, `map_info_news_cache_payload`, `map_info_news_detail_cache_payload`, `map_learn_announcement_cache_record`, `map_learn_announcement_cache`, `map_learn_announcement`, `map_learn_course_list_cache`, `map_learn_course`, `map_library_area_cache_payload`, `map_library_segment_cache_payload`, `map_semester_schedule_snapshot`, `map_usereg_captcha`, `map_usereg_device`, `mask_email`, `mask_phone`, `nearest_existing_path`, `new_auto_with_persistence`, `new_with_persistence`, `new_with_stage_mode`, `new`, `overview_cache_path_for_account_stage`, `parse_campus_card_transaction_type`, `parse_semester_boundary_date`, `pause_for_service_second_factor`, `persist_identity_resume_state_after_live_read`, `persist_opt_in_credential`, `persist_resume_state_after_live_read`, `persist_resume_state`, `portal_fresh_entry_has_terminal_failure`, `portal_handoff_redirect_allowed`, `portal_handoff_target_allowed`, `portal_identity_handoff_target_allowed`, `portal_identity_target_allowed`, `portal_info_config`, `portal_info_target_allowed`, `portal_oauth_bridge_target_allowed`, `portal_oauth_redirect_url`, `portal_probe_requires_login`, `portal_reason_requires_interactive_auth`, `portal_recovery_error_allows_private_credential`, `portal_redirect_rejection_category`, `portal_resume_handoff_error_message`, `portal_roam_login_input`, `portal_second_factor_requires_batch_pause`, `portal_server_selected_oauth_target_allowed`, `portal_target_from_identity_evidence`, `portal_target_from_submitted_identity_evidence`, `portal_webvpn_target_allowed`, `prepare_explicit_login`, `probe_and_bind_card_session`, `probe_existing_portal_with_adapter_and_config`, `probe_existing_portal_with_adapter`, `probe_existing_portal`, `promote_identity_after_current_cookie_proof`, `public_error`, `read_account_bound_overview_cache`, `record_business_failure`, `record_card_session_error`, `record_error`, `record_identity_session_error`, `record_portal_dependent_cases_blocked`, `record_primary_auth_error`, `recover_restored_session_with_private_credential`, `refresh_academic_service_after_expiry_inner`, `refresh_academic_service_after_expiry`, `refresh_identity_after_expiry_with_adapter_and_config`, `refresh_identity_after_expiry`, `refresh_nonacademic_service_after_expiry_inner`, `refresh_nonacademic_service_after_expiry`, `registrar_exams_cache_is_available_for_catalog`, `registrar_exams_cache_is_usable`, `registrar_exams_cache_path`, `registrar_exams_cache_payload_is_valid`, `registrar_grades_cache_is_available_for_catalog`, `registrar_grades_cache_is_usable`, `registrar_grades_cache_path`, `registrar_grades_cache_payload_is_valid`, `remember_cached_news_links`, `remember_info_news_link_pairs`, `remember_library_section_ids`, `remember_news_links`, `reset_for_login`, `reset_sessions`, `resolve_cache_path`, `resolve_fingerprint`, `resolve_persistent_cache_path`, `resolve_schedule_cache_semester`, `resolve_semester`, `resolved_academic_stage`, `return_stale_schedule`, `run_debug_live_cases`, `run_debug_live_validation`, `same_origin`, `schedule_cache_index_payload_is_valid`, `schedule_cache_is_available_for_catalog`, `schedule_cache_is_fresh`, `schedule_cache_is_usable`, `schedule_cache_matches_context`, `schedule_cache_matches`, `schedule_cache_payload_is_valid`, `search_info_news_once`, `second_factor_method_name`, `semester_week_count`, `service_needs_portal_bootstrap`, `service_second_factor_retry_target`, `service_session_is_proven`, `session_state_name`, `stage_context_available_for_cache`, `trace_session_reuse`, `trusted_device_status_name`, `try_restore_identity_for_cache_refresh`, `tunet_status_dto`, `validated_server_selected_portal_oauth`, `validation_campus_date_range`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CampusCardAccountCachePayload`, `CampusCardTransactionCachePayload`, `CampusOverviewCachePayload`, `ClassroomBuildingCachePayload`, `ClassroomBuildingCacheRecord`, `CurrentRecoveryPortalProof`, `ElectricityPaymentHistoryCachePayload`, `ElectricityPaymentHistoryCacheRecord`, `ElectricityRemainderCachePayload`, `InfoNewsDetailCachePayload`, `InfoNewsPageCachePayload`, `LearnAnnouncementCachePayload`, `LearnAnnouncementCacheRecord`, `LearnCourseListCachePayload`, `LearnSemesterCachePayload`, `LibraryAreaTreeCachePayload`, `LibraryDaySegmentsCachePayload`, `PendingServiceSecondFactor`, `RegistrarExamsCachePayload`, `RegistrarGradesCachePayload`, `ResumeAttemptState`, `SemesterScheduleCacheCandidate`, `SemesterScheduleCacheIndexPayload`, `SemesterScheduleCachePayload`, `SemesterScheduleSnapshot`, `ServiceSecondFactorTarget`, `UseregPendingLogin`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
-// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `create_backend_validation_runtime`, `run_backend_validation_batch`
+// These functions are ignored because they are not marked as `pub`: `academic_cache_path`, `academic_schedule_cache_index_path_for_account_stage`, `academic_schedule_cache_path_for_account_stage`, `academic_schedule_cache_path`, `academic_stage_name`, `accept_library_discovery`, `account_cache_candidate_matches_base`, `account_cache_path`, `adopt_learn_course_cache_payload`, `adopt_schedule_cache_context`, `allow_live_operation`, `allow_new_identity_handoff`, `allow_second_factor_operation`, `build_full_source`, `build_learn_source`, `cache_account_scope`, `cache_capabilities_for_catalog`, `cache_context_text_is_safe`, `cache_is_fresh`, `cache_is_usable`, `cache_markup_is_safe`, `cache_semester_for_read`, `cache_semester_from_learn_cache`, `cache_semester_is_safe`, `cache_snapshot`, `cache_user_for_read`, `campus_card_account_cache_is_available_for_catalog`, `campus_card_account_cache_is_fresh`, `campus_card_account_cache_is_usable`, `campus_card_account_cache_path`, `campus_card_account_cache_payload_is_valid`, `campus_card_transaction_cache_is_fresh`, `campus_card_transaction_cache_is_usable`, `campus_card_transaction_cache_path`, `campus_card_transaction_cache_payload_is_valid`, `campus_card_transaction_type_name`, `campus_card_transactions_cache_is_available_for_catalog`, `campus_date_range_between`, `campus_overview_cache_payload_is_valid`, `campus_overview_cache_saved_at_is_usable`, `card_probe_allows_initial_handoff`, `card_probe_reason`, `card_target_from_identity_evidence`, `catalog_semester_for_user`, `catalog_stage_for_user`, `check_recovery_authority`, `classroom_building_cache_is_fresh`, `classroom_building_cache_is_usable`, `classroom_building_cache_path`, `classroom_building_cache_payload_is_valid`, `classroom_service_is_proven`, `classroom_slot_status_name`, `clear_automatic_refresh_state`, `complete_service_second_factor_with_method`, `completed_service_second_factor_handoff`, `configured_card_origin`, `current_semester_week`, `current_service_second_factor`, `days_in_month`, `debug_portal_handoff`, `discover_library_sample_section`, `electricity_history_cache_is_available_for_catalog`, `electricity_history_cache_is_fresh`, `electricity_history_cache_is_usable`, `electricity_history_cache_path`, `electricity_history_cache_payload_is_valid`, `electricity_remainder_cache_is_fresh`, `electricity_remainder_cache_is_usable`, `electricity_remainder_cache_path`, `electricity_remainder_cache_payload_is_valid`, `electricity_service_is_proven`, `ensure_academic_reader_session`, `ensure_campus_card_reader_session`, `ensure_card_client`, `ensure_card_session`, `ensure_classroom_directory_matches_cached`, `ensure_classroom_reader_session`, `ensure_classroom_session`, `ensure_electricity_reader_session`, `ensure_electricity_session`, `ensure_identity_proven_for_read`, `ensure_identity_user_for_live_read`, `ensure_info_and_library`, `ensure_info_reader_session`, `ensure_info_session`, `ensure_learn_session_with_client`, `ensure_learn_session`, `ensure_library_reader_session`, `ensure_portal_bootstrap_inner_with_adapter_and_config`, `ensure_portal_bootstrap_inner_with_adapter`, `ensure_portal_bootstrap_inner`, `ensure_portal_bootstrap`, `establish_electricity_read_at`, `establish_info_and_library_fresh`, `establish_learn_runtime`, `establish_library_read_at`, `establish_registrar_runtime_at`, `establish_registrar_runtime`, `experience_preferences_cache`, `extend_library_section_ids`, `fail`, `fetch_info_news_catalog_once`, `fetch_info_news_detail_once`, `fetch_info_news_list_once`, `fetch_live_learn_course_records`, `find_info_news_detail_cache`, `find_learn_announcement_cache`, `find_learn_course_cache_semester`, `find_registrar_cache_semester`, `find_semester_schedule_cache`, `finish_authenticated_identity_only`, `finish_authenticated_inner`, `finish_authenticated`, `finish_card_handoff`, `finish_downstream_sessions`, `finish_portal_target_with_adapter`, `finish_portal_target`, `identity_available_for_portal_probe`, `info_client_failure_code`, `info_failure_code`, `info_news_cache_is_available_for_catalog`, `info_news_cache_is_fresh`, `info_news_cache_is_usable`, `info_news_cache_option_is_valid`, `info_news_cache_option_matches`, `info_news_cache_path`, `info_news_cache_payload_is_valid`, `info_news_detail_cache_is_fresh`, `info_news_detail_cache_is_usable`, `info_news_detail_cache_path`, `info_news_detail_cache_payload_is_valid`, `info_session_context_exists`, `invalidate_academic_sessions`, `invalidate_classroom_session`, `invalidate_electricity_session`, `invalidate_learn_session`, `invalidate_registrar_session`, `invalidate_service_session`, `is_device_fingerprint`, `is_physical_interface_name`, `is_usable_local_ipv4`, `learn_announcement_cache_is_available_for_catalog`, `learn_announcement_cache_is_fresh`, `learn_announcement_cache_is_usable`, `learn_announcement_cache_path`, `learn_announcement_cache_payload_is_valid`, `learn_cache_is_fresh`, `learn_course_cache_is_available_for_catalog`, `learn_course_cache_is_usable`, `learn_course_list_cache_path`, `learn_course_list_cache_payload_is_valid`, `learn_failure_code`, `learn_semester_cache_path_for_account_stage`, `learn_semester_cache_payload_is_valid`, `library_area_cache_is_available_for_catalog`, `library_area_cache_is_fresh`, `library_area_cache_is_usable`, `library_area_cache_path`, `library_area_tree_cache_payload_is_valid`, `library_day_segments_cache_payload_is_valid`, `library_segment_cache_is_fresh`, `library_segment_cache_is_usable`, `library_segment_cache_path`, `load_library_day_segments_result_for_date`, `load_overview_live_once`, `load_overview_with_refresh`, `load_private_credential_for_boundary`, `load_tunet_status_using`, `local_ipv4_address`, `local_ipv4_interfaces`, `login_tunet_using`, `login_with_credentials`, `map_campus_card_account_cache_payload`, `map_campus_card_transactions_cache_payload`, `map_classroom_building_cache_payload`, `map_classroom_buildings`, `map_classroom_state`, `map_electricity_history_cache_payload`, `map_electricity_history_records`, `map_electricity_remainder_cache_payload`, `map_electricity_remainder`, `map_exam_cache_payload`, `map_exam_record`, `map_exam_report_with_provenance`, `map_exam_report`, `map_grade_cache_payload`, `map_info_news_cache_payload`, `map_info_news_detail_cache_payload`, `map_learn_announcement_cache_record`, `map_learn_announcement_cache`, `map_learn_announcement`, `map_learn_course_list_cache`, `map_learn_course`, `map_library_area_cache_payload`, `map_library_segment_cache_payload`, `map_semester_schedule_snapshot`, `map_usereg_captcha`, `map_usereg_device`, `mask_email`, `mask_phone`, `nearest_existing_path`, `new_auto_with_persistence`, `new_with_persistence`, `new_with_stage_mode`, `new`, `overview_cache_path_for_account_stage`, `parse_campus_card_transaction_type`, `parse_semester_boundary_date`, `pause_for_service_second_factor`, `persist_identity_resume_state_after_live_read`, `persist_opt_in_credential`, `persist_registrar_current_semester_cache`, `persist_resume_state_after_live_read`, `persist_resume_state`, `portal_fresh_entry_has_terminal_failure`, `portal_handoff_redirect_allowed`, `portal_handoff_target_allowed`, `portal_identity_handoff_target_allowed`, `portal_identity_target_allowed`, `portal_info_config`, `portal_info_target_allowed`, `portal_oauth_bridge_target_allowed`, `portal_oauth_redirect_url`, `portal_probe_requires_login`, `portal_reason_requires_interactive_auth`, `portal_recovery_error_allows_private_credential`, `portal_redirect_rejection_category`, `portal_resume_handoff_error_message`, `portal_roam_login_input`, `portal_second_factor_requires_batch_pause`, `portal_server_selected_oauth_target_allowed`, `portal_target_from_identity_evidence`, `portal_target_from_submitted_identity_evidence`, `portal_webvpn_target_allowed`, `prepare_explicit_login`, `probe_and_bind_card_session`, `probe_existing_portal_with_adapter_and_config`, `probe_existing_portal_with_adapter`, `probe_existing_portal`, `promote_identity_after_current_cookie_proof`, `public_error`, `read_account_bound_overview_cache`, `read_learn_courses`, `read_registrar_current_semester_cache`, `record_business_failure`, `record_card_session_error`, `record_error`, `record_identity_session_error`, `record_portal_dependent_cases_blocked`, `record_primary_auth_error`, `record_usereg_failure`, `recover_restored_session_with_private_credential`, `refresh_academic_service_after_expiry_inner`, `refresh_academic_service_after_expiry`, `refresh_identity_after_expiry_inner`, `refresh_identity_after_expiry_with_adapter_and_config`, `refresh_identity_after_expiry`, `refresh_nonacademic_service_after_expiry_inner`, `refresh_nonacademic_service_after_expiry`, `registrar_current_semester_cache_is_usable`, `registrar_current_semester_cache_path`, `registrar_current_semester_cache_payload_is_valid`, `registrar_exams_cache_is_available_for_catalog`, `registrar_exams_cache_is_usable`, `registrar_exams_cache_path`, `registrar_exams_cache_payload_is_valid`, `registrar_grades_cache_is_available_for_catalog`, `registrar_grades_cache_is_usable`, `registrar_grades_cache_path`, `registrar_grades_cache_payload_is_valid`, `remember_cached_news_links`, `remember_info_news_link_pairs`, `remember_library_section_ids`, `remember_news_links`, `reset_for_login`, `reset_sessions`, `resolve_cache_path`, `resolve_fingerprint`, `resolve_persistent_cache_path`, `resolve_schedule_cache_semester`, `resolve_semester`, `resolved_academic_stage`, `return_stale_schedule`, `run_debug_live_cases`, `run_debug_live_validation`, `same_origin`, `schedule_cache_index_payload_is_valid`, `schedule_cache_is_available_for_catalog`, `schedule_cache_is_fresh`, `schedule_cache_is_usable`, `schedule_cache_matches_context`, `schedule_cache_matches`, `schedule_cache_payload_is_valid`, `search_info_news_once`, `second_factor_method_name`, `select_physical_ipv4`, `selected_info_subscription_rule`, `semester_week_count`, `service_needs_portal_bootstrap`, `service_second_factor_retry_target`, `service_session_is_proven`, `session_state_name`, `stage_context_available_for_cache`, `trace_session_reuse`, `trusted_device_status_name`, `try_restore_identity_for_cache_refresh`, `tunet_status_dto`, `valid_library_area_ids`, `validated_server_selected_portal_oauth`, `validation_campus_date_range`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CampusCardAccountCachePayload`, `CampusCardTransactionCachePayload`, `CampusOverviewCachePayload`, `ClassroomBuildingCachePayload`, `ClassroomBuildingCacheRecord`, `CurrentRecoveryPortalProof`, `ElectricityPaymentHistoryCachePayload`, `ElectricityPaymentHistoryCacheRecord`, `ElectricityRemainderCachePayload`, `InfoNewsDetailCachePayload`, `InfoNewsPageCachePayload`, `LearnAnnouncementCachePayload`, `LearnAnnouncementCacheRecord`, `LearnCourseListCachePayload`, `LearnSemesterCachePayload`, `LibraryAreaTreeCachePayload`, `LibraryDaySegmentsCachePayload`, `LocalIpv4Interface`, `PendingServiceSecondFactor`, `RegistrarCurrentSemesterCachePayload`, `RegistrarExamsCachePayload`, `RegistrarGradesCachePayload`, `ResumeAttemptState`, `SemesterScheduleCacheCandidate`, `SemesterScheduleCacheIndexPayload`, `SemesterScheduleCachePayload`, `SemesterScheduleSnapshot`, `ServiceSecondFactorTarget`, `UseregPendingLogin`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `hash`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `create_backend_validation_runtime`, `probe_learn_file_download`, `run_backend_validation_batch`
 
 Future<BackendSecondFactorPlan> backendValidationSecondFactorPlan({
   required List<String> methods,
@@ -57,6 +59,10 @@ Future<bool?> inferAcademicStage({required String username}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CampusRuntime>>
 abstract class CampusRuntime implements RustOpaqueInterface {
+  /// Cancels only the unfinished independent login. Does not log out a
+  /// proven USEREG session, the primary identity, or any other service.
+  Future<void> cancelUseregLogin();
+
   Future<CampusRuntimeStatusDto> completeSecondFactor({
     required String method,
     required String verificationCode,
@@ -80,6 +86,14 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// Disconnects one displayed USEREG device by its current list index.
   /// Device identifiers and the CSRF-bound request remain Rust-owned.
   Future<CampusRuntimeStatusDto> disconnectUseregDevice({required int index});
+
+  /// Saves one currently listed course file through the proven Learn Cookie
+  /// jar. The destination is chosen by the OS save dialog in Flutter.
+  Future<LearnFileDownloadDto> downloadLearnFile({
+    required String courseId,
+    required String fileId,
+    required String outputPath,
+  });
 
   /// Re-establishes a downstream session after identity authentication has
   /// already succeeded.
@@ -164,20 +178,21 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// explicit to the bridge.
   Future<ElectricityRemainderResultDto> loadElectricityRemainderResult();
 
-  /// Loads the independently verified undergraduate examination page through
-  /// the authenticated Registrar session.
+  /// Loads examinations through the authenticated, stage-bound Registrar
+  /// session: the undergraduate exam page or graduate teaching calendar.
   ///
   /// The confirmed page is a complete HTML table request and has no proven
   /// `start_date`/`end_date` query or filtering semantics. The two arguments
   /// remain in the bridge for compatibility with the earlier API shape, but
-  /// any non-empty value is rejected before a request is sent. This keeps a
-  /// caller from mistaking a locally filtered page for a server-side date
-  /// query, and it prevents the Registrar calendar JSONP route from being
-  /// reused as an examination source.
+  /// any non-empty value is rejected before a request is sent. Rust chooses
+  /// the undergraduate page or the complete, verified graduate term window;
+  /// a caller cannot replace this with an arbitrary day or guessed endpoint.
   Future<CampusExamReportDto> loadExams({
     required String startDate,
     required String endDate,
   });
+
+  Future<ExperiencePreferencesDto> loadExperiencePreferences();
 
   /// Loads the configured user's read-only Registrar grade report through
   /// the authenticated Rust session and maps it to a safe bridge DTO.
@@ -189,6 +204,8 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     String? sourceId,
     String? channelId,
   });
+
+  Future<InfoNewsCatalogDto> loadInfoNewsCatalog();
 
   /// Keeps the legacy detail shape for deterministic callers that predate
   /// source-aware INFO payloads. Production Flutter uses the result method
@@ -202,6 +219,23 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   Future<InfoNewsDetailResultDto> loadInfoNewsDetailResult({
     required String articleId,
   });
+
+  /// Reads all favorite pages under the current account-bound INFO session.
+  /// The adapter rejects incomplete or changing pagination before any
+  /// favorite item can be shown as a complete list.
+  Future<InfoNewsFavoritesDto> loadInfoNewsFavorites();
+
+  /// Reads one page for a rule selected from this runtime's recent live
+  /// subscription list. Unknown, stale, or another account's selectors are
+  /// rejected before the INFO request is built.
+  Future<InfoNewsPageDto> loadInfoNewsSubscriptionPage({
+    required String selector,
+    required int page,
+  });
+
+  /// Reads the user's INFO subscription rules without exposing server rule
+  /// IDs or performing subscribe/unsubscribe operations.
+  Future<InfoNewsSubscriptionsDto> loadInfoNewsSubscriptions();
 
   /// Loads the active and expired announcements for one real Learn course
   /// with a source-aware durable cache. Fresh metadata is served before any
@@ -223,6 +257,32 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// no INFO news fallback or empty-success conversion is allowed.
   Future<LearnCourseListDto> loadLearnCourses();
 
+  /// Reads discussion topics for one real course from the current Learn
+  /// session. Upstream topic/board IDs remain backend-private.
+  Future<LearnDiscussionListDto> loadLearnDiscussions({
+    required String courseId,
+  });
+
+  /// Reads categories independently so a category endpoint failure cannot
+  /// turn a previously verified course-file list into an empty result.
+  Future<LearnFileCategoryListDto> loadLearnFileCategories({
+    required String courseId,
+  });
+
+  /// Loads the real course-file metadata list through the current Learn
+  /// session. No raw file identifier or download URL crosses the bridge.
+  Future<LearnFileListDto> loadLearnFiles({required String courseId});
+
+  Future<LearnHomeworkListDto> loadLearnHomework({required String courseId});
+
+  Future<LearnHomeworkDetailDto> loadLearnHomeworkDetail({
+    required String selector,
+  });
+
+  /// Reads the current and following term timeline from the proven Learn
+  /// session. Course-list caches cannot authorize or substitute this read.
+  Future<LearnTermCalendarDto> loadLearnTermCalendar();
+
   /// Legacy area-tree shape retained for small deterministic gateways.
   Future<LibraryAreaTreeDto> loadLibraryAreaTree();
 
@@ -236,11 +296,23 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required BigInt sectionId,
   });
 
+  /// Only returns windows for the requested local date. The full verified
+  /// response stays in the account/section cache, while a cache from before
+  /// midnight that never covered this date cannot turn into false empty.
+  Future<LibraryDaySegmentsResultDto> loadLibraryDaySegmentsForDayResult({
+    required BigInt sectionId,
+    required int dayOffset,
+  });
+
   /// Reads one section's opening windows with a section-bound cache. Seat
   /// availability is intentionally outside this cache path.
   Future<LibraryDaySegmentsResultDto> loadLibraryDaySegmentsResult({
     required BigInt sectionId,
   });
+
+  /// Reads floors only for a library id confirmed by this Runtime's root
+  /// directory. A root id is never passed to the day-segment endpoint.
+  Future<LibraryAreaTreeDto> loadLibraryFloors({required BigInt libraryId});
 
   /// Reads seat availability using bounded, validated selectors.
   Future<LibrarySeatAvailabilityDto> loadLibrarySeats({
@@ -249,6 +321,13 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String day,
     required String startTime,
     required String endTime,
+  });
+
+  /// Reads selectable seat sections beneath a confirmed floor. The date
+  /// choice is bounded to today or tomorrow, matching the reference flow.
+  Future<LibraryAreaTreeDto> loadLibrarySectionsForDay({
+    required BigInt floorId,
+    required int dayOffset,
   });
 
   /// Reads the independent socket-status endpoint for one section while
@@ -262,6 +341,15 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<CampusOverviewFacadeDto> loadOverview({required String date});
 
+  /// Reads the published school calendar through the shared throttled Rust
+  /// transport. A Learn capability is required by the service workspace,
+  /// while the fixed campus-app endpoint itself is public.
+  Future<SchoolCalendarDto> loadSchoolCalendar({
+    int? year,
+    required String semester,
+    required String language,
+  });
+
   /// Loads the complete current semester calendar in one logical read.
   ///
   /// `CampusLiveDataSource::list_schedule` delegates the inclusive local
@@ -271,9 +359,29 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// weeks in Flutter never issues another day-sized request.
   Future<CampusSemesterScheduleDto> loadSemesterSchedule();
 
-  /// Reads the current TUNet online state from the portal. A positive HTTP
-  /// response alone is never promoted to `online`; the response must carry
-  /// an explicit online field.
+  /// The service hall's pending workflow tasks, independent of academic data.
+  Future<ThosPendingDto> loadThosPending({required bool forceRefresh});
+
+  /// Read one stage's steps using only a task selector from the complete,
+  /// recent THOS phases list in this account-bound Runtime.
+  Future<ThosPhaseStepsDto> loadThosPhaseSteps({
+    required String taskId,
+    required bool forceRefresh,
+  });
+
+  /// Complete, read-only online service hall catalogue.
+  Future<ThosServicesDto> loadThosServices({required bool forceRefresh});
+
+  /// Completed items, drafts, unread copies and phased workflows from THOS.
+  /// The selector is closed over these four read-only views in Rust.
+  Future<ThosTaskListDto> loadThosTaskList({
+    required String kind,
+    required bool forceRefresh,
+  });
+
+  /// Reads the portal state for this machine's physical IPv4. This is a
+  /// read-only observation and never establishes an SRun login session:
+  /// Tsinghua-Secure may already have authenticated at the Wi-Fi layer.
   Future<TunetNetworkStatusDto> loadTunetStatus();
 
   /// Reads the independently authenticated USEREG account summary.
@@ -311,23 +419,25 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<CampusRuntimeStatusDto> logout();
 
+  /// Local-only hydration: never restores Identity or establishes a service.
+  /// A miss is not an empty overview and must be followed by the normal reader.
+  Future<CampusOverviewFacadeDto?> peekOverview({required String date});
+
+  /// Explicit user refresh bypasses a fresh cache, but never bypasses the
+  /// transport gate, account binding, service proofs or bounded recovery.
+  Future<CampusOverviewFacadeDto> refreshOverview({required String date});
+
   /// Refreshes the image while retaining the same USEREG page/session and
   /// credentials.  A refresh does not require another identity login.
   Future<UseregCaptchaDto> refreshUseregCaptcha();
 
-  /// Revalidates a session restored from the private Cookie snapshot without
-  /// eagerly opening every downstream service.  A persisted Identity flag is
-  /// deliberately not enough to authorize a service: portal CSRF and account
-  /// binding are reacquired here, while Learn CSRF/semester data and
-  /// Registrar calendar proof are established by the first read that needs
-  /// them.  This keeps startup hydration cheap and lets validated Rust-owned
-  /// caches render before a one-time service handoff is attempted.
-  ///
-  /// The method is intentionally idempotent for one Runtime.  Recoverable
-  /// network/parser failures return an authenticated status with a stable
-  /// partial-recovery message so the caller can keep using any service that
-  /// was independently proven and explicitly retry only that service later.
+  /// Reconcile the current session at startup or foreground. Each pending
+  /// probe is bounded by Rust deadlines and consuming-dispatch guards.
   Future<CampusRuntimeStatusDto> resumeRestoredSession();
+
+  Future<ExperiencePreferencesDto> saveExperiencePreferences({
+    required ExperiencePreferencesDto preferences,
+  });
 
   /// Searches the INFO portal's real news endpoint using its observed
   /// `esParamClass` payload.  `channel_filter_label` is the localized label
@@ -354,6 +464,20 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<List<String>> serviceSecondFactorMethods();
 
+  /// Revalidates a session restored from the private Cookie snapshot without
+  /// eagerly opening every downstream service.  A persisted Identity flag is
+  /// deliberately not enough to authorize a service: portal CSRF and account
+  /// binding are reacquired here, while Learn CSRF/semester data and
+  /// Registrar calendar proof are established by the first read that needs
+  /// them.  This keeps startup hydration cheap and lets validated Rust-owned
+  /// caches render before a one-time service handoff is attempted.
+  ///
+  /// The method is intentionally idempotent for one Runtime.  Recoverable
+  /// network/parser failures return an authenticated status with a stable
+  /// partial-recovery message so the caller can keep using any service that
+  /// was independently proven and explicitly retry only that service later.
+  Future<int?> sessionRecoveryRetrySeconds();
+
   /// Starts the USEREG login dialog.  The page CSRF/public key, credentials,
   /// and shared-cookie transport remain in Rust; Flutter receives only the
   /// validated captcha image needed for human input.
@@ -363,6 +487,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   });
 
   Future<CampusRuntimeStatusDto> status();
+
+  /// Non-secret, local-only state for the independent login form. A stale
+  /// image must never authorize another validation or final login POST.
+  Future<String> useregLoginPhase();
 }
 
 @freezed
@@ -485,10 +613,10 @@ class CampusCardTransactionsResultDto {
           error == other.error;
 }
 
-/// One examination row from the independently verified undergraduate Registrar
-/// page.  The page exposes a month/day and a session label, but it does not
-/// expose a year or a precise start/end time.  Keeping those values separate
-/// prevents the runtime or Flutter from manufacturing a calendar event.
+/// One examination row. Undergraduate pages provide month/day and a session;
+/// graduate calendar rows provide a full campus-local date and time in
+/// `schedule_raw`. Missing graduate course codes/sequences/locations remain
+/// empty, never synthesized from the title or another account's courses.
 class CampusExamDto {
   final String courseCode;
   final String courseSequence;
@@ -556,9 +684,9 @@ class CampusExamDto {
           headcount == other.headcount;
 }
 
-/// A strict undergraduate examination report.  The verified page has no
-/// confirmed date-range request semantics, so this report intentionally has
-/// no synthetic window or callback fields.
+/// A stage-bound examination report. Undergraduate reads use the exam page;
+/// graduate reads use explicit exam categories in the complete current-term
+/// teaching calendar. The Runtime, not Flutter, selects the verified source.
 class CampusExamReportDto {
   final String stage;
   final int examCount;
@@ -945,6 +1073,48 @@ class InfoNewsAttachmentDto {
           name == other.name;
 }
 
+/// Source-owned INFO filter catalogs. If the retired channel route returns a
+/// proven 404, live source options remain usable with an explicit partial
+/// status and channel error; no channel options are invented.
+class InfoNewsCatalogDto {
+  final List<InfoNewsFilterDto> sources;
+  final List<InfoNewsFilterDto> channels;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? channelError;
+
+  const InfoNewsCatalogDto({
+    required this.sources,
+    required this.channels,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.channelError,
+  });
+
+  @override
+  int get hashCode =>
+      sources.hashCode ^
+      channels.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      channelError.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InfoNewsCatalogDto &&
+          runtimeType == other.runtimeType &&
+          sources == other.sources &&
+          channels == other.channels &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          channelError == other.channelError;
+}
+
 class InfoNewsDetailDto {
   final String id;
   final String title;
@@ -1033,6 +1203,59 @@ class InfoNewsDetailResultDto {
           source == other.source &&
           status == other.status &&
           error == other.error;
+}
+
+class InfoNewsFavoritesDto {
+  final List<InfoNewsItemDto> items;
+  final bool empty;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const InfoNewsFavoritesDto({
+    required this.items,
+    required this.empty,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      items.hashCode ^
+      empty.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InfoNewsFavoritesDto &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          empty == other.empty &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
+class InfoNewsFilterDto {
+  final String id;
+  final String label;
+
+  const InfoNewsFilterDto({required this.id, required this.label});
+
+  @override
+  int get hashCode => id.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InfoNewsFilterDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          label == other.label;
 }
 
 /// Safe, bridge-ready representation of one INFO portal news item.  The
@@ -1130,6 +1353,76 @@ class InfoNewsPageDto {
           source == other.source &&
           status == other.status &&
           error == other.error;
+}
+
+/// One server-owned INFO subscription rule. The upstream rule ID stays in
+/// Rust; this read-only view cannot be used to remove or mutate a rule.
+class InfoNewsSubscriptionDto {
+  /// Per-runtime opaque selector; the server rule ID never crosses FRB.
+  final String selector;
+  final String title;
+  final PlatformInt64 order;
+  final List<String> sources;
+  final List<String> channels;
+  final String keyword;
+
+  const InfoNewsSubscriptionDto({
+    required this.selector,
+    required this.title,
+    required this.order,
+    required this.sources,
+    required this.channels,
+    required this.keyword,
+  });
+
+  @override
+  int get hashCode =>
+      selector.hashCode ^
+      title.hashCode ^
+      order.hashCode ^
+      sources.hashCode ^
+      channels.hashCode ^
+      keyword.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InfoNewsSubscriptionDto &&
+          runtimeType == other.runtimeType &&
+          selector == other.selector &&
+          title == other.title &&
+          order == other.order &&
+          sources == other.sources &&
+          channels == other.channels &&
+          keyword == other.keyword;
+}
+
+class InfoNewsSubscriptionsDto {
+  final List<InfoNewsSubscriptionDto> rules;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const InfoNewsSubscriptionsDto({
+    required this.rules,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      rules.hashCode ^ generatedAt.hashCode ^ source.hashCode ^ status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InfoNewsSubscriptionsDto &&
+          runtimeType == other.runtimeType &&
+          rules == other.rules &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
 }
 
 /// Safe bridge representation of one Learn course announcement. The request
@@ -1320,6 +1613,508 @@ class LearnCourseListDto {
           courses == other.courses;
 }
 
+class LearnDiscussionDto {
+  final String selector;
+  final String title;
+  final String publisherName;
+  final String publishedAt;
+  final String? lastReplyAt;
+  final int replyCount;
+
+  const LearnDiscussionDto({
+    required this.selector,
+    required this.title,
+    required this.publisherName,
+    required this.publishedAt,
+    this.lastReplyAt,
+    required this.replyCount,
+  });
+
+  @override
+  int get hashCode =>
+      selector.hashCode ^
+      title.hashCode ^
+      publisherName.hashCode ^
+      publishedAt.hashCode ^
+      lastReplyAt.hashCode ^
+      replyCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnDiscussionDto &&
+          runtimeType == other.runtimeType &&
+          selector == other.selector &&
+          title == other.title &&
+          publisherName == other.publisherName &&
+          publishedAt == other.publishedAt &&
+          lastReplyAt == other.lastReplyAt &&
+          replyCount == other.replyCount;
+}
+
+class LearnDiscussionListDto {
+  final String courseId;
+  final List<LearnDiscussionDto> items;
+  final bool complete;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LearnDiscussionListDto({
+    required this.courseId,
+    required this.items,
+    required this.complete,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      courseId.hashCode ^
+      items.hashCode ^
+      complete.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnDiscussionListDto &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          items == other.items &&
+          complete == other.complete &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+class LearnFileCategoryDto {
+  final String selector;
+  final String title;
+
+  const LearnFileCategoryDto({required this.selector, required this.title});
+
+  @override
+  int get hashCode => selector.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnFileCategoryDto &&
+          runtimeType == other.runtimeType &&
+          selector == other.selector &&
+          title == other.title;
+}
+
+class LearnFileCategoryListDto {
+  final String courseId;
+  final List<LearnFileCategoryDto> categories;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const LearnFileCategoryListDto({
+    required this.courseId,
+    required this.categories,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      courseId.hashCode ^
+      categories.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnFileCategoryListDto &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          categories == other.categories &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
+/// Confirmation of a bounded download to a location explicitly chosen by the
+/// user. No upstream ID, URL, cookie, body or destination path crosses back.
+class LearnFileDownloadDto {
+  final String courseId;
+  final String fileId;
+  final BigInt bytesWritten;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const LearnFileDownloadDto({
+    required this.courseId,
+    required this.fileId,
+    required this.bytesWritten,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      courseId.hashCode ^
+      fileId.hashCode ^
+      bytesWritten.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnFileDownloadDto &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          fileId == other.fileId &&
+          bytesWritten == other.bytesWritten &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
+/// Read-only Learn course-file metadata. File IDs and download/preview URLs
+/// remain inside Rust until a separate verified download flow exists.
+class LearnFileDto {
+  final String id;
+  final String title;
+  final String suggestedFilename;
+  final String? description;
+  final String? size;
+  final String? uploadedAt;
+  final String? fileType;
+
+  /// Opaque, course-scoped category selector; the upstream ID stays in Rust.
+  final String? categorySelector;
+
+  const LearnFileDto({
+    required this.id,
+    required this.title,
+    required this.suggestedFilename,
+    this.description,
+    this.size,
+    this.uploadedAt,
+    this.fileType,
+    this.categorySelector,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      suggestedFilename.hashCode ^
+      description.hashCode ^
+      size.hashCode ^
+      uploadedAt.hashCode ^
+      fileType.hashCode ^
+      categorySelector.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnFileDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          suggestedFilename == other.suggestedFilename &&
+          description == other.description &&
+          size == other.size &&
+          uploadedAt == other.uploadedAt &&
+          fileType == other.fileType &&
+          categorySelector == other.categorySelector;
+}
+
+class LearnFileListDto {
+  final String courseId;
+  final List<LearnFileDto> files;
+  final bool complete;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LearnFileListDto({
+    required this.courseId,
+    required this.files,
+    required this.complete,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      courseId.hashCode ^
+      files.hashCode ^
+      complete.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnFileListDto &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          files == other.files &&
+          complete == other.complete &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+class LearnHomeworkAttachmentDto {
+  final String kind;
+  final String name;
+  final String? size;
+
+  const LearnHomeworkAttachmentDto({
+    required this.kind,
+    required this.name,
+    this.size,
+  });
+
+  @override
+  int get hashCode => kind.hashCode ^ name.hashCode ^ size.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnHomeworkAttachmentDto &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          name == other.name &&
+          size == other.size;
+}
+
+class LearnHomeworkDetailDto {
+  final String selector;
+  final String? description;
+  final String? answerContent;
+  final String? submittedContent;
+  final List<LearnHomeworkAttachmentDto> attachments;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const LearnHomeworkDetailDto({
+    required this.selector,
+    this.description,
+    this.answerContent,
+    this.submittedContent,
+    required this.attachments,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      selector.hashCode ^
+      description.hashCode ^
+      answerContent.hashCode ^
+      submittedContent.hashCode ^
+      attachments.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnHomeworkDetailDto &&
+          runtimeType == other.runtimeType &&
+          selector == other.selector &&
+          description == other.description &&
+          answerContent == other.answerContent &&
+          submittedContent == other.submittedContent &&
+          attachments == other.attachments &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
+/// A course's three student homework buckets, with only temporary selectors.
+/// Upstream assignment IDs and action URLs never cross the bridge.
+class LearnHomeworkDto {
+  final String selector;
+  final String title;
+  final String state;
+  final String dueAt;
+  final String? lateDueAt;
+  final String? submittedAt;
+  final String? gradedAt;
+  final bool detailAvailable;
+
+  const LearnHomeworkDto({
+    required this.selector,
+    required this.title,
+    required this.state,
+    required this.dueAt,
+    this.lateDueAt,
+    this.submittedAt,
+    this.gradedAt,
+    required this.detailAvailable,
+  });
+
+  @override
+  int get hashCode =>
+      selector.hashCode ^
+      title.hashCode ^
+      state.hashCode ^
+      dueAt.hashCode ^
+      lateDueAt.hashCode ^
+      submittedAt.hashCode ^
+      gradedAt.hashCode ^
+      detailAvailable.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnHomeworkDto &&
+          runtimeType == other.runtimeType &&
+          selector == other.selector &&
+          title == other.title &&
+          state == other.state &&
+          dueAt == other.dueAt &&
+          lateDueAt == other.lateDueAt &&
+          submittedAt == other.submittedAt &&
+          gradedAt == other.gradedAt &&
+          detailAvailable == other.detailAvailable;
+}
+
+class LearnHomeworkListDto {
+  final String courseId;
+  final List<LearnHomeworkDto> items;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const LearnHomeworkListDto({
+    required this.courseId,
+    required this.items,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      courseId.hashCode ^
+      items.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnHomeworkListDto &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          items == other.items &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
+/// A live, account-bound read of the current and following term dates.
+class LearnTermCalendarDto {
+  final LearnTermDto current;
+  final List<LearnTermDto> upcoming;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const LearnTermCalendarDto({
+    required this.current,
+    required this.upcoming,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      current.hashCode ^
+      upcoming.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnTermCalendarDto &&
+          runtimeType == other.runtimeType &&
+          current == other.current &&
+          upcoming == other.upcoming &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
+/// One term from Learn's current-and-next-semester response. `first_day`
+/// follows the teaching-week Monday rule used by the reference calendar.
+class LearnTermDto {
+  final String id;
+  final String label;
+  final String startDate;
+  final String endDate;
+  final String firstDay;
+  final int weekCount;
+
+  const LearnTermDto({
+    required this.id,
+    required this.label,
+    required this.startDate,
+    required this.endDate,
+    required this.firstDay,
+    required this.weekCount,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      label.hashCode ^
+      startDate.hashCode ^
+      endDate.hashCode ^
+      firstDay.hashCode ^
+      weekCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnTermDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          label == other.label &&
+          startDate == other.startDate &&
+          endDate == other.endDate &&
+          firstDay == other.firstDay &&
+          weekCount == other.weekCount;
+}
+
 /// Source-aware library area directory. Area metadata is safe to cache; seat
 /// inventory and socket state are deliberately not included here.
 class LibraryAreaTreeResultDto {
@@ -1397,6 +2192,55 @@ class LibraryDaySegmentsResultDto {
           source == other.source &&
           status == other.status &&
           error == other.error;
+}
+
+/// A bounded, verified JPEG from the university's fixed public calendar
+/// origin. Flutter receives image bytes rather than a network URL.
+class SchoolCalendarDto {
+  final int latestYear;
+  final int year;
+  final String semester;
+  final String language;
+  final Uint8List imageBytes;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const SchoolCalendarDto({
+    required this.latestYear,
+    required this.year,
+    required this.semester,
+    required this.language,
+    required this.imageBytes,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      latestYear.hashCode ^
+      year.hashCode ^
+      semester.hashCode ^
+      language.hashCode ^
+      imageBytes.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SchoolCalendarDto &&
+          runtimeType == other.runtimeType &&
+          latestYear == other.latestYear &&
+          year == other.year &&
+          semester == other.semester &&
+          language == other.language &&
+          imageBytes == other.imageBytes &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
 }
 
 /// Explicitly classified TUNet state. `online` is true only when the portal

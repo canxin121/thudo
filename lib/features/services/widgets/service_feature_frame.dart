@@ -3,13 +3,34 @@ import 'package:flutter/material.dart';
 /// Presentation only: a feature keeps the same Rust gateway and request
 /// state whether it is displayed as a full page or an older dialog.
 class ServicePageScope extends InheritedWidget {
-  const ServicePageScope({super.key, required super.child});
+  const ServicePageScope({
+    super.key,
+    required super.child,
+    this.showTitle = true,
+    this.readRefreshRevision = 0,
+  });
+  final bool showTitle;
+  final int readRefreshRevision;
+
+  static int readRefreshOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ServicePageScope>()
+          ?.readRefreshRevision ??
+      0;
+
+  static bool showsTitle(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ServicePageScope>()
+          ?.showTitle ??
+      true;
 
   static bool contains(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ServicePageScope>() != null;
 
   @override
-  bool updateShouldNotify(ServicePageScope oldWidget) => false;
+  bool updateShouldNotify(ServicePageScope oldWidget) =>
+      oldWidget.showTitle != showTitle ||
+      oldWidget.readRefreshRevision != readRefreshRevision;
 }
 
 Future<T?> showServicePage<T>({
@@ -18,7 +39,7 @@ Future<T?> showServicePage<T>({
 }) => Navigator.of(context).push<T>(
   MaterialPageRoute<T>(
     builder: (context) => Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(toolbarHeight: 40),
       body: SafeArea(
         top: false,
         child: ServicePageScope(child: Builder(builder: builder)),
@@ -82,7 +103,7 @@ class ServiceFeatureFrame extends StatelessWidget {
         .toList(growable: false);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final inset = constraints.maxWidth < 600 ? 16.0 : 28.0;
+        final inset = constraints.maxWidth < 600 ? 12.0 : 20.0;
         Widget panel(double height) => SizedBox(
           height: height,
           child: Padding(
@@ -90,25 +111,35 @@ class ServiceFeatureFrame extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DefaultTextStyle.merge(
-                  style: Theme.of(context).textTheme.titleLarge,
-                  child: title,
-                ),
-                const SizedBox(height: 20),
+                if (ServicePageScope.showsTitle(context) ||
+                    footer.isNotEmpty) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (ServicePageScope.showsTitle(context))
+                        Expanded(
+                          child: DefaultTextStyle.merge(
+                            style: Theme.of(context).textTheme.titleLarge,
+                            child: title,
+                          ),
+                        )
+                      else
+                        const Spacer(),
+                      Flexible(
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: footer,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Expanded(
                   child: scrollable ? SingleChildScrollView(child: body) : body,
                 ),
-                if (footer.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  const Divider(height: 1),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: footer,
-                  ),
-                ],
               ],
             ),
           ),

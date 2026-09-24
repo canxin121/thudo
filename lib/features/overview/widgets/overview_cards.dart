@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../data/experience_preferences.dart';
+import 'service_glance_preview.dart';
 
 import '../overview_data.dart';
 import '../overview_theme.dart';
@@ -11,6 +13,7 @@ class TodayCoursesCard extends StatelessWidget {
   const TodayCoursesCard({
     super.key,
     required this.courses,
+    this.recordDate,
     this.source = OverviewSource.unknown,
     this.isLoading = false,
     this.errorMessage,
@@ -19,6 +22,7 @@ class TodayCoursesCard extends StatelessWidget {
   });
 
   final List<Course> courses;
+  final String? recordDate;
   final OverviewSource source;
   final bool isLoading;
   final String? errorMessage;
@@ -42,7 +46,7 @@ class TodayCoursesCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ThyouSectionHeader(
-            title: '今日课程',
+            title: recordDate == null ? '今日课程' : '$recordDate 课程记录',
             actionLabel: '查看课表',
             onAction: onViewAll,
           ),
@@ -50,7 +54,7 @@ class TodayCoursesCard extends StatelessWidget {
             OverviewSectionStateView(
               status: status,
               emptyIcon: Icons.event_available_outlined,
-              emptyTitle: '今天没有课程',
+              emptyTitle: recordDate == null ? '今天没有课程' : '该日没有课程',
               emptyMessage: '留一点时间给自己',
               errorMessage: effectiveError ?? '请稍后再试',
               onRetry: onRetry,
@@ -303,6 +307,10 @@ class CampusServicesSection extends StatelessWidget {
     this.onRetry,
     this.onCatalogServiceTap,
     this.onViewAll,
+    this.previewLoader,
+    this.previewsEnabled = false,
+    this.previewsAutoRefresh = true,
+    this.previewRefreshKey,
   });
 
   final List<ServiceItem>? catalogServices;
@@ -311,6 +319,10 @@ class CampusServicesSection extends StatelessWidget {
   final VoidCallback? onRetry;
   final ValueChanged<ServiceItem>? onCatalogServiceTap;
   final VoidCallback? onViewAll;
+  final Future<ServiceGlanceData> Function(String)? previewLoader;
+  final bool previewsEnabled;
+  final bool previewsAutoRefresh;
+  final Object? previewRefreshKey;
 
   @override
   Widget build(BuildContext context) {
@@ -373,6 +385,28 @@ class CampusServicesSection extends StatelessWidget {
                       child: ServiceCard(
                         service: service,
                         compact: true,
+                        preview:
+                            previewLoader != null &&
+                                service.canRead &&
+                                service.capabilities.contains(
+                                  const {
+                                    'learn': 'read_courses',
+                                    'campus_card': 'read_card_balance',
+                                    'electricity': 'read_electricity_remainder',
+                                    'library': 'read_library_areas',
+                                    'classroom': 'read_classroom_availability',
+                                    'info': 'read_announcements',
+                                  }[service.id],
+                                )
+                            ? ServiceGlancePreview(
+                                key: ValueKey('preview-${service.id}'),
+                                serviceId: service.id,
+                                load: previewLoader!,
+                                enabled: previewsEnabled,
+                                autoRefresh: previewsAutoRefresh,
+                                refreshKey: previewRefreshKey,
+                              )
+                            : null,
                         onTap: onCatalogServiceTap == null
                             ? null
                             : () => onCatalogServiceTap!(service),

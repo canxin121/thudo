@@ -43,6 +43,8 @@ void main() {
       'learn': {
         'refresh': CampusServiceActionRoute.refresh,
         'read_courses': CampusServiceActionRoute.learnCourses,
+        'read_term_calendar': CampusServiceActionRoute.learnCalendar,
+        'read_school_calendar': CampusServiceActionRoute.schoolCalendar,
         'read_schedule': CampusServiceActionRoute.overview,
         'read_announcements': CampusServiceActionRoute.learnAnnouncements,
       },

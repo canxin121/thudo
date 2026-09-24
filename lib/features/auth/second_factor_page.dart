@@ -28,6 +28,9 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
   late String? _selectedMethod;
   late final TextEditingController _codeController;
   String? _inputError;
+  bool _localBusy = false;
+
+  bool get _busy => _localBusy || widget.state.isBusy;
 
   @override
   void initState() {
@@ -40,8 +43,12 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
   void didUpdateWidget(covariant SecondFactorPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     final methods = widget.state.secondFactorMethods;
-    if (_selectedMethod == null || !methods.contains(_selectedMethod)) {
+    if (oldWidget.state.username != widget.state.username ||
+        _selectedMethod == null ||
+        !methods.contains(_selectedMethod)) {
       _selectedMethod = _firstMethod(methods);
+      _codeController.clear();
+      _inputError = null;
     }
   }
 
@@ -54,7 +61,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
   String get _method => _selectedMethod ?? '';
 
   Future<void> _complete() async {
-    if (_method.isEmpty) {
+    if (_busy || _method.isEmpty) {
       return;
     }
     final code = _codeController.text.trim();
@@ -62,16 +69,32 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
       setState(() => _inputError = '请输入验证码');
       return;
     }
-    setState(() => _inputError = null);
-    await widget.onComplete(_method, code);
+    setState(() {
+      _inputError = null;
+      _localBusy = true;
+      _codeController.clear();
+    });
+    try {
+      await widget.onComplete(_method, code);
+    } finally {
+      if (mounted) setState(() => _localBusy = false);
+    }
   }
 
   Future<void> _sendCode() async {
-    if (_method.isEmpty) {
+    if (_busy || _method.isEmpty || _method == 'totp') {
       return;
     }
-    setState(() => _inputError = null);
-    await widget.onSendCode(_method);
+    setState(() {
+      _inputError = null;
+      _localBusy = true;
+      _codeController.clear();
+    });
+    try {
+      await widget.onSendCode(_method);
+    } finally {
+      if (mounted) setState(() => _localBusy = false);
+    }
   }
 
   @override
@@ -144,10 +167,13 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                               child: Text(_methodLabel(method)),
                             ),
                         ],
-                        onChanged: widget.state.isBusy
+                        onChanged: _busy
                             ? null
-                            : (value) =>
-                                  setState(() => _selectedMethod = value),
+                            : (value) => setState(() {
+                                _selectedMethod = value;
+                                _codeController.clear();
+                                _inputError = null;
+                              }),
                       ),
                       const SizedBox(height: ThyouSpacing.md),
                       if (_method != 'totp')
@@ -155,7 +181,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           width: double.infinity,
                           child: FButton(
                             variant: .outline,
-                            onPress: widget.state.isBusy || _method.isEmpty
+                            onPress: _busy || _method.isEmpty
                                 ? null
                                 : _sendCode,
                             child: const Text('发送验证码'),
@@ -164,7 +190,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       const SizedBox(height: ThyouSpacing.md),
                       TextField(
                         controller: _codeController,
-                        enabled: !widget.state.isBusy,
+                        enabled: !_busy,
                         keyboardType: TextInputType.number,
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _complete(),
@@ -175,7 +201,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                         },
                         decoration: const InputDecoration(
                           labelText: '验证码',
-                          hintText: '输入收到的验证码',
+                          hintText: '输入当前验证方式的验证码',
                           prefixIcon: Icon(Icons.password_outlined),
                         ),
                       ),
@@ -183,11 +209,9 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       SizedBox(
                         width: double.infinity,
                         child: FButton(
-                          onPress: widget.state.isBusy || _method.isEmpty
-                              ? null
-                              : _complete,
+                          onPress: _busy || _method.isEmpty ? null : _complete,
                           size: .lg,
-                          child: widget.state.isBusy
+                          child: _busy
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
@@ -206,7 +230,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                         width: double.infinity,
                         child: FButton(
                           variant: .outline,
-                          onPress: widget.state.isBusy ? null : widget.onRetry,
+                          onPress: _busy ? null : widget.onRetry,
                           child: const Text('重新读取认证状态'),
                         ),
                       ),
@@ -214,7 +238,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                     const SizedBox(height: ThyouSpacing.md),
                     Center(
                       child: TextButton(
-                        onPressed: widget.state.isBusy ? null : widget.onLogout,
+                        onPressed: _busy ? null : widget.onLogout,
                         child: const Text('返回登录'),
                       ),
                     ),

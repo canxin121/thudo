@@ -29,6 +29,8 @@ class CampusAuthState {
     this.automaticRecoveryEnabled = false,
     this.error,
     this.isBusy = false,
+    this.isRecoveringSession = false,
+    this.sessionRecoveryScheduled = false,
   });
 
   const CampusAuthState.signedOut({
@@ -75,6 +77,8 @@ class CampusAuthState {
   final bool automaticRecoveryEnabled;
   final String? error;
   final bool isBusy;
+  final bool isRecoveringSession;
+  final bool sessionRecoveryScheduled;
 
   bool get isAuthenticated => phase == CampusAuthPhase.authenticated;
   bool get requiresSecondFactor =>
@@ -93,6 +97,8 @@ class CampusAuthState {
     String? error,
     bool clearError = false,
     bool? isBusy,
+    bool? isRecoveringSession,
+    bool? sessionRecoveryScheduled,
   }) {
     return CampusAuthState(
       phase: phase ?? this.phase,
@@ -108,6 +114,9 @@ class CampusAuthState {
           automaticRecoveryEnabled ?? this.automaticRecoveryEnabled,
       error: clearError ? null : (error ?? this.error),
       isBusy: isBusy ?? this.isBusy,
+      isRecoveringSession: isRecoveringSession ?? this.isRecoveringSession,
+      sessionRecoveryScheduled:
+          sessionRecoveryScheduled ?? this.sessionRecoveryScheduled,
     );
   }
 }
@@ -121,6 +130,119 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   int _generation = 0;
   bool _presentationLoginRequested = false;
   Future<void>? _statusRefresh;
+  Future<void>? _recoveryRefresh;
+  Timer? _recoveryTimer;
+  bool _foreground = true;
+
+  void _cancelRecoveryTimer() {
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+  }
+
+  void pauseSessionRecovery() {
+    _foreground = false;
+    _cancelRecoveryTimer();
+  }
+
+  Future<void> resumeSessionRecovery() {
+    _foreground = true;
+    return reconcileSession();
+  }
+
+  void _scheduleRecovery(Duration? delay, CampusAuthState next) {
+    _cancelRecoveryTimer();
+    if (delay == null ||
+        !_foreground ||
+        _presentationLoginRequested ||
+        next.phase == CampusAuthPhase.signedOut ||
+        next.requiresSecondFactor ||
+        next.isBusy) {
+      return;
+    }
+    final seconds = delay.inSeconds.clamp(1, 300);
+    final generation = _generation;
+    _recoveryTimer = Timer(Duration(seconds: seconds), () {
+      if (ref.mounted && generation == _generation && _foreground) {
+        unawaited(reconcileSession());
+      }
+    });
+  }
+
+  /// One high-level Rust reconciliation. It may reuse Cookies or recover a
+  /// saved login; Flutter never reads a password or decides auth retry safety.
+  Future<void> reconcileSession() {
+    if (_recoveryRefresh case final pending?) return pending;
+    if (!ref.mounted ||
+        !_foreground ||
+        _presentationLoginRequested ||
+        state.isLoading ||
+        _currentState().isBusy ||
+        _currentState().requiresSecondFactor ||
+        _currentState().phase == CampusAuthPhase.signedOut) {
+      return Future.value();
+    }
+    final generation = _generation;
+    final previous = _currentState();
+    _cancelRecoveryTimer();
+    if (!previous.isAuthenticated || previous.sessionRecoveryScheduled) {
+      state = AsyncData(
+        previous.copyWith(
+          isRecoveringSession: true,
+          sessionRecoveryScheduled: false,
+        ),
+      );
+    }
+    final task = () async {
+      try {
+        final runtime = await ref.read(campusRuntimeProvider.future);
+        if (!ref.mounted ||
+            generation != _generation ||
+            !_foreground ||
+            _presentationLoginRequested) {
+          return;
+        }
+        if (runtime is! SessionRecoveryRuntimeGateway) {
+          await synchronizeFromRuntime();
+          return;
+        }
+        final result = await (runtime as SessionRecoveryRuntimeGateway)
+            .reconcileSession();
+        if (!ref.mounted ||
+            generation != _generation ||
+            _presentationLoginRequested) {
+          return;
+        }
+        final next = CampusAuthState.fromStatus(
+          result.status,
+        ).copyWith(sessionRecoveryScheduled: result.retryAfter != null);
+        state = AsyncData(next);
+        _scheduleRecovery(result.retryAfter, next);
+      } on Object catch (error) {
+        if (ref.mounted &&
+            generation == _generation &&
+            !_presentationLoginRequested) {
+          state = AsyncData(
+            _currentState().copyWith(
+              isRecoveringSession: false,
+              sessionRecoveryScheduled: false,
+              error: runtimeErrorMessage(error),
+            ),
+          );
+        }
+      } finally {
+        if (ref.mounted &&
+            generation == _generation &&
+            _currentState().isRecoveringSession) {
+          state = AsyncData(
+            _currentState().copyWith(isRecoveringSession: false),
+          );
+        }
+        _recoveryRefresh = null;
+      }
+    }();
+    _recoveryRefresh = task;
+    return task;
+  }
 
   void _acceptAutomaticStatus(CampusRuntimeStatus status) {
     if (!ref.mounted ||
@@ -129,8 +251,11 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         _currentState().isBusy) {
       return;
     }
-    final next = CampusAuthState.fromStatus(status);
     final old = _currentState();
+    final next = CampusAuthState.fromStatus(status).copyWith(
+      isRecoveringSession: old.isRecoveringSession,
+      sessionRecoveryScheduled: old.sessionRecoveryScheduled,
+    );
     if (old.phase == next.phase &&
         old.username == next.username &&
         old.automaticRecoveryEnabled == next.automaticRecoveryEnabled &&
@@ -141,7 +266,27 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         old.trustedDeviceStatus == next.trustedDeviceStatus) {
       return;
     }
-    state = AsyncData(next);
+    if (next.phase == CampusAuthPhase.signedOut ||
+        next.requiresSecondFactor ||
+        (next.isAuthenticated && !old.isAuthenticated)) {
+      _cancelRecoveryTimer();
+      state = AsyncData(
+        next.copyWith(
+          isRecoveringSession: false,
+          sessionRecoveryScheduled: false,
+        ),
+      );
+    } else {
+      state = AsyncData(next);
+      if (old.phase != next.phase &&
+          next.phase == CampusAuthPhase.expired &&
+          _foreground &&
+          _recoveryRefresh == null) {
+        scheduleMicrotask(() {
+          if (ref.mounted) unawaited(reconcileSession());
+        });
+      }
+    }
   }
 
   /// Local Rust status read only, also used by legacy/testing gateways and
@@ -169,6 +314,11 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
 
   @override
   Future<CampusAuthState> build() async {
+    final generation = ++_generation;
+    ref.onDispose(() {
+      _generation++;
+      _cancelRecoveryTimer();
+    });
     final runtime = await ref.watch(campusRuntimeProvider.future);
     if (runtime is CampusRuntimeStatusSource) {
       final subscription = (runtime as CampusRuntimeStatusSource).statusChanges
@@ -176,6 +326,41 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       ref.onDispose(() {
         unawaited(subscription.cancel());
       });
+    }
+    if (runtime is LocalSessionHydrationRuntimeGateway) {
+      final local = CampusAuthState.fromStatus(
+        await (runtime as LocalSessionHydrationRuntimeGateway)
+            .hydrateLocalSession(),
+      );
+      final shouldRecover =
+          runtime is SessionRecoveryRuntimeGateway &&
+          local.username != null &&
+          local.phase != CampusAuthPhase.signedOut &&
+          !local.requiresSecondFactor;
+      if (shouldRecover && ref.mounted && generation == _generation) {
+        // Give local overview/preferences reads their first frame before an
+        // online operation occupies the shared Rust runtime. Not an HTTP gap.
+        _recoveryTimer = Timer(const Duration(milliseconds: 150), () {
+          if (ref.mounted &&
+              generation == _generation &&
+              _foreground &&
+              !_presentationLoginRequested) {
+            unawaited(reconcileSession());
+          }
+        });
+      }
+      return local.copyWith(isRecoveringSession: shouldRecover);
+    }
+    if (runtime is SessionRecoveryRuntimeGateway) {
+      final result = await (runtime as SessionRecoveryRuntimeGateway)
+          .reconcileSession();
+      final next = CampusAuthState.fromStatus(
+        result.status,
+      ).copyWith(sessionRecoveryScheduled: result.retryAfter != null);
+      if (ref.mounted && generation == _generation) {
+        _scheduleRecovery(result.retryAfter, next);
+      }
+      return next;
     }
     return CampusAuthState.fromStatus(await runtime.status());
   }
@@ -189,6 +374,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     bool rememberCredentials = true,
   }) async {
     final generation = ++_generation;
+    _cancelRecoveryTimer();
     _presentationLoginRequested = false;
     final normalizedUsername = username.trim();
     state = AsyncData(
@@ -222,6 +408,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   /// the user actually submits a new login or chooses the logout action.
   void requestLogin() {
     ++_generation;
+    _cancelRecoveryTimer();
     _presentationLoginRequested = true;
     final current = _currentState();
     state = AsyncData(
@@ -338,7 +525,10 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
 
   Future<void> logout() async {
     final generation = ++_generation;
-    _presentationLoginRequested = false;
+    _cancelRecoveryTimer();
+    // Explicit logout owns presentation until a new explicit login. A late
+    // local status read from a disposed feature cannot resurrect the session.
+    _presentationLoginRequested = true;
     final current = _currentState();
     state = AsyncData(current.copyWith(isBusy: true, clearError: true));
     try {
@@ -404,7 +594,9 @@ String? _safeRuntimeStatusError(String? error) {
     '校园网登录状态未确认，请稍后重试' => '校园网登录状态未确认，请稍后重试',
     '网络自助验证码错误，请刷新后重试' => '网络自助验证码错误，请刷新后重试',
     '网络自助用户名或密码错误，请检查后重试' => '网络自助用户名或密码错误，请检查后重试',
-    '网络自助登录页面已过期，请刷新验证码' => '网络自助登录页面已过期，请刷新验证码',
+    '网络自助登录页面已过期，请刷新验证码' => '网络自助登录页面已过期，请重新输入账号密码获取验证码',
+    '网络自助登录页面已过期，请重新输入账号密码获取验证码' => '网络自助登录页面已过期，请重新输入账号密码获取验证码',
+    '网络自助验证码已失效，请手动刷新图片后重试' => '网络自助验证码已失效，请手动刷新图片后重试',
     '网络自助账号验证未通过，请检查输入后重试' => '网络自助账号验证未通过，请检查输入后重试',
     '网络自助登录未完成，请检查验证码后重试' => '网络自助登录未完成，请检查验证码后重试',
     '网络自助登录状态未确认，请稍后重试' => '网络自助登录状态未确认，请稍后重试',
@@ -438,6 +630,7 @@ String? _safeRuntimeStatusError(String? error) {
     '统一认证请求格式无效，请稍后重试' => '登录信息格式无效，请稍后重试',
     '统一认证暂时不可用，请稍后重试' => '统一认证暂时不可用，请稍后重试',
     '统一认证需要图形验证码，当前密码登录未完成' => '统一认证需要图形验证码，当前密码登录未完成',
+    '统一认证需要图形验证码，App 暂未支持该验证流程，登录未完成' => '统一认证需要图形验证码，App 暂未支持该验证流程，登录未完成',
     '统一认证登录会话已失效，请重新发起登录' => '统一认证登录会话已失效，请重新发起登录',
     '统一认证未通过，具体原因待确认，请查看认证诊断' => '统一认证未通过，具体原因待确认，请稍后重试',
     '该服务的统一认证会话适配器尚未接入' => '该服务暂时不可用，请稍后重试',
@@ -446,6 +639,7 @@ String? _safeRuntimeStatusError(String? error) {
     '统一认证会话缺少服务票据' => '统一认证会话信息不完整，请重新登录',
     '统一认证自动续接需要交互认证，请在登录页完成验证' => '统一认证自动续接需要交互认证，请完成当前验证',
     '登录状态已恢复，但门户续接未通过验证' => '登录状态已恢复，但门户续接未通过验证',
+    '连接暂时不可用，稍后自动重试' => '连接暂时不可用，稍后自动重试',
     'WebVPN 门户免密码续接网络失败，请稍后重试' => 'WebVPN 门户免密码续接网络失败，请稍后重试',
     'WebVPN 门户免密码续接未确认，已保留其他会话' => 'WebVPN 门户免密码续接未确认，已保留其他会话',
     'WebVPN 门户需要交互认证，已保留其他会话' => 'WebVPN 门户需要交互认证，已保留其他会话',
@@ -475,7 +669,9 @@ String? _safeRuntimeStatusError(String? error) {
     'THYou 私有凭证库暂时不可用，跨进程自动续接需要重新登录' => 'THYou 私有凭证库暂时不可用，跨进程自动续接需要重新登录',
     'THYou 私有凭证库暂时不可用，退出后无法自动续接' => 'THYou 私有凭证库暂时不可用，退出后无法自动续接',
     'THYou 私有凭证库暂时不可用，无法确认已取消自动续接' => 'THYou 私有凭证库暂时不可用，无法确认已取消自动续接',
-    '自动续接凭证未保留，请重新登录并重新选择自动续接' => '自动续接凭证未保留，请重新登录并重新选择自动续接',
+    '自动续接凭证未保留，请重新登录' => '自动续接凭证未保留，请重新登录',
+    // Older native runtimes may still return the retired checkbox wording.
+    '自动续接凭证未保留，请重新登录并重新选择自动续接' => '自动续接凭证未保留，请重新登录',
     '自动续接凭证无法保存到 THYou 私有凭证库，退出后需要重新登录' => '自动续接凭证无法保存到 THYou 私有凭证库，退出后需要重新登录',
     _ => null,
   };
@@ -493,6 +689,8 @@ String runtimeErrorMessage(Object error) {
     '统一认证凭证已失效，请重新登录',
     '服务会话自动续接未完成，请重新建立服务会话',
     'THYou 私有凭证库暂时不可用，请稍后重试',
+    '网络自助验证码已失效，请手动刷新图片后重试',
+    '网络自助登录页面已过期，请重新输入账号密码获取验证码',
   ]) {
     if (message.contains(safe)) return safe;
   }
@@ -536,7 +734,7 @@ String runtimeErrorMessage(Object error) {
     return '网络自助用户名或密码错误，请检查后重试';
   }
   if (message.contains('网络自助登录页面已过期')) {
-    return '网络自助登录页面已过期，请刷新验证码';
+    return '网络自助登录页面已过期，请重新输入账号密码获取验证码';
   }
   if (message.contains('网络自助账号验证未通过')) {
     return '网络自助账号验证未通过，请检查输入后重试';
@@ -650,6 +848,9 @@ String runtimeErrorMessage(Object error) {
     return '登录信息格式无效，请稍后重试';
   }
   if (message.contains('统一认证需要图形验证码')) {
+    if (message.contains('App 暂未支持该验证流程')) {
+      return '统一认证需要图形验证码，App 暂未支持该验证流程，登录未完成';
+    }
     return '统一认证需要图形验证码，当前密码登录未完成';
   }
   if (message.contains('统一认证登录会话已失效')) {
@@ -680,7 +881,7 @@ String runtimeErrorMessage(Object error) {
     return 'THYou 私有凭证库暂时不可用，无法确认已取消自动续接';
   }
   if (message.contains('自动续接凭证未保留')) {
-    return '自动续接凭证未保留，请重新登录并重新选择自动续接';
+    return '自动续接凭证未保留，请重新登录';
   }
   if (message.contains('自动续接凭证无法保存到 THYou 私有凭证库')) {
     return '自动续接凭证无法保存到 THYou 私有凭证库，退出后需要重新登录';

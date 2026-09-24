@@ -25,14 +25,14 @@ void main() {
       _host(
         LoginPage(
           onInferAcademicStage: (_) async => true,
-          onSubmit: (_, _, _, _, _, _) async {},
+          onSubmit: (_, _, _, _, _) async {},
         ),
       ),
     );
 
     expect(find.byType(DropdownButtonFormField<bool>), findsNothing);
 
-    await tester.enterText(find.byType(TextFormField).first, '2026213469');
+    await tester.enterText(find.byType(TextFormField).first, '2026000000');
     await tester.pumpAndSettle();
 
     final stageField = tester.widget<DropdownButtonFormField<bool>>(
@@ -53,7 +53,7 @@ void main() {
           LoginPage(
             onInferAcademicStage: (_) async => true,
             onSubmit:
-                (_, _, graduate, stageSelectionExplicit, trustDevice, _) async {
+                (_, _, graduate, stageSelectionExplicit, trustDevice) async {
                   submittedGraduate = graduate;
                   submittedStageSelectionExplicit = stageSelectionExplicit;
                   submittedTrustDevice = trustDevice;
@@ -62,7 +62,7 @@ void main() {
         ),
       );
 
-      await tester.enterText(find.byType(TextFormField).first, '2026213469');
+      await tester.enterText(find.byType(TextFormField).first, '2026000000');
       await tester.enterText(find.byType(TextFormField).last, 'password');
       await tester.pumpAndSettle();
 
@@ -89,87 +89,20 @@ void main() {
     },
   );
 
-  testWidgets(
-    'defaults automatic recovery to the private vault and submits it',
-    (tester) async {
-      bool? submittedRememberCredentials;
-      await tester.pumpWidget(
-        _host(
-          LoginPage(
-            onInferAcademicStage: (_) async => false,
-            onSubmit: (_, _, _, _, _, rememberCredentials) async {
-              submittedRememberCredentials = rememberCredentials;
-            },
-          ),
-        ),
-      );
-
-      await tester.enterText(find.byType(TextFormField).first, '2026113469');
-      await tester.enterText(find.byType(TextFormField).last, 'password');
-      await tester.pumpAndSettle();
-      expect(find.text('允许自动续接（THYou 私有凭证库）'), findsOneWidget);
-
-      final recoveryTile = find.ancestor(
-        of: find.text('允许自动续接（THYou 私有凭证库）'),
-        matching: find.byType(CheckboxListTile),
-      );
-      expect(tester.widget<CheckboxListTile>(recoveryTile).value, isTrue);
-      await tester.ensureVisible(recoveryTile);
-      await tester.ensureVisible(find.byType(FButton));
-      await tester.tap(find.byType(FButton));
-      await tester.pumpAndSettle();
-
-      expect(submittedRememberCredentials, isTrue);
-    },
-  );
-
-  testWidgets('inherits saved recovery opt-in but allows manual cancellation', (
-    tester,
-  ) async {
-    bool? submittedRememberCredentials;
-    await tester.pumpWidget(
-      _host(
-        LoginPage(
-          initialUsername: '2026213469',
-          initialRememberCredentials: true,
-          onInferAcademicStage: (_) async => true,
-          onSubmit: (_, _, _, _, _, rememberCredentials) async {
-            submittedRememberCredentials = rememberCredentials;
-          },
-        ),
-      ),
-    );
-
-    await tester.enterText(find.byType(TextFormField).last, 'password');
-    await tester.pumpAndSettle();
-    final recoveryTile = find.ancestor(
-      of: find.text('允许自动续接（THYou 私有凭证库）'),
-      matching: find.byType(CheckboxListTile),
-    );
-    expect(tester.widget<CheckboxListTile>(recoveryTile).value, isTrue);
-    await tester.ensureVisible(recoveryTile);
-    await tester.tap(recoveryTile);
-    await tester.ensureVisible(find.byType(FButton));
-    await tester.tap(find.byType(FButton));
-    await tester.pumpAndSettle();
-
-    expect(submittedRememberCredentials, isFalse);
-  });
-
   testWidgets('clears the old stage choice when the username changes', (
     tester,
   ) async {
     await tester.pumpWidget(
       _host(
         LoginPage(
-          onInferAcademicStage: (username) async => username == '2026213469',
-          onSubmit: (_, _, _, _, _, _) async {},
+          onInferAcademicStage: (username) async => username == '2026000000',
+          onSubmit: (_, _, _, _, _) async {},
         ),
       ),
     );
 
     final username = find.byType(TextFormField).first;
-    await tester.enterText(username, '2026213469');
+    await tester.enterText(username, '2026000000');
     await tester.pumpAndSettle();
     expect(
       tester
@@ -204,18 +137,18 @@ void main() {
             pending[username] = completer;
             return completer.future;
           },
-          onSubmit: (_, _, _, _, _, _) async {},
+          onSubmit: (_, _, _, _, _) async {},
         ),
       ),
     );
 
     final username = find.byType(TextFormField).first;
-    await tester.enterText(username, '2026213469');
+    await tester.enterText(username, '2026000000');
     await tester.pump();
     await tester.enterText(username, '2026113469');
     await tester.pump();
 
-    pending['2026213469']!.complete(true);
+    pending['2026000000']!.complete(true);
     await tester.pump();
     pending['2026113469']!.complete(false);
     await tester.pumpAndSettle();

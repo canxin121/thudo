@@ -65,6 +65,8 @@ bool isServiceSessionProblem(String message) {
   // runtime owns the actual evidence and Flutter must never inspect a URL,
   // Cookie, ticket, CSRF value, or response body to decide this state.
   const markers = [
+    '登录会话已',
+    '缓存账号上下文不一致',
     '服务会话已过期',
     '服务会话未建立',
     '服务会话失效',
