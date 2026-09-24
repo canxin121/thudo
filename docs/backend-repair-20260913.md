@@ -131,7 +131,7 @@ python3 tools/backend_regression.py --status
 
 ### 2026-09-19：登录页学段选择与最终 bridge 验证
 
-- 登录页只在用户名去除空白后非空时显示“学段”选择；Rust bridge 通过 `infer_academic_stage` 使用 Reference 的纯数字学号规则返回 `true`（研究生）、`false`（本科生）或 `null`（不能安全判断）。因此 `2026213469` 的默认值为研究生；非法、过短或非数字用户名不会被 Flutter 静默猜成本科生，而是要求手动选择。
+- 登录页只在用户名去除空白后非空时显示“学段”选择；Rust bridge 通过 `infer_academic_stage` 使用 Reference 的纯数字学号规则返回 `true`（研究生）、`false`（本科生）或 `null`（不能安全判断）。因此 `2026000000` 的默认值为研究生；非法、过短或非数字用户名不会被 Flutter 静默猜成本科生，而是要求手动选择。
 - 用户输入的新学号会清除旧学段选择并重新推断；异步推断带有 generation 校验，旧学号的返回值不能覆盖新学号。用户手动选择后，该选择优先传入 Rust 登录，Rust 不会因 INFO handoff 失败偷偷切换另一学段；对应学段仍必须完成真实课表 JSONP 证明。
 - 登录页最终选择通过 `CampusRuntime.login(..., graduate: bool?)` 传递，学段选择不写入持久化会话。Rust 规则、认证、HTTP、Cookie、selector 和服务证明仍由后端负责，Flutter 不复制学段判断规则。
 - 官方 `flutter_rust_bridge_codegen generate` 已重新生成 bridge；过期的内部电费模块生成物已清理，`build/**` 已从 Dart analyzer 排除。没有手工编辑生成 bridge 文件。
@@ -400,3 +400,97 @@ python3 tools/backend_regression.py --status
 - 按用户明确要求加入 `--credentials-env --yes`，通过 `THYOU_USERNAME` / `THYOU_PASSWORD` 运行一次授权验收。凭证从编译环境剥离，仅交给 Rust 的一次性输入包装，不写源码/报告；验证码不会因 `--yes` 自动发送。设备登记和校园卡目标密码另外显式授权。
 - 本轮 16 项新检查通过：3 项 grade parser、4 项 Rust 环境策略、3 项 Python 环境剥离和 6 项可执行程序启动边界。完整构建结果以 `.local/backend-fix-run123904/final-build.json` 为准。
 - 远程工具拒绝直接注入聊天凭证，且没有预设用户环境变量，本轮没有真正登录或发起成绩请求；不能把本地通过当成原真实失败已经消失。用户五项定向复验命令见 `docs/backend-check-run123904-env-repair-20260921.md`。
+
+### 2026-09-22：run-055042 WebVPN 与 INFO 两段续接隔离
+
+- 最新真实报告为 4 通过、2 失败、24 依赖阻塞、4 跳过。通过脱敏导航事件和本地三服务 fixture，复现 `portal_resume_trusted_unconfirmed`：WebVPN 动态应用的成功续接误占用了 INFO 固定应用的首次提交标记。
+- Rust 仅在明确确认前段导航并到达干净 WebVPN 首页后开放 INFO 段；跨阶段保存已提交应用集合，禁止同一应用、路径别名及结果不明的提交重放。最终 CSRF/账号证明和认证互斥仍执行。新增 7 项回归分批通过，累计本地台账 839/839；已通过项未重复跑。
+- 终端和 macOS Debug App 构建、App 严格签名、格式与补丁检查均通过。匿名 `tunet_status` 失败项单独复验仍在 1 次 GET 后超时，限流等待 0；当前 DNS 返回代理常用保留地址，网络路径尚待确认，未更改系统网络配置。
+- 当前没有门户修复后的真实账号通过证据，没有重启正在运行的旧 App 或读取其凭证。完整说明和后续最小复验计划见 `docs/portal-boundary-repair-run055042-20260922.md`，精确构建指纹与验证状态见 `.local/portal-boundary-repair-run055042/verification.json`。目标尚未全部完成。
+
+### 2026-09-22：用户确认校外普通网络，增加显式验收环境
+
+- 新增 `--off-campus`：派发前将校园网出口项标为 `skipped/off_campus_not_applicable`，不发起请求、不宣称在线或离线；其余业务真实验收。默认模式保留原严格检查，已尝试或失败的结果不能通过修改环境改为跳过。
+- JSON/Markdown 保存明确的环境与未验证说明；支持失败项复验，排除已跳过项，仅剩不适用项时在登录前退出 3。旧报告没有环境字段时保持 `unspecified`。新增 3 Rust + 3 实际二进制检查通过，累计本地 Rust 台账 842/842。
+- 当前终端构建、格式和补丁检查通过；本轮无真实请求、无账号登录。门户修复仍待真实账号验证，不以校外模式冒充目标完成。使用说明与定向命令见 `docs/off-campus-validation-20260922.md`。
+
+### 2026-09-22：当前源码的校外真实定向验收完成
+
+- 用户确认校外普通网络后，使用 `./backend-check.command --off-campus --retry-failed .local/backend-check/run-20260922T055042Z-de4c6196383f43a091854cc45a643b5c/report.json` 完成一次授权的真实账号只读验收。结果为 25 通过、2 明确跳过、0 失败、0 依赖阻塞，退出码 0；25 项包括本次必要会话依赖，不是 25 个独立接口。
+- 当前报告为 `.local/backend-check/run-20260922T062655Z-bfa3d6462c1b4c8f984724a94f533a57/report.json`，`logging_complete=true`；其构建指纹与当前 Rust 源码及构建记录一致，均为 `de94db4168a1f448736573978da4af4d08a8408ee58eaf452e8d684240b50071`。原失败报告保持不变，没有改写失败或借用历史通过填充本次结果。
+- 门户、INFO 新闻/详情/搜索、学堂、成绩/课表、图书馆、教室、电费及概览输入本次通过。门户实际走本次 WebVPN Cookie 后一次 INFO `checkSingle` 的路径；WebVPN 与 INFO 双阶段各一次提交分支由修复前失败复现及 7 项新增本地回归直接覆盖，不声称本次线上覆盖该分支。
+- `tunet_status` 为 `skipped/off_campus_not_applicable`，尝试 0、请求 0，不证明校园网在线或离线；`registrar_exams` 为 `skipped/graduate_exam_not_implemented`，请求 0。原报告已通过的校园卡业务未重复，可选 USEREG 未选择。裸命令默认仍检查校园网出口，本次成功只对应已声明的校外定向范围。
+- 本次 68 次 HTTP 请求，总耗时 77.129 秒，输入/交互等待 27.803 秒，扣除后 49.326 秒；固定请求间隔和实际限流等待均为 0。入队上限/峰值 4，共享可变 Runtime 执行上限/峰值 1，普通 HTTP 等待响应头上限 4；保留认证独占、429/503 与 `Retry-After` 退避。没有把入队数当作 Runtime 并行度，也没有把首次数据检查点当作 Flutter 首屏时间。
+- 本地 Rust 台账保持 842 通过、0 失败；性能专项 39 项 Rust、12 项 Python 有通过记录，收尾仅查看状态，未重跑已通过项。台账 `.cases` 仍为历史本地 fixture 记录；单独的 `live_account_evidence` 引用本次真实报告，将此前待验证状态更新为 `passed_selected_off_campus_cases`。
+- 一个进程、一个共享 Runtime、一次主身份登录，没有自动发码、重复登录或重放未知认证结果，没有登记新可信设备或建立助手凭证仓库。终端现已退出，内存会话不可复用；没有重启旧 App 或宣称其装载了新 framework。完整验收及边界见 `docs/backend-check-off-campus-acceptance-20260922.md`，机器记录见 `.local/backend-check-off-campus-acceptance-20260922/verification.json`。
+
+### 2026-09-22：研究生考试实现与“跳过即完成”判定修正
+
+- 用户明确账号是研究生。对照 `../thu_reference/thu-info-app/packages/thu-info-lib` 的 `schedule.ts`、日历模型与 URL 常量，实现 Rust 当前完整学期的 `yjs_jxrl_all` 考试投影；不套用本科考试页、不按学段跳过、不猜课程标识和考场、不将请求或解析失败转为空成功。学期窗口有界分段，所有请求仍经过共享 `CampusHttpTransport`。
+- 研究生考试缓存独立绑定账号/学段/学期/日历窗口，保留有限 stale 回退；课程分类缺失、来源学期不一致或无法无损表达的时间明确报错。Flutter 仅接入真实返回结果，缺地点显示“地点未提供”，空结果明确限定为当前学期教学日历没有考试条目。终端与 App 内考试验收均要求 `source=live,status=ready`，缓存不是本轮线上证明。没有手工改桥接生成物。
+- 终端引入 `unverified`，校外 auth4、USEREG 未选择独立交互及缺少真实样本均不得计为通过；有未验证/旧跳过/依赖阻塞时退出 3，另有失败则退出 1。`--retry-failed` 保留旧 `skipped`；显式 `--include-usereg` 能补入旧部分报告未列出的 USEREG 项。报告新增 `omitted_cases`，明确区分历史通过未重跑和未选择，不借历史记录填充本次通过数。
+- 本轮仅执行新增或失败项：新增 Rust 17、Flutter 5、实际二进制 Python 3 项分批通过。Rust 台账 859 passed / 0 failed 包含历史证据，不是最终源码全量重测；最终指纹下新执行 3 项，其余通过保留各自源码记录。定向静态分析、Rust 格式和补丁检查通过。
+- 终端、macOS Debug App 构建及 App 严格签名校验通过。最终 Rust 源码指纹为 `9901e5eafc75a52e851a5ca8010ac1d4e20c201fc15e2e5981be1d37f490c44b`。没有重启既有 App；`thyou_core` 的 Swift Package Manager 迁移提示仍在，不影响本次 CocoaPods 构建。
+- 原 run-062655 与 run-055042 报告哈希未变。台账旧 `live_account_evidence` 已明确标为历史；当前 `live_account_validation=pending_graduate_and_usereg_live_validation`，本轮没有新真实请求。缺少新版已登录 Runtime 和 USEREG 本机验证码交互时不搜寻凭证、不复用已退出进程的内存会话，也不宣布全部线上验证完成。
+- 已对最终二进制做只读 `--plan`：仅含研究生考试、USEREG 四项、四项必要新会话依赖与校外未验证网络一项，共 10 项；此前通过的业务不重跑。详细实现、最小补验命令和线上边界见 `docs/graduate-exams-and-coverage-20260922.md`，脱敏机器记录见 `.local/graduate-exams-and-coverage-20260922/verification.json`。
+
+### 2026-09-22：参考实现全面核对与验证码生命周期修复
+
+- 用户澄清没有实际遇到验证码故障，希望全面检查。按 `../thu_reference` 的最新 THU Info、学堂 SDK 和 tunet-rust 核对当前 App 已开放范围；9 类服务、18 个工作区入口均有明确路由。没有将参考库额外的选退课、充值/挂失、预约等写功能算作 THYou 已实现。
+- USEREG 改为参考中的刷新图片、再取当前登录表单顺序；Rust 待登录上下文绑定主身份、Cookie jar、服务状态及有限本地有效期。错误验证码消费旧图片，密码拒绝/过期要求重新输入，未知提交结果不能重放。补上明确的本地状态与取消入口，终端查看器/输入取消也清理临时图片和未完成凭证。
+- Flutter 提取可测试的网络自助页面：密码交给后端后清空，图片变化清掉旧答案，刷新失败撤下旧图，显式重新输入/取消，防止同时打开多个竞争登录页。移除没有参考发送流程的可选网络自助短信字段；二次验证页面另有即时防重复锁、方法切换清码和 TOTP 不发码约束。业务/HTTP/认证继续在 Rust，桥接由生成器更新。
+- Rust 图片边界加入 PNG/JPEG/GIF/WebP 头部、类型、体积及像素上限；Flutter 只验证实际可渲染性，不能显示时禁止提交。验证码刷新及 srun challenge/登录/退出这些可变 GET 纳入统一独占派发；普通读取仍最多 4 个响应头等待，不恢复固定休眠，不去除 Retry-After 退避。
+- 统一认证主登录的图形验证码仍缺完整获取/续接协议；参考库也只识别后报错。本轮新增已知活动挑战检测，bootstrap 阶段遇到时不继续空验证码密码 POST、不自动重试，并释放临时主密码；没有把此防护宣称为已经支持图形验证码登录。用户未实际触发，不能推断该账号当前因它无法登录。
+- 本轮仅新增/失败项分批执行：Rust 17、Flutter 17 项通过；累计 Rust 台账 876 passed / 0 failed，含历史证据，不是最终源码全量重跑。最终 Rust 指纹 `01f03cf7e350d8c51a229ef044a8f7519eb1f9b3907fb39c95265f7e8a7159fc` 下保留 1 项新增执行证据，其余新增项保留各自较早源码记录。静态分析、格式、补丁检查通过；终端与 macOS Debug 构建、App 严格签名校验通过，没有重启旧 App。
+- 没有本轮真实登录或校园请求。旧 run-062655 报告哈希不变，仍仅是旧构建历史证据；当前研究生考试、USEREG 独立验证码及读取待新版同 Runtime 人工补验，校外 auth4 为未验证。最终二进制 `--plan` 仍仅选择原先 10 项最小范围，不重跑历史通过业务。详细对照、风险边界与补验命令见 `docs/reference-captcha-audit-20260922.md`；机器记录见 `.local/reference-captcha-audit-20260922/verification.json`。
+
+### 2026-09-23：网上服务大厅「待我处理」接入修复
+
+- 用户明确目标为 THU Info 的 THOS 待我处理。原入口接的是网络学堂作业，完整页又复用 5 条概览摘要；现由独立 Rust reader 读取大厅计数、待办全分页及需要本人操作的在办/退回事项，首页和完整页均使用 THOS 数据。
+- 按 `../thu_reference/thu-info-app` 的 `thos-services.ts`、共享 roaming 和 THOS 页面核对 selector、固定 WebVPN 映射、JSON 请求、字段别名与合并规则。保留账号及 Cookie jar 绑定、目标业务证明、单次续接、逐跳路径检查、统一 transport 门禁和明确失败；网络/解析错误不返回空成功。桥接由生成器更新。
+- 本轮新增 Rust 15、Flutter 8 项分批通过，只执行新增/失败项。累计 Rust 台账 893 passed / 0 failed 包含历史证据；最终源码 `ce28450d092745c4206eab50afc6f91dcec473a5f8a62359d1b3227d2cd7d3e6` 下新增执行 1 项，其余记录保留各自源码。定向静态分析、格式/补丁检查、macOS Debug 构建和严格签名校验通过。
+- 当前唯一运行的 App 仍为修复前旧进程，没有重启或复制 Runtime；已有线上报告无 THOS 项。本次没有主动真实登录或校园验证请求，当前 THOS 线上验证明确阻塞于缺少已载入新构建的登录 Runtime，不能用历史通过替代。App 内只读验证已支持 `thos_pending`。详情见 `docs/thos-pending-repair-20260923.md`，机器记录见 `.local/thos-repair-20260923/verification.json`。
+
+
+### 2026-09-23：网络自助与校园网检查补齐
+
+- 新增 `--network-only` 八项定向入口；默认交互验收提示 USEREG 独立账号/密码/图片验证码，增加严格的本机 IPv4 状态项，与请求出口状态分开。网络自助入口和 CLI 均复用共享门户依赖，HTTP 仍由统一 transport 门禁控制。
+- 一次真实手工验收复现 `usereg_validation_content_type`：校验 POST 收到 HTTP 200，但旧实现在非 JSON MIME 处拒绝；未发最终登录。参考响应 JSON 语义修复有界文本 MIME JSON 兼容，保留来源/路径、布尔 success、一次性提交与账号证明。新增固定脱敏原因码，避免把所有 USEREG 故障归为“network”。
+- 真实报告 `run-20260923T071319Z-6ab9c33305e646418f214aeea5618ea1` 为 3 通过、2 失败、3 阻塞；出口在线，本机状态地址不符。路由分类显示 TUN/代理保留地址；用户保留 TUN/VPN 并选择自行手工复验，没有改网络配置或把地址不符改为通过。
+- 新增 Rust 回归及 CLI 参数检查通过记录、最终构建见 `.local/network-services-20260923/verification.json`；修复后真实验收仍待用户执行，不重复此前已通过业务。完整说明、精确复验命令和真实/本地证据边界见 `docs/network-services-check-20260923.md`。
+
+### 2026-09-23：第二轮网络自助与 TUN 状态修复
+
+- 用户保留 TUN/VPN 再次手工验收：网络自助校验与最终 POST 已完成，旧代码因 `/home` 未满足同时具备 CSRF、设备表和余额表的过严证明而报 `usereg_session_unproven`；校园网出口在线，但按默认路由取得的 `utun` 地址造成本机状态 `tunet_address_mismatch`。这份报告是修复前的失败证据，进程退出后会话不可复用。
+- Rust 现在允许在同一 Cookie jar 上以 `/users` 只读页面精确核对独立网络账号证明稀疏首页登录；各项 `/home` 业务读取分别严格解析自己的数据，缺表仍报错。明确登录表单、账号不符和未知路由不能成为成功；不重放最终 POST。
+- 本机 IPv4 改为只读枚举活动物理网卡并排除 `utun`，仍由统一 transport 向 TUNet 查询该精确 IP 的在线/离线证明。多个候选不猜选，出口在线不冒充本机在线；没有关闭 VPN 或改网络设置。
+- 新增 6 项本地回归通过、0 失败；终端与 macOS Debug 构建和签名检查通过。最终真实账号验收仍待用户使用 `--retry-failed` 手工输入凭证；精确命令和脱敏证据见 `docs/network-services-check-20260923.md` 及 `.local/network-services-20260923/verification.json`。
+
+### 2026-09-23：第三轮网络自助首页数据解析修复
+
+- 用户在保留 TUN/VPN 的校内网络手工复验，Identity、WebVPN、网络自助登录/账号绑定、校园网出口与本机物理 IPv4 全部通过；余额和设备列表各收到 HTTP 200 的 `/home` 后分别报 `usereg_balance_invalid`、`usereg_devices_invalid`。失败报告没有保存 HTML 正文，不能从中猜测具体字段。
+- Rust 首页 widget 的 id 查找会跳过外层同名 `<div>` 内的嵌套节点。新增 fixture 用三层布局同时复现两项失败，修复后余额和设备解析通过；脚本/注释伪造节点不被接受。严格业务字段、路径、账号证明和统一 transport 不变。
+- 新版 `--retry-failed` 计划只选择余额、设备和新进程的必要会话依赖，不重跑本轮已通过的账号与校园网项目。真实账号最终结果仍待用户再次手工复验；细节和命令见 `docs/network-services-check-20260923.md`。
+
+### 2026-09-24：THOS 待我处理真实定向验收通过
+
+- 用户提供的失败报告中，Identity、WebVPN、INFO 已通过，THOS 首次计数 POST 因 HTTP 302 被判为未允许地址。固定类别日志确认服务器跳向已知 WebVPN 身份认证映射中的动态登录表单；Rust 只将严格形态的表单路径识别为目标会话失效，执行当前 Runtime 的一次固定 THOS selector 续接，不跟随或重发原 POST。续接后仍须通过 `allNum` 和完整分页证明。
+- 7 项新增离线 Rust 定向回归通过，未重跑已通过项。真实只读报告 `.local/backend-check/run-20260923T161614Z-b5841a3339064c9daea1c33cb5d879da/report.json` 的四项依赖和 `thos_pending` 全部 `passed/verified`，THOS 完整读取后计数为 0，命令退出码 0；进程退出后会话不可复用。报告构建摘要与最终 Rust 源码一致。
+- 新 macOS Debug App 已构建、通过严格签名校验并成功启动。App 进程尚未完成登录后的页面验收；终端线上通过不能冒充该进程的已登录验证。详见 `docs/thos-pending-repair-20260923.md`。
+
+### 2026-09-24：网络学堂课程资料下载
+
+- Rust 以课程和账号绑定的不透明选择器重新核对真实资料列表，再经共享 Learn 会话与统一 transport 流式下载；Flutter 系统保存面板选择路径，Rust 私有临时文件校验完成后无覆盖提交。macOS 沙盒增补用户选定文件读写权限。
+- 新增 6 条 Rust fixture 和 4 条 Flutter 定向测试通过，macOS Debug 构建及严格签名通过。真实只读报告 `.local/backend-check/run-20260924T001018Z-a7d58564a87b4581998e5558af57a151/report.json` 的五项依赖与新下载项 5/5 `passed/verified`、退出码 0；下载响应正文丢弃、不落盘。报告 Rust 摘要 `f145b26d960a2bfb2d5e0678f64729a139ed7aec0a21cc44bb6ca811aef24183` 与验收后源码一致。
+- 终端目录现为 53 项；该通过只证明首门课程首份资料的真实响应，不证明 App 中实际保存、其他文件类型或非空 THOS 待办。详情见 `docs/learn-file-download-20260924.md`。
+
+### 2026-09-24：网络学堂课程讨论列表
+
+- Rust 按当前真实课程和账号证明读取固定学生/教师讨论列表，保留来源/CSRF 校验和统一 transport；Flutter 增加课程卡片列表入口与明确的空、错、刷新状态。新增定向 Rust 与 Flutter 回归已通过。
+- 真实只读报告 `.local/backend-check/run-20260924T003346Z-39fc4566d178427e9d3ef192cf3a321c/report.json` 的必要依赖和新讨论项共 5/5 `passed/verified`、退出码 0；首门课程返回 0 条。报告 Rust 摘要 `fb777993a0932caeba14e7fe4203e6a47bda88fb994b2e6a63d5ebf62dbe07f2` 与本次源码一致。此次通过只证明该课程完整空列表，不能证明非空字段、详情或 App 已登录页面。详情见 `docs/learn-course-discussions-20260924.md`。
+
+### 2026-09-24：图书馆座位和校园网 App 跟进
+
+- 图书馆座位页改用图书馆、楼层、所选日期分区、时段的逐级选择。Rust 将座位请求绑定到同一 Runtime 中已确认的分区和时段；查询今天时，按校园时区把开始时间推进到当前分钟，已结束或跨天过期的时段在发出座位请求前明确拒绝。对应新增定向回归通过，本地 Rust 台账为 1032 项通过、0 失败，历史通过项未重跑。
+- Tsinghua-Secure 的系统 Wi-Fi 认证与 TUNet 网页门户分开；无 SRun 登录也可只读查询当前物理 IPv4 的门户状态，退出门户只作用于经账号证明的 SRun 会话。App 的登录、状态和退出文案明确限定为 TUNet 门户，不把门户状态冒充 Wi-Fi 802.1X 认证结果。
+- 最新 macOS Debug App 构建与严格签名检查通过，单个进程恢复统一认证会话。该进程的脱敏日志记录了图书馆区域树、楼层、日期分区、时段及座位请求依次成功，座位正文经 Rust 解析；日志不保存座位内容和空位数。TUNet 只读状态在先前同日 App 进程中两次请求成功；最新进程尚无该页面的新增读取记录，不能将先前请求算作最新构建的线上通过。

@@ -93,13 +93,13 @@ USEREG 的 form namespace 与 TUNet 完全独立。登录验证使用 `LoginForm
 
 登录页只有在同时找到可用 hidden `_csrf-8800`、非空 meta `csrf-token` 和受支持 RSA public key 时才可继续。validation 响应必须是成功 HTTP response 且包含 boolean `success`；缺失该字段、非法 JSON、验证码失败、凭据失败、session 过期和其他 rejection 都有独立分类。
 
-最终 POST 的 200、最终 URL 为 `/login`、成功文案或一个非空页面都不证明登录成功。只有响应中存在 `w1-container` 和 `w3-container`，`w1-container` 能严格解析为设备表（合法零设备表可以为空），`w3-container` 能解析出五个非空余额字段，且页面仍有可提取的 `_csrf-8800`，才可以作为 home proof；正常流程还会使用同一 Cookie jar 再 GET `/home` 验证真实会话。登录页、过期页、失败页、非 HTML、HTTP 非成功和未知 HTML 都保持为对应状态。
+最终 POST 的 200、最终 URL 为 `/login`、成功文案或一个非空页面都不证明登录成功。完整的 `w1-container`、`w3-container` 和 `_csrf-8800` 仍可作为 home proof；若成功 HTML 跳转后的 `/home` 只呈现部分业务区，则在同一 Cookie jar 上读取精确 `/users` 页面，并要求其中账号与本次网络自助账号完全一致，才建立服务会话。明确登录页、过期页、失败页、非 HTML、HTTP 非成功、未知路径和账号不符均不能被放宽为成功；最终 POST 不会重放。
 
 ### captcha、账户、余额和设备 proof
 
 验证码刷新和图片是两个独立 proof。刷新响应必须是同源成功 JSON object，含整数 `hash1`、`hash2` 和非空 `url`；空 body、HTML、malformed JSON、缺字段或类型错误即使 HTTP 200 也会失败。之后的图片响应还必须是同源成功 response、非空 body、`image/*` Content-Type 且不超过大小上限。HTML 登录页、缺失或非图片 Content-Type 均归为验证码响应错误，不会把 HTTP 200 当作图片成功。
 
-读取设备前先证明 authenticated home。`w1-container` 缺失、没有 table、带设备 id 的行字段不足、设备 id 非数字、非空 IP 不是对应的 IPv4/IPv6 地址或关键字段为空，均为 `DeviceDataUnavailable`。存在完整 table 且没有任何数据行才表示服务器明确返回空设备列表；缺失 table 绝不转换成空列表。
+已建立账号绑定的服务会话读取设备时，`/home` 必须是同源预期路径的成功 HTML 且不是登录页。只读设备和余额各自解析自己的业务区，不要求无关表格或写操作的 CSRF；`w1-container` 缺失、没有 table、带设备 id 的行字段不足、设备 id 非数字、非空 IP 不是对应的 IPv4/IPv6 地址或关键字段为空，均为 `DeviceDataUnavailable`。存在完整 table 且没有任何数据行才表示服务器明确返回空设备列表；缺失 table 绝不转换成空列表。widget 查找允许其外层有多层 `<div>`，但不会读取脚本或注释中的伪造节点。
 
 余额读取要求 `w3-container`、有效 table row 和五个非空字段。缺失或残缺页面为 `BalanceDataUnavailable`，不会产生默认余额。
 

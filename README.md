@@ -101,12 +101,32 @@ Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cooki
 
 # 在自己的终端交互登录并顺序执行只读验收
 ./backend-check.command
+
+# 只验证网络自助（含人工验证码）及校园网状态
+./backend-check.command --network-only
+
+# 校外普通网络：检查 WebVPN 等业务，校园网出口项保留为未验证
+./backend-check.command --off-campus
+
+# 只验证网上服务大厅「待我处理」及身份/门户/INFO 依赖
+./backend-check.command --case thos_pending --plan
+./backend-check.command --case thos_pending
+
+# 新增的网上服务大厅全服务目录，只读完整分页
+./backend-check.command --case thos_services --plan
+./backend-check.command --case thos_services
 ```
+
+`thos_pending` 读取本次完整的大厅待办分页并合并退回/需本人操作的在办事项；必须得到实时、完整结果才通过，报告仅保存数量。此定向计划不选择校园网出口或学堂作业，校内/校外均可使用；在自己的终端交互执行前先退出 App，保持一个真实账号验证进程。只读 `--plan` 和 `--status` 不建立 Runtime 或登录。
 
 日志采用 tracing / tracing-subscriber / tracing-appender，按模块与级别记录脱敏事件。
 默认真实报告位于 `.local/backend-check/run-*/report.json` 和 `report.md`。
 密码、验证码、Cookie、票据及业务正文不进入日志；不接受管道凭据，不自动重登或执行支付、预约、断网等操作。
-`--include-usereg` 包含可选的网络自助登录；有效数字学号会按 Reference 的第 5 位自动判断本科/研究生，`--graduate` 只在无法按该规则判断时提供研究生偏好；`--case` 可限定检查项及依赖。
+默认交互计划会询问网络自助账号、密码及图片验证码；`--network-only` 只选择网络自助四项、校园网两项及必要的统一认证/门户依赖，`--skip-usereg` 显式放弃网络自助交互并保留未验证状态。`--include-usereg` 用于把旧报告未选择的网络自助项目加入复验；有效数字学号会按 Reference 的第 5 位自动判断本科/研究生，`--graduate` 只在无法按该规则判断时提供研究生偏好；`--case` 可限定检查项及依赖。
+
+`--off-campus` 由用户显式声明网络环境，在请求之前暂不探测 `tunet_status` 与 `tunet_local_status`，不等待校内 auth4 出口接口；其余选定业务继续真实验收。报告保存 `network_environment=off_campus` 和 `unverified/off_campus_network_unverified`，不把请求超时改成成功、已离线或已经解决；包含此未验证项的真实验收退出码为 3（若另有失败则为 1）。默认模式仍检查校园网出口；主动探测时使用 `--case tunet_status`，不能同时加 `--off-campus`。
+
+`--retry-failed FILE` 保留旧 `skipped` 与新 `unverified` 项，不会让未实现、缺少样本或待交互项目从复验中消失。`--include-usereg` 可将旧报告未选择的网络自助项目加入定向计划，实际执行仍需要本机独立账号和图片验证码交互；不重跑此前通过的业务项，也不自动读取或猜测凭据。新报告的 `omitted_cases` 单独列出历史通过未重跑和未选择的目录项。研究生考试已接入当前学期的 `yjs_jxrl_all` 教学日历，仅取服务器明确标为考试的记录，不套用本科考试页。实现与验证边界见 [研究生考试和验收完整性](docs/graduate-exams-and-coverage-20260922.md)。
 
 完整使用说明、日志配置、测试范围和中断边界：`docs/observability-and-terminal-check-20260918.md`。
 
@@ -137,3 +157,27 @@ Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cooki
 ```
 
 也支持 `--retry-failed`。凭证不进入构建工具、源码或报告；需要二次认证时停止，不自动发送验证码。默认交互方式保持不变。设备信任和校园卡目标密码分别需要 `--trust-device`、`--allow-target-password` 的额外授权。详细说明见 `docs/observability-and-terminal-check-20260918.md`。
+
+## 即用体验与首页定制
+
+首页采用账号绑定的缓存先显示、受控更新和常用服务摘要；支持模块排序、常用服务、紧凑布局及自动加载偏好。主导航按需挂载并保留状态，读取请求可合并与按优先级调度。架构、边界和测试方法见 [体验优化说明](docs/experience-optimization-20260921.md)。
+
+新增体验回归：`python3 tools/experience_regression.py`，只运行新增或尚未通过的用例。
+
+自动读取入口、课程时区修复和工作台精简的本轮说明与验收记录见 [自动加载与课表修复](docs/autoload-time-cleanup-20260922.md)。
+
+本地凭据与 Cookie 的自动恢复、前台重试和退出隔离说明见 [参考项目登录恢复对齐](docs/reference-session-recovery-20260922.md)。
+
+## 并发验收与分阶段测速
+
+`./backend-check.command` 默认使用与 Flutter 相同的有界并发入队与共享 Runtime 模型；`--concurrency 1–8` 调整同时提交的就绪任务数，`--mode serial` 选择单任务比较基线。认证和可变 Runtime 仍互斥执行，不会并发重登或绕过校园请求门禁。
+
+每轮 `report.json`、`report.md` 和 `timings.csv` 记录依赖/调度/Runtime 排队、执行、人工输入、HTTP 响应头与正文、解析、缓存和认证续接阶段；JSON 包含微秒级统计和 P50/P95/P99。后端 App 日志同样记录阶段耗时与操作汇总，不只终端显示时间。
+
+离线回归入口：`./backend-check.command --perf-tests`；`--perf-tests --plan` 或 `--perf-tests --status` 不构建、不登录。默认跳过已通过用例。完整用法、测量边界和并发语义见 [并发验收与测速说明](docs/backend-concurrency-timing-20260922.md)。
+
+run-040846 慢加载修复：默认取消固定 2/3 秒等待，普通 HTTP 有界派发、认证独占，缓存首屏先于在线恢复。证据与验证见 [243 秒慢加载根因修复](docs/latency-repair-run040846-20260922.md)。
+
+run-044238 请求完整性复查：修复取消后不再加载、摘要不更新、目录刷新丢失、过期页面排队读取及前台刷新遗漏，并补齐概览输入证据验证。审计范围、剩余串行边界和验证结果见 [请求完整性审计](docs/request-audit-run044238-20260922.md)。
+
+run-051242 INFO 详情修复：支持参考制度文件 hash 路由、保留重定向导航状态、隔离服务 CSRF，并统一详情与缓存的条目标识。范围、边界和最小复验见 [新闻详情重定向修复](docs/info-detail-redirect-repair-run051242-20260922.md)。
