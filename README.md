@@ -13,8 +13,9 @@ lib/
   state/                Riverpod 异步状态与 repository 注入边界
   data/                 Flutter 视图模型 repository 和 Rust runtime wrapper
   src/rust/             flutter_rust_bridge 生成的 Dart 绑定
-tools/                  后端只读验收、回归及 public Rust 源码定位器
+tools/                  后端只读验收、回归及 TsinghuaKit 源码定位器
 docs/                   协议和架构记录
+TsinghuaKit/            独立 public Git checkout；App 依赖固定到该仓库的发布提交
 ```
 
 Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit)。App 通过 `pubspec.yaml` 固定依赖版本；业务协议实现不再复制在本仓库。
@@ -25,14 +26,20 @@ Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [TsinghuaKit](
 
 ```bash
 flutter pub get
-python3 tools/tsinghua_kit_source.py
-cargo install --locked flutter_rust_bridge_codegen@2.13.0
-flutter_rust_bridge_codegen generate
-cargo fmt --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --all -- --check
+cargo fmt --manifest-path TsinghuaKit/rust/Cargo.toml --all -- --check
 flutter run -d macos
 ```
 
-`tools/tsinghua_kit_source.py` 按 `pubspec.lock` 的精确 Git revision 准备 Rust 源码到忽略目录 `.local/tsinghua-kit-source`。`flutter_rust_bridge.yaml` 从该 checkout 生成绑定。升级 TsinghuaKit 时先更新 Flutter Git 依赖并运行 `flutter pub get`，再重新生成 bridge。
+`TsinghuaKit/` 是项目根目录下的独立 Git checkout。后端检查工具只读取这个目录，不会切换分支或覆盖本地改动。THYou App 当前依赖 public tag `v0.1.1`，保留旧 `CampusRuntime` bridge 契约；新 SDK `Client` facade 和文件持久化尚未迁入 App。不要在 THYou 根目录执行 bridge codegen：根目录的生成绑定仍对应旧 App 契约，当前 `./TsinghuaKit` 则包含新的 `Client` API。
+
+修改 TsinghuaKit 后，在 SDK 自己的目录生成它的 Rust bridge：
+
+```bash
+cd TsinghuaKit
+flutter_rust_bridge_codegen generate
+```
+
+只有完成 App 到新 `Client` facade 的迁移并验证 bridge 契约后，才更新 THYou 的 SDK revision。SDK 自己的 Flutter API 和 Rust FFI 生成配置位于 `TsinghuaKit/flutter_rust_bridge.yaml`。
 
 当前 macOS debug 构建和运行已在本机验证。Android 根工程使用 Flutter 3.44.4 对应的 AGP 9.0.1、Gradle 9.1.0 和 Kotlin 2.3.20；Rust plugin module 已对齐到 AGP 9.0.1 和 Java 17。Android debug APK 已在 NDK `28.2.13676358` 和四个 Android Rust target（armv7、arm64、x86_64、i686）上验证。构建时请让 Gradle 使用 JDK 17 或其他受当前 Gradle 支持的版本；本机的 Java 26 会导致 Gradle 报 `Unsupported class file major version 70`。
 
@@ -43,9 +50,9 @@ JAVA_HOME=/path/to/jdk-17 flutter build apk --debug
 Rust 层可以独立验证：
 
 ```bash
-cargo fmt --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --all -- --check
-cargo test --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --locked --all-targets
-cargo clippy --manifest-path .local/tsinghua-kit-source/rust/Cargo.toml --locked --all-targets --all-features -- -D warnings
+cargo fmt --manifest-path TsinghuaKit/rust/Cargo.toml --all -- --check
+cargo test --manifest-path TsinghuaKit/rust/Cargo.toml --locked --all-targets
+cargo clippy --manifest-path TsinghuaKit/rust/Cargo.toml --locked --all-targets --all-features -- -D warnings
 ```
 
 ForUI 采用与当前 Flutter stable/Dart SDK 兼容的最新稳定版 `0.25.0`。ForUI `0.26.0` 当前要求 Dart `>=3.13.0-0`，升级 Flutter SDK 后再执行 `flutter pub upgrade --major-versions`。`flutter_rust_bridge`、Rust bridge CLI 和 Rust runtime 固定在稳定版 `2.13.0`，生成器与 runtime 必须保持同版本。TsinghuaKit FFI plugin 使用当前 SDK 可解析的 `ffigen 21.0.0`；`ffigen 22.0.0` 依赖的 code assets 链与 Flutter 3.44.4 的 SDK pinned `meta` 不兼容。
