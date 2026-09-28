@@ -70,6 +70,16 @@
 - **Library / Classrooms**：读取 seam 与控制器已组件化（后续选择器全部经 SDK 的不可伪造引用）。
 - **Portal / EAP**：本机网络资料与门户观察/显式连接断开的 seam 已组件化；Tsinghua Secure 系统 EAP 状态仍由 OS 适配器另行观察，门户结果不得推断 Wi-Fi 状态；显式门户连接/断开的线上验证仍需用户在真机操作。
 - **Program / PhysicalExam / Assessment（2026-09-29 新增 SDK 域）**：SDK 侧已发布培养方案完成情况、体测成绩、教学评估问卷列表三个只读域；App 侧本批只补了错误文案映射（`program` / `physical_exam` / `assessment` 三个服务回退，以及 `assessment:not_available` 的专有文案），读取 seam 与页面接入尚未开始。
+- **Invoice（2026-09-29 新增 SDK 域）**：SDK 侧已发布电子发票列表与报销凭证 PDF 两个只读入口；App 侧尚未接入，也没有对应文案行（`invoice` 服务回退未添加）。接入时注意下方两条投影规则。
+
+### 发票（invoice）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 金额字段 | Dart 侧是 `BigInt`（`billAmountCents` / `invoiceAmountCents` / `taxAmountCents` / `Page.total`） | 服务给的是两位小数字符串，Rust 换算成精确整数分；App 不得转成 `double` 再格式化，否则报销金额会漂移 |
+| 凭证引用 | `InvoiceRecord.referenceId` 是不透明句柄 | 它**不是**服务 URL 或记录标识，只对同一 Client 的**最近一次** `list` 结果有效；换页、刷新、会话失效后即作废，App 不得持久化或跨 Client 复用 |
+| 空列表 | `total == 0` 且 `records` 为空是**有效答案** | 只有在响应带回格式良好的记录数组时才产生；解析失败会抛 `TsinghuaKitException`，App 不能把异常也渲染成“没有发票” |
+| 凭证字节 | `InvoiceDocument.bytes` 只在响应**真的**是那份 PDF 时返回 | 200 但不是 PDF 的响应会失败；App 不得把任意字节当凭证保存或展示 |
 
 ### 教学评估（assessment）的 App 侧投影
 
