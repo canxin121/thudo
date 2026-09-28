@@ -105,71 +105,76 @@ Future<ProviderContainer> mountApp(
   );
 }
 
-Future<void> submitLogin(WidgetTester tester) async {
+Future<void> submitLogin(
+  WidgetTester tester, {
+  bool rememberCredentials = false,
+}) async {
   await tester.enterText(
     find.byType(TextFormField).first,
     'fixture-default-recovery',
   );
   await tester.enterText(find.byType(TextFormField).last, 'synthetic-password');
   await tester.pumpAndSettle();
+  if (rememberCredentials) {
+    await tester.ensureVisible(find.text('在此设备保存统一身份凭据'));
+    await tester.tap(find.text('在此设备保存统一身份凭据'));
+    await tester.pumpAndSettle();
+  }
   await tester.ensureVisible(find.byType(FButton));
   await tester.tap(find.byType(FButton));
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets(
-    'experience login defaults removes the recovery switch rather than hiding an opt-out state',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThyouTheme.light(),
-          home: FTheme(
-            data: FTheme.neutral.light.desktop,
-            platform: .macOS,
-            child: LoginPage(onSubmit: (_, _, _, _, _) async {}),
-          ),
+  testWidgets('login defaults keep credential persistence opt-in', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThyouTheme.light(),
+        home: FTheme(
+          data: FTheme.neutral.light.desktop,
+          platform: .macOS,
+          child: LoginPage(onSubmit: (_, _, _, _, _, _) async {}),
         ),
-      );
-      expect(find.textContaining('允许自动续接'), findsNothing);
-      expect(find.textContaining('私有凭证库'), findsNothing);
-      expect(find.textContaining('取消勾选'), findsNothing);
-      expect(find.byType(CheckboxListTile), findsOneWidget);
-      expect(find.text('信任此设备'), findsOneWidget);
-    },
-  );
+      ),
+    );
+    expect(find.textContaining('允许自动续接'), findsNothing);
+    expect(find.text('在此设备保存统一身份凭据'), findsOneWidget);
+    expect(find.textContaining('密码以明文保存在 App 私有目录'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    expect(find.text('信任此设备'), findsOneWidget);
+  });
+
+  testWidgets('login does not save credentials unless the user opts in', (
+    tester,
+  ) async {
+    final gateway = DefaultRecoveryGateway();
+    await mountApp(tester, gateway);
+    await submitLogin(tester);
+    expect(gateway.recoveryRequests, [false]);
+    expect(gateway.trustRequests, [false]);
+    expect(gateway.loginCalls, 1);
+    expect(gateway.codeSends, 0);
+    expect(find.byType(SecondFactorPage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('login opt-in remains available after startup error', (
+    tester,
+  ) async {
+    final gateway = DefaultRecoveryGateway();
+    await mountApp(tester, gateway, startupFailure: true);
+    expect(find.byType(LoginPage), findsOneWidget);
+    await submitLogin(tester, rememberCredentials: true);
+    expect(gateway.recoveryRequests, [true]);
+    expect(gateway.codeSends, 0);
+    expect(find.byType(SecondFactorPage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
-    'experience login defaults normal login enables recovery without changing device trust or sending codes',
-    (tester) async {
-      final gateway = DefaultRecoveryGateway();
-      await mountApp(tester, gateway);
-      await submitLogin(tester);
-      expect(gateway.recoveryRequests, [true]);
-      expect(gateway.trustRequests, [false]);
-      expect(gateway.loginCalls, 1);
-      expect(gateway.codeSends, 0);
-      expect(find.byType(SecondFactorPage), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-
-  testWidgets(
-    'experience login defaults error recovery login also enables recovery',
-    (tester) async {
-      final gateway = DefaultRecoveryGateway();
-      await mountApp(tester, gateway, startupFailure: true);
-      expect(find.byType(LoginPage), findsOneWidget);
-      await submitLogin(tester);
-      expect(gateway.recoveryRequests, [true]);
-      expect(gateway.codeSends, 0);
-      expect(find.byType(SecondFactorPage), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-
-  testWidgets(
-    'experience login defaults ignores a legacy disabled flag after session expiry',
+    'expired session login can explicitly opt into credential persistence',
     (tester) async {
       final gateway = DefaultRecoveryGateway()
         ..phase = 'expired'
@@ -178,7 +183,7 @@ void main() {
       container.read(campusAuthProvider.notifier).requestLogin();
       await tester.pumpAndSettle();
       expect(find.byType(LoginPage), findsOneWidget);
-      await submitLogin(tester);
+      await submitLogin(tester, rememberCredentials: true);
       expect(gateway.recoveryRequests, [true]);
       expect(gateway.codeSends, 0);
       await tester.pumpWidget(const SizedBox());
@@ -199,7 +204,7 @@ void main() {
       expect(gateway.recoveryEnabled, isFalse);
       expect(find.byType(LoginPage), findsOneWidget);
       await submitLogin(tester);
-      expect(gateway.recoveryRequests, [true, true]);
+      expect(gateway.recoveryRequests, [false, false]);
       expect(gateway.loginCalls, 2);
       expect(gateway.codeSends, 0);
       await tester.pumpWidget(const SizedBox());

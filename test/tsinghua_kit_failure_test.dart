@@ -1,0 +1,109 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thyou/data/tsinghua_kit_failure.dart';
+
+void main() {
+  test('known Identity codes map to fixed safe messages', () {
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(
+          service: 'identity',
+          code: 'authentication_rejected',
+        ),
+      ),
+      '用户名或密码错误，请检查后重试',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'identity', code: 'session_expired'),
+      ),
+      '统一认证会话已过期，请重新登录',
+    );
+  });
+
+  test('SelfService interaction keeps the captcha requirement explicit', () {
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(
+          service: 'self_service_auth',
+          code: 'interaction_required',
+        ),
+      ),
+      '网络自助登录需要人工完成图片验证码',
+    );
+  });
+
+  test('an invalidated phase reference asks for a list refresh', () {
+    for (final code in ['invalid_input', 'context_mismatch']) {
+      expect(
+        tsinghuaKitErrorMessage(
+          TsinghuaKitFailure(service: 'service_hall', code: code),
+        ),
+        '阶段性事项引用已失效，请刷新列表后重试',
+      );
+    }
+  });
+
+  test('a refused redirect is reported as a deliberate allowlist stop', () {
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(
+          service: 'service_hall',
+          code: 'redirect_refused',
+        ),
+      ),
+      '网上服务大厅返回了未允许的地址，已停止读取',
+    );
+  });
+
+  test('a rate-limited failure appends the retry advice when available', () {
+    final message = tsinghuaKitErrorMessage(
+      const TsinghuaKitFailure(
+        service: 'identity',
+        code: 'rate_limited',
+        retryAfter: Duration(seconds: 30),
+      ),
+    );
+    expect(message, contains('请求过于频繁'));
+    expect(message, contains('30 秒后可重试'));
+  });
+
+  test('unknown codes fall back per service without raw text', () {
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'service_hall', code: 'brand_new'),
+      ),
+      '网上服务大厅读取失败，请稍后重试',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'identity', code: 'brand_new'),
+      ),
+      '统一认证操作未完成，请稍后重试',
+    );
+    expect(tsinghuaKitErrorMessage(StateError('raw detail')), '操作未完成，请稍后重试');
+  });
+
+  test('other domains use shared codes and service fallbacks', () {
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'registrar', code: 'session_expired'),
+      ),
+      '登录会话已过期，请重新登录',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'learn', code: 'brand_new'),
+      ),
+      '网络学堂读取失败，请稍后重试',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(
+          service: 'electricity',
+          code: 'storage_unavailable',
+        ),
+      ),
+      '本地存储不可用，请检查应用数据目录权限',
+    );
+  });
+}

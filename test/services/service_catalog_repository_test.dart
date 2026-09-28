@@ -265,7 +265,10 @@ void main() {
               key: 'read_network_status',
               displayNameKey: 'service_capability.read_network_status',
               access: 'read',
-              authentication: 'service_session',
+              // The portal status read is a local interface observation, so
+              // the engine declares it anonymous; a service session is not
+              // what proves it.
+              authentication: 'anonymous',
             ),
           ],
         ),

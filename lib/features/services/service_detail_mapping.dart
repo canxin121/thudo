@@ -160,7 +160,7 @@ class ServiceDetailMapper {
         ServiceDetailEntry(label: '访问', value: '需要登录'),
       ],
       _ServiceStatusKind.requiresServiceSession => const [
-        ServiceDetailEntry(label: '访问', value: '连接暂不可用，可重试'),
+        ServiceDetailEntry(label: '访问', value: '需要建立服务会话'),
         ServiceDetailEntry(label: '认证', value: '复用统一认证'),
       ],
       _ServiceStatusKind.requiresIndependentLogin => const [
@@ -231,7 +231,7 @@ class ServiceDetailMapper {
           addAction(
             const ServiceAction(
               id: 'establish_identity_session',
-              label: '重试连接',
+              label: '使用统一认证建立会话',
               icon: Icons.verified_user_outlined,
               style: ServiceActionStyle.primary,
             ),
@@ -337,7 +337,7 @@ class ServiceDetailMapper {
   String _serviceLoginLabel(ServiceItem service) {
     return switch (service.id) {
       'usereg' => '登录网络自助',
-      'tunet' => '登录 TUNet 门户',
+      'tunet' => '登录校园网',
       _ => '登录服务',
     };
   }

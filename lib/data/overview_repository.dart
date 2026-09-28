@@ -26,7 +26,13 @@ enum OverviewRepositoryFailure {
   dateMismatch,
 }
 
-class OverviewRepository {
+abstract interface class OverviewReader {
+  Future<OverviewData?> loadCached();
+  Future<OverviewData> load();
+  Future<OverviewData> refresh();
+}
+
+class OverviewRepository implements OverviewReader {
   const OverviewRepository({
     this.loader,
     this.peekLoader,
@@ -44,6 +50,7 @@ class OverviewRepository {
 
   DateTime get _now => clock?.call() ?? DateTime.now();
 
+  @override
   Future<OverviewData?> loadCached() async {
     final peek = peekLoader;
     if (peek == null) return null;
@@ -52,6 +59,7 @@ class OverviewRepository {
     return payload == null ? null : _mapPayload(payload, date);
   }
 
+  @override
   Future<OverviewData> refresh() async {
     final refresh = refreshLoader;
     if (refresh == null) return load();
@@ -59,6 +67,7 @@ class OverviewRepository {
     return _mapPayload(await refresh(date: date), date);
   }
 
+  @override
   Future<OverviewData> load() async {
     final loadPayload = loader;
     if (loadPayload == null) {

@@ -498,7 +498,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('教务系统').first);
+    // The home page shows only the user's pinned services, so reach the
+    // Registrar card through the full service catalog.
+    await tester.tap(find.text('服务').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('教务系统'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('service-action-read_grades')));
     await tester.pumpAndSettle();
@@ -644,7 +648,9 @@ void main() {
     expect(initialCatalogProviderBuilds, greaterThanOrEqualTo(1));
     expect(initialCatalogBridgeLoads, greaterThanOrEqualTo(1));
 
-    await tester.tap(find.text('教务系统').first);
+    await tester.tap(find.text('服务').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('教务系统'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('使用统一认证建立会话'));
     await tester.pumpAndSettle();

@@ -210,7 +210,7 @@ class _ServiceDetailContent extends StatelessWidget {
         return _supportsSharedIdentity(serviceId)
             ? const ServiceAction(
                 id: ServiceActionId.establishIdentitySession,
-                label: '重试连接',
+                label: '使用统一认证建立会话',
                 icon: Icons.verified_user_outlined,
                 style: ServiceActionStyle.primary,
               )

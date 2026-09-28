@@ -247,6 +247,11 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
   Future<void> _connect() async {
     final service = _service;
     if (_connecting || _loading || service == null) return;
+    // Confirmation is a state transition, not a message: the handoff is only
+    // reported once the catalog itself has moved this service from
+    // "not readable" to "readable".  A service that was already readable is
+    // never re-announced.
+    final wasReadable = service.canRead;
     setState(() {
       _connecting = true;
       _error = null;
@@ -260,11 +265,22 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     }
     if (!mounted) return;
     await _load(resetContent: true);
-    if (mounted) {
-      setState(() {
-        _connecting = false;
-        _error = error ?? _error;
-      });
+    if (!mounted) return;
+    final latest = _service;
+    final confirmed = error == null && !wasReadable && latest != null && latest.canRead;
+    setState(() {
+      _connecting = false;
+      _error = error ?? _error;
+    });
+    if (confirmed) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('${latest.title}服务会话已确认'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
     }
   }
 
@@ -516,13 +532,13 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                 Text(
                   secondFactor
                       ? '完成验证后查看${feature.title}'
-                      : '登录后查看${feature.title}',
+                      : '连接${service.title}后查看${feature.title}',
                   style: Theme.of(context).textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 9),
                 Text(
-                  secondFactor ? '需要额外验证，完成后继续加载。' : '当前登录信息不可用，请登录后继续。',
+                  secondFactor ? '服务需要一次额外验证。完成后会回到当前功能。' : '连接成功后即可查看这项服务的数据。',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -535,7 +551,13 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                   icon: Icon(
                     secondFactor ? Icons.verified_user_outlined : Icons.login,
                   ),
-                  label: Text(secondFactor ? '继续验证' : '登录并继续'),
+                  label: Text(
+                    secondFactor
+                        ? '继续验证'
+                        : service.availability == 'requires_service_session'
+                        ? '使用统一认证建立会话'
+                        : '连接并查看',
+                  ),
                 ),
               ],
             ),

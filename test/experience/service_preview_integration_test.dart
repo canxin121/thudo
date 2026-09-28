@@ -81,7 +81,7 @@ void main() {
   );
 
   testWidgets(
-    'experience homepage can show service catalog before overview resolves without starting summaries',
+    'experience homepage shows the service catalog before overview resolves and starts summaries independently',
     (tester) async {
       final catalog = ChangingCatalog()..proven = true;
       var previews = 0;
@@ -92,15 +92,25 @@ void main() {
             serviceCatalogRepository: catalog,
             onLoadServiceGlance: (_) async {
               previews++;
-              throw StateError('must not start before primary content');
+              return const ServiceGlanceData(
+                headline: '4 门课程',
+                detail: '合成课程概况',
+                source: 'cache',
+                status: 'ready',
+                generatedAt: '2026-09-21T10:00:00Z',
+              );
             },
           ),
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      // The local catalog and its summaries do not wait for the courses/todos
+      // read to finish; each summary reports its own progress and result.
       expect(find.text('网络学堂'), findsOneWidget);
-      expect(previews, 0);
+      expect(previews, 1);
+      expect(find.text('4 门课程'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

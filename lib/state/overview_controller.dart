@@ -7,7 +7,7 @@ import 'package:thyou/features/overview/overview_data.dart';
 
 import 'campus_auth_controller.dart';
 
-final overviewRepositoryProvider = Provider<OverviewRepository>((ref) {
+final overviewRepositoryProvider = Provider<OverviewReader>((ref) {
   final runtime = ref.watch(campusRuntimeProvider.future);
   return OverviewRepository(
     peekLoader: ({required date}) async {

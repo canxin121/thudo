@@ -21,8 +21,9 @@ dependencies:
   tsinghua_kit:
     git:
       url: https://github.com/canxin121/TsinghuaKit.git
-      ref: v0.1.1
+      ref: 7d28a586ae8771bb6f926b4d32ff98d94c6217cb
   file_selector: ^1.1.0
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

@@ -12,6 +12,7 @@ import 'package:thyou/features/auth/login_page.dart';
 import 'package:thyou/features/services/service_detail_page.dart';
 import 'package:thyou/features/services/service_models.dart';
 import 'package:thyou/features/services/service_workspace_page.dart';
+import 'package:thyou/features/services/widgets/service_action_views.dart';
 import 'package:thyou/features/services/widgets/service_card.dart';
 import 'package:thyou/state/campus_auth_controller.dart';
 
@@ -100,6 +101,12 @@ Future<ProviderContainer> _open(
   final container = ProviderScope.containerOf(
     tester.element(find.byType(ThyouApp)),
   );
+  // The home page shows only the user's pinned services, so a fixture for an
+  // unpinned service is reached through the complete service catalog.
+  if (find.byType(ServiceCard).evaluate().isEmpty) {
+    await tester.tap(find.text('全部服务'));
+    await tester.pumpAndSettle();
+  }
   final card = find.byType(ServiceCard).first;
   await tester.ensureVisible(card);
   await tester.tap(card);
@@ -341,25 +348,30 @@ void main() {
               _service(['read_card_transactions']),
             ],
             connect: (_) async {},
-            buildFeature: (_, _, feature, _, _) {
-              reads++;
-              return Text('foreground reader ${feature.key} $reads');
-            },
+            // The reader is a real Rust-backed read component, so a foreground
+            // return is an in-place refresh of the retained reader rather than
+            // a remount: no second read component is created.
+            buildFeature: (context, _, feature, _, _) => ServiceActionDialog<int>(
+              title: '流水 ${feature.key}',
+              load: () async {
+                reads++;
+                return reads;
+              },
+              contentBuilder: (context, value) => Text('rows $value'),
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
       expect(reads, 1);
+      expect(find.text('rows 1'), findsOneWidget);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
 
       expect(reads, 2);
-      expect(
-        find.text('foreground reader read_card_transactions 2'),
-        findsOneWidget,
-      );
+      expect(find.text('rows 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -464,27 +476,36 @@ void main() {
     (tester) async {
       final gateway = _CompletionGateway('library');
       await _open(tester, gateway, size: const Size(390, 844));
+      // The seat reader follows its returned directory: the first verified
+      // area and its first segment are read without a query click.
+      expect(gateway.calls['seats'], 1);
+      expect(gateway.queriedArea, BigInt.from(351));
+      // The flat seat-section selector is the one this gateway backs; the
+      // library/floor/date selectors belong to the hierarchical directory.
       final areaSelector = find.byWidgetPredicate(
         (w) =>
-            w is DropdownButtonFormField && w.decoration.labelText == '图书馆区域',
+            w is DropdownButtonFormField && w.decoration.labelText == '座位分区',
       );
       await tester.tap(areaSelector);
       await tester.pumpAndSettle();
       await tester.tap(find.text('北馆 B 区').last);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(gateway.calls['seats'], 2);
+      expect(gateway.queriedArea, BigInt.from(352));
       final refresh = find.text('重新读取时间段');
       await tester.ensureVisible(refresh);
       await tester.tap(refresh);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(gateway.calls['seats'], 3);
       final button = find.widgetWithText(FilledButton, '查询座位');
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(gateway.queriedArea, BigInt.from(352));
       expect(gateway.queriedSegment, BigInt.from(9355));
-      expect(gateway.calls['seats'], 1);
+      expect(gateway.calls['seats'], 4);
       expect(find.byType(AlertDialog), findsNothing);
     },
   );

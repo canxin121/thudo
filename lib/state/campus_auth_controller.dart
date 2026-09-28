@@ -371,7 +371,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     bool? graduate,
     bool stageSelectionExplicit = false,
     bool trustDevice = false,
-    bool rememberCredentials = true,
+    bool rememberCredentials = false,
   }) async {
     final generation = ++_generation;
     _cancelRecoveryTimer();

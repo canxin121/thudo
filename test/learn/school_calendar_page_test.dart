@@ -51,7 +51,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final jpeg = Uint8List.fromList(
-      File('rust/src/fixtures/school_calendar.jpg').readAsBytesSync(),
+      File('test/fixtures/school_calendar.jpg').readAsBytesSync(),
     );
     final gateway = _CalendarGateway(jpeg);
     await tester.pumpWidget(

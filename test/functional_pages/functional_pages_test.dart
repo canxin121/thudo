@@ -1290,8 +1290,12 @@ void main() {
 
       expect(gateway.calls['card-result'], 1);
       expect(gateway.calls['card'], isNull);
-      expect(find.text('校园卡余额：已验证过期缓存'), findsOneWidget);
-      expect(find.text('生成时间：2026-09-19T00:00:00Z'), findsOneWidget);
+      // One line carries the reader, the staleness and the observation time in
+      // campus wall clock (2026-09-19T00:00:00Z is 08:00 in Beijing).
+      expect(
+        find.text('校园卡余额：缓存 · 可能已变化 · 9/19 08:00'),
+        findsOneWidget,
+      );
       expect(find.text('实时校园卡服务暂不可用，当前显示已验证缓存'), findsOneWidget);
       expect(find.text('实时数据'), findsNothing);
       expect(find.text('账户余额'), findsOneWidget);
@@ -1315,8 +1319,7 @@ void main() {
       // stay on the source-aware gateway and the legacy route remains unused.
       expect(gateway.calls['areas-result'], 2);
       expect(gateway.calls['areas'] ?? 0, legacyAreaCallsBefore);
-      expect(find.text('区域目录：已验证过期缓存'), findsOneWidget);
-      expect(find.text('生成时间：2026-09-19T00:00:00Z'), findsOneWidget);
+      expect(find.text('区域目录：缓存 · 可能已变化 · 9/19 08:00'), findsOneWidget);
       expect(find.text('实时图书馆区域服务暂不可用，当前显示已验证缓存'), findsOneWidget);
       expect(find.text('北馆三层中文阅览区'), findsOneWidget);
       expect(find.text('实时数据'), findsNothing);
@@ -1546,13 +1549,20 @@ void main() {
     (tester) async {
       final gateway = FixtureGateway('library')..populatedLibrary = true;
       await _app(tester, gateway, size: const Size(390, 844));
+      // The seat reader follows the returned directory without a query click:
+      // the first verified area and its first segment are read automatically.
       expect(gateway.calls['areas'], 1);
       expect(gateway.calls['segments'], 1);
-      expect(gateway.calls['seats'], isNull);
+      expect(gateway.calls['seats'], 1);
+      expect(gateway.queriedArea, BigInt.from(351));
+      expect(gateway.queriedSegment, BigInt.from(9001));
+      expect(find.text('北馆 307 号座位'), findsOneWidget);
+      // The explicit query stays available and performs its own Rust read.
       final query = find.widgetWithText(FilledButton, '查询座位');
       await tester.ensureVisible(query);
       await tester.tap(query);
       await tester.pumpAndSettle();
+      expect(gateway.calls['seats'], 2);
       expect(gateway.queriedArea, BigInt.from(351));
       expect(gateway.queriedSegment, BigInt.from(9001));
       expect(find.text('北馆 307 号座位'), findsOneWidget);

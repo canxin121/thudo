@@ -25,7 +25,7 @@ void main() {
       _host(
         LoginPage(
           onInferAcademicStage: (_) async => true,
-          onSubmit: (_, _, _, _, _) async {},
+          onSubmit: (_, _, _, _, _, _) async {},
         ),
       ),
     );
@@ -48,15 +48,24 @@ void main() {
       bool? submittedGraduate;
       bool? submittedStageSelectionExplicit;
       bool? submittedTrustDevice;
+      bool? submittedRememberCredentials;
       await tester.pumpWidget(
         _host(
           LoginPage(
             onInferAcademicStage: (_) async => true,
             onSubmit:
-                (_, _, graduate, stageSelectionExplicit, trustDevice) async {
+                (
+                  _,
+                  _,
+                  graduate,
+                  stageSelectionExplicit,
+                  trustDevice,
+                  rememberCredentials,
+                ) async {
                   submittedGraduate = graduate;
                   submittedStageSelectionExplicit = stageSelectionExplicit;
                   submittedTrustDevice = trustDevice;
+                  submittedRememberCredentials = rememberCredentials;
                 },
           ),
         ),
@@ -79,6 +88,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('本科生').last);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('在此设备保存统一身份凭据'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(FButton));
       await tester.tap(find.byType(FButton));
       await tester.pumpAndSettle();
@@ -86,6 +97,7 @@ void main() {
       expect(submittedGraduate, isFalse);
       expect(submittedStageSelectionExplicit, isTrue);
       expect(submittedTrustDevice, isFalse);
+      expect(submittedRememberCredentials, isTrue);
     },
   );
 
@@ -96,7 +108,7 @@ void main() {
       _host(
         LoginPage(
           onInferAcademicStage: (username) async => username == '2026000000',
-          onSubmit: (_, _, _, _, _) async {},
+          onSubmit: (_, _, _, _, _, _) async {},
         ),
       ),
     );
@@ -137,7 +149,7 @@ void main() {
             pending[username] = completer;
             return completer.future;
           },
-          onSubmit: (_, _, _, _, _) async {},
+          onSubmit: (_, _, _, _, _, _) async {},
         ),
       ),
     );

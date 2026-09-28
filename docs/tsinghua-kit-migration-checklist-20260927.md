@@ -1,0 +1,98 @@
+# THYou → TsinghuaKit 迁移清单与阶段记录（2026-09-27）
+
+状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `7d28a586ae8771bb6f926b4d32ff98d94c6217cb`（`origin/main`）；此前记录的 `3eb896c` 已因下述 `ServiceHallDirectory` 导出缺口被该 revision 取代。
+
+## 本轮新增（App 侧，离线、不产生真实账号请求）
+
+| 文件 | 职责 | 验证 |
+| --- | --- | --- |
+| `lib/data/tsinghua_kit_failure.dart` | SDK 结构化错误的 App 投影（service/code/retryAfter/diagnosticId），以及仅基于稳定 `service`/`code` 的中文文案映射；不渲染任何原始异常文本 | 新增单测 |
+| `lib/data/tsinghua_kit_auth_gateway.dart` | 双 Auth 域 + 登录学段建议的窄接口；`ClientAuthGateway` 包装单一 app-scope Client，仅将 `TsinghuaKitException` 转为 `TsinghuaKitFailure` | 由 controller 测试覆盖 |
+| `lib/state/tsinghua_kit_auth_controller.dart` | 新认证 controller：Identity 登录/二次认证/显式恢复验证/分域退出；SelfService 图片验证码流程（不自动提交、每次显式选择保存）；`suggestLoginStage` 透传 | 新增单测 |
+| `lib/data/tsinghua_kit_service_hall_read.dart` | Service Hall 窄读取接口（待办/目录/四类列表/阶段详情）+ `ClientServiceHallRead`；`ReadResult` 展示辅助（complete/fromCache） | 由 controller 测试与映射单测覆盖 |
+| `lib/state/tsinghua_kit_thos_controller.dart` | 待办、服务目录、四种任务列表（completed/drafts/copies/phases）的 Riverpod 控制器；初始 `preferFreshCache`、显式刷新 `refresh`；阶段详情保留 `ServiceHallPhaseReference` 透传 | 新增单测 |
+| `lib/data/tsinghua_kit_read.dart` | 各域共用的 `ReadResult` 展示辅助（`isComplete`/`fromCache`）；来源/新鲜度语义仍由 Rust 决定 | 单测 |
+| `lib/data/tsinghua_kit_registrar_read.dart` | Registrar/Calendar 窄读取接口（成绩/学期课表/考试/学习学期/校历图片）+ `ClientRegistrarRead`；成绩等注册域当前无读取策略参数，缓存策略留在 Rust | 由 controller 测试覆盖 |
+| `lib/state/tsinghua_kit_registrar_controller.dart` | 成绩/课表/考试/学习学期四个控制器；校历图片按用户显式选择的年份/学期/语言一次性读取 | 新增单测 |
+| `lib/data/tsinghua_kit_news_read.dart` | INFO 新闻窄读取接口（目录/分页列表/搜索/详情/收藏/订阅/订阅分页）+ `ClientNewsRead`；详情只接受当前 Client 产生的 `NewsArticleReference` | 由 controller 测试覆盖 |
+| `lib/state/tsinghua_kit_news_controller.dart` | 默认信息流控制器（初始 `preferFreshCache`、刷新 `refresh`）；筛选/搜索/详情/收藏/订阅为同一 seam 上的即取即用流程 | 新增单测 |
+| `lib/data/tsinghua_kit_learn_read.dart` | Learn 窄读取接口（课程目录/公告/作业/作业详情/资料/资料分类/讨论/另存文件）+ `ClientLearnRead`；课程、作业、文件后续读取只接受对应最新列表产生的引用，另存只写入用户显式目标路径 | 由 controller 测试覆盖 |
+| `lib/state/tsinghua_kit_learn_controller.dart` | 课程目录控制器（初始读取 + 显式刷新；刷新后课程引用需重选） | 新增单测 |
+| `lib/data/tsinghua_kit_campus_card_read.dart` | 校园卡窄读取接口（账户/≤31 天交易窗口/一次性目标密码交互）+ `ClientCampusCardRead`；目标密码不是第三个 Auth 账号 | 由 controller 测试覆盖 |
+| `lib/data/tsinghua_kit_electricity_read.dart` | 宿舍电费窄读取接口（余额/缴费历史）+ `ClientElectricityRead`；保留来源单位/尺度不确定与 `isEmpty` 证据 | 由 controller 测试覆盖 |
+| `lib/state/tsinghua_kit_campus_card_controller.dart` | 账户控制器 + 交易窗口/目标密码一次性交互透传 | 新增单测 |
+| `lib/state/tsinghua_kit_electricity_controller.dart` | 余额与缴费历史两个控制器 | 新增单测 |
+| `lib/data/tsinghua_kit_library_read.dart` | 图书馆窄读取接口（目录/楼层/日分区/开放时段/座位/插座）+ `ClientLibraryRead`；后续选择器全部为不可伪造引用 | 由 controller 测试覆盖 |
+| `lib/data/tsinghua_kit_classrooms_read.dart` | 教室窄读取接口（楼栋目录/每周矩阵）+ `ClientClassroomsRead` | 由 controller 测试覆盖 |
+| `lib/data/tsinghua_kit_network_gateway.dart` | 本机网络资料与 TUNet 门户的窄接口（观察/资料 CRUD/显式连接与断开）+ `ClientNetworkGateway`；EAP 资料不用于门户，门户结果不推断 EAP 状态 | 由 controller 测试覆盖 |
+| `lib/state/tsinghua_kit_library_controller.dart` | 目录控制器 + 下游链路方法（引用透传） | 新增单测 |
+| `lib/state/tsinghua_kit_classrooms_controller.dart` | 楼栋控制器 + 周矩阵方法 | 新增单测 |
+| `lib/state/tsinghua_kit_network_controller.dart` | 资料列表控制器（变更后刷新）+ 门户观察/显式连接断开 | 新增单测 |
+
+以上组件均从 `tsinghuaKitClientProvider`（app-scope、非 autoDispose）取得同一个 Client，但**尚未接入生产路由**；旧 provider 在切换前仍独占真实请求。
+
+## 优先域去向
+
+### Identity / 二次认证
+
+| 旧入口 | SDK 对应 | 新 App 组件 | 状态 |
+| --- | --- | --- | --- |
+| `status` | `client.auth.status()` | `TsinghuaKitAuthGateway.status` | 已组件化 |
+| `login` | `client.auth.identity.login(...)` | `loginIdentity` + controller | 已组件化（学段由调用方显式选择） |
+| `sendSecondFactorCode` / `completeSecondFactor` | `identity.sendCode` / `submitCode` | controller；未知方式在本地拒绝 | 已组件化 |
+| `reconcileSession` / `hydrateLocalSession` | `identity.revalidateRestoredSession()` | controller 显式动作 | 采用“仅显式重新验证”体验；不按异常字符串安排自动重登 |
+| `logout` | `identity.logout()` / `auth.logoutAll()` / `selfService.logout()` | controller 分域退出 | 已组件化 |
+| `inferAcademicStage` | `TsinghuaKit.suggestLoginStage` | `suggestLoginStage` 透传 | 已组件化 |
+
+### 独立 SelfService（网络自助）图片验证码
+
+| 旧入口 | SDK 对应 | 新 App 组件 | 状态 |
+| --- | --- | --- | --- |
+| `startUseregLogin` | `auth.selfService.startLogin(...)` | `startSelfServiceLogin` | 已组件化；`rememberCredentials` 每次显式选择，默认否 |
+| `refreshUseregCaptcha` | `auth.selfService.refreshCaptcha()` | `refreshSelfServiceCaptcha` | 已组件化；不重提密码 |
+| `completeUseregLogin` | `auth.selfService.submitCaptcha(...)` | `submitSelfServiceCaptcha` | 已组件化；一次性、不自动重放 |
+| `useregLoginPhase` / `cancelUseregLogin` | `phase()` / `cancelLogin()` | 同名包装 | 已组件化 |
+| （新增能力） | `startSavedLogin` / `forgetSavedCredentials` | `startSavedSelfServiceLogin` / `forgetSavedSelfServiceCredentials` | 已组件化；saved login 仍需人工验证码 |
+
+### 网上服务大厅“待我处理”与阶段详情
+
+| 旧入口 | SDK 对应 | 新 App 组件 | 状态 |
+| --- | --- | --- | --- |
+| `loadThosPending` | `serviceHall.pending(policy:)` | `tsinghuaKitThosPendingProvider` | 已组件化（首页计数单独保留） |
+| `loadThosServices` | `serviceHall.services(policy:)` | `tsinghuaKitThosServicesProvider` | 已组件化 |
+| `loadThosTaskList` | `serviceHall.tasks(view:, policy:)` | 四个按 kind 的 provider；`unread` ⇒ SDK `copies` | 已组件化 |
+| `loadThosPhaseSteps` | `serviceHall.phaseDetails(reference:, policy:)` | `TsinghuaKitThosTaskListController.loadPhaseDetails` | 已组件化；引用仅来自当前 Client 的阶段列表，刷新后重取 |
+
+## 其余域（下一步，SDK facade 已在矩阵文档中对应）
+
+- **Registrar / Calendar / News**：读取 seam 与控制器已组件化（成绩/课表/考试/学习学期/校历图片/信息流）；News 的详情/搜索/收藏/订阅仍待接入页面，详情只接受当前页产生的 `NewsArticleReference`。
+- **Learn**：课程目录 seam/控制器已组件化；公告/作业/资料/讨论与 `saveFile` 已进入同一窄接口，页面接入时只传递最新列表的引用与用户选定路径。
+- **Library / Classrooms**：读取 seam 与控制器已组件化（后续选择器全部经 SDK 的不可伪造引用）。
+- **Portal / EAP**：本机网络资料与门户观察/显式连接断开的 seam 已组件化；Tsinghua Secure 系统 EAP 状态仍由 OS 适配器另行观察，门户结果不得推断 Wi-Fi 状态；显式门户连接/断开的线上验证仍需用户在真机操作。
+
+## 切换前必须完成
+
+1. 登录页说明文案：“密码加密保存在 App 私有目录”改为普通 JSON 事实（可被同一系统用户读取；每次登录显式选择保存）。
+2. 将 `lib/main.dart`、认证 provider 与生产路由切到唯一 `TsinghuaKitClient`，并删除 `FrbCampusRuntimeGateway`、`lib/src/rust`、旧 gateway DTO/验证器。
+3. 静态门禁：`lib/` 拒绝 `package:thyou/src/rust` 生产导入；锁文件与插件解析到同一 SDK SHA。
+4. Linux/Windows `generated_plugins.cmake` 的 jni FFI 项：已核对为 Flutter 工具依据依赖解析生成（`path_provider_android 2.3.1` → `jni`/`jni_flutter`），保留原样、不手工删改；这两个平台尚未实际构建，不得宣称已验证。
+5. 新 App 同 Runtime 只读验收（脱敏 `backend-live-results.json`）；不得复用旧 `v0.1.1` 报告。
+
+## 已发现并处理的 SDK 缺口
+
+- `ServiceHallDirectory` 未被公共入口 `package:tsinghua_kit/service_hall.dart` 导出（消费者无法拼写该类型）。**已修复并发布**：public commit `7d28a58` 在 `lib/service_hall.dart` 导出该类型并补了公共入口测试；App 的 `pubspec.yaml` 已把 pin 从 `3eb896c` 提升到 `7d28a58`，`lib/data/tsinghua_kit_service_hall_read.dart` 与 `lib/state/tsinghua_kit_thos_controller.dart` 中两处 `package:tsinghua_kit/tsinghua_kit.dart` 的临时导入工作区已删除，恢复为经 `service_hall.dart` 别名的 `provenance.ReadResult<sdk.ServiceHallDirectory>`。
+
+## 证据
+
+- SDK：`dart analyze lib/service_hall.dart test/public_entrypoints_test.dart`（无问题）；`flutter test test/public_entrypoints_test.dart`（通过）。
+- App 第 1 批（错误映射 / 双域认证 / THOS）：8 个文件 `dart analyze` 无问题；`flutter test test/tsinghua_kit_failure_test.dart test/tsinghua_kit_auth_controller_test.dart test/tsinghua_kit_thos_controller_test.dart` 20 个用例全部通过。
+- App 第 2 批（Registrar/Calendar）：`flutter test test/tsinghua_kit_failure_test.dart test/tsinghua_kit_registrar_controller_test.dart` 11 个用例全部通过。
+- App 第 3 批（News）：`flutter test test/tsinghua_kit_news_controller_test.dart` 4 个用例全部通过。
+- App 第 4 批（Learn）：3 个用例全部通过（`dart analyze` 无问题）。
+- App 第 5 批（Campus Card / Electricity）：7 个用例全部通过（Campus Card 4 + Electricity 3；`dart analyze` 无问题）。
+- App 第 6 批（Library / Classrooms / Network）：7 个用例全部通过（Library 2 + Classrooms 2 + Network 3；`dart analyze` 无问题）。
+- App 本轮 pin 提升后：`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_failure_test.dart` 7 个用例全部通过（含新增的 `redirect_refused` 文案用例）；涉及 Service Hall / THOS 的定向用例通过。
+- macOS debug 构建：`flutter build macos --debug --no-pub` 在本机 exit 0，产物 `build/macos/Build/Products/Debug/thyou.app`；仅剩 Flutter 关于 `tsinghua_kit` 插件尚未支持 Swift Package Manager 的提示（工具级警告，非构建失败）。
+- 本轮 App 定向测试合计 52 个用例全部通过（第 1-6 批）；均为离线 fake，不产生真实账号请求。
+- 测试边界：SDK 的短期引用（News 文章/Service Hall 阶段/Learn 课程、作业、文件）是不可伪造类型，离线 fixture 只能覆盖可构造的路径；引用传输由 SDK 侧测试与后续同 Runtime 只读验收覆盖。
+- 生产 App 未切换，真实账号请求未在本轮新增路径上执行。

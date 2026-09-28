@@ -20,6 +20,7 @@ class LoginPage extends StatefulWidget {
     bool graduate,
     bool stageSelectionExplicit,
     bool trustDevice,
+    bool rememberCredentials,
   )
   onSubmit;
   final Future<bool?> Function(String username)? onInferAcademicStage;
@@ -38,6 +39,7 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
   bool _trustDevice = false;
+  bool _rememberCredentials = false;
   bool? _inferredGraduate;
   bool? _selectedGraduate;
   bool _stageManuallySelected = false;
@@ -97,6 +99,7 @@ class _LoginPageState extends State<LoginPage> {
       graduate,
       _stageManuallySelected,
       _trustDevice,
+      _rememberCredentials,
     );
   }
 
@@ -309,6 +312,21 @@ class _LoginPageState extends State<LoginPage> {
                               contentPadding: EdgeInsets.zero,
                               controlAffinity: ListTileControlAffinity.leading,
                               title: const Text('信任此设备'),
+                            ),
+                            CheckboxListTile(
+                              value: _rememberCredentials,
+                              onChanged: widget.isSubmitting
+                                  ? null
+                                  : (value) => setState(
+                                      () =>
+                                          _rememberCredentials = value ?? false,
+                                    ),
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: const Text('在此设备保存统一身份凭据'),
+                              subtitle: const Text(
+                                '密码以明文保存在 App 私有目录，同一系统用户可读取，仅用于 Rust 自动续接。',
+                              ),
                             ),
                             const SizedBox(height: ThyouSpacing.sm),
                             SizedBox(

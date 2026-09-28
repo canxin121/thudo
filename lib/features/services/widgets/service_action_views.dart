@@ -184,18 +184,23 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         ),
       if (state.phase == ServiceRequestPhase.ready ||
           state.phase == ServiceRequestPhase.empty)
-        TextButton(
+        TextButton.icon(
           onPressed: _inFlight ? null : _load,
-          child: _refreshing
-              ? const ThyouActivityIndicator(label: '正在更新')
-              : const Icon(Icons.refresh, semanticLabel: '刷新'),
+          icon: _refreshing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh),
+          label: Text(_refreshing ? '正在更新' : '刷新'),
         ),
       if (state.sessionExpired && widget.onSessionExpired != null)
         TextButton(
           onPressed: () {
             recoverServiceSession(context, widget.onSessionExpired!);
           },
-          child: const Text('继续登录'),
+          child: const Text('重新建立会话'),
         ),
       if (state.phase == ServiceRequestPhase.ready &&
           state.value != null &&
@@ -297,7 +302,7 @@ class ServiceActionErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = sessionExpired ? '需要登录或验证' : '数据加载失败';
+    final title = sessionExpired ? '服务会话需要重新建立' : '数据加载失败';
     return Semantics(
       container: true,
       liveRegion: true,

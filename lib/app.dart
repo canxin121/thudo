@@ -461,6 +461,7 @@ class ThyouApp extends ConsumerWidget {
               graduate,
               stageSelectionExplicit,
               trustDevice,
+              rememberCredentials,
             ) => ref
                 .read(campusAuthProvider.notifier)
                 .login(
@@ -469,8 +470,7 @@ class ThyouApp extends ConsumerWidget {
                   graduate: graduate,
                   stageSelectionExplicit: stageSelectionExplicit,
                   trustDevice: trustDevice,
-                  // Normal App login always enables Rust-owned session recovery.
-                  rememberCredentials: true,
+                  rememberCredentials: rememberCredentials,
                 ),
       );
     }
@@ -573,6 +573,7 @@ class ThyouApp extends ConsumerWidget {
             graduate,
             stageSelectionExplicit,
             trustDevice,
+            rememberCredentials,
           ) => ref
               .read(campusAuthProvider.notifier)
               .login(
@@ -581,8 +582,7 @@ class ThyouApp extends ConsumerWidget {
                 graduate: graduate,
                 stageSelectionExplicit: stageSelectionExplicit,
                 trustDevice: trustDevice,
-                // Normal App login always enables Rust-owned session recovery.
-                rememberCredentials: true,
+                rememberCredentials: rememberCredentials,
               ),
     );
   }
@@ -1989,7 +1989,9 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
       context: context,
       builder: (confirmContext) => AlertDialog(
         title: const Text('退出 TUNet 门户'),
-        content: const Text('确定退出当前 TUNet 网页门户会话吗？此操作不会断开 Tsinghua-Secure Wi-Fi。'),
+        content: const Text(
+          '确定退出当前 TUNet 网页门户会话吗？此操作不会断开 Tsinghua-Secure Wi-Fi。',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(confirmContext).pop(),

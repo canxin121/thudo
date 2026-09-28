@@ -1,0 +1,188 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thyou/data/tsinghua_kit_campus_card_read.dart';
+import 'package:thyou/data/tsinghua_kit_failure.dart';
+import 'package:thyou/state/tsinghua_kit_campus_card_controller.dart';
+import 'package:tsinghua_kit/campus_card.dart' as sdk;
+import 'package:tsinghua_kit/read.dart' as provenance;
+
+provenance.ReadMetadata _metadata() => provenance.ReadMetadata(
+  source: provenance.ReadSource.live,
+  freshness: provenance.CacheFreshness.notApplicable,
+  observedAt: DateTime.utc(2026, 9, 26, 8),
+  coverage: provenance.ReadCoverage.complete,
+);
+
+class _FakeCampusCardRead implements TsinghuaKitCampusCardRead {
+  int accountReads = 0;
+  final transactionCalls =
+      <({String startDate, String endDate, sdk.CampusCardTransactionType type})>[];
+  final submittedPasswords = <String>[];
+  Object? Function(String operation)? failureFor;
+
+  @override
+  Future<provenance.ReadResult<sdk.CampusCardAccount>> account() async {
+    accountReads++;
+    final failure = failureFor?.call('account');
+    if (failure != null) throw failure;
+    return provenance.ReadResult(
+      data: sdk.CampusCardAccount(
+        displayName: '测试同学',
+        departmentName: '计算机系',
+        departmentId: BigInt.from(11),
+        effectiveAt: '2026-09-01',
+        validUntil: '2027-09-01',
+        balanceCents: BigInt.from(12345),
+        cardStatus: '正常',
+        lastTransactionAt: '2026-09-25 12:00',
+        dailyLimitCents: BigInt.from(20000),
+        oneTimeLimitCents: BigInt.from(5000),
+      ),
+      metadata: _metadata(),
+    );
+  }
+
+  @override
+  Future<provenance.ReadResult<sdk.CampusCardTransactions>> transactions({
+    required String startDate,
+    required String endDate,
+    sdk.CampusCardTransactionType type = sdk.CampusCardTransactionType.any,
+  }) async {
+    transactionCalls.add((
+      startDate: startDate,
+      endDate: endDate,
+      type: type,
+    ));
+    return provenance.ReadResult(
+      data: sdk.CampusCardTransactions(
+        startDate: startDate,
+        endDate: endDate,
+        transactionType: type,
+        items: [
+          sdk.CampusCardTransaction(
+            summary: '消费',
+            occurredAt: '2026-09-25 12:00',
+            postBalanceCents: BigInt.from(12345),
+            amountCents: BigInt.from(-800),
+            merchantAddress: '食堂',
+            transactionName: '餐饮消费',
+          ),
+        ],
+      ),
+      metadata: _metadata(),
+    );
+  }
+
+  @override
+  Future<sdk.CampusCardInteraction?> pendingInteraction() async =>
+      sdk.CampusCardInteraction.passwordRequired;
+
+  @override
+  Future<void> submitPassword(String password) async {
+    submittedPasswords.add(password);
+  }
+
+  @override
+  Future<bool> cancelPasswordChallenge() async => true;
+}
+
+ProviderContainer _containerFor(_FakeCampusCardRead read) {
+  final container = ProviderContainer(
+    overrides: [
+      tsinghuaKitCampusCardReadProvider.overrideWith((ref) async => read),
+    ],
+  );
+  addTearDown(container.dispose);
+  return container;
+}
+
+void main() {
+  test('the card account loads once and refreshes explicitly', () async {
+    final read = _FakeCampusCardRead();
+    final container = _containerFor(read);
+
+    final loaded = await container.read(
+      tsinghuaKitCampusCardAccountProvider.future,
+    );
+    expect(loaded.data.displayName, '测试同学');
+    expect(loaded.data.balanceCents, BigInt.from(12345));
+    expect(read.accountReads, 1);
+
+    await container
+        .read(tsinghuaKitCampusCardAccountProvider.notifier)
+        .refresh();
+    expect(read.accountReads, 2);
+  });
+
+  test('a transaction window passes through with the selected type', () async {
+    final read = _FakeCampusCardRead();
+    final container = _containerFor(read);
+    await container.read(tsinghuaKitCampusCardAccountProvider.future);
+    final notifier = container.read(tsinghuaKitCampusCardAccountProvider.notifier);
+
+    final defaultType = await notifier.loadTransactions(
+      startDate: '2026-09-01',
+      endDate: '2026-09-07',
+    );
+    expect(defaultType.data.transactionType, sdk.CampusCardTransactionType.any);
+    expect(defaultType.data.items.single.merchantAddress, '食堂');
+
+    await notifier.loadTransactions(
+      startDate: '2026-09-08',
+      endDate: '2026-09-14',
+      type: sdk.CampusCardTransactionType.consumption,
+    );
+    expect(read.transactionCalls, [
+      (
+        startDate: '2026-09-01',
+        endDate: '2026-09-07',
+        type: sdk.CampusCardTransactionType.any,
+      ),
+      (
+        startDate: '2026-09-08',
+        endDate: '2026-09-14',
+        type: sdk.CampusCardTransactionType.consumption,
+      ),
+    ]);
+  });
+
+  test('the target password interaction is one-shot and cancellable',
+      () async {
+    final read = _FakeCampusCardRead();
+    final container = _containerFor(read);
+    await container.read(tsinghuaKitCampusCardAccountProvider.future);
+    final notifier = container.read(tsinghuaKitCampusCardAccountProvider.notifier);
+
+    expect(await notifier.pendingInteraction(),
+        sdk.CampusCardInteraction.passwordRequired);
+
+    await notifier.submitPassword('target-secret');
+    expect(read.submittedPasswords, ['target-secret']);
+
+    expect(await notifier.cancelPasswordChallenge(), isTrue);
+  });
+
+  test('a card session failure maps through the shared code table', () async {
+    final read = _FakeCampusCardRead();
+    read.failureFor = (operation) => operation == 'account'
+        ? const TsinghuaKitFailure(
+            service: 'campus_card',
+            code: 'session_expired',
+          )
+        : null;
+    final container = _containerFor(read);
+
+    Object? thrown;
+    try {
+      await container.read(tsinghuaKitCampusCardAccountProvider.future);
+    } on Object catch (error) {
+      thrown = error;
+    }
+    expect(thrown, isA<TsinghuaKitFailure>());
+    expect(campusCardFailureMessage(thrown!), '登录会话已过期，请重新登录');
+    expect(
+      campusCardFailureMessage(StateError('raw detail')),
+      '校园卡读取失败，请稍后重试',
+    );
+  });
+}

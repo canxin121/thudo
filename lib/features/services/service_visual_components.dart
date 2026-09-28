@@ -191,6 +191,11 @@ class _WorkspaceProvenanceNotice extends StatelessWidget {
         : normalizedStatus == 'stale'
         ? '缓存 · 可能已变化'
         : '缓存';
+    // Source, staleness and observation time are compressed into one line.
+    // The caller's prefix still names which reader this provenance belongs to;
+    // without it a workspace with several readers cannot attribute the line.
+    final normalizedPrefix = prefix?.trim() ?? '';
+    final described = normalizedPrefix.isEmpty ? label : '$normalizedPrefix：$label';
     final instant = generatedAt == null
         ? null
         : DateTime.tryParse(generatedAt!);
@@ -203,7 +208,7 @@ class _WorkspaceProvenanceNotice extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$label$stamp', style: Theme.of(context).textTheme.bodySmall),
+          Text('$described$stamp', style: Theme.of(context).textTheme.bodySmall),
           if (error?.trim().isNotEmpty == true)
             Text(
               error!.trim(),

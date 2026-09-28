@@ -1,0 +1,196 @@
+import 'package:tsinghua_kit/core.dart' show TsinghuaKitException;
+
+/// Application-facing projection of the SDK's stable, redacted error.
+///
+/// The Dart facade's [TsinghuaKitException] carries only the stable
+/// `service`/`code` pair, an optional retry delay, and a random diagnostic
+/// id. This value type lets controllers, repositories, and offline tests
+/// reason about that pair without depending on the FFI error class, which
+/// cannot be constructed outside the SDK. It never carries a URL, response
+/// body, credential, or any raw exception text.
+class TsinghuaKitFailure implements Exception {
+  const TsinghuaKitFailure({
+    required this.service,
+    required this.code,
+    this.retryAfter,
+    this.diagnosticId,
+  });
+
+  factory TsinghuaKitFailure.fromSdk(TsinghuaKitException error) {
+    final retryAfterMs = error.retryAfterMs;
+    return TsinghuaKitFailure(
+      service: error.service,
+      code: error.code,
+      retryAfter: retryAfterMs == null
+          ? null
+          : Duration(milliseconds: retryAfterMs.toInt()),
+      diagnosticId: error.diagnosticId,
+    );
+  }
+
+  /// Runs one SDK call and converts its structured error into this projection.
+  ///
+  /// The conversion preserves the stable fields and never inspects or logs the
+  /// raw exception text.
+  static Future<T> guard<T>(Future<T> Function() operation) async {
+    try {
+      return await operation();
+    } on TsinghuaKitException catch (error) {
+      throw TsinghuaKitFailure.fromSdk(error);
+    }
+  }
+
+  /// The SDK service boundary, e.g. `identity` or `service_hall`.
+  final String service;
+
+  /// The SDK's stable error code, e.g. `session_expired`.
+  final String code;
+
+  /// Locally enforced or server-provided wait advice, if known. It is advice
+  /// only; it never authorizes replaying a one-shot operation.
+  final Duration? retryAfter;
+
+  /// Correlation id for redacted diagnostics, when the SDK supplied one.
+  final String? diagnosticId;
+
+  bool get isCacheMiss => code == 'cache_miss';
+  bool get isRateLimited => code == 'rate_limited';
+
+  @override
+  String toString() => 'TsinghuaKitFailure($service:$code)';
+}
+
+/// Maps a structured failure to the message shown to the user.
+///
+/// Only the SDK's stable `service`/`code` pair is inspected. Raw exception
+/// text, URLs, response bodies, selectors, and credentials are never part of
+/// the result.
+String tsinghuaKitErrorMessage(Object error) {
+  final failure = switch (error) {
+    TsinghuaKitFailure() => error,
+    TsinghuaKitException() => TsinghuaKitFailure.fromSdk(error),
+    _ => null,
+  };
+  if (failure == null) {
+    return '操作未完成，请稍后重试';
+  }
+  final message = _failureMessage(failure);
+  if (failure.isRateLimited && failure.retryAfter != null) {
+    final seconds = failure.retryAfter!.inSeconds.clamp(1, 60 * 60);
+    return '$message（约 $seconds 秒后可重试）';
+  }
+  return message;
+}
+
+String _failureMessage(TsinghuaKitFailure failure) {
+  return switch ((failure.service, failure.code)) {
+    // Unified Identity authentication.
+    ('identity', 'session_required') => '请先完成统一认证',
+    ('identity', 'session_expired') => '统一认证会话已过期，请重新登录',
+    ('identity', 'restored_unverified') => '登录状态已恢复但尚未验证，请完成重新验证',
+    ('identity', 'authentication_rejected') => '用户名或密码错误，请检查后重试',
+    ('identity', 'interaction_required') => '统一认证需要额外验证，请完成当前验证步骤',
+    ('identity', 'interaction_in_progress') => '已有认证交互正在进行，请完成后再试',
+    ('identity', 'outcome_unconfirmed') => '认证结果未确认，请勿重复提交，可稍后查看登录状态',
+    ('identity', 'network_unavailable') => '统一认证网络连接失败，请稍后重试',
+    ('identity', 'rate_limited') => '请求过于频繁，请稍后重试',
+    ('identity', 'service_unavailable') => '统一认证暂时不可用，请稍后重试',
+    ('identity', 'invalid_input') => '登录信息格式无效，请检查后重试',
+    ('identity', 'invalid_response') => '统一认证响应异常，请稍后重试',
+    ('identity', 'context_mismatch') => '认证上下文已改变，请重新发起登录',
+    ('identity', 'cancelled') => '操作已取消',
+    ('identity', 'storage_unavailable') => '本地会话存储不可用，请检查应用数据目录权限',
+    ('identity', 'unsupported') => '当前版本暂不支持该认证方式',
+    ('identity', 'internal') => '统一认证暂时不可用，请稍后重试',
+
+    // Independent SelfService captcha authentication.
+    ('self_service_auth', 'session_required') => '请先完成网络自助登录',
+    ('self_service_auth', 'session_expired') => '网络自助会话已过期，请重新登录',
+    ('self_service_auth', 'authentication_rejected') =>
+      '网络自助登录未通过，请检查账号、密码和图片验证码后重试',
+    ('self_service_auth', 'interaction_required') => '网络自助登录需要人工完成图片验证码',
+    ('self_service_auth', 'interaction_in_progress') =>
+      '已有一次网络自助登录正在进行，请完成或取消后再试',
+    ('self_service_auth', 'outcome_unconfirmed') => '网络自助登录结果未确认，请勿重复提交',
+    ('self_service_auth', 'network_unavailable') => '网络自助连接失败，请稍后重试',
+    ('self_service_auth', 'rate_limited') => '请求过于频繁，请稍后重试',
+    ('self_service_auth', 'service_unavailable') => '网络自助服务暂时不可用，请稍后重试',
+    ('self_service_auth', 'invalid_input') => '网络自助登录信息无效，请检查后重试',
+    ('self_service_auth', 'invalid_response') => '网络自助页面状态未确认，请重试',
+    ('self_service_auth', 'cancelled') => '网络自助登录已取消',
+    ('self_service_auth', 'storage_unavailable') => '本地凭据存储不可用，请检查应用数据目录权限',
+    ('self_service_auth', 'unsupported') => '当前版本暂不支持该网络自助操作',
+    ('self_service_auth', 'internal') => '网络自助登录暂时不可用，请稍后重试',
+
+    // Online service hall reads.
+    ('service_hall', 'session_required') => '请先完成统一认证后读取网上服务大厅',
+    ('service_hall', 'session_expired') => '网上服务大厅会话已失效，请重新登录',
+    ('service_hall', 'interaction_required') => '网上服务大厅需要先完成统一认证验证',
+    ('service_hall', 'network_unavailable') => '网上服务大厅网络连接失败，请稍后重试',
+    ('service_hall', 'rate_limited') => '请求过于频繁，请稍后重试',
+    ('service_hall', 'service_unavailable') => '网上服务大厅暂时不可用，请稍后重试',
+    ('service_hall', 'invalid_input') => '阶段性事项引用已失效，请刷新列表后重试',
+    ('service_hall', 'context_mismatch') => '阶段性事项引用已失效，请刷新列表后重试',
+    // A redirect refusal is an allowlist decision, not a malformed payload:
+    // the read stopped on purpose because the response tried to leave the
+    // mapped service route.
+    ('service_hall', 'redirect_refused') => '网上服务大厅返回了未允许的地址，已停止读取',
+    ('service_hall', 'invalid_response') => '网上服务大厅数据格式未确认，请稍后重试',
+    ('service_hall', 'incomplete_result') => '网上服务大厅未能完整读取，请稍后重试',
+    ('service_hall', 'cache_miss') => '没有可用的离线数据',
+    ('service_hall', 'outcome_unconfirmed') => '操作结果未确认，请刷新列表查看',
+    ('service_hall', 'unsupported') => '当前版本暂不支持该网上服务大厅操作',
+    ('service_hall', 'cancelled') => '操作已取消',
+    ('service_hall', 'storage_unavailable') => '本地缓存不可用，请检查应用数据目录权限',
+    ('service_hall', 'internal') => '网上服务大厅读取失败，请稍后重试',
+
+    // Overview reads (used by the migrated home aggregation adapter).
+    ('overview', 'cache_miss') => '没有可用的离线数据',
+    ('overview', 'session_required') => '请先完成统一认证后读取概览',
+    ('overview', 'network_unavailable') => '概览网络连接失败，请稍后重试',
+    ('overview', 'rate_limited') => '请求过于频繁，请稍后重试',
+    ('overview', 'service_unavailable') => '概览暂时不可用，请稍后重试',
+
+    _ => _sharedCodeMessage(failure.code) ?? _serviceFallback(failure.service),
+  };
+}
+
+/// Messages shared by every domain for one stable code. Domain-specific
+/// combinations are handled before this table.
+String? _sharedCodeMessage(String code) {
+  return switch (code) {
+    'session_required' => '请先完成统一认证',
+    'session_expired' => '登录会话已过期，请重新登录',
+    'interaction_required' => '需要完成当前验证步骤后重试',
+    'outcome_unconfirmed' => '上次操作结果未确认，请勿重复提交',
+    'network_unavailable' => '网络连接失败，请稍后重试',
+    'rate_limited' => '请求过于频繁，请稍后重试',
+    'service_unavailable' => '服务暂时不可用，请稍后重试',
+    'cache_miss' => '没有可用的离线数据',
+    'incomplete_result' => '数据未能完整读取，请稍后重试',
+    'unsupported' => '当前版本暂不支持该操作',
+    'storage_unavailable' => '本地存储不可用，请检查应用数据目录权限',
+    'cancelled' => '操作已取消',
+    _ => null,
+  };
+}
+
+String _serviceFallback(String service) {
+  return switch (service) {
+    'identity' => '统一认证操作未完成，请稍后重试',
+    'self_service_auth' => '网络自助操作未完成，请稍后重试',
+    'service_hall' => '网上服务大厅读取失败，请稍后重试',
+    'overview' => '概览读取失败，请稍后重试',
+    'registrar' => '教务数据读取失败，请稍后重试',
+    'calendar' => '校历读取失败，请稍后重试',
+    'news' => '信息门户读取失败，请稍后重试',
+    'learn' => '网络学堂读取失败，请稍后重试',
+    'library' => '图书馆读取失败，请稍后重试',
+    'classrooms' => '教室信息读取失败，请稍后重试',
+    'campus_card' => '校园卡读取失败，请稍后重试',
+    'electricity' => '电费读取失败，请稍后重试',
+    'network' => '校园网操作未完成，请稍后重试',
+    'self_service' => '网络自助数据读取失败，请稍后重试',
+    _ => '操作未完成，请稍后重试',
+  };
+}

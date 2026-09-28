@@ -347,7 +347,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
-            child: const Text('重试连接'),
+            child: const Text('重新建立会话'),
           ),
         if (!_isBusy &&
             (_phase == _LearnAnnouncementsPhase.ready ||

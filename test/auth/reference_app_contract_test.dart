@@ -24,7 +24,7 @@ void main() {
           count++;
         }
       }
-      expect(count, 18);
+      expect(count, 20);
       expect(
         serviceActionRouteFor('usereg', 'login_service'),
         CampusServiceActionRoute.useregLogin,

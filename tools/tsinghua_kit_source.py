@@ -1,4 +1,4 @@
-"""Locate the separate TsinghuaKit checkout at the THYou project root."""
+"""Locate the sibling TsinghuaKit checkout next to the THYou project root."""
 
 from __future__ import annotations
 
@@ -8,13 +8,18 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REMOTE = "https://github.com/canxin121/TsinghuaKit.git"
-CHECKOUT = ROOT / "TsinghuaKit"
+# The SDK is an independent repository checked out as a sibling of THYou, so
+# THYou itself stays free of a nested working tree.
+CHECKOUT = ROOT.parent / "TsinghuaKit"
 
 def repository_root() -> Path:
     if CHECKOUT.is_symlink():
         raise RuntimeError("TsinghuaKit checkout must not be a symlink")
     if not CHECKOUT.exists():
-        raise RuntimeError("Clone the public TsinghuaKit repository into ./TsinghuaKit")
+        raise RuntimeError(
+            "Clone the public TsinghuaKit repository next to THYou: "
+            f"git clone {REMOTE} {CHECKOUT}"
+        )
 
     top_level = subprocess.run(
         ["git", "-C", str(CHECKOUT), "rev-parse", "--show-toplevel"],
@@ -25,7 +30,7 @@ def repository_root() -> Path:
         check=False,
     )
     if top_level.returncode or Path(top_level.stdout.strip()).resolve() != CHECKOUT.resolve():
-        raise RuntimeError("./TsinghuaKit is not an independent Git checkout")
+        raise RuntimeError(f"{CHECKOUT} is not an independent Git checkout")
 
     remote = subprocess.run(
         ["git", "-C", str(CHECKOUT), "remote", "get-url", "origin"],

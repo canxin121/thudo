@@ -50,9 +50,9 @@ app.*.map.json
 # intentionally kept outside version control.
 /.local/
 
-# TsinghuaKit is an independent public Git repository checked out here for
-# local SDK development; THYou consumes its pinned public Git revision.
-/TsinghuaKit/
+# TsinghuaKit is an independent public Git repository checked out as the
+# sibling directory ../TsinghuaKit, outside this working tree; THYou consumes
+# its pinned public Git revision. Nothing here needs ignoring for it.
 
 # Keep stale pre-extraction build caches out.
 /rust/
