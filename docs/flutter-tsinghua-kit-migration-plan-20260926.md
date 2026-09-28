@@ -10,11 +10,12 @@
 
 当前事实：
 
-- `pubspec.yaml` 和锁文件现固定公共仓库 `3eb896c1cb9ffd6570c110d460223bcfc7174ea0`，包版本 `0.2.0-alpha.1`。`lib/main.dart` 仍初始化旧 `RustLib`，`campusRuntimeProvider` 仍调用 `createDefaultCampusRuntime()`。因此解析与 macOS Debug 构建通过不代表生产请求已切换。
+- `pubspec.yaml` 和锁文件现固定公共仓库 `e5d2b573fcfde12a18ee990a98d8823d71e7ff39`，包版本 `0.2.0-alpha.1`。`lib/main.dart` 仍初始化旧 `RustLib`，`campusRuntimeProvider` 仍调用 `createDefaultCampusRuntime()`。因此解析与 macOS Debug 构建通过不代表生产请求已切换。
 - 本地独立 SDK 仓库改为同级的 `../TsinghuaKit`（不再放在 THYou 根目录内部），只保留 `main` 一条分支：`refactor/public-api-v0.2` 已快进合入 `main` 并删除。`3eb896c` 及之后的 `7d28a58`（`service_hall.dart` 导出 `ServiceHallDirectory`）都在 `main` 上，提交已推送。SDK 的 Rust/Dart Overview 已从同一 Client 暴露，有定向单元、公共消费者、桥接和 Rustdoc 编译证据。
-- App 依赖仍固定在 `3eb896c1cb9ffd6570c110d460223bcfc7174ea0`；该 commit 现在是 SDK `main` 的历史提交，`services()` 返回的 `ServiceHallDirectory` 尚未从公共 domain entrypoint 导出。切换到新 SDK commit（含 `7d28a58`）后可以改用 `package:tsinghua_kit/service_hall.dart`，并去掉 `tsinghua_kit_thos_controller.dart` 与 `tsinghua_kit_service_hall_read.dart` 里的临时说明。
+- App 依赖已从 `3eb896c` 依次提升到 `7d28a58`（`service_hall.dart` 导出 `ServiceHallDirectory`）再到 `e5d2b573fcfde12a18ee990a98d8823d71e7ff39`（2026-09-29 教学评估域），`pubspec.yaml` 与锁文件解析到同一 SHA，均为 SDK `main` 上的已推送提交。`services()` 返回的 `ServiceHallDirectory` 现已从公共 domain entrypoint 导出，`tsinghua_kit_thos_controller.dart` 与 `tsinghua_kit_service_hall_read.dart` 里的临时说明已删除。
 - Rustdoc Pages 工作流现在只在 SDK `main` 上触发。`refactor/public-api-v0.2` 上既有的手动工作流运行记录（因 `github-pages` 分支保护未部署）属于历史；后续以 `main` 的部署结果为准，未实际部署前不要称 Pages 已更新。
 - SDK 的 Flutter facade 已有双账号 Auth、Service Hall、News、Learn、Registrar/Calendar、Overview、Library、Classrooms、Campus Card、Electricity、SelfService、Portal 与本机网络资料入口；它们都从一个 `TsinghuaKitClient` 取得。App 新增 `tsinghuaKitClientProvider` 和独立首页展示映射，但尚未接入生产路由。现有 App 的通用旧 gateway 仍有 72 个异步入口（含普通/来源感知重复读取）。
+- 2026-09-29：SDK 另已发布三个**零新认证的只读教务域**——培养方案完成情况、体测成绩、教学评估问卷列表。它们复用既有 INFO/WebVPN 会话，但仍**没有对应的 App seam 或页面**：本批 App 侧只补了 `lib/data/tsinghua_kit_failure.dart` 的 `program`/`physical_exam`/`assessment` 服务回退与 `assessment:not_available` 专有文案（该码表示服务自己声明“当前未开放”，不是失败，也没有可重试动作）。教学评估的每行只暴露一个不可伪造的 `referenceIndex`，随 Rust 会话失效而失效，App 不得持久化或跨 Client 复用。
 - App 的 `lib/app.dart`、登录页、认证 controller 及两项测试已有未提交修改；这些是并行存在的工作，不在本规划中重置或自动纳入提交。其中登录页“密码加密保存在 App 私有目录”的说明与最新 SDK 普通 JSON 行为不符，切换前必须更正。
 
 ## 必须先解决的契约差距

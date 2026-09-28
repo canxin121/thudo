@@ -151,6 +151,17 @@ String _failureMessage(TsinghuaKitFailure failure) {
     ('overview', 'rate_limited') => '请求过于频繁，请稍后重试',
     ('overview', 'service_unavailable') => '概览暂时不可用，请稍后重试',
 
+    // Teaching-evaluation questionnaires. The service's own "the window is
+    // closed" answer is a state, not a failure: the caller has nothing to fix
+    // and nothing to retry, so the message must not read like an error.
+    ('assessment', 'not_available') => '当前不是教学评估填写时间',
+    ('assessment', 'session_required') => '请先完成统一认证后读取教学评估',
+    ('assessment', 'session_expired') => '教学评估会话已失效，请重新登录',
+    ('assessment', 'network_unavailable') => '教学评估网络连接失败，请稍后重试',
+    ('assessment', 'rate_limited') => '请求过于频繁，请稍后重试',
+    ('assessment', 'service_unavailable') => '教学评估暂时不可用，请稍后重试',
+    ('assessment', 'invalid_response') => '教学评估数据格式未确认，请稍后重试',
+
     _ => _sharedCodeMessage(failure.code) ?? _serviceFallback(failure.service),
   };
 }
@@ -167,6 +178,10 @@ String? _sharedCodeMessage(String code) {
     'rate_limited' => '请求过于频繁，请稍后重试',
     'service_unavailable' => '服务暂时不可用，请稍后重试',
     'cache_miss' => '没有可用的离线数据',
+    // The service answered and explicitly said this capability is closed for
+    // the current account or period. Nothing failed and nothing is retryable,
+    // so it must not be phrased as an error.
+    'not_available' => '该功能当前未开放',
     'incomplete_result' => '数据未能完整读取，请稍后重试',
     'unsupported' => '当前版本暂不支持该操作',
     'storage_unavailable' => '本地存储不可用，请检查应用数据目录权限',
@@ -189,6 +204,9 @@ String _serviceFallback(String service) {
     'classrooms' => '教室信息读取失败，请稍后重试',
     'campus_card' => '校园卡读取失败，请稍后重试',
     'electricity' => '电费读取失败，请稍后重试',
+    'program' => '培养方案读取失败，请稍后重试',
+    'physical_exam' => '体测成绩读取失败，请稍后重试',
+    'assessment' => '教学评估读取失败，请稍后重试',
     'network' => '校园网操作未完成，请稍后重试',
     'self_service' => '网络自助数据读取失败，请稍后重试',
     _ => '操作未完成，请稍后重试',

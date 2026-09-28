@@ -1,6 +1,6 @@
 # THYou → TsinghuaKit 迁移清单与阶段记录（2026-09-27）
 
-状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `7d28a586ae8771bb6f926b4d32ff98d94c6217cb`（`origin/main`）；此前记录的 `3eb896c` 已因下述 `ServiceHallDirectory` 导出缺口被该 revision 取代。
+状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `e5d2b573fcfde12a18ee990a98d8823d71e7ff39`（`origin/main`，2026-09-29 教学评估域）；此前记录的 `3eb896c` 已因下述 `ServiceHallDirectory` 导出缺口被该 revision 取代。
 
 ## 本轮新增（App 侧，离线、不产生真实账号请求）
 
@@ -69,6 +69,15 @@
 - **Learn**：课程目录 seam/控制器已组件化；公告/作业/资料/讨论与 `saveFile` 已进入同一窄接口，页面接入时只传递最新列表的引用与用户选定路径。
 - **Library / Classrooms**：读取 seam 与控制器已组件化（后续选择器全部经 SDK 的不可伪造引用）。
 - **Portal / EAP**：本机网络资料与门户观察/显式连接断开的 seam 已组件化；Tsinghua Secure 系统 EAP 状态仍由 OS 适配器另行观察，门户结果不得推断 Wi-Fi 状态；显式门户连接/断开的线上验证仍需用户在真机操作。
+- **Program / PhysicalExam / Assessment（2026-09-29 新增 SDK 域）**：SDK 侧已发布培养方案完成情况、体测成绩、教学评估问卷列表三个只读域；App 侧本批只补了错误文案映射（`program` / `physical_exam` / `assessment` 三个服务回退，以及 `assessment:not_available` 的专有文案），读取 seam 与页面接入尚未开始。
+
+### 教学评估（assessment）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| `diagnostic_code` → 稳定错误码 | Rust 侧已分类，App 只消费 `service`/`code` | `assessment_not_open` ⇒ `not_available`；`assessment_auth_required` ⇒ `session_expired`；`assessment_origin`/`assessment_path` ⇒ `redirect_refused`；其余保持 `invalid_response`/`service_unavailable` |
+| `not_available` 文案 | `lib/data/tsinghua_kit_failure.dart` | 服务自己的“当前未开放”是一个**状态**，不是失败：`assessment` 域给“当前不是教学评估填写时间”，共享表给“该功能当前未开放”。两条文案都不含“重试”措辞，因为没有可重试的动作 |
+| 行引用 | Dart 只拿到 `referenceIndex` | 它不是服务路由，且随 Rust 会话失效而失效；App 不得把它持久化或跨 Client 复用 |
 
 ## 切换前必须完成
 
@@ -94,5 +103,6 @@
 - App 本轮 pin 提升后：`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_failure_test.dart` 7 个用例全部通过（含新增的 `redirect_refused` 文案用例）；涉及 Service Hall / THOS 的定向用例通过。
 - macOS debug 构建：`flutter build macos --debug --no-pub` 在本机 exit 0，产物 `build/macos/Build/Products/Debug/thyou.app`；仅剩 Flutter 关于 `tsinghua_kit` 插件尚未支持 Swift Package Manager 的提示（工具级警告，非构建失败）。
 - 本轮 App 定向测试合计 52 个用例全部通过（第 1-6 批）；均为离线 fake，不产生真实账号请求。
+- 第 7 批（2026-09-29，错误文案）：`flutter test test/tsinghua_kit_failure_test.dart` 8 个用例全部通过，新增“关闭的评估窗口是状态而非失败”（`assessment:not_available` 与共享 `not_available`）以及 `program` / `physical_exam` / `assessment` 三个服务回退用例；`flutter analyze lib test` 无问题。本轮仍为离线映射，不产生真实账号请求。
 - 测试边界：SDK 的短期引用（News 文章/Service Hall 阶段/Learn 课程、作业、文件）是不可伪造类型，离线 fixture 只能覆盖可构造的路径；引用传输由 SDK 侧测试与后续同 Runtime 只读验收覆盖。
 - 生产 App 未切换，真实账号请求未在本轮新增路径上执行。

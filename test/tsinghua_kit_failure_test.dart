@@ -83,6 +83,23 @@ void main() {
     expect(tsinghuaKitErrorMessage(StateError('raw detail')), '操作未完成，请稍后重试');
   });
 
+  test('a closed evaluation window is a state, not a failure', () {
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'assessment', code: 'not_available'),
+      ),
+      '当前不是教学评估填写时间',
+    );
+    // The shared table keeps the same code readable for any other service
+    // whose capability is closed, without borrowing failure wording.
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'sports', code: 'not_available'),
+      ),
+      '该功能当前未开放',
+    );
+  });
+
   test('other domains use shared codes and service fallbacks', () {
     expect(
       tsinghuaKitErrorMessage(
@@ -104,6 +121,24 @@ void main() {
         ),
       ),
       '本地存储不可用，请检查应用数据目录权限',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'program', code: 'brand_new'),
+      ),
+      '培养方案读取失败，请稍后重试',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'physical_exam', code: 'brand_new'),
+      ),
+      '体测成绩读取失败，请稍后重试',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'assessment', code: 'brand_new'),
+      ),
+      '教学评估读取失败，请稍后重试',
     );
   });
 }
