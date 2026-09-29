@@ -42,6 +42,7 @@ class _FakeRegistrarRead implements TsinghuaKitRegistrarRead {
             credit: 4,
             grade: 'A',
             gradePoint: 4,
+            oldGradePoint: 4,
             semester: '2025-2026-1',
           ),
         ],
