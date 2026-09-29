@@ -198,6 +198,20 @@
 | 会话过期 | 这条写**不需要**预约令牌，因此不会出现预约的 `unsupported` | 若服务侧会话过期，仍走共享的 `session_expired` |
 | 令牌与文案 | 请求体只含 `seatId` 与 `isavailable`，不含 `access_token`、不含账号 id | 桥接 `Debug` 只打印这两个字段名与布尔方向，不打印座位号；App 不得把座位号写进日志或用户可见文案；这条路由的线上可用性未验证 |
 
+### 馆藏教参（reserves）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 书目句柄 | 每行只有一个 `ReservesBook.referenceId` | 只对产生它的**那一次检索**有效；换一次检索、换一个 Client 或会话失效后都解析不了。App 不得持久化、不得跨 Client 复用、不得试图拼服务端 `bookId`（那个 id 只留在 Rust 与适配器内） |
+| 检索书名 | 传**原文**即可 | Rust 用服务自己的 `%uXXXX` 私有转义编码（UTF-16 码元，非 BMP 字符变成两个代理转义）。App **不要**自己预先编码，也不要把编码后的串展示给用户 |
+| 空目录与坏页面 | 总数为 0 的空结果是**服务自己说的**（页面印了 `共 0 条结果,0 页`） | 缺计数器、缺字段、缺书名或缺标识一律是**读取失败**；App 不得把失败渲染成「没有这本书」 |
+| 登录失效 | `请您登录个人INFO账户查看教参全文` ⇒ `session_expired` | 这是 INFO/WebVPN 会话失效，**不是**空目录，也不是教参平台自己的账号；走既有的登录引导，不要提示用户去登录教参平台 |
+| 数字字段 | `total` / `pageCount` 是 `u64` → Dart `BigInt` | 不得经 `double`；`page` 是 `int`（服务接受的有界页码），上限 `ReservesClient.maxPage == 1000` |
+| 图片与章节链接 | 已被 Rust 改写回本模块自己的映射源 | App 可以直接把 `imageUrl` / 章节 `url` 交给图片或外链组件，但**不要**自己去抓取：全文阅读需要一次本引擎刻意不实现的校园身份登录，SDK 里因此没有该入口 |
+| 详情失败不重试 | 会话过期时详情读**直接失败**，提示重新检索 | 重建适配器会丢掉书目标识，所以透明重试会读到另一本书；App 必须按提示让用户重新检索，而不要自动重放同一个句柄 |
+| 线上状态 | 馆藏教参域的**线上可用性未验证** | 需要另行真实只读验收；在此之前不得把 fixture 或空结果当成线上证据，也不得声称全文可读 |
+| 错误文案 | `reserves` 服务回退**尚未添加** | 接入时按 `session_required` / `session_expired` / `invalid_input` / `network_unavailable` / `service_unavailable` / `redirect_refused` / `invalid_response` / `not_available` 映射到共享码，不要为它新造一套 |
+
 ## 已发现并处理的 SDK 缺口
 
 - `ServiceHallDirectory` 未被公共入口 `package:tsinghua_kit/service_hall.dart` 导出（消费者无法拼写该类型）。**已修复并发布**：public commit `7d28a58` 在 `lib/service_hall.dart` 导出该类型并补了公共入口测试；App 的 `pubspec.yaml` 已把 pin 从 `3eb896c` 提升到 `7d28a58`，`lib/data/tsinghua_kit_service_hall_read.dart` 与 `lib/state/tsinghua_kit_thos_controller.dart` 中两处 `package:tsinghua_kit/tsinghua_kit.dart` 的临时导入工作区已删除，恢复为经 `service_hall.dart` 别名的 `provenance.ReadResult<sdk.ServiceHallDirectory>`。
@@ -225,4 +239,5 @@
 - 第 14 批（2026-09-29，pin 提升到新闻写操作域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `711e15e110ce77a032bedf9287397c8519069a6b`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_failure_test.dart` 9 个用例全部通过（新增「未确认的写操作不得读成可重试失败」一条）、`flutter test test/tsinghua_kit_news_controller_test.dart` 4 个用例全部通过。本批**提升 pin、补三条错误文案并更新文档**，没有新增 seam、页面或调用点：`lib/data/tsinghua_kit_news_read.dart` 仍只有读，App 不得因为 SDK 已有写能力就在 UI 上先暴露一个半成品入口——写入参只接受 Rust 发出的引用，未确认的结果必须按「请勿重复提交」渲染。本轮未执行真实账号登录或学校服务请求，**也未对任何真实账号发起写操作**；四条新闻写路由的线上可用性仍未验证。
 - 第 15 批（2026-09-29，pin 提升到图书馆座位预约写操作域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `473a8fed7ef1227d538512f59c66bcb870126e53`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_failure_test.dart test/tsinghua_kit_library_controller_test.dart` 12 个用例全部通过（新增「未确认的图书馆预约不得读成可重试失败」一条，覆盖 `outcome_unconfirmed` / `not_available` / `unsupported` 三条码）。本批**提升 pin、补五条错误文案并更新文档**，没有新增 seam、页面或调用点：`lib/data/tsinghua_kit_library_read.dart` 仍只有读，App 不得因为 SDK 已有写能力就在 UI 上先暴露一个半成品入口——预约与取消的入参只接受 Rust 发出的引用，未确认的结果必须按「请勿重复提交」渲染。本轮未执行真实账号登录或学校服务请求，**也未对任何真实账号发起预约或取消**；三条路由的线上可用性仍未验证。
 - 第 16 批（2026-09-30，pin 提升到图书馆插座开关域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `1748bad98f122a348a8e55b90e8d0bb8484692b4`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib/data/tsinghua_kit_failure.dart test/tsinghua_kit_failure_test.dart` 无问题；`flutter test test/tsinghua_kit_failure_test.dart` 10 个用例全部通过。本批**提升 pin、调整两条既有图书馆文案并更新文档**，没有新增 seam、页面或调用点：`outcome_unconfirmed` 的措辞从「可刷新预约记录查看」改为「可刷新预约记录或插座状态查看」（插座开关刻意不消费座位引用，所以插座读在写之后仍然可用，这也是那条恢复路径），`invalid_input` 从「图书馆预约请求无效」改为「图书馆请求无效」（插座开关也走这条码），`unsupported` 的措辞保持不变并补注它**只**适用于预约——插座开关不带预约令牌，因此不会出现这条码。App 侧仍未接入任何图书馆写：调用点只接受 Rust 发出的引用，未确认的结果必须按「请勿重复提交」渲染。本轮未执行真实账号登录或学校服务请求，**也未对任何真实账号发起插座开关**；这条路由的线上可用性仍未验证。
+- 第 17 批（2026-09-30，文档记录馆藏教参这个新 SDK 域）：SDK 侧新增**只读**的馆藏教参检索与书目详情域（新的固定 WebVPN 映射 `e2f25299…`，主机 `reserves.lib.tsinghua.edu.cn`，仍在既有 INFO/WebVPN 会话内，未新增登录方式；参考实现给这个应用登记的 `"id"` 恢复策略是一次校园身份登录，本引擎刻意不实现，会话过期统一报 `session_expired`）。本批**只更新文档**（本清单的域行与投影规则、迁移规划的一条记录），没有新增 App 代码、没有改动 `pubspec.yaml`、没有新增文案行：该域的书目句柄、空目录与读取失败的区分、以及「全文阅读在 SDK 里不存在」三条结论需要先由产品侧确认展示方式，App 不得先暴露半成品入口。本轮未执行真实账号登录或学校服务请求，也未尝试教参全文阅读；该域的线上可用性仍未验证。
 - 生产 App 未切换，真实账号请求未在本轮新增路径上执行。
