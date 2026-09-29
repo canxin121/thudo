@@ -71,6 +71,19 @@
 - **Portal / EAP**：本机网络资料与门户观察/显式连接断开的 seam 已组件化；Tsinghua Secure 系统 EAP 状态仍由 OS 适配器另行观察，门户结果不得推断 Wi-Fi 状态；显式门户连接/断开的线上验证仍需用户在真机操作。
 - **Program / PhysicalExam / Assessment（2026-09-29 新增 SDK 域）**：SDK 侧已发布培养方案完成情况、体测成绩、教学评估问卷列表三个只读域；App 侧本批只补了错误文案映射（`program` / `physical_exam` / `assessment` 三个服务回退，以及 `assessment:not_available` 的专有文案），读取 seam 与页面接入尚未开始。
 - **Invoice（2026-09-29 新增 SDK 域）**：SDK 侧已发布电子发票列表与报销凭证 PDF 两个只读入口；App 侧尚未接入，也没有对应文案行（`invoice` 服务回退未添加）。接入时注意下方两条投影规则。
+- **Bank / GraduateIncome（2026-09-29 新增 SDK 域）**：SDK 侧已发布银行代发到款（`yhdfcx` 与 `yhdfcx_jjh` 两个账本）与研究生收入对账单两个只读入口；App 侧尚未接入，也没有 `bank_payment` / `graduate_income` 服务回退文案行。接入时注意下方投影规则。
+
+### 银行到款（bank_payment）与研究生收入（graduate_income）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 金额字段 | Dart 侧是 `BigInt?`（`totalCents` / `deductionCents` / `actualCents` / `depositCents` / `cashCents` / `beforeTaxCents` / `afterTaxCents` / `taxCents`） | Rust 把两位小数字符串换算成精确整数分；`null` 表示**服务在那一列什么都没印**，渲染成空而不是 `0.00`。App 不得转成 `double` 再格式化 |
+| 计数与总数 | `receiptCount` / `GraduateIncomePage.total` 是 `BigInt` | 经 `_platformInt64ToBigInt` 转换，不用可能丢精度的 `int` |
+| 两个账本 | `BankLedger.main` 与 `BankLedger.foundation` 是**两条路径**，不是一次合并读取 | 切账本会重新 handoff；UI 需要分别请求并分别展示，不要把两次结果合并成一个总数 |
+| 年份清单 | 服务的年份表单定义了这个账号有到款记录的年份 | 读取按该清单批量取，调用方不能凭空指定年份；空年份表单是**失败**而不是“无到款” |
+| 收入日期区间 | 两个边界必须是八位 `YYYYMMDD` | 非法区间在**发请求之前**被拒（`invalid_input`），App 不要把这些文本拼进任何请求 |
+| 空结果 | 只有响应确实带回格式良好的结构时才产生空结果 | 解析失败会抛 `TsinghuaKitException`；App 不能把异常渲染成“没有到款记录” |
+| 主机名 | 两个主机名是从参考实现的主机表**推断**的 | 线上可用性未验证，需另行真实只读验收 |
 
 ### 发票（invoice）的 App 侧投影
 
