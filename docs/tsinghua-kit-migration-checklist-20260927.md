@@ -72,6 +72,18 @@
 - **Program / PhysicalExam / Assessment（2026-09-29 新增 SDK 域）**：SDK 侧已发布培养方案完成情况、体测成绩、教学评估问卷列表三个只读域；App 侧本批只补了错误文案映射（`program` / `physical_exam` / `assessment` 三个服务回退，以及 `assessment:not_available` 的专有文案），读取 seam 与页面接入尚未开始。
 - **Invoice（2026-09-29 新增 SDK 域）**：SDK 侧已发布电子发票列表与报销凭证 PDF 两个只读入口；App 侧尚未接入，也没有对应文案行（`invoice` 服务回退未添加）。接入时注意下方两条投影规则。
 - **Bank / GraduateIncome（2026-09-29 新增 SDK 域）**：SDK 侧已发布银行代发到款（`yhdfcx` 与 `yhdfcx_jjh` 两个账本）与研究生收入对账单两个只读入口；App 侧尚未接入，也没有 `bank_payment` / `graduate_income` 服务回退文案行。接入时注意下方投影规则。
+- **CourseScore（2026-09-29 新增 SDK 域）**：SDK 侧已发布按课程号查询单门课程成绩一个只读入口（`client.courseScore().lookup(courseId:)`），复用网上服务大厅（thos）已有的映射与一次性 handoff，因此没有新增主机或映射。App 侧尚未接入，也没有 `course_score` 服务回退文案行。接入时注意下方投影规则。
+
+### 课程成绩（course_score）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 学号 `XH` | **不出现在 Dart 侧任何位置** | 服务端查询同时需要学号，但它由 Rust 从已证明的账号内部派生，既不是参数也不是结果字段；App 不得试图传入、缓存或自行拼接 |
+| 读取语义 | 每次调用都是**实时读取**，不缓存 | 成绩可能被教务修订，一次结果不是长期定论；UI 需要刷新时直接再调一次，不要另建本地缓存层 |
+| `empty` | 服务在课程名/成绩列什么都没印时 `empty == true` | 这是服务对该账号该课程的**有效答案**，不是失败；但字段存在却无法解析（学分不是数字、字段类型不对）会抛 `TsinghuaKitException`，App 不能把异常也渲染成“没有成绩” |
+| 学分 `credit` | Dart 侧是 `double?` | `null` 表示服务在那一列什么都没印，**不等于 0 学分**；渲染成空而不是 `0` |
+| 课程号 | 在**发请求之前**校验（ASCII 字母数字加 `-`/`_`，长度有界） | 非法值直接失败（`invalid_input`），不会变成服务端查询；App 不要在调用前自作正则后仍把原文送进去 |
+| 无结果与错误 | `course_score_response` ⇒ `invalid_response`，`course_score_auth_required` ⇒ `session_expired` | 后者是**会话级**问题（绑定的账号不是学生身份或会话失效），不是参数问题；App 应引导重新登录而不是改课程号 |
 
 ### 银行到款（bank_payment）与研究生收入（graduate_income）的 App 侧投影
 
