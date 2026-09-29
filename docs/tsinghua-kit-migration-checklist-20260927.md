@@ -73,6 +73,7 @@
 - **Invoice（2026-09-29 新增 SDK 域）**：SDK 侧已发布电子发票列表与报销凭证 PDF 两个只读入口；App 侧尚未接入，也没有对应文案行（`invoice` 服务回退未添加）。接入时注意下方两条投影规则。
 - **Bank / GraduateIncome（2026-09-29 新增 SDK 域）**：SDK 侧已发布银行代发到款（`yhdfcx` 与 `yhdfcx_jjh` 两个账本）与研究生收入对账单两个只读入口；App 侧尚未接入，也没有 `bank_payment` / `graduate_income` 服务回退文案行。接入时注意下方投影规则。
 - **CourseScore（2026-09-29 新增 SDK 域）**：SDK 侧已发布按课程号查询单门课程成绩一个只读入口（`client.courseScore().lookup(courseId:)`），复用网上服务大厅（thos）已有的映射与一次性 handoff，因此没有新增主机或映射。App 侧尚未接入，也没有 `course_score` 服务回退文案行。接入时注意下方投影规则。
+- **Laundry / Water（2026-09-29 新增 SDK 域，无校园账号绑定）**：SDK 侧已发布宿舍洗衣机状态（`client.laundry().buildings(provider:)` / `rooms(provider:buildingId:)`，三家厂商）与清紫源泉订水户查询（`client.water().user(deliveryId:)`）两个**只读**入口。它们与上面所有域的关键差别是**不需要登录**：请求由 Rust 用独立的 Cookie-free 传输层发出（仍在统一请求门禁与 POST 独占派发内），既不识别也不发送校园凭据，因此 App 不得把这两个入口放在登录门禁之后，也不得把它们的数据与账号数据混在一张列表里。App 侧尚未接入，也没有 `laundry` / `water` 服务回退文案行。接入时注意下方投影规则。
 
 ### 课程成绩（course_score）的 App 侧投影
 
@@ -84,6 +85,21 @@
 | 学分 `credit` | Dart 侧是 `double?` | `null` 表示服务在那一列什么都没印，**不等于 0 学分**；渲染成空而不是 `0` |
 | 课程号 | 在**发请求之前**校验（ASCII 字母数字加 `-`/`_`，长度有界） | 非法值直接失败（`invalid_input`），不会变成服务端查询；App 不要在调用前自作正则后仍把原文送进去 |
 | 无结果与错误 | `course_score_response` ⇒ `invalid_response`，`course_score_auth_required` ⇒ `session_expired` | 后者是**会话级**问题（绑定的账号不是学生身份或会话失效），不是参数问题；App 应引导重新登录而不是改课程号 |
+
+### 洗衣（laundry）与订水（water）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 登录门禁 | **不加**：这两个域没有校园账号绑定 | 请求由 Rust 用独立的 Cookie-free 传输层发出，不带也不认校园凭据；把入口放在“未登录”后面是凭空造出一个不存在的绑定，也会让没登录的学生看不到洗衣机 |
+| 数据归属 | 不得与账号数据混排或标注为“我的” | 返回的是第三方厂商的公开快照，不是该账号的记录；订水记录里的姓名地址是**该房间**的登记信息，由用户自己输入的订水编号查出 |
+| 缓存 | **不缓存、不持久化** | 厂商自己的快照时间（`fetchedAt`）原样上报，设备状态按分钟变化；App 需要刷新时直接再调一次，不要建本地缓存层，也不要把上一次的 `fetchedAt` 当成当前时间 |
+| 部分读取 | 海乐 `failedCategories` 非空 ⇒ 按“读了一半”渲染 | 这是厂商按分类分别应答后某几类失败；非空列表必须显式提示缺失，不得当完整房间列表展示 |
+| 楼栋引用 | `LaundryBuilding.id` 只在同一 `provider` 下有意义 | `rooms()` 必须把 `buildings()` 给的那个 `provider` 一起送回去；跨厂商复用 id 会得到厂商侧的“未知楼栋”而不是别人的数据 |
+| 机器状态 | `LaundryStatus` 六个值是解析器能产生的**闭集** | 厂商文案无法识别时报 `error`（不是 `unknown`）——一台停止上报可识别状态的机器正是学生需要看到的；`unknown` 只在厂商自己给出无法归类但明确的状态码时出现 |
+| 下单 | **不存在**：不要试图拼端点 | 订水厂商真实的下单端点会把水送到门口，SDK 侧**根本没有建模**（模块里不存在该路径常量）；洗衣侧同样只有楼栋与状态读取 |
+| 明文 HTTP | 订水厂商是明文部署（该校部署没有 TLS 监听） | 只发送订水编号、响应不是厂商自己的 JSON 信封就拒绝、整次交换不写入任何持久记录；App 不要把它显示为“安全连接”，也不要在请求里附加任何额外信息 |
+| 线上状态 | 三个洗衣厂商与订水厂商的**线上可用性均未验证** | 需要另行真实只读验收；在此之前不得把 fixture 或空结果当成线上证据，也不得在文档里写成“已验证” |
+| 错误文案 | `laundry` / `water` 服务回退**尚未添加** | 接入时按 `invalid_input` / `network_unavailable` / `service_unavailable` / `redirect_refused` / `invalid_response` 五个共享码映射，不要为它们新造一套 |
 
 ### 银行到款（bank_payment）与研究生收入（graduate_income）的 App 侧投影
 
@@ -145,4 +161,6 @@
 - 第 7 批（2026-09-29，错误文案）：`flutter test test/tsinghua_kit_failure_test.dart` 8 个用例全部通过，新增“关闭的评估窗口是状态而非失败”（`assessment:not_available` 与共享 `not_available`）以及 `program` / `physical_exam` / `assessment` 三个服务回退用例；`flutter analyze lib test` 无问题。本轮仍为离线映射，不产生真实账号请求。
 - 测试边界：SDK 的短期引用（News 文章/Service Hall 阶段/Learn 课程、作业、文件）是不可伪造类型，离线 fixture 只能覆盖可构造的路径；引用传输由 SDK 侧测试与后续同 Runtime 只读验收覆盖。
 - 第 8 批（2026-09-29，pin 提升到教学评估提交域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `14f430af5376e02716eb4c36ce1c43531fd88cfa`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题。本批**只提升 pin 并更新文档**，没有新增 App 代码：评估提交尚无 seam、页面或文案行，App 不得因为 SDK 已具备该能力就先在 UI 上暴露一个半成品入口。本轮未执行真实账号登录或学校服务请求。
+- 第 9 批（2026-09-29，文档记录洗衣与订水两个新 SDK 域）：SDK 侧新增宿舍洗衣机与清紫源泉订水两个**无校园账号绑定的第三方只读域**（已在 `main` 上发布为 `37d4182`，本仓库的 pin 已在第 10 批一并提升）。本批**只更新文档**（本清单的域行与投影规则、迁移规划的一条记录），没有新增 App 代码、没有改动 `pubspec.yaml`、没有新增文案行：这两个域的登录门禁结论（不加）与「不得与账号数据混排」需要先由产品侧确认，App 不得先暴露半成品入口。本轮未执行真实账号登录或第三方服务请求；两个域的线上可用性仍未验证。
+- 第 10 批（2026-09-29，pin 提升到洗衣与订水域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `37d4182773c5eaf862e3d40a90cf0c9c7689b831`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题。本批**只提升 pin 并更新文档**，没有新增 App 代码：洗衣与订水两个域尚无 seam、页面或 `laundry` / `water` 文案行，App 不得因为 SDK 已具备该能力就先在 UI 上暴露一个半成品入口——尤其是这两个域**不需要登录**，先做入口就是在造一个不存在的门禁。本轮未执行真实账号登录或第三方服务请求；三家洗衣厂商与订水厂商的线上可用性仍未验证。
 - 生产 App 未切换，真实账号请求未在本轮新增路径上执行。

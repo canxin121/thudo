@@ -21,7 +21,7 @@ dependencies:
   tsinghua_kit:
     git:
       url: https://github.com/canxin121/TsinghuaKit.git
-      ref: 14f430a
+      ref: 37d4182
   file_selector: ^1.1.0
   path_provider: ^2.1.5
 
