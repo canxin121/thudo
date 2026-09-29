@@ -1,6 +1,6 @@
 # THYou → TsinghuaKit 迁移清单与阶段记录（2026-09-27）
 
-状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `e5d2b573fcfde12a18ee990a98d8823d71e7ff39`（`origin/main`，2026-09-29 教学评估域）；此前记录的 `3eb896c` 已因下述 `ServiceHallDirectory` 导出缺口被该 revision 取代。
+状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `c6d0592654b7d2007ac8e1df42c24c6159e1ab08`（`origin/main`，2026-09-29 按课程号查成绩域）；此前记录的 `e5d2b573fcfde12a18ee990a98d8823d71e7ff39` 已被后续域取代。
 
 ## 本轮新增（App 侧，离线、不产生真实账号请求）
 
