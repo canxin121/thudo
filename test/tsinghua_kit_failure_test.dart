@@ -121,7 +121,9 @@ void main() {
   test('an unconfirmed library booking never reads as a retryable failure', () {
     // The seat handle is spent when the request leaves, so a second dispatch
     // could book a seat twice.  The message sends the caller to the
-    // reservation list instead of offering a retry.
+    // reservation list instead of offering a retry, and it names the socket
+    // read too because an unconfirmed socket switch leaves the seat handle
+    // usable and that read is how its state is learned.
     expect(
       tsinghuaKitErrorMessage(
         const TsinghuaKitFailure(
@@ -129,7 +131,7 @@ void main() {
           code: 'outcome_unconfirmed',
         ),
       ),
-      '图书馆预约结果未确认，请勿重复提交，可刷新预约记录查看',
+      '图书馆操作结果未确认，请勿重复提交，可刷新预约记录或插座状态查看',
     );
     // A seat the service has since taken is a state of the world: the caller
     // must read the inventory again rather than resend the same reservation.

@@ -158,18 +158,23 @@ String _failureMessage(TsinghuaKitFailure failure) {
     ('news', 'context_mismatch') => '该新闻条目引用已失效，请刷新列表后重试',
     ('news', 'invalid_input') => '订阅条件无效，请检查后重试',
 
-    // Library reads and the seat reservation writes. Only the service's own
-    // acceptance is success: a dispatched write the service did not confirm
-    // must not read as a retryable failure, and a seat the service has since
-    // taken away is a state of the world, not a fault to retry.  Codes the
-    // shared table already words correctly — `session_expired`,
-    // `network_unavailable` — deliberately have no arm here, because an arm
-    // would only restate them in library-specific words.
+    // Library reads, the seat reservation writes, and the power-socket switch.
+    // Only the service's own acceptance is success: a dispatched write the
+    // service did not confirm must not read as a retryable failure, and a seat
+    // the service has since taken away is a state of the world, not a fault to
+    // retry. `outcome_unconfirmed` names both recovery reads, because the
+    // socket switch leaves the seat handle usable so the sockets read is the
+    // way to learn what happened. Codes the shared table already words
+    // correctly — `session_expired`, `network_unavailable` — deliberately have
+    // no arm here, because an arm would only restate them in library-specific
+    // words.
     ('library', 'outcome_unconfirmed') =>
-      '图书馆预约结果未确认，请勿重复提交，可刷新预约记录查看',
+      '图书馆操作结果未确认，请勿重复提交，可刷新预约记录或插座状态查看',
     ('library', 'context_mismatch') => '该座位或预约引用已失效，请重新读取后重试',
     ('library', 'not_available') => '该座位已不可预约，请重新读取座位后选择其他座位',
-    ('library', 'invalid_input') => '图书馆预约请求无效，请重新读取后重试',
+    ('library', 'invalid_input') => '图书馆请求无效，请重新读取后重试',
+    // Only the booking route needs the one-time page token, so this arm is
+    // booking-specific: a refusal to send is not "retry and it will work".
     ('library', 'unsupported') => '图书馆服务未提供预约凭据，预约未发起',
 
     // Teaching-evaluation questionnaires. The service's own "the window is
