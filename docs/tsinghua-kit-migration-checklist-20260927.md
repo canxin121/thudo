@@ -1,6 +1,6 @@
 # THYou → TsinghuaKit 迁移清单与阶段记录（2026-09-27）
 
-状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `c6d0592654b7d2007ac8e1df42c24c6159e1ab08`（`origin/main`，2026-09-29 按课程号查成绩域）；此前记录的 `e5d2b573fcfde12a18ee990a98d8823d71e7ff39` 已被后续域取代。
+状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `14f430af5376e02716eb4c36ce1c43531fd88cfa`（`origin/main`，2026-09-29 教学评估表单读取与提交）；此前记录的 `c6d0592654b7d2007ac8e1df42c24c6159e1ab08` 已被后续域取代。
 
 ## 本轮新增（App 侧，离线、不产生真实账号请求）
 
@@ -69,7 +69,7 @@
 - **Learn**：课程目录 seam/控制器已组件化；公告/作业/资料/讨论与 `saveFile` 已进入同一窄接口，页面接入时只传递最新列表的引用与用户选定路径。
 - **Library / Classrooms**：读取 seam 与控制器已组件化（后续选择器全部经 SDK 的不可伪造引用）。
 - **Portal / EAP**：本机网络资料与门户观察/显式连接断开的 seam 已组件化；Tsinghua Secure 系统 EAP 状态仍由 OS 适配器另行观察，门户结果不得推断 Wi-Fi 状态；显式门户连接/断开的线上验证仍需用户在真机操作。
-- **Program / PhysicalExam / Assessment（2026-09-29 新增 SDK 域）**：SDK 侧已发布培养方案完成情况、体测成绩、教学评估问卷列表三个只读域；App 侧本批只补了错误文案映射（`program` / `physical_exam` / `assessment` 三个服务回退，以及 `assessment:not_available` 的专有文案），读取 seam 与页面接入尚未开始。
+- **Program / PhysicalExam / Assessment（2026-09-29 新增 SDK 域）**：SDK 侧已发布培养方案完成情况、体测成绩、教学评估问卷列表（以及后续的表单读取与提交——本仓库当前 SDK pin 的域）三个只读域；App 侧本批只补了错误文案映射（`program` / `physical_exam` / `assessment` 三个服务回退，以及 `assessment:not_available` 的专有文案），读取 seam 与页面接入尚未开始。评估提交是本轮 SDK 唯一的写操作，App 侧尚无任何 seam、页面或文案行。
 - **Invoice（2026-09-29 新增 SDK 域）**：SDK 侧已发布电子发票列表与报销凭证 PDF 两个只读入口；App 侧尚未接入，也没有对应文案行（`invoice` 服务回退未添加）。接入时注意下方两条投影规则。
 - **Bank / GraduateIncome（2026-09-29 新增 SDK 域）**：SDK 侧已发布银行代发到款（`yhdfcx` 与 `yhdfcx_jjh` 两个账本）与研究生收入对账单两个只读入口；App 侧尚未接入，也没有 `bank_payment` / `graduate_income` 服务回退文案行。接入时注意下方投影规则。
 - **CourseScore（2026-09-29 新增 SDK 域）**：SDK 侧已发布按课程号查询单门课程成绩一个只读入口（`client.courseScore().lookup(courseId:)`），复用网上服务大厅（thos）已有的映射与一次性 handoff，因此没有新增主机或映射。App 侧尚未接入，也没有 `course_score` 服务回退文案行。接入时注意下方投影规则。
@@ -112,7 +112,11 @@
 | --- | --- | --- |
 | `diagnostic_code` → 稳定错误码 | Rust 侧已分类，App 只消费 `service`/`code` | `assessment_not_open` ⇒ `not_available`；`assessment_auth_required` ⇒ `session_expired`；`assessment_origin`/`assessment_path` ⇒ `redirect_refused`；其余保持 `invalid_response`/`service_unavailable` |
 | `not_available` 文案 | `lib/data/tsinghua_kit_failure.dart` | 服务自己的“当前未开放”是一个**状态**，不是失败：`assessment` 域给“当前不是教学评估填写时间”，共享表给“该功能当前未开放”。两条文案都不含“重试”措辞，因为没有可重试的动作 |
-| 行引用 | Dart 只拿到 `referenceIndex` | 它不是服务路由，且随 Rust 会话失效而失效；App 不得把它持久化或跨 Client 复用 |
+| 行引用 | Dart 只拿到 `referenceId`（字符串句柄，不是服务路由，也不带行序号） | 它只对同一 Client 的**最近一次** `list` 结果有效，随 Rust 会话失效而失效；App 不得持久化或跨 Client 复用 |
+| 表单读取（`form`） | Dart 侧的 `AssessmentForm` 是**显示副本** | 它带课程名、当前分数/评语、每位教师或助教的每题题干与当前答案、以及 `fieldCount`，但**不带**任何可提交回去的状态。把它回传不是提交；答案必须按 `referenceId` 送回 |
+| 答案形状 | `AssessmentAnswers` 必须与服务渲染的表格**逐位置一致** | 人数或题数少送一律被拒（`invalid_input`），不会被当成“其余保持原值”——“我没提到的答案”和“我想保持原样的答案”不是同一个请求。`comment` 为 `null` 才是“保持服务当前值”，空串是“清空” |
+| 提交是一次性写操作 | `submit({answers})` 只派发一次 | `outcome_unconfirmed` 表示“已发出但结果不明”：App **不得**自动重试，也不得在 UI 上渲染成成功；只有重新 `list()` 才能知道服务到底存了什么。同一行的第二次提交在会话内被拒，直到一次新的列表读取 |
+| 两个错误码不能混用 | `invalid_input` vs `outcome_unconfirmed` | 前者是调用方送错值（越界分数、形状不符），改正后可在**同一张表单**上重送，不必重新读取；后者不能重送。把两者渲染成同一句文案会让“你填错了”和“我不知道发生了什么”对用户变成一件事 |
 
 ## 切换前必须完成
 
@@ -140,4 +144,5 @@
 - 本轮 App 定向测试合计 52 个用例全部通过（第 1-6 批）；均为离线 fake，不产生真实账号请求。
 - 第 7 批（2026-09-29，错误文案）：`flutter test test/tsinghua_kit_failure_test.dart` 8 个用例全部通过，新增“关闭的评估窗口是状态而非失败”（`assessment:not_available` 与共享 `not_available`）以及 `program` / `physical_exam` / `assessment` 三个服务回退用例；`flutter analyze lib test` 无问题。本轮仍为离线映射，不产生真实账号请求。
 - 测试边界：SDK 的短期引用（News 文章/Service Hall 阶段/Learn 课程、作业、文件）是不可伪造类型，离线 fixture 只能覆盖可构造的路径；引用传输由 SDK 侧测试与后续同 Runtime 只读验收覆盖。
+- 第 8 批（2026-09-29，pin 提升到教学评估提交域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `14f430af5376e02716eb4c36ce1c43531fd88cfa`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题。本批**只提升 pin 并更新文档**，没有新增 App 代码：评估提交尚无 seam、页面或文案行，App 不得因为 SDK 已具备该能力就先在 UI 上暴露一个半成品入口。本轮未执行真实账号登录或学校服务请求。
 - 生产 App 未切换，真实账号请求未在本轮新增路径上执行。
