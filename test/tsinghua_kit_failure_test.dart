@@ -100,6 +100,24 @@ void main() {
     );
   });
 
+  test('an unconfirmed news write never reads as a retryable failure', () {
+    // The write left the client, so "try again" is exactly the wrong advice:
+    // a second dispatch would duplicate a rule or a favorite whose effect is
+    // already unknown.  The message sends the caller to the list instead.
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'news', code: 'outcome_unconfirmed'),
+      ),
+      '信息门户写入结果未确认，请勿重复提交，可刷新列表查看',
+    );
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'news', code: 'context_mismatch'),
+      ),
+      '该新闻条目引用已失效，请刷新列表后重试',
+    );
+  });
+
   test('other domains use shared codes and service fallbacks', () {
     expect(
       tsinghuaKitErrorMessage(

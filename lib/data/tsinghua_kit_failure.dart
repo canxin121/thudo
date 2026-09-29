@@ -151,6 +151,13 @@ String _failureMessage(TsinghuaKitFailure failure) {
     ('overview', 'rate_limited') => '请求过于频繁，请稍后重试',
     ('overview', 'service_unavailable') => '概览暂时不可用，请稍后重试',
 
+    // INFO news writes. Only the service's own acceptance is success, so a
+    // dispatched write the service did not confirm must not read as a
+    // retryable failure: the message tells the caller to look at the list.
+    ('news', 'outcome_unconfirmed') => '信息门户写入结果未确认，请勿重复提交，可刷新列表查看',
+    ('news', 'context_mismatch') => '该新闻条目引用已失效，请刷新列表后重试',
+    ('news', 'invalid_input') => '订阅条件无效，请检查后重试',
+
     // Teaching-evaluation questionnaires. The service's own "the window is
     // closed" answer is a state, not a failure: the caller has nothing to fix
     // and nothing to retry, so the message must not read like an error.

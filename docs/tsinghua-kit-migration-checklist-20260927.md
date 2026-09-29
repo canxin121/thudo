@@ -76,6 +76,8 @@
 - **Laundry / Water（2026-09-29 新增 SDK 域，无校园账号绑定）**：SDK 侧已发布宿舍洗衣机状态（`client.laundry().buildings(provider:)` / `rooms(provider:buildingId:)`，三家厂商）与清紫源泉订水户查询（`client.water().user(deliveryId:)`）两个**只读**入口。它们与上面所有域的关键差别是**不需要登录**：请求由 Rust 用独立的 Cookie-free 传输层发出（仍在统一请求门禁与 POST 独占派发内），既不识别也不发送校园凭据，因此 App 不得把这两个入口放在登录门禁之后，也不得把它们的数据与账号数据混在一张列表里。App 侧尚未接入，也没有 `laundry` / `water` 服务回退文案行。接入时注意下方投影规则。
 
 - **Sports（2026-09-29 新增 SDK 域）**：SDK 侧已发布体育场馆资源（`client.sports().resources(gymId:itemId:date:)`，限额 + 已配置手机号 + 当日时段表）与本人预约记录（`client.sports().records()`，未支付与已支付两张表）两个只读入口。场馆应用挂在既有 INFO/WebVPN 漫游握手上，因此没有新增登录方式；App 侧尚未接入，也没有 `sports` 服务回退文案行。接入时注意下方投影规则。
+- **News writes（2026-09-29 新增 SDK 写操作）**：SDK 在**既有**新闻域上补了四个**一次性写**——收藏条目增/删（`client.news().addFavorite(reference:)` / `removeFavorite(reference:)`）与订阅规则增/删（`client.news().addSubscription(channel:source:keyword:)` / `removeSubscription(reference:)`），复用既有 INFO 映射与 `Service::News`，没有新增 selector、映射、主机或服务。App 侧尚无 seam、页面或调用点：`lib/data/tsinghua_kit_news_read.dart` 仍只有读，`lib/data/tsinghua_kit_failure.dart` 本批补了三条文案行（`news:outcome_unconfirmed`、`news:context_mismatch`、`news:invalid_input`）。接入时注意下方投影规则。
+
 ### 体育场馆（sports）的 App 侧投影
 
 | 事项 | 处理 | 说明 |
@@ -159,6 +161,17 @@
 4. Linux/Windows `generated_plugins.cmake` 的 jni FFI 项：已核对为 Flutter 工具依据依赖解析生成（`path_provider_android 2.3.1` → `jni`/`jni_flutter`），保留原样、不手工删改；这两个平台尚未实际构建，不得宣称已验证。
 5. 新 App 同 Runtime 只读验收（脱敏 `backend-live-results.json`）；不得复用旧 `v0.1.1` 报告。
 
+### 新闻写操作（news writes）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 写操作的入参 | 只接受本 Client 自己的读发出的引用：收藏要当前页的 `NewsArticleReference`，订阅删除要最近一次订阅读的 `NewsSubscriptionReference`，订阅新增要最近一次目录读的频道/来源引用 | 服务侧 id 由 Rust 保管；引用绑定账号、链接快照代数（收藏）或 300 秒窗口（订阅选择）。App 不得拼服务 id、不得持久化引用、不得跨 Client 复用；换了列表就要让用户重新选 |
+| 结果未确认 | `outcome_unconfirmed` 是**已发出、结果不明**，不是失败 | 必须按「请勿重复提交」渲染并引导重新读列表；**不得自动重试**、不得当作成功、不得据此更新本地的收藏/订阅状态。对应的引用此时已被消费，同一个 Client 无法再发一次 |
+| 重复的订阅条件 | 同一条件在一个会话内只发一次（服务会把重复条件存成两条规则） | 拒绝发生在 Rust 内、服务端看不到第二次；只有**一次新的订阅列表读**才让同一条件可以再次添加。App 不要为此自己维护去重表，也不要提示用户「再点一次试试」 |
+| 收藏写后的列表 | 收藏写会改变列表/搜索缓存里的收藏标记，Rust 会把该账号写时刻之前的页面缓存作废 | App 不要自建列表缓存并据此显示收藏状态；重新读一次列表即可拿到服务自己的答案 |
+| `invalid_input` | 订阅条件不合法（既没有频道也没有来源）在**发请求之前**被拒 | 与未确认是**两个不同**的错误码：前者可在同一界面上改正后重送，后者不能 |
+| 令牌与文案 | 引用、`_csrf`、订阅规则 id 都留在 Rust 与桥接层 | 桥接 `Debug` 已脱敏；App 不得写进日志、不得当作用户可见文案；四条写路由的线上可用性未验证 |
+
 ## 已发现并处理的 SDK 缺口
 
 - `ServiceHallDirectory` 未被公共入口 `package:tsinghua_kit/service_hall.dart` 导出（消费者无法拼写该类型）。**已修复并发布**：public commit `7d28a58` 在 `lib/service_hall.dart` 导出该类型并补了公共入口测试；App 的 `pubspec.yaml` 已把 pin 从 `3eb896c` 提升到 `7d28a58`，`lib/data/tsinghua_kit_service_hall_read.dart` 与 `lib/state/tsinghua_kit_thos_controller.dart` 中两处 `package:tsinghua_kit/tsinghua_kit.dart` 的临时导入工作区已删除，恢复为经 `service_hall.dart` 别名的 `provenance.ReadResult<sdk.ServiceHallDirectory>`。
@@ -183,4 +196,5 @@
 - 第 11 批（2026-09-29，文档记录体育场馆这个新 SDK 域）：SDK 侧新增**只读**的体育场馆资源与预约记录域（复用既有 INFO/WebVPN 漫游握手，未新增登录方式）。本批**只更新文档**（本清单的域行与投影规则、迁移规划的一条记录），没有新增 App 代码、没有改动 `pubspec.yaml`、没有新增文案行：该域的时段令牌、手机号与「无写操作」三条结论需要先由产品侧确认展示方式，App 不得先暴露半成品入口。本轮未执行真实账号登录或场馆服务请求，也未发起下单、支付、退订或手机号更新（这些在 SDK 里不存在）；该域的线上可用性仍未验证。
 - 第 12 批（2026-09-29，pin 提升到体育场馆域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `7e8e1eac8a3e305f1114730a1746ba0813ec0e47`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题。本批**只提升 pin 并更新文档**，没有新增 App 代码：体育场馆域尚无 seam、页面或 `sports` 文案行，App 不得因为 SDK 已具备该能力就先在 UI 上暴露一个半成品入口。本轮未执行真实账号登录或场馆服务请求，也未发起下单、支付、退订或手机号更新；该域的线上可用性仍未验证。
 - 第 13 批（2026-09-29，pin 提升到成绩旧绩点口径）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `3e46c380948e8ee0817eaa80135d24601da7ee1b`（版本仍为 `0.2.0-alpha.1`）。本批**只提升 pin、修正一处测试构造并更新文档**：SDK 在既有成绩域的 `CourseGrade` 上新增了必填的 `oldGradePoint`，因此 `test/tsinghua_kit_registrar_controller_test.dart` 的 fake 构造必须一并补上该字段（`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_registrar_controller_test.dart` 5 个用例全部通过），此外**没有**新增 seam、页面或文案行。成绩页（`lib/features/registrar/registrar_read_pages.dart`、`lib/features/services/service_workspace_content.dart`）目前只显示服务自己的 `gradePoint` 并据此求平均；新字段是**本地派生口径**而非第二个服务值，在页面显式标注「哪套口径」之前**不得**把它加进任何平均、加总或排序，也不要把它渲染成一个没有标签的数字。
+- 第 14 批（2026-09-29，pin 提升到新闻写操作域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `711e15e110ce77a032bedf9287397c8519069a6b`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_failure_test.dart` 9 个用例全部通过（新增「未确认的写操作不得读成可重试失败」一条）、`flutter test test/tsinghua_kit_news_controller_test.dart` 4 个用例全部通过。本批**提升 pin、补三条错误文案并更新文档**，没有新增 seam、页面或调用点：`lib/data/tsinghua_kit_news_read.dart` 仍只有读，App 不得因为 SDK 已有写能力就在 UI 上先暴露一个半成品入口——写入参只接受 Rust 发出的引用，未确认的结果必须按「请勿重复提交」渲染。本轮未执行真实账号登录或学校服务请求，**也未对任何真实账号发起写操作**；四条新闻写路由的线上可用性仍未验证。
 - 生产 App 未切换，真实账号请求未在本轮新增路径上执行。
