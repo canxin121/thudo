@@ -84,7 +84,7 @@
 1. **网上服务大厅与概览**：先迁“待我处理”及首页计数，再迁四种任务视图和阶段详情；阶段详情保留 `ServiceHallPhaseReference`，列表更新后重新选择。概览仅消费 SDK 的 Rust 聚合结果；各分区错误、缓存新鲜度、Learn 作业与 THOS 待办区别都保留。
 2. **Registrar、Calendar、News**：课表/成绩/考试使用 `ReadResult`；新闻先目录和筛选，再文章页与详情，详情使用当前 `NewsArticleReference`，不再传原始 `articleId`。
 3. **Learn**：课程目录先于公告/作业/资料/讨论；作业和文件详情使用对应短期引用。文件保存先由用户选路径，交给 SDK `saveFile`，Flutter 不自行访问学校 URL。
-4. **Library、Classrooms、Campus Card、Electricity**：按“目录→引用→明细”迁移。校园卡二次交互继续由 Rust 的 `pendingInteraction/submitPassword` 驱动；余额/流水与电费数值保持明确的来源和更新时间，部分覆盖不可显示为完整空结果。
+4. **Library、Classrooms、Campus Card、Electricity**：按“目录→引用→明细”迁移。校园卡二次交互继续由 Rust 的 `pendingInteraction/submitPassword` 驱动；余额/流水与电费数值保持明确的来源和更新时间，部分覆盖不可显示为完整空结果。图书馆的座位预约、预约记录与取消同样按“先读再写”迁移：座位只能取自本 Client 最近一次座位读、取消只能取自最近一次预约记录读，两者都是不可伪造引用；预约与取消都是一次性写，结果未确认必须按“请勿重复提交”渲染并引导重新读预约记录，不得自动重试、也不得据此更新本地预约状态。
 5. **SelfService 与本机网络**：网络自助图片验证码、账号/用量/设备及显式设备断开使用独立 Auth slot；设备断开只消费当前 `SelfServiceDeviceReference`。Portal 状态/连接与 EAP 系统状态拆开显示，网络资料只负责保存和明确自动填写。
 
 每完成一组，定向测试该组的 DTO 映射、错误/空结果、缓存标签、引用失效和取消场景。`ServiceCatalogRepository` 的旧证明矩阵与“建立会话”路由随新服务导航改造一并删除；不以静态卡片代替业务可用性证明。

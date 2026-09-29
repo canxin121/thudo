@@ -1,6 +1,6 @@
 # THYou → TsinghuaKit 迁移清单与阶段记录（2026-09-27）
 
-状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `14f430af5376e02716eb4c36ce1c43531fd88cfa`（`origin/main`，2026-09-29 教学评估表单读取与提交）；此前记录的 `c6d0592654b7d2007ac8e1df42c24c6159e1ab08` 已被后续域取代。
+状态：**生产路由尚未切换**。旧 `CampusRuntime`/FRB 仍是唯一执行真实账号请求的路径；本文档记录 App 侧已准备、离线可验证的新组件，以及每个旧 gateway 类别的去向。SDK 概览接口（`0.2.0-alpha.1`）当前锁定在 public revision `473a8fed7ef1227d538512f59c66bcb870126e53`（`origin/main`，2026-09-29 图书馆座位预约、预约记录与取消）；此前记录的 `14f430af5376e02716eb4c36ce1c43531fd88cfa` 已被后续域取代。
 
 ## 本轮新增（App 侧，离线、不产生真实账号请求）
 
@@ -23,6 +23,7 @@
 | `lib/state/tsinghua_kit_campus_card_controller.dart` | 账户控制器 + 交易窗口/目标密码一次性交互透传 | 新增单测 |
 | `lib/state/tsinghua_kit_electricity_controller.dart` | 余额与缴费历史两个控制器 | 新增单测 |
 | `lib/data/tsinghua_kit_library_read.dart` | 图书馆窄读取接口（目录/楼层/日分区/开放时段/座位/插座）+ `ClientLibraryRead`；后续选择器全部为不可伪造引用 | 由 controller 测试覆盖 |
+| `lib/data/tsinghua_kit_library_reservation_read.dart`（**待建**） | 图书馆预约记录与两个一次性写（座位预约 / 取消）的窄接口 | 尚无：SDK 已有该能力，App 侧本批只补错误文案，接入前不得先暴露半成品入口 |
 | `lib/data/tsinghua_kit_classrooms_read.dart` | 教室窄读取接口（楼栋目录/每周矩阵）+ `ClientClassroomsRead` | 由 controller 测试覆盖 |
 | `lib/data/tsinghua_kit_network_gateway.dart` | 本机网络资料与 TUNet 门户的窄接口（观察/资料 CRUD/显式连接与断开）+ `ClientNetworkGateway`；EAP 资料不用于门户，门户结果不推断 EAP 状态 | 由 controller 测试覆盖 |
 | `lib/state/tsinghua_kit_library_controller.dart` | 目录控制器 + 下游链路方法（引用透传） | 新增单测 |
@@ -67,7 +68,7 @@
 
 - **Registrar / Calendar / News**：读取 seam 与控制器已组件化（成绩/课表/考试/学习学期/校历图片/信息流）；News 的详情/搜索/收藏/订阅仍待接入页面，详情只接受当前页产生的 `NewsArticleReference`。
 - **Learn**：课程目录 seam/控制器已组件化；公告/作业/资料/讨论与 `saveFile` 已进入同一窄接口，页面接入时只传递最新列表的引用与用户选定路径。
-- **Library / Classrooms**：读取 seam 与控制器已组件化（后续选择器全部经 SDK 的不可伪造引用）。
+- **Library / Classrooms**：读取 seam 与控制器已组件化（后续选择器全部经 SDK 的不可伪造引用）。图书馆的**预约记录与两个一次性写**已于 2026-09-29 进入 SDK（见下方域行），App 侧尚未接入。
 - **Portal / EAP**：本机网络资料与门户观察/显式连接断开的 seam 已组件化；Tsinghua Secure 系统 EAP 状态仍由 OS 适配器另行观察，门户结果不得推断 Wi-Fi 状态；显式门户连接/断开的线上验证仍需用户在真机操作。
 - **Program / PhysicalExam / Assessment（2026-09-29 新增 SDK 域）**：SDK 侧已发布培养方案完成情况、体测成绩、教学评估问卷列表（以及后续的表单读取与提交——本仓库当前 SDK pin 的域）三个只读域；App 侧本批只补了错误文案映射（`program` / `physical_exam` / `assessment` 三个服务回退，以及 `assessment:not_available` 的专有文案），读取 seam 与页面接入尚未开始。评估提交是本轮 SDK 唯一的写操作，App 侧尚无任何 seam、页面或文案行。
 - **Invoice（2026-09-29 新增 SDK 域）**：SDK 侧已发布电子发票列表与报销凭证 PDF 两个只读入口；App 侧尚未接入，也没有对应文案行（`invoice` 服务回退未添加）。接入时注意下方两条投影规则。
@@ -77,6 +78,7 @@
 
 - **Sports（2026-09-29 新增 SDK 域）**：SDK 侧已发布体育场馆资源（`client.sports().resources(gymId:itemId:date:)`，限额 + 已配置手机号 + 当日时段表）与本人预约记录（`client.sports().records()`，未支付与已支付两张表）两个只读入口。场馆应用挂在既有 INFO/WebVPN 漫游握手上，因此没有新增登录方式；App 侧尚未接入，也没有 `sports` 服务回退文案行。接入时注意下方投影规则。
 - **News writes（2026-09-29 新增 SDK 写操作）**：SDK 在**既有**新闻域上补了四个**一次性写**——收藏条目增/删（`client.news().addFavorite(reference:)` / `removeFavorite(reference:)`）与订阅规则增/删（`client.news().addSubscription(channel:source:keyword:)` / `removeSubscription(reference:)`），复用既有 INFO 映射与 `Service::News`，没有新增 selector、映射、主机或服务。App 侧尚无 seam、页面或调用点：`lib/data/tsinghua_kit_news_read.dart` 仍只有读，`lib/data/tsinghua_kit_failure.dart` 本批补了三条文案行（`news:outcome_unconfirmed`、`news:context_mismatch`、`news:invalid_input`）。接入时注意下方投影规则。
+- **Library reservations（2026-09-29 新增 SDK 写操作）**：SDK 在**既有**图书馆域上补了预约记录读与两个**一次性写**——座位预约（`client.library().reserve(window:seat:)`）与取消预约（`client.library().cancel(reference:)`），加上产生取消引用的预约记录读（`client.library().reservations()`）。三条路由都落在既有 seat.lib 映射与既有 `Service::Library` 上，没有新增 selector、映射、主机或服务。App 侧尚无 seam、页面或调用点：`lib/data/tsinghua_kit_library_read.dart` 仍只有目录到插座一路读，`lib/data/tsinghua_kit_failure.dart` 本批补了五条文案行（`library:outcome_unconfirmed`、`context_mismatch`、`not_available`、`invalid_input`、`unsupported`；`session_expired` 与 `network_unavailable` 刻意**不加**行，以免把共享表里已经正确的措辞改写成图书馆专用说法）。接入时注意下方投影规则。
 
 ### 体育场馆（sports）的 App 侧投影
 
@@ -172,6 +174,18 @@
 | `invalid_input` | 订阅条件不合法（既没有频道也没有来源）在**发请求之前**被拒 | 与未确认是**两个不同**的错误码：前者可在同一界面上改正后重送，后者不能 |
 | 令牌与文案 | 引用、`_csrf`、订阅规则 id 都留在 Rust 与桥接层 | 桥接 `Debug` 已脱敏；App 不得写进日志、不得当作用户可见文案；四条写路由的线上可用性未验证 |
 
+### 图书馆座位预约与取消（library reservations）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 预约的入参 | 只接受本 Client 自己的读发出的引用：座位要当前 `seats()` 结果里的 `LibrarySeatReference`，开放时段要同一路读出的 `LibraryTimeWindowReference`，取消要最近一次 `reservations()` 的 `LibraryReservationReference` | 服务侧的座位 id、取消标识符与 `access_token` 都由 Rust 保管；App 不得拼 id、不得持久化引用、不得跨 Client 复用。换了楼层/日期/分区或换了预约记录，就要让用户重新选 |
+| 座位类目 | `type`（服务侧 `area_type`）不是 App 的参数 | 它取自 Rust 刚读到的座位清单，并**按 (分区, 时段) 双键**保管，避免拿一个没读过的时段去预约。App 不要自己维护"哪个座位属于哪类"的表 |
+| 结果未确认 | `outcome_unconfirmed` 是**已发出、结果不明**，不是失败 | 必须按「请勿重复提交，可刷新预约记录查看」渲染；**不得自动重试**、不得当作成功、不得据此把座位从本地列表里划掉。对应的引用此时已被消费，同一个 Client 无法再发一次 |
+| 座位不可预约 | `not_available` 是服务或本地清单对该座位的表态 | 引导用户**重新读座位**再选，而不是重送同一请求 |
+| 没有预约凭据 | `unsupported` 表示服务页面上没有可用的一次性令牌，因此**请求根本没有发出** | 不要提示「稍后重试即可成功」；按"服务未提供预约凭据、预约未发起"如实呈现，并让用户重开图书馆页面 |
+| 会话过期与网络失败 | 复用共享文案表（`session_expired` / `network_unavailable`），不新增图书馆专用行 | 这两条在共享表里已经表述正确；加专用行只会把同一件事说成两套话 |
+| 令牌与文案 | 引用、`access_token`、取消标识符都留在 Rust 与桥接层 | 桥接 `Debug` 已脱敏（预约行只留 `cancellable`）；App 不得写进日志、不得当作用户可见文案；三条路由的线上可用性未验证 |
+
 ## 已发现并处理的 SDK 缺口
 
 - `ServiceHallDirectory` 未被公共入口 `package:tsinghua_kit/service_hall.dart` 导出（消费者无法拼写该类型）。**已修复并发布**：public commit `7d28a58` 在 `lib/service_hall.dart` 导出该类型并补了公共入口测试；App 的 `pubspec.yaml` 已把 pin 从 `3eb896c` 提升到 `7d28a58`，`lib/data/tsinghua_kit_service_hall_read.dart` 与 `lib/state/tsinghua_kit_thos_controller.dart` 中两处 `package:tsinghua_kit/tsinghua_kit.dart` 的临时导入工作区已删除，恢复为经 `service_hall.dart` 别名的 `provenance.ReadResult<sdk.ServiceHallDirectory>`。
@@ -197,4 +211,5 @@
 - 第 12 批（2026-09-29，pin 提升到体育场馆域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `7e8e1eac8a3e305f1114730a1746ba0813ec0e47`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题。本批**只提升 pin 并更新文档**，没有新增 App 代码：体育场馆域尚无 seam、页面或 `sports` 文案行，App 不得因为 SDK 已具备该能力就先在 UI 上暴露一个半成品入口。本轮未执行真实账号登录或场馆服务请求，也未发起下单、支付、退订或手机号更新；该域的线上可用性仍未验证。
 - 第 13 批（2026-09-29，pin 提升到成绩旧绩点口径）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `3e46c380948e8ee0817eaa80135d24601da7ee1b`（版本仍为 `0.2.0-alpha.1`）。本批**只提升 pin、修正一处测试构造并更新文档**：SDK 在既有成绩域的 `CourseGrade` 上新增了必填的 `oldGradePoint`，因此 `test/tsinghua_kit_registrar_controller_test.dart` 的 fake 构造必须一并补上该字段（`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_registrar_controller_test.dart` 5 个用例全部通过），此外**没有**新增 seam、页面或文案行。成绩页（`lib/features/registrar/registrar_read_pages.dart`、`lib/features/services/service_workspace_content.dart`）目前只显示服务自己的 `gradePoint` 并据此求平均；新字段是**本地派生口径**而非第二个服务值，在页面显式标注「哪套口径」之前**不得**把它加进任何平均、加总或排序，也不要把它渲染成一个没有标签的数字。
 - 第 14 批（2026-09-29，pin 提升到新闻写操作域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `711e15e110ce77a032bedf9287397c8519069a6b`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_failure_test.dart` 9 个用例全部通过（新增「未确认的写操作不得读成可重试失败」一条）、`flutter test test/tsinghua_kit_news_controller_test.dart` 4 个用例全部通过。本批**提升 pin、补三条错误文案并更新文档**，没有新增 seam、页面或调用点：`lib/data/tsinghua_kit_news_read.dart` 仍只有读，App 不得因为 SDK 已有写能力就在 UI 上先暴露一个半成品入口——写入参只接受 Rust 发出的引用，未确认的结果必须按「请勿重复提交」渲染。本轮未执行真实账号登录或学校服务请求，**也未对任何真实账号发起写操作**；四条新闻写路由的线上可用性仍未验证。
+- 第 15 批（2026-09-29，pin 提升到图书馆座位预约写操作域）：`flutter pub get` 将 `pubspec.yaml` 与锁文件一并解析到 `473a8fed7ef1227d538512f59c66bcb870126e53`（版本仍为 `0.2.0-alpha.1`）；`flutter analyze lib test` 无问题；`flutter test test/tsinghua_kit_failure_test.dart test/tsinghua_kit_library_controller_test.dart` 12 个用例全部通过（新增「未确认的图书馆预约不得读成可重试失败」一条，覆盖 `outcome_unconfirmed` / `not_available` / `unsupported` 三条码）。本批**提升 pin、补五条错误文案并更新文档**，没有新增 seam、页面或调用点：`lib/data/tsinghua_kit_library_read.dart` 仍只有读，App 不得因为 SDK 已有写能力就在 UI 上先暴露一个半成品入口——预约与取消的入参只接受 Rust 发出的引用，未确认的结果必须按「请勿重复提交」渲染。本轮未执行真实账号登录或学校服务请求，**也未对任何真实账号发起预约或取消**；三条路由的线上可用性仍未验证。
 - 生产 App 未切换，真实账号请求未在本轮新增路径上执行。

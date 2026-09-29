@@ -118,6 +118,37 @@ void main() {
     );
   });
 
+  test('an unconfirmed library booking never reads as a retryable failure', () {
+    // The seat handle is spent when the request leaves, so a second dispatch
+    // could book a seat twice.  The message sends the caller to the
+    // reservation list instead of offering a retry.
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(
+          service: 'library',
+          code: 'outcome_unconfirmed',
+        ),
+      ),
+      '图书馆预约结果未确认，请勿重复提交，可刷新预约记录查看',
+    );
+    // A seat the service has since taken is a state of the world: the caller
+    // must read the inventory again rather than resend the same reservation.
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'library', code: 'not_available'),
+      ),
+      '该座位已不可预约，请重新读取座位后选择其他座位',
+    );
+    // Without the service's own booking token the request is never sent, so
+    // "try again" is not the advice either.
+    expect(
+      tsinghuaKitErrorMessage(
+        const TsinghuaKitFailure(service: 'library', code: 'unsupported'),
+      ),
+      '图书馆服务未提供预约凭据，预约未发起',
+    );
+  });
+
   test('other domains use shared codes and service fallbacks', () {
     expect(
       tsinghuaKitErrorMessage(
