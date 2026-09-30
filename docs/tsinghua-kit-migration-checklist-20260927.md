@@ -81,6 +81,7 @@
 - **LibraryRoom（2026-09-30 新增 SDK 只读域）**：SDK 侧已发布研读间的房间目录（`client.libraryRoom().catalog()`）与本人预约（`client.libraryRoom().records(begin:end:)`）两个只读入口，落在**新的**固定 WebVPN 映射（`f3f643d2…`，主机 `cab.lib.tsinghua.edu.cn`，方案 `https`）上，但仍在既有 INFO/WebVPN 会话内，服务是早已存在的 `library_room`，因此没有新增登录方式也没有新增认证域。它与馆藏教参的关键差别是**没有那种“再登录一次就好”的恢复路径**：参考实现的 `cab` 策略是一次校园身份登录，且提交的登录应用 id 由 `/ic-web/auth/address` 的响应决定，本引擎刻意不实现，策略名只作文档常量、参考的 `userInfo` 探针也从未被请求。App 侧尚未接入，也没有 `library_room` 服务回退文案行。接入时注意下方投影规则。
 - **Library reservations（2026-09-29 新增 SDK 写操作）**：SDK 在**既有**图书馆域上补了预约记录读与两个**一次性写**——座位预约（`client.library().reserve(window:seat:)`）与取消预约（`client.library().cancel(reference:)`），加上产生取消引用的预约记录读（`client.library().reservations()`）。三条路由都落在既有 seat.lib 映射与既有 `Service::Library` 上，没有新增 selector、映射、主机或服务。App 侧尚无 seam、页面或调用点：`lib/data/tsinghua_kit_library_read.dart` 仍只有目录到插座一路读，`lib/data/tsinghua_kit_failure.dart` 本批补了五条文案行（`library:outcome_unconfirmed`、`context_mismatch`、`not_available`、`invalid_input`、`unsupported`；`session_expired` 与 `network_unavailable` 刻意**不加**行，以免把共享表里已经正确的措辞改写成图书馆专用说法）。接入时注意下方投影规则。
 - **Library socket switch（2026-09-30 新增 SDK 写操作）**：SDK 在**既有**图书馆域上补了插座开关这一个**一次性写**——`client.library().setSocketState(availability:seat:available:)`。它落在独立托管的校园 App 源（`app.cs.tsinghua.edu.cn/api/socket`）上，请求体只有 `seatId` 与 `isavailable` 两个 JSON 字段，**不带**预约令牌、也不带账号 id，因此它不是第三个 `LibraryWriteOperation`，而是独立的一套计划/适配器类型；服务仍是既有的 `Service::Library`，没有新增 selector、映射、主机或服务。它用的引用就是座位预约那一对（分区来自座位读、座位来自同一路读），不引入任何新引用类型，并且**不消费**座位引用——插座读正是以该引用为键的。App 侧尚无 seam、页面或调用点；`lib/data/tsinghua_kit_failure.dart` 本批只调整了两条既有图书馆文案的措辞（见下方投影规则）。
+- **Campus card writes（2026-09-30 新增 SDK 写操作）**：SDK 在**既有**校园卡域上补了五个**一次性写**——挂失（`client.campusCard().reportLoss(transactionPassword:)`）、解挂（`cancelLoss(transactionPassword:)`）、交易密码修改（`changeTransactionPassword(oldPassword:newPassword:)`）、限额修改（`modifySpendingLimit(transactionPassword:maxconsamtCents:maxconstolamtCents:)`）与圈存充值（`topUpFromBank(amountCents:)`）。五条路由全部落在既有的 `card.tsinghua.edu.cn` 与既有 `Service::CampusCard` 上，全部 `POST` + JSON、**没有任何 CSRF 字段**，因此没有新增 selector、映射、主机或服务，也没有新增认证方式——写半与只读半共用同一份 card SSO 会话。App 侧尚无 seam、页面或调用点：`lib/data/tsinghua_kit_campus_card_read.dart` 仍只有读，`lib/data/tsinghua_kit_failure.dart` 本批**未添加**任何 `campus_card` 文案行。接入时注意下方投影规则。
 
 ### 体育场馆（sports）的 App 侧投影
 
@@ -97,6 +98,20 @@
 | 写操作 | **不存在**：不要试图拼端点 | 下单（需图片验证码）、支付、退订、改手机号与资金结算在 SDK 里**根本没有常量、方法或类型**；不可达比被守卫更强 |
 | 线上状态 | 体育场馆域的**线上可用性未验证** | 需要另行真实只读验收；在此之前不得把 fixture 或空结果当成线上证据 |
 | 错误文案 | `sports` 服务回退**尚未添加** | 接入时按 `invalid_input` / `network_unavailable` / `service_unavailable` / `redirect_refused` / `invalid_response` 五个共享码映射，不要为它新造一套 |
+
+### 校园卡写操作（campus_card writes）的 App 侧投影
+
+| 事项 | 处理 | 说明 |
+| --- | --- | --- |
+| 一次结果的两类含义 | `authentication_rejected` = 服务明确拒绝，**什么都没变**，输入不对；`outcome_unconfirmed` = **已经发出去了，效果未知** | 两个**不同的错误码**，App 不需要读任何文案就能区分；前者可以在同一处改正后重送，后者**绝不能重送**，只能重新读 `client.campusCard().account()` 看卡的真实状态 |
+| 绝不自动重试 | 结果未确认时**不许**重试、不许自动重登后重发 | 一次卡状态变更的回答丢失后再发一次就是**重放**（可能挂失两次、转账两次）；这是校园卡写与本 SDK 里座位预约**读**的刻意差别 |
+| 交易密码 | 是卡自己的服务密码（6 位），**不是**账号密码、也不是 card SSO 密码 | Rust 侧 `CampusCardSecret` 构造时拒绝空/纯空白/超长/控制字符且**不做 trim**，`Debug` 只打印长度，用后 `zeroize`；App 不得缓存、不得写日志、不得放进任何 DTO 或崩溃上报 |
+| 两个限额参数 | 命名就是**线字段**（`maxconsamtCents` / `maxconstolamtCents`），**没有**"日/单次"含义 | 服务自己的客户端在读半与写半把这两个字段配对**相反**，没有第三份证据能判定谁被转置；App 界面上必须按线字段呈现或明确标注不确定，不得自行断定哪个是日限额 |
+| 卡号 | **不是参数**，由 Rust 用已证明的会话重读账户取得 | 该次账户响应还会按会话账号重新校验一遍，账号不符即拒且**零请求**；App 不得传入卡号或试图拼 `cardid` |
+| 金额边界 | 圈存 10..200 元（`minTopUpCents` / `maxTopUpCents`，服务自己的输入规则）；限额上界 `maxLimitCents` 是本 SDK **自己的**上界（服务未观测到） | 三个值都在**任何请求存在之前**生效，越界即 `invalid_input` 且**零请求**；App 不要自己放宽或另设上界 |
+| 支付码 | **不存在**：本层没有任何调用能产出支付码 | 卡的另一充值入口返回一次性支付链接，参考实现还要求先过 `app.cs.tsinghua.edu.cn` 的版本探针（本仓库刻意不实现的 App 专属后端），因此那条路由只作**文档常量**记录、不是操作；App 不要试图拼端点 |
+| 线上状态 | 五条路由的**线上可用性未验证** | 按本仓库约定，挂失/解挂/改密/改限额/转账**一律不进入只读验收**，也未对任何真实账号发起；在此之前不得用 fixture 或空结果冒充线上证据 |
+| 错误文案 | `campus_card` 服务回退**本批未添加** | 接入时按 `session_required` / `session_expired` / `invalid_input` / `authentication_rejected` / `context_mismatch` / `not_available` / `network_unavailable` / `service_unavailable` / `invalid_response` 映射到共享码，不要为它新造一套；`outcome_unconfirmed` 必须有专有文案（"请勿重复提交，可刷新查看卡状态"） |
 
 ### 课程成绩（course_score）的 App 侧投影
 
@@ -257,3 +272,6 @@
 - 第 17 批（2026-09-30，文档记录馆藏教参这个新 SDK 域）：SDK 侧新增**只读**的馆藏教参检索与书目详情域（新的固定 WebVPN 映射 `e2f25299…`，主机 `reserves.lib.tsinghua.edu.cn`，仍在既有 INFO/WebVPN 会话内，未新增登录方式；参考实现给这个应用登记的 `"id"` 恢复策略是一次校园身份登录，本引擎刻意不实现，会话过期统一报 `session_expired`）。本批**只更新文档**（本清单的域行与投影规则、迁移规划的一条记录），没有新增 App 代码、没有改动 `pubspec.yaml`、没有新增文案行：该域的书目句柄、空目录与读取失败的区分、以及「全文阅读在 SDK 里不存在」三条结论需要先由产品侧确认展示方式，App 不得先暴露半成品入口。本轮未执行真实账号登录或学校服务请求，也未尝试教参全文阅读；该域的线上可用性仍未验证。
 - 第 18 批（2026-09-30，文档记录研读间这个新 SDK 域）：SDK 侧新增**只读**的研读间房间目录与本人预约域（新的固定 WebVPN 映射 `f3f643d2…`，主机 `cab.lib.tsinghua.edu.cn`，仍在既有 INFO/WebVPN 会话内，未新增登录方式；`Service::LibraryRoom` 早已存在）。它与馆藏教参的差别是**参考的 `cab` 恢复策略是一次校园身份登录、且登录应用 id 由响应决定**，本引擎刻意不实现，策略名只作文档常量、参考的 `userInfo` 探针也从未被请求，因此这个域**没有那种“再登录一次就该恢复”的路径**。本批**只更新文档**（本清单的域行与投影规则、迁移规划的一条记录），没有新增 App 代码、没有改动 `pubspec.yaml`、没有新增文案行：该域“没有第二套登录”这条结论需要先由产品侧确认文案口径，App 不得先暴露一个会引导用户去登录研读间应用的半成品入口。本轮未执行真实账号登录或学校服务请求，**也未试图预约、取消或修改联系方式**（这些路由在 SDK 里根本不存在）；该域的线上可用性仍未验证。
 - 生产 App 未切换，真实账号请求未在本轮新增路径上执行。
+
+- 第 19 批（2026-09-30，文档记录校园卡自身的写操作）：SDK 在**既有**校园卡域上新增五个**一次性写**（挂失/解挂/交易密码修改/限额修改/圈存充值），全部落在既有 `card.tsinghua.edu.cn` 与既有 `Service::CampusCard` 上，全部 `POST` + JSON 且无 CSRF，因此没有新增 selector、映射、主机、服务或认证方式。写半与只读半共用同一份 card SSO 会话，卡号由 Rust 重读账户取得并再次按会话账号校验，交易密码用零化包装且不进任何 DTO/日志，**结果未确认绝不重发**（重发就是重放）；服务自己的拒绝（`authentication_rejected`）与结果未知（`outcome_unconfirmed`）是两个不同的码。支付码在本层**不存在**：卡的另一充值入口返回一次性支付链接、且被一个属于 App 专属后端（本仓库刻意不实现）的版本探针挡着，因此只作文档常量记录。本批**只更新文档**（本清单的域行与投影规则、迁移规划的一条记录），没有新增 App 代码、没有改动 `pubspec.yaml`、没有新增文案行。本轮未执行真实账号登录或学校服务请求，**未挂失、未解挂、未改密、未改限额、未转账**；五条路由的线上可用性仍未验证，且按仓库约定这些写操作一律不进入只读验收。
+
