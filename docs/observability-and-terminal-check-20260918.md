@@ -287,3 +287,24 @@ python3 tools/log_view.py <session目录> --operation-id 17
 `--network-only` 含八项：Identity、共享门户、USEREG 登录/账号/余额/设备，以及 TUNet 请求出口/本机 IPv4 状态。它不选择其他业务；不能与 `--case`、`--retry-failed` 或 `--status` 混用。失败后用新报告的 `--retry-failed FILE` 只复验未通过项及新进程必要依赖。
 
 网络自助故障日志记录固定的 `business_stage` 和 `usereg_*` 原因码，区分验证码元数据/图片、校验响应类型/JSON/schema、HTTP 拒绝、最终登录、账号证明与数据布局。只记录源代码定义的类别，不保存服务器错误正文和认证材料。`tunet_local_status` 只读取一次本机 IPv4 状态，未知结果、地址不符及超时均保持失败，不轮询、不自动连接或断开。
+
+### 2026-09-30 新域只读验收怎么自己跑
+
+新增的十个域（培养方案/体测/教学评估/发票/银行到款/研究生收入/课程成绩/体育场馆/图书馆扩展/洗衣/订水）都**没有**在本机对过真实账号，线上可用性一律未验证。自己跑的办法和旧域完全一样，用同一个入口、同一个交互式终端，不要另建脚本：
+
+```bash
+cd /Volumes/Rc20/Projects/thyou
+./backend-check.command --plan                       # 先看计划，不登录、不请求
+./backend-check.command --case program_completion --case physical_exam_result
+./backend-check.command --case assessment_list        # 自动带上 identity/portal/info 依赖
+```
+
+几点说明：
+
+- `--case` 会自动补齐依赖（`assessment_form` 会自己先跑 `assessment_list`，`invoice_document` 会先跑 `invoice_list`）。想一次跑完新域就逐条 `--case` 全部列上，或者直接跑默认全量。
+- 构建之前脚本会用 `tools/tsinghua_kit_source.py` 找到 `/Volumes/Rc20/Projects/TsinghuaKit` 并 `cargo build --offline --locked`。本地 checkout 必须是干净、可解析到该远程的独立仓库；构建失败**不会**回退到旧二进制。
+- 一次运行只在一个交互式终端里做，不要在跑它的时候同时开 App 里的旧自动真实验证：两边各有一份 Rust runtime，互不共享会话。
+- 有些项天然可能报“未验证”而不是“通过”，那是设计而不是失败：`assessment_form` / `invoice_document` / `reserves_detail` 需要上一条读真的返回了句柄；`water_user` 需要一个只有本人知道的送水编号，终端可接受的提示标签是封闭集合，所以这一项**不会**读；`sports_resources` 只在一个固定场地表里挑，全部失败才报失败。空结果**不算**通过。
+- 报告落在 `.local/backend-check/run-<时间>-<随机ID>/`（`report.json` / `report.md` / `logs/`），随时用 `./backend-check.command --status` 看最近一轮，不用再登录。`--retry-failed FILE` 只复验未通过项。
+- `laundry_buildings` / `laundry_rooms` 是第三方公网服务，不需要校园账号，也就没有校园会话可复用；它们仍然走同一套请求门禁与节流。
+- 全程只读：这些 `--case` 里没有任何下单、支付、退订、挂失、改密、预约、提交或订阅动作，那些写操作按仓库约定不进入只读验收。
