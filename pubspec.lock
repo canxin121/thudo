@@ -774,8 +774,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: af1e96e
-      resolved-ref: af1e96e7b5cfcebf7591e5bab2b200a34f15b7c1
+      ref: d8db976
+      resolved-ref: d8db9765935bf90928bf8a5d72824aba8dfe53fe
       url: "https://github.com/canxin121/TsinghuaKit.git"
     source: git
     version: "0.2.0-alpha.1"
