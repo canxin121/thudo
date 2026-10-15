@@ -7,15 +7,26 @@ import 'api/academic.dart';
 import 'api/campus.dart';
 import 'api/experience.dart';
 import 'api/runtime.dart';
+import 'api/schedule.dart';
 import 'api/service_catalog.dart';
 import 'api/thos.dart';
+import 'assessment_read.dart';
+import 'bank_read.dart';
+import 'campus_card_api.dart';
 import 'campus_card_read.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+import 'dorm_password_write.dart';
 import 'frb_generated.dart';
+import 'invoice_read.dart';
 import 'library_read.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
+import 'physical_exam_read.dart';
+import 'program_read.dart';
+import 'reserves_read.dart';
+import 'sports_read.dart';
+import 'sports_write.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustLibApiImplPlatform({
@@ -26,12 +37,112 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_AssessmentAnswersPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswersPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_AssessmentFormViewDtoPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDtoPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_AssessmentListItemDtoPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDtoPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_AssessmentRefPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRefPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_CampusCardWriteRequestPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequestPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CampusRuntimePtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntimePtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_DormPasswordPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPasswordPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_InvoiceListItemDtoPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDtoPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_InvoiceRefPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRefPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ReservesBookPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ReservesRefPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRefPtr;
+
+  @protected
+  AssessmentFormViewDto
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentListItemDto
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentRef
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    dynamic raw,
+  );
+
+  @protected
+  CampusCardWriteRequest
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+    dynamic raw,
+  );
 
   @protected
   CampusRuntime
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime(
+    dynamic raw,
+  );
+
+  @protected
+  DormPassword
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    dynamic raw,
+  );
+
+  @protected
+  InvoiceListItemDto
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  InvoiceRef
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    dynamic raw,
+  );
+
+  @protected
+  ReservesBook
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentFormViewDto
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentListItemDto
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
     dynamic raw,
   );
 
@@ -42,8 +153,86 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InvoiceListItemDto
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentAnswers
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentFormViewDto
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentListItemDto
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentRef
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    dynamic raw,
+  );
+
+  @protected
   CampusRuntime
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime(
+    dynamic raw,
+  );
+
+  @protected
+  InvoiceListItemDto
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  InvoiceRef
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    dynamic raw,
+  );
+
+  @protected
+  ReservesRef
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentAnswers
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentFormViewDto
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentListItemDto
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  AssessmentRef
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    dynamic raw,
+  );
+
+  @protected
+  CampusCardWriteRequest
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
     dynamic raw,
   );
 
@@ -54,7 +243,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DormPassword
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    dynamic raw,
+  );
+
+  @protected
+  InvoiceListItemDto
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  InvoiceRef
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    dynamic raw,
+  );
+
+  @protected
+  ReservesBook
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    dynamic raw,
+  );
+
+  @protected
+  ReservesRef
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    dynamic raw,
+  );
+
+  @protected
   String dco_decode_String(dynamic raw);
+
+  @protected
+  AssessmentListResultDto dco_decode_assessment_list_result_dto(dynamic raw);
+
+  @protected
+  AssessmentPersonDto dco_decode_assessment_person_dto(dynamic raw);
+
+  @protected
+  AssessmentQuestionDto dco_decode_assessment_question_dto(dynamic raw);
 
   @protected
   BackendSecondFactorPlan dco_decode_backend_second_factor_plan(dynamic raw);
@@ -64,10 +292,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_backend_wechat_second_factor_action(dynamic raw);
 
   @protected
+  BankLedger dco_decode_bank_ledger(dynamic raw);
+
+  @protected
+  BankPaymentLedgerResultDto dco_decode_bank_payment_ledger_result_dto(
+    dynamic raw,
+  );
+
+  @protected
+  BankReceiptDto dco_decode_bank_receipt_dto(dynamic raw);
+
+  @protected
+  BankReceiptMonthDto dco_decode_bank_receipt_month_dto(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
+  CampusLoginContinuationDto
+  dco_decode_box_autoadd_campus_login_continuation_dto(dynamic raw);
 
   @protected
   CampusOverviewDto dco_decode_box_autoadd_campus_overview_dto(dynamic raw);
@@ -85,6 +331,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CampusScheduleDto dco_decode_box_autoadd_campus_schedule_dto(dynamic raw);
 
   @protected
+  DormitoryLocationPreferenceDto
+  dco_decode_box_autoadd_dormitory_location_preference_dto(dynamic raw);
+
+  @protected
   ExperiencePreferencesDto dco_decode_box_autoadd_experience_preferences_dto(
     dynamic raw,
   );
@@ -93,13 +343,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  LaundryBuildingPreferenceDto
+  dco_decode_box_autoadd_laundry_building_preference_dto(dynamic raw);
+
+  @protected
+  ScheduleEditDto dco_decode_box_autoadd_schedule_edit_dto(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
-  CampusCardAccount dco_decode_campus_card_account(dynamic raw);
+  UseregCaptchaDto dco_decode_box_autoadd_usereg_captcha_dto(dynamic raw);
+
+  @protected
+  CampusAccountSessionDto dco_decode_campus_account_session_dto(dynamic raw);
+
+  @protected
+  CampusAccountSessionsDto dco_decode_campus_account_sessions_dto(dynamic raw);
+
+  @protected
+  CampusCardAccountDto dco_decode_campus_card_account_dto(dynamic raw);
 
   @protected
   CampusCardAccountResultDto dco_decode_campus_card_account_result_dto(
@@ -107,7 +376,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  CampusCardTransaction dco_decode_campus_card_transaction(dynamic raw);
+  CampusCardTransactionDto dco_decode_campus_card_transaction_dto(dynamic raw);
 
   @protected
   CampusCardTransactionReport dco_decode_campus_card_transaction_report(
@@ -129,6 +398,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CampusGradeReportDto dco_decode_campus_grade_report_dto(dynamic raw);
+
+  @protected
+  CampusLoginContinuationDto dco_decode_campus_login_continuation_dto(
+    dynamic raw,
+  );
 
   @protected
   CampusOverviewDto dco_decode_campus_overview_dto(dynamic raw);
@@ -170,6 +444,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClassroomStateResultDto dco_decode_classroom_state_result_dto(dynamic raw);
 
   @protected
+  CourseCompletion dco_decode_course_completion(dynamic raw);
+
+  @protected
+  CourseSetCompletion dco_decode_course_set_completion(dynamic raw);
+
+  @protected
+  CourseSetKind dco_decode_course_set_kind(dynamic raw);
+
+  @protected
+  CourseState dco_decode_course_state(dynamic raw);
+
+  @protected
+  DormitoryLocationPreferenceDto dco_decode_dormitory_location_preference_dto(
+    dynamic raw,
+  );
+
+  @protected
   ElectricityPaymentHistoryDto dco_decode_electricity_payment_history_dto(
     dynamic raw,
   );
@@ -196,6 +487,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  GraduateIncomeRecordDto dco_decode_graduate_income_record_dto(dynamic raw);
+
+  @protected
+  GraduateIncomeResultDto dco_decode_graduate_income_result_dto(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -232,6 +529,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   InfoNewsSubscriptionsDto dco_decode_info_news_subscriptions_dto(dynamic raw);
+
+  @protected
+  InvoiceDocumentResultDto dco_decode_invoice_document_result_dto(dynamic raw);
+
+  @protected
+  InvoiceListResultDto dco_decode_invoice_list_result_dto(dynamic raw);
+
+  @protected
+  LaundryBuildingPreferenceDto dco_decode_laundry_building_preference_dto(
+    dynamic raw,
+  );
 
   @protected
   LearnAnnouncementDto dco_decode_learn_announcement_dto(dynamic raw);
@@ -307,12 +615,50 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LibraryReservationDto dco_decode_library_reservation_dto(dynamic raw);
+
+  @protected
+  LibraryReservationsDto dco_decode_library_reservations_dto(dynamic raw);
+
+  @protected
+  LibraryRoomCatalogKindDto dco_decode_library_room_catalog_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  LibraryRoomCatalogResultDto dco_decode_library_room_catalog_result_dto(
+    dynamic raw,
+  );
+
+  @protected
+  LibraryRoomDto dco_decode_library_room_dto(dynamic raw);
+
+  @protected
+  LibraryRoomMemberDto dco_decode_library_room_member_dto(dynamic raw);
+
+  @protected
+  LibraryRoomRecordDto dco_decode_library_room_record_dto(dynamic raw);
+
+  @protected
+  LibraryRoomRecordsResultDto dco_decode_library_room_records_result_dto(
+    dynamic raw,
+  );
+
+  @protected
   LibrarySeatAvailabilityDto dco_decode_library_seat_availability_dto(
     dynamic raw,
   );
 
   @protected
+  LibrarySeatBrowseResultDto dco_decode_library_seat_browse_result_dto(
+    dynamic raw,
+  );
+
+  @protected
   LibrarySeatDto dco_decode_library_seat_dto(dynamic raw);
+
+  @protected
+  LibrarySeatWithSocketDto dco_decode_library_seat_with_socket_dto(dynamic raw);
 
   @protected
   LibrarySocketState dco_decode_library_socket_state(dynamic raw);
@@ -326,10 +672,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LibrarySocketStatusesDto dco_decode_library_socket_statuses_dto(dynamic raw);
 
   @protected
+  List<AssessmentListItemDto>
+  dco_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  List<InvoiceListItemDto>
+  dco_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  List<ReservesBook>
+  dco_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    dynamic raw,
+  );
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
-  List<CampusCardTransaction> dco_decode_list_campus_card_transaction(
+  List<AssessmentPersonDto> dco_decode_list_assessment_person_dto(dynamic raw);
+
+  @protected
+  List<AssessmentQuestionDto> dco_decode_list_assessment_question_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<BankReceiptDto> dco_decode_list_bank_receipt_dto(dynamic raw);
+
+  @protected
+  List<BankReceiptMonthDto> dco_decode_list_bank_receipt_month_dto(dynamic raw);
+
+  @protected
+  List<CampusCardTransactionDto> dco_decode_list_campus_card_transaction_dto(
     dynamic raw,
   );
 
@@ -354,8 +732,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ClassroomStateDto> dco_decode_list_classroom_state_dto(dynamic raw);
 
   @protected
+  List<CourseCompletion> dco_decode_list_course_completion(dynamic raw);
+
+  @protected
+  List<CourseSetCompletion> dco_decode_list_course_set_completion(dynamic raw);
+
+  @protected
   List<ElectricityPaymentRecordDto>
   dco_decode_list_electricity_payment_record_dto(dynamic raw);
+
+  @protected
+  List<GraduateIncomeRecordDto> dco_decode_list_graduate_income_record_dto(
+    dynamic raw,
+  );
 
   @protected
   List<InfoNewsAttachmentDto> dco_decode_list_info_news_attachment_dto(
@@ -411,7 +800,35 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<LibraryReservationDto> dco_decode_list_library_reservation_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<LibraryRoomCatalogKindDto> dco_decode_list_library_room_catalog_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<LibraryRoomDto> dco_decode_list_library_room_dto(dynamic raw);
+
+  @protected
+  List<LibraryRoomMemberDto> dco_decode_list_library_room_member_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<LibraryRoomRecordDto> dco_decode_list_library_room_record_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<LibrarySeatDto> dco_decode_list_library_seat_dto(dynamic raw);
+
+  @protected
+  List<LibrarySeatWithSocketDto> dco_decode_list_library_seat_with_socket_dto(
+    dynamic raw,
+  );
 
   @protected
   List<LibrarySocketStatusRecordDto>
@@ -424,6 +841,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ReservesChapter> dco_decode_list_reserves_chapter(dynamic raw);
+
+  @protected
+  List<ScheduleCourseLinkDto> dco_decode_list_schedule_course_link_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<ServiceCapabilityMetadataDto>
   dco_decode_list_service_capability_metadata_dto(dynamic raw);
 
@@ -431,6 +856,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ServiceCatalogEntryDto> dco_decode_list_service_catalog_entry_dto(
     dynamic raw,
   );
+
+  @protected
+  List<SportsReservationRecord> dco_decode_list_sports_reservation_record(
+    dynamic raw,
+  );
+
+  @protected
+  List<SportsResource> dco_decode_list_sports_resource(dynamic raw);
 
   @protected
   List<ThosPhaseStepDto> dco_decode_list_thos_phase_step_dto(dynamic raw);
@@ -456,6 +889,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  CampusLoginContinuationDto?
+  dco_decode_opt_box_autoadd_campus_login_continuation_dto(dynamic raw);
+
+  @protected
   CampusOverviewDto? dco_decode_opt_box_autoadd_campus_overview_dto(
     dynamic raw,
   );
@@ -474,7 +911,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DormitoryLocationPreferenceDto?
+  dco_decode_opt_box_autoadd_dormitory_location_preference_dto(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  LaundryBuildingPreferenceDto?
+  dco_decode_opt_box_autoadd_laundry_building_preference_dto(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -483,10 +931,58 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  UseregCaptchaDto? dco_decode_opt_box_autoadd_usereg_captcha_dto(dynamic raw);
+
+  @protected
+  PhysicalExamItem dco_decode_physical_exam_item(dynamic raw);
+
+  @protected
+  PhysicalExamItems dco_decode_physical_exam_items(dynamic raw);
+
+  @protected
+  PhysicalExamReport dco_decode_physical_exam_report(dynamic raw);
+
+  @protected
+  PhysicalExamResultDto dco_decode_physical_exam_result_dto(dynamic raw);
+
+  @protected
+  ProgramCompletion dco_decode_program_completion(dynamic raw);
+
+  @protected
+  ProgramCompletionResultDto dco_decode_program_completion_result_dto(
+    dynamic raw,
+  );
+
+  @protected
+  (CampusRuntimeStatusDto, bool)
+  dco_decode_record_campus_runtime_status_dto_bool(dynamic raw);
+
+  @protected
+  ReservesBookDetail dco_decode_reserves_book_detail(dynamic raw);
+
+  @protected
+  ReservesChapter dco_decode_reserves_chapter(dynamic raw);
+
+  @protected
+  ReservesDetailResultDto dco_decode_reserves_detail_result_dto(dynamic raw);
+
+  @protected
+  ReservesSearchResultDto dco_decode_reserves_search_result_dto(dynamic raw);
+
+  @protected
   RuntimeCacheCapabilities dco_decode_runtime_cache_capabilities(dynamic raw);
 
   @protected
   RuntimeServiceProofs dco_decode_runtime_service_proofs(dynamic raw);
+
+  @protected
+  ScheduleCourseLinkDto dco_decode_schedule_course_link_dto(dynamic raw);
+
+  @protected
+  ScheduleEditDto dco_decode_schedule_edit_dto(dynamic raw);
+
+  @protected
+  ScheduleWorkspaceDto dco_decode_schedule_workspace_dto(dynamic raw);
 
   @protected
   SchoolCalendarDto dco_decode_school_calendar_dto(dynamic raw);
@@ -503,7 +999,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ServiceCatalogEntryDto dco_decode_service_catalog_entry_dto(dynamic raw);
 
   @protected
+  ServiceGlanceDto dco_decode_service_glance_dto(dynamic raw);
+
+  @protected
   ServicePresentationDto dco_decode_service_presentation_dto(dynamic raw);
+
+  @protected
+  SportsCaptcha dco_decode_sports_captcha(dynamic raw);
+
+  @protected
+  SportsRecordsResultDto dco_decode_sports_records_result_dto(dynamic raw);
+
+  @protected
+  SportsReservationRecord dco_decode_sports_reservation_record(dynamic raw);
+
+  @protected
+  SportsResource dco_decode_sports_resource(dynamic raw);
+
+  @protected
+  SportsResources dco_decode_sports_resources(dynamic raw);
+
+  @protected
+  SportsResourcesResultDto dco_decode_sports_resources_result_dto(dynamic raw);
+
+  @protected
+  ThosCourseScoreDto dco_decode_thos_course_score_dto(dynamic raw);
 
   @protected
   ThosPendingDto dco_decode_thos_pending_dto(dynamic raw);
@@ -560,8 +1080,68 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  AssessmentFormViewDto
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentListItemDto
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentRef
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusCardWriteRequest
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusRuntime
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DormPassword
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceListItemDto
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceRef
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesBook
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentFormViewDto
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentListItemDto
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
     SseDeserializer deserializer,
   );
 
@@ -572,8 +1152,86 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  InvoiceListItemDto
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentAnswers
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentFormViewDto
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentListItemDto
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentRef
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusRuntime
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceListItemDto
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceRef
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesRef
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentAnswers
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentFormViewDto
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentListItemDto
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentRef
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusCardWriteRequest
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
     SseDeserializer deserializer,
   );
 
@@ -584,7 +1242,52 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DormPassword
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceListItemDto
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceRef
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesBook
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesRef
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AssessmentListResultDto sse_decode_assessment_list_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentPersonDto sse_decode_assessment_person_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentQuestionDto sse_decode_assessment_question_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BackendSecondFactorPlan sse_decode_backend_second_factor_plan(
@@ -596,10 +1299,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_decode_backend_wechat_second_factor_action(SseDeserializer deserializer);
 
   @protected
+  BankLedger sse_decode_bank_ledger(SseDeserializer deserializer);
+
+  @protected
+  BankPaymentLedgerResultDto sse_decode_bank_payment_ledger_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BankReceiptDto sse_decode_bank_receipt_dto(SseDeserializer deserializer);
+
+  @protected
+  BankReceiptMonthDto sse_decode_bank_receipt_month_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  CampusLoginContinuationDto
+  sse_decode_box_autoadd_campus_login_continuation_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CampusOverviewDto sse_decode_box_autoadd_campus_overview_dto(
@@ -623,6 +1348,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DormitoryLocationPreferenceDto
+  sse_decode_box_autoadd_dormitory_location_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ExperiencePreferencesDto sse_decode_box_autoadd_experience_preferences_dto(
     SseDeserializer deserializer,
   );
@@ -631,13 +1362,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  LaundryBuildingPreferenceDto
+  sse_decode_box_autoadd_laundry_building_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ScheduleEditDto sse_decode_box_autoadd_schedule_edit_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
-  CampusCardAccount sse_decode_campus_card_account(
+  UseregCaptchaDto sse_decode_box_autoadd_usereg_captcha_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusAccountSessionDto sse_decode_campus_account_session_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusAccountSessionsDto sse_decode_campus_account_sessions_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusCardAccountDto sse_decode_campus_card_account_dto(
     SseDeserializer deserializer,
   );
 
@@ -647,7 +1407,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  CampusCardTransaction sse_decode_campus_card_transaction(
+  CampusCardTransactionDto sse_decode_campus_card_transaction_dto(
     SseDeserializer deserializer,
   );
 
@@ -673,6 +1433,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CampusGradeReportDto sse_decode_campus_grade_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusLoginContinuationDto sse_decode_campus_login_continuation_dto(
     SseDeserializer deserializer,
   );
 
@@ -730,6 +1495,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CourseCompletion sse_decode_course_completion(SseDeserializer deserializer);
+
+  @protected
+  CourseSetCompletion sse_decode_course_set_completion(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CourseSetKind sse_decode_course_set_kind(SseDeserializer deserializer);
+
+  @protected
+  CourseState sse_decode_course_state(SseDeserializer deserializer);
+
+  @protected
+  DormitoryLocationPreferenceDto sse_decode_dormitory_location_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ElectricityPaymentHistoryDto sse_decode_electricity_payment_history_dto(
     SseDeserializer deserializer,
   );
@@ -762,6 +1546,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  GraduateIncomeRecordDto sse_decode_graduate_income_record_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GraduateIncomeResultDto sse_decode_graduate_income_result_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -812,6 +1606,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   InfoNewsSubscriptionsDto sse_decode_info_news_subscriptions_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceDocumentResultDto sse_decode_invoice_document_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  InvoiceListResultDto sse_decode_invoice_list_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LaundryBuildingPreferenceDto sse_decode_laundry_building_preference_dto(
     SseDeserializer deserializer,
   );
 
@@ -919,12 +1728,60 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LibraryReservationDto sse_decode_library_reservation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryReservationsDto sse_decode_library_reservations_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryRoomCatalogKindDto sse_decode_library_room_catalog_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryRoomCatalogResultDto sse_decode_library_room_catalog_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryRoomDto sse_decode_library_room_dto(SseDeserializer deserializer);
+
+  @protected
+  LibraryRoomMemberDto sse_decode_library_room_member_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryRoomRecordDto sse_decode_library_room_record_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryRoomRecordsResultDto sse_decode_library_room_records_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibrarySeatAvailabilityDto sse_decode_library_seat_availability_dto(
     SseDeserializer deserializer,
   );
 
   @protected
+  LibrarySeatBrowseResultDto sse_decode_library_seat_browse_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibrarySeatDto sse_decode_library_seat_dto(SseDeserializer deserializer);
+
+  @protected
+  LibrarySeatWithSocketDto sse_decode_library_seat_with_socket_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   LibrarySocketState sse_decode_library_socket_state(
@@ -942,10 +1799,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<AssessmentListItemDto>
+  sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<InvoiceListItemDto>
+  sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ReservesBook>
+  sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
-  List<CampusCardTransaction> sse_decode_list_campus_card_transaction(
+  List<AssessmentPersonDto> sse_decode_list_assessment_person_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<AssessmentQuestionDto> sse_decode_list_assessment_question_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BankReceiptDto> sse_decode_list_bank_receipt_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BankReceiptMonthDto> sse_decode_list_bank_receipt_month_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CampusCardTransactionDto> sse_decode_list_campus_card_transaction_dto(
     SseDeserializer deserializer,
   );
 
@@ -980,8 +1875,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CourseCompletion> sse_decode_list_course_completion(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CourseSetCompletion> sse_decode_list_course_set_completion(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ElectricityPaymentRecordDto>
   sse_decode_list_electricity_payment_record_dto(SseDeserializer deserializer);
+
+  @protected
+  List<GraduateIncomeRecordDto> sse_decode_list_graduate_income_record_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<InfoNewsAttachmentDto> sse_decode_list_info_news_attachment_dto(
@@ -1053,7 +1963,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<LibraryReservationDto> sse_decode_list_library_reservation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryRoomCatalogKindDto> sse_decode_list_library_room_catalog_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryRoomDto> sse_decode_list_library_room_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryRoomMemberDto> sse_decode_list_library_room_member_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibraryRoomRecordDto> sse_decode_list_library_room_record_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<LibrarySeatDto> sse_decode_list_library_seat_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LibrarySeatWithSocketDto> sse_decode_list_library_seat_with_socket_dto(
     SseDeserializer deserializer,
   );
 
@@ -1070,11 +2010,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ReservesChapter> sse_decode_list_reserves_chapter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ScheduleCourseLinkDto> sse_decode_list_schedule_course_link_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ServiceCapabilityMetadataDto>
   sse_decode_list_service_capability_metadata_dto(SseDeserializer deserializer);
 
   @protected
   List<ServiceCatalogEntryDto> sse_decode_list_service_catalog_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SportsReservationRecord> sse_decode_list_sports_reservation_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SportsResource> sse_decode_list_sports_resource(
     SseDeserializer deserializer,
   );
 
@@ -1108,6 +2068,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CampusLoginContinuationDto?
+  sse_decode_opt_box_autoadd_campus_login_continuation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusOverviewDto? sse_decode_opt_box_autoadd_campus_overview_dto(
     SseDeserializer deserializer,
   );
@@ -1130,7 +2096,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DormitoryLocationPreferenceDto?
+  sse_decode_opt_box_autoadd_dormitory_location_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  LaundryBuildingPreferenceDto?
+  sse_decode_opt_box_autoadd_laundry_building_preference_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -1139,12 +2120,80 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  UseregCaptchaDto? sse_decode_opt_box_autoadd_usereg_captcha_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PhysicalExamItem sse_decode_physical_exam_item(SseDeserializer deserializer);
+
+  @protected
+  PhysicalExamItems sse_decode_physical_exam_items(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PhysicalExamReport sse_decode_physical_exam_report(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PhysicalExamResultDto sse_decode_physical_exam_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProgramCompletion sse_decode_program_completion(SseDeserializer deserializer);
+
+  @protected
+  ProgramCompletionResultDto sse_decode_program_completion_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (CampusRuntimeStatusDto, bool)
+  sse_decode_record_campus_runtime_status_dto_bool(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesBookDetail sse_decode_reserves_book_detail(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesChapter sse_decode_reserves_chapter(SseDeserializer deserializer);
+
+  @protected
+  ReservesDetailResultDto sse_decode_reserves_detail_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesSearchResultDto sse_decode_reserves_search_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RuntimeCacheCapabilities sse_decode_runtime_cache_capabilities(
     SseDeserializer deserializer,
   );
 
   @protected
   RuntimeServiceProofs sse_decode_runtime_service_proofs(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ScheduleCourseLinkDto sse_decode_schedule_course_link_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ScheduleEditDto sse_decode_schedule_edit_dto(SseDeserializer deserializer);
+
+  @protected
+  ScheduleWorkspaceDto sse_decode_schedule_workspace_dto(
     SseDeserializer deserializer,
   );
 
@@ -1169,7 +2218,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ServiceGlanceDto sse_decode_service_glance_dto(SseDeserializer deserializer);
+
+  @protected
   ServicePresentationDto sse_decode_service_presentation_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SportsCaptcha sse_decode_sports_captcha(SseDeserializer deserializer);
+
+  @protected
+  SportsRecordsResultDto sse_decode_sports_records_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SportsReservationRecord sse_decode_sports_reservation_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SportsResource sse_decode_sports_resource(SseDeserializer deserializer);
+
+  @protected
+  SportsResources sse_decode_sports_resources(SseDeserializer deserializer);
+
+  @protected
+  SportsResourcesResultDto sse_decode_sports_resources_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ThosCourseScoreDto sse_decode_thos_course_score_dto(
     SseDeserializer deserializer,
   );
 
@@ -1235,8 +2316,78 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    AssessmentFormViewDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    AssessmentListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    AssessmentRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+    CampusCardWriteRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime(
     CampusRuntime self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    DormPassword self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    InvoiceListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    InvoiceRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    ReservesBook self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    AssessmentFormViewDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    AssessmentListItemDto self,
     SseSerializer serializer,
   );
 
@@ -1249,8 +2400,99 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    InvoiceListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    AssessmentAnswers self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    AssessmentFormViewDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    AssessmentListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    AssessmentRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime(
     CampusRuntime self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    InvoiceListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    InvoiceRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    ReservesRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    AssessmentAnswers self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    AssessmentFormViewDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    AssessmentListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    AssessmentRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+    CampusCardWriteRequest self,
     SseSerializer serializer,
   );
 
@@ -1262,7 +2504,60 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    DormPassword self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    InvoiceListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    InvoiceRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    ReservesBook self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    ReservesRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_assessment_list_result_dto(
+    AssessmentListResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_assessment_person_dto(
+    AssessmentPersonDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_assessment_question_dto(
+    AssessmentQuestionDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_backend_second_factor_plan(
@@ -1277,10 +2572,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bank_ledger(BankLedger self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bank_payment_ledger_result_dto(
+    BankPaymentLedgerResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bank_receipt_dto(
+    BankReceiptDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bank_receipt_month_dto(
+    BankReceiptMonthDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_campus_login_continuation_dto(
+    CampusLoginContinuationDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_campus_overview_dto(
@@ -1307,6 +2629,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_dormitory_location_preference_dto(
+    DormitoryLocationPreferenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_experience_preferences_dto(
     ExperiencePreferencesDto self,
     SseSerializer serializer,
@@ -1316,14 +2644,50 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_laundry_building_preference_dto(
+    LaundryBuildingPreferenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_schedule_edit_dto(
+    ScheduleEditDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
-  void sse_encode_campus_card_account(
-    CampusCardAccount self,
+  void sse_encode_box_autoadd_usereg_captcha_dto(
+    UseregCaptchaDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_campus_account_session_dto(
+    CampusAccountSessionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_campus_account_sessions_dto(
+    CampusAccountSessionsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_campus_card_account_dto(
+    CampusCardAccountDto self,
     SseSerializer serializer,
   );
 
@@ -1334,8 +2698,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_campus_card_transaction(
-    CampusCardTransaction self,
+  void sse_encode_campus_card_transaction_dto(
+    CampusCardTransactionDto self,
     SseSerializer serializer,
   );
 
@@ -1369,6 +2733,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_campus_grade_report_dto(
     CampusGradeReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_campus_login_continuation_dto(
+    CampusLoginContinuationDto self,
     SseSerializer serializer,
   );
 
@@ -1436,6 +2806,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_course_completion(
+    CourseCompletion self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_course_set_completion(
+    CourseSetCompletion self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_course_set_kind(CourseSetKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_course_state(CourseState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_dormitory_location_preference_dto(
+    DormitoryLocationPreferenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_electricity_payment_history_dto(
     ElectricityPaymentHistoryDto self,
     SseSerializer serializer,
@@ -1473,6 +2867,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_graduate_income_record_dto(
+    GraduateIncomeRecordDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_graduate_income_result_dto(
+    GraduateIncomeResultDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -1537,6 +2943,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_info_news_subscriptions_dto(
     InfoNewsSubscriptionsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_invoice_document_result_dto(
+    InvoiceDocumentResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_invoice_list_result_dto(
+    InvoiceListResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_laundry_building_preference_dto(
+    LaundryBuildingPreferenceDto self,
     SseSerializer serializer,
   );
 
@@ -1673,14 +3097,74 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_library_reservation_dto(
+    LibraryReservationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_reservations_dto(
+    LibraryReservationsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_room_catalog_kind_dto(
+    LibraryRoomCatalogKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_room_catalog_result_dto(
+    LibraryRoomCatalogResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_room_dto(
+    LibraryRoomDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_room_member_dto(
+    LibraryRoomMemberDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_room_record_dto(
+    LibraryRoomRecordDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_room_records_result_dto(
+    LibraryRoomRecordsResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_library_seat_availability_dto(
     LibrarySeatAvailabilityDto self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_library_seat_browse_result_dto(
+    LibrarySeatBrowseResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_library_seat_dto(
     LibrarySeatDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_seat_with_socket_dto(
+    LibrarySeatWithSocketDto self,
     SseSerializer serializer,
   );
 
@@ -1703,11 +3187,56 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    List<AssessmentListItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    List<InvoiceListItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    List<ReservesBook> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_campus_card_transaction(
-    List<CampusCardTransaction> self,
+  void sse_encode_list_assessment_person_dto(
+    List<AssessmentPersonDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_assessment_question_dto(
+    List<AssessmentQuestionDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bank_receipt_dto(
+    List<BankReceiptDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bank_receipt_month_dto(
+    List<BankReceiptMonthDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_campus_card_transaction_dto(
+    List<CampusCardTransactionDto> self,
     SseSerializer serializer,
   );
 
@@ -1748,8 +3277,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_course_completion(
+    List<CourseCompletion> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_course_set_completion(
+    List<CourseSetCompletion> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_electricity_payment_record_dto(
     List<ElectricityPaymentRecordDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_graduate_income_record_dto(
+    List<GraduateIncomeRecordDto> self,
     SseSerializer serializer,
   );
 
@@ -1838,8 +3385,44 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_library_reservation_dto(
+    List<LibraryReservationDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_room_catalog_kind_dto(
+    List<LibraryRoomCatalogKindDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_room_dto(
+    List<LibraryRoomDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_room_member_dto(
+    List<LibraryRoomMemberDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_room_record_dto(
+    List<LibraryRoomRecordDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_library_seat_dto(
     List<LibrarySeatDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_seat_with_socket_dto(
+    List<LibrarySeatWithSocketDto> self,
     SseSerializer serializer,
   );
 
@@ -1862,6 +3445,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reserves_chapter(
+    List<ReservesChapter> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_schedule_course_link_dto(
+    List<ScheduleCourseLinkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_service_capability_metadata_dto(
     List<ServiceCapabilityMetadataDto> self,
     SseSerializer serializer,
@@ -1870,6 +3465,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_service_catalog_entry_dto(
     List<ServiceCatalogEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sports_reservation_record(
+    List<SportsReservationRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sports_resource(
+    List<SportsResource> self,
     SseSerializer serializer,
   );
 
@@ -1910,6 +3517,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_campus_login_continuation_dto(
+    CampusLoginContinuationDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_campus_overview_dto(
     CampusOverviewDto? self,
     SseSerializer serializer,
@@ -1934,13 +3547,103 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_dormitory_location_preference_dto(
+    DormitoryLocationPreferenceDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_laundry_building_preference_dto(
+    LaundryBuildingPreferenceDto? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_usereg_captcha_dto(
+    UseregCaptchaDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_physical_exam_item(
+    PhysicalExamItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_physical_exam_items(
+    PhysicalExamItems self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_physical_exam_report(
+    PhysicalExamReport self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_physical_exam_result_dto(
+    PhysicalExamResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_program_completion(
+    ProgramCompletion self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_program_completion_result_dto(
+    ProgramCompletionResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_campus_runtime_status_dto_bool(
+    (CampusRuntimeStatusDto, bool) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reserves_book_detail(
+    ReservesBookDetail self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reserves_chapter(
+    ReservesChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reserves_detail_result_dto(
+    ReservesDetailResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reserves_search_result_dto(
+    ReservesSearchResultDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_runtime_cache_capabilities(
@@ -1951,6 +3654,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_runtime_service_proofs(
     RuntimeServiceProofs self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_schedule_course_link_dto(
+    ScheduleCourseLinkDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_schedule_edit_dto(
+    ScheduleEditDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_schedule_workspace_dto(
+    ScheduleWorkspaceDto self,
     SseSerializer serializer,
   );
 
@@ -1979,8 +3700,53 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_service_glance_dto(
+    ServiceGlanceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_service_presentation_dto(
     ServicePresentationDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sports_captcha(SportsCaptcha self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sports_records_result_dto(
+    SportsRecordsResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sports_reservation_record(
+    SportsReservationRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sports_resource(
+    SportsResource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sports_resources(
+    SportsResources self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sports_resources_result_dto(
+    SportsResourcesResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_thos_course_score_dto(
+    ThosCourseScoreDto self,
     SseSerializer serializer,
   );
 
@@ -2090,6 +3856,176 @@ class RustLibWire implements BaseWire {
     : _lookup = dynamicLibrary.lookup;
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswersPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswersPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswersPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswers =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentAnswersPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDtoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDtoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDtoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDtoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDtoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDtoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDtoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDtoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRefPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRefPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRefPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRef =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentRefPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequestPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequestPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequestPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequest =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusCardWriteRequestPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime(
     ffi.Pointer<ffi.Void> ptr,
   ) {
@@ -2121,5 +4057,175 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntime =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCampusRuntimePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPasswordPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPasswordPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPasswordPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPassword =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDormPasswordPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDtoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDtoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDtoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDtoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRefPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRefPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRefPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRefPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRefPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRefPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRefPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_thyou_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRefPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 }

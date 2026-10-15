@@ -52,7 +52,7 @@ app.*.map.json
 
 # TsinghuaKit is an independent public Git repository checked out as the
 # sibling directory ../TsinghuaKit, outside this working tree; THYou consumes
-# its pinned public Git revision. Nothing here needs ignoring for it.
+# that workspace through a path dependency. Nothing here needs ignoring for it.
 
 # Keep stale pre-extraction build caches out.
 /rust/

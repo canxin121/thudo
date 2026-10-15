@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
+import 'package:thyou/core/app_brand.dart';
 
 import '../overview_theme.dart';
 import 'overview_components.dart';
@@ -59,9 +60,11 @@ class OverviewSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: ThyouColors.surface,
-        border: Border(right: BorderSide(color: ThyouColors.border)),
+      decoration: BoxDecoration(
+        color: ThyouColors.of(context).surface,
+        border: Border(
+          right: BorderSide(color: ThyouColors.of(context).border),
+        ),
       ),
       child: SizedBox(
         width: 244,
@@ -148,17 +151,20 @@ class _BrandMark extends StatelessWidget {
           height: 38,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
-            gradient: const LinearGradient(
-              colors: [ThyouColors.primary, Color(0xFF3A967C)],
+            gradient: LinearGradient(
+              colors: [
+                Theme.of(context).colorScheme.primaryContainer,
+                Theme.of(context).colorScheme.secondaryContainer,
+              ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
           ),
           alignment: Alignment.center,
-          child: const Text(
-            'T',
+          child: Text(
+            '清',
             style: TextStyle(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.onPrimaryContainer,
               fontSize: 19,
               fontWeight: FontWeight.w800,
             ),
@@ -168,8 +174,11 @@ class _BrandMark extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('THYou', style: Theme.of(context).textTheme.titleLarge),
-            Text('校园工作台', style: Theme.of(context).textTheme.labelMedium),
+            Text(AppBrand.name, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              AppBrand.tagline,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
           ],
         ),
       ],
@@ -190,7 +199,9 @@ class _SidebarDestination extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = selected ? ThyouColors.primary : ThyouColors.muted;
+    final foreground = selected
+        ? ThyouColors.of(context).primary
+        : ThyouColors.of(context).muted;
 
     return Semantics(
       container: true,
@@ -211,7 +222,9 @@ class _SidebarDestination extends StatelessWidget {
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
               decoration: BoxDecoration(
-                color: selected ? ThyouColors.primarySoft : Colors.transparent,
+                color: selected
+                    ? ThyouColors.of(context).primarySoft
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
@@ -251,13 +264,13 @@ class _ProfileTile extends StatelessWidget {
       padding: const EdgeInsets.all(11),
       child: Row(
         children: [
-          const CircleAvatar(
+          CircleAvatar(
             radius: 18,
-            backgroundColor: ThyouColors.primary,
+            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
             child: Text(
-              'Y',
+              '清',
               style: TextStyle(
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -277,7 +290,11 @@ class _ProfileTile extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.more_horiz, color: ThyouColors.muted, size: 19),
+          Icon(
+            Icons.more_horiz,
+            color: ThyouColors.of(context).muted,
+            size: 19,
+          ),
         ],
       ),
     );

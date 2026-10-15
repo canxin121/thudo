@@ -13,13 +13,22 @@ Widget _buildCampusWorkspace(
   embedded: embedded,
   loadCatalog: () => ref.read(serviceCatalogRepositoryProvider).load(),
   connect: (service) => _connectWorkspace(ref, service),
+  connectFeature: (service, feature) =>
+      _connectWorkspace(ref, service, feature: feature),
   buildFeature: (context, service, feature, recover, changed) =>
       _WorkspaceRuntime(
         future: ref.read(campusRuntimeProvider.future),
         builder: (gateway) =>
             _workspaceFeature(context, gateway, service, feature, recover, () {
-              changed();
-              _synchronizeServiceSession(ref);
+              unawaited(
+                _workspaceSessionChanged(
+                  ref,
+                  gateway,
+                  service.id,
+                  feature.key,
+                  changed,
+                ),
+              );
             }),
       ),
 );
@@ -47,7 +56,38 @@ Future<void> _openCampusWorkspace(
   );
 }
 
-Future<void> _connectWorkspace(WidgetRef ref, ServiceItem service) async {
+Future<void> _workspaceSessionChanged(
+  WidgetRef ref,
+  CampusRuntimeGateway gateway,
+  String serviceId,
+  String? feature,
+  VoidCallback changed,
+) async {
+  changed();
+  CampusRuntimeStatus status;
+  try {
+    status = await gateway.status();
+  } on Object {
+    // Keep the reader's original failure visible when status is unavailable.
+    return;
+  }
+  if (!ref.context.mounted || serviceId == 'usereg' || serviceId == 'tunet') {
+    return;
+  }
+  if (const {'expired', 'anonymous', 'signed_out'}.contains(status.state)) {
+    _rememberCampusDestination(ref, serviceId, feature, status.username);
+    const ThyouApp()._returnToLogin(ref, status);
+  } else if (status.state == 'requires_second_factor') {
+    _rememberCampusDestination(ref, serviceId, feature, status.username);
+    ref.read(campusAuthProvider.notifier).updateFromStatus(status);
+  }
+}
+
+Future<void> _connectWorkspace(
+  WidgetRef ref,
+  ServiceItem service, {
+  String? feature,
+}) async {
   final context = ThyouApp._navigatorKey.currentContext;
   if (context == null) return;
   final gateway = await ref.read(campusRuntimeProvider.future);
@@ -64,11 +104,8 @@ Future<void> _connectWorkspace(WidgetRef ref, ServiceItem service) async {
   if (!context.mounted) return;
   if (initial.state != 'authenticated' &&
       initial.state != 'requires_second_factor') {
-    if (initial.state == 'expired' && initial.username != null) {
-      const ThyouApp()._returnToCacheShell(ref, initial);
-      return;
-    }
-    const ThyouApp()._returnToAuthenticationFlow(ref);
+    _rememberCampusDestination(ref, service.id, feature, initial.username);
+    const ThyouApp()._returnToLogin(ref, initial);
     return;
   }
   Object? connectionError;
@@ -86,11 +123,13 @@ Future<void> _connectWorkspace(WidgetRef ref, ServiceItem service) async {
   final status = await gateway.status();
   if (!context.mounted) return;
   if (status.state == 'expired' && status.username != null) {
-    const ThyouApp()._returnToCacheShell(ref, status);
+    _rememberCampusDestination(ref, service.id, feature, status.username);
+    const ThyouApp()._returnToLogin(ref, status);
     return;
   }
   if (status.state == 'requires_second_factor' &&
       gateway is CampusRuntimeStatusSource) {
+    _rememberCampusDestination(ref, service.id, feature, status.username);
     ref.read(campusAuthProvider.notifier).updateFromStatus(status);
     return; // The shared auth root owns this exact pending challenge.
   }
@@ -304,7 +343,7 @@ Widget _workspaceFeature(
               child: payload.courses.isEmpty
                   ? const ServiceActionEmptyView(
                       title: '当前学期没有课程',
-                      message: '网络学堂已确认当前学期没有可显示的课程',
+                      message: '当前学期暂无课程',
                     )
                   : _WorkspaceCourses(
                       courses: payload.courses,
@@ -395,7 +434,7 @@ Widget _workspaceFeature(
                   const Expanded(
                     child: ServiceActionEmptyView(
                       title: '暂无成绩记录',
-                      message: '教务页面已确认当前账户没有可显示的成绩',
+                      message: '暂无成绩',
                     ),
                   ),
                 ],
@@ -433,69 +472,6 @@ Widget _workspaceFeature(
         onSessionExpired: recover,
       );
     }
-    if (key == 'read_library_socket_status') {
-      return _LibrarySocketStatusDialog(
-        runtimeFuture: Future.value(gateway as CampusReadRuntimeGateway),
-        onSessionChanged: changed,
-        onSessionExpired: recover,
-      );
-    }
-    if (key == 'read_library_areas') {
-      final sourceAware = gateway is LibraryDirectoryResultRuntimeGateway
-          ? gateway as LibraryDirectoryResultRuntimeGateway
-          : null;
-      if (sourceAware != null) {
-        return ServiceActionDialog<LibraryAreaTreeResult>(
-          title: '场馆与区域',
-          load: () async => validateLibraryAreaTreeResult(
-            await sourceAware.loadLibraryAreaTreeResult(),
-          ),
-          // Do not route a source-aware empty payload through the generic
-          // empty state: that would hide cache/stale provenance and make an
-          // outage-backed empty directory look like a current live result.
-          errorMessage: _serviceActionErrorMessage,
-          onError: error,
-          onSessionExpired: recover,
-          contentBuilder: (context, result) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _WorkspaceProvenanceNotice(
-                source: result.source,
-                status: result.status,
-                prefix: '区域目录',
-                generatedAt: result.generatedAt,
-                error: result.error,
-              ),
-              Expanded(
-                child: result.areas.isEmpty
-                    ? const ServiceActionEmptyView(
-                        title: '当前没有开放区域',
-                        message: '图书馆服务已确认当前没有可显示的开放区域',
-                      )
-                    : ListView(
-                        children: [
-                          for (final area in result.areas)
-                            _WorkspaceArea(area: area),
-                        ],
-                      ),
-              ),
-            ],
-          ),
-        );
-      }
-      return ServiceActionDialog<LibraryAreaTree>(
-        title: '场馆与区域',
-        load: (gateway as CampusReadRuntimeGateway).loadLibraryAreaTree,
-        isEmpty: (tree) => tree.areas.isEmpty,
-        emptyTitle: '当前没有开放区域',
-        errorMessage: _serviceActionErrorMessage,
-        onError: error,
-        onSessionExpired: recover,
-        contentBuilder: (_, tree) => ListView(
-          children: [for (final area in tree.areas) _WorkspaceArea(area: area)],
-        ),
-      );
-    }
   }
   if (service.id == 'campus_card' && gateway is CampusReadRuntimeGateway) {
     if (key == 'read_card_transactions') {
@@ -513,7 +489,11 @@ Widget _workspaceFeature(
       return ServiceActionDialog<CampusCardAccountResult>(
         title: '我的校园卡',
         load: () async => validateCampusCardAccountResult(
-          await sourceAware.loadCampusCardAccountResult(),
+          await readCampusCardWithVerification(
+            context,
+            gateway,
+            sourceAware.loadCampusCardAccountResult,
+          ),
         ),
         errorMessage: _serviceActionErrorMessage,
         onError: error,
@@ -524,7 +504,11 @@ Widget _workspaceFeature(
     }
     return ServiceActionDialog<CampusCardAccount>(
       title: '我的校园卡',
-      load: legacy.loadCampusCardAccount,
+      load: () => readCampusCardWithVerification(
+        context,
+        gateway,
+        legacy.loadCampusCardAccount,
+      ),
       errorMessage: _serviceActionErrorMessage,
       onError: error,
       onSessionExpired: recover,
@@ -534,15 +518,18 @@ Widget _workspaceFeature(
         statusLabel: account.cardStatus,
         supportingLabel: account.validUntil.trim().isEmpty
             ? null
-            : '有效期至 ${account.validUntil.trim()}',
+            : '有效期至 ${_cardCalendarLabel(account.validUntil)}',
         facts: {
           '持卡人': account.displayName,
           '院系': account.departmentName,
           '日限额': _formatCents(account.dailyLimitCents),
           '单笔限额': _formatCents(account.oneTimeLimitCents),
-          '开卡日期': account.effectiveAt,
-          '有效期': account.validUntil,
-          '最近交易': account.lastTransactionAt,
+          '开卡日期': _cardCalendarLabel(account.effectiveAt),
+          '有效期': _cardCalendarLabel(account.validUntil),
+          '最近交易': _cardCalendarLabel(
+            account.lastTransactionAt,
+            includeTime: true,
+          ),
         },
       ),
     );
@@ -763,32 +750,31 @@ class _WorkspaceFacts extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 860
-                ? 3
-                : constraints.maxWidth >= 520
-                ? 2
-                : 1;
-            final gap = 10.0;
-            final width =
-                (constraints.maxWidth - gap * (columns - 1)) / columns;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final fact in facts.entries)
-                  SizedBox(
-                    width: width,
-                    child: _FactTile(label: fact.key, value: fact.value),
-                  ),
-              ],
-            );
-          },
+        ThyouCardGrid(
+          minCardWidth: 240,
+          maxColumns: 3,
+          gap: 12,
+          children: [
+            for (final fact in facts.entries)
+              _FactTile(label: fact.key, value: fact.value),
+          ],
         ),
       ],
     );
   }
+}
+
+String _cardCalendarLabel(String value, {bool includeTime = false}) {
+  final date = parseCampusLedgerTime(value);
+  if (date == null) return value.trim();
+  final day =
+      '${date.year.toString().padLeft(4, '0')}.'
+      '${date.month.toString().padLeft(2, '0')}.'
+      '${date.day.toString().padLeft(2, '0')}';
+  return includeTime
+      ? '$day ${date.hour.toString().padLeft(2, '0')}:'
+            '${date.minute.toString().padLeft(2, '0')}'
+      : day;
 }
 
 class _WorkspaceCampusCardAccount extends StatelessWidget {
@@ -818,15 +804,18 @@ class _WorkspaceCampusCardAccount extends StatelessWidget {
             statusLabel: account.cardStatus,
             supportingLabel: account.validUntil.trim().isEmpty
                 ? null
-                : '有效期至 ${account.validUntil.trim()}',
+                : '有效期至 ${_cardCalendarLabel(account.validUntil)}',
             facts: {
               '持卡人': account.displayName,
               '院系': account.departmentName,
               '日限额': _formatCents(account.dailyLimitCents),
               '单笔限额': _formatCents(account.oneTimeLimitCents),
-              '开卡日期': account.effectiveAt,
-              '有效期': account.validUntil,
-              '最近交易': account.lastTransactionAt,
+              '开卡日期': _cardCalendarLabel(account.effectiveAt),
+              '有效期': _cardCalendarLabel(account.validUntil),
+              '最近交易': _cardCalendarLabel(
+                account.lastTransactionAt,
+                includeTime: true,
+              ),
             },
           ),
         ),
@@ -859,9 +848,8 @@ class _FactTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final text = value?.trim();
-    return ThyouSurface(
-      tone: ThyouSurfaceTone.subtle,
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -881,91 +869,6 @@ class _FactTile extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _WorkspaceArea extends StatefulWidget {
-  const _WorkspaceArea({required this.area});
-  final LibraryArea area;
-
-  @override
-  State<_WorkspaceArea> createState() => _WorkspaceAreaState();
-}
-
-class _WorkspaceAreaState extends State<_WorkspaceArea> {
-  late bool _expanded = widget.area.childAreas.isNotEmpty;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final area = widget.area;
-    final available = area.availableCount?.toInt();
-    final total = area.totalCount?.toInt();
-    final children = area.childAreas;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: ThyouSurface(
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: children.isEmpty
-                    ? null
-                    : () => setState(() => _expanded = !_expanded),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _WorkspaceAvailabilitySummary(
-                          label: area.name,
-                          available: available,
-                          total: total,
-                          icon: children.isEmpty
-                              ? Icons.menu_book_outlined
-                              : Icons.local_library_outlined,
-                        ),
-                      ),
-                      if (children.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        AnimatedRotation(
-                          turns: _expanded ? 0.5 : 0,
-                          duration: const Duration(milliseconds: 180),
-                          child: Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (_expanded && children.isNotEmpty)
-              Container(
-                margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                padding: const EdgeInsets.only(left: 12, top: 12),
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(
-                      color: theme.colorScheme.tertiary.withValues(alpha: 0.3),
-                      width: 2,
-                    ),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    for (final child in children) _WorkspaceArea(area: child),
-                  ],
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }
@@ -1039,144 +942,145 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        Text(
-          _query.trim().isEmpty
-              ? '本学期课程 · 点击课程查看公告，或打开资料、作业与讨论'
-              : '匹配到 ${courses.length} 门课程',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
         const SizedBox(height: 12),
         Expanded(
           child: courses.isEmpty
               ? const Center(child: Text('没有匹配的课程'))
-              : LayoutBuilder(
-                  builder: (context, constraints) => GridView.builder(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: constraints.maxWidth >= 1050
-                          ? 3
-                          : constraints.maxWidth >= 660
-                          ? 2
-                          : 1,
-                      mainAxisExtent: 270,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                    ),
-                    itemCount: courses.length,
-                    itemBuilder: (_, index) {
-                      final course = courses[index];
-                      final accent = <Color>[
-                        scheme.primary,
-                        scheme.secondary,
-                        scheme.tertiary,
-                      ][course.courseId.hashCode.abs() % 3];
-                      return ThyouSurface(
-                        onTap: widget.onOpen == null
-                            ? null
-                            : () => widget.onOpen!(course),
-                        padding: const EdgeInsets.fromLTRB(17, 16, 17, 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 4,
-                                  height: 30,
-                                  decoration: BoxDecoration(
-                                    color: accent,
-                                    borderRadius: ThyouRadius.pillRadius,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    course.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.arrow_outward_rounded,
-                                  size: 17,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ],
-                            ),
-                            const Spacer(),
-                            if (course.courseCode?.trim().isNotEmpty == true)
-                              _CourseMetaLine(
-                                icon: Icons.tag_outlined,
-                                text: course.courseCode!,
-                              ),
-                            if (course.instructor?.trim().isNotEmpty == true)
-                              _CourseMetaLine(
-                                icon: Icons.person_outline,
-                                text: course.instructor!,
-                              ),
-                            if (course.semester?.trim().isNotEmpty == true)
-                              _CourseMetaLine(
-                                icon: Icons.calendar_today_outlined,
-                                text: course.semester!,
-                              ),
-                            const SizedBox(height: 8),
-                            if (widget.onOpen != null)
-                              Text(
-                                '查看课程公告',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: accent,
-                                ),
-                              ),
-                            Wrap(
-                              spacing: 4,
-                              runSpacing: 0,
-                              alignment: WrapAlignment.end,
-                              children: [
-                                if (widget.onOpenFiles != null)
-                                  TextButton.icon(
-                                    onPressed: () =>
-                                        widget.onOpenFiles!(course),
-                                    icon: const Icon(
-                                      Icons.folder_open_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text('课程资料'),
-                                  ),
-                                if (widget.onOpenHomework != null)
-                                  TextButton.icon(
-                                    onPressed: () =>
-                                        widget.onOpenHomework!(course),
-                                    icon: const Icon(
-                                      Icons.assignment_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text('课程作业'),
-                                  ),
-                                if (widget.onOpenDiscussions != null)
-                                  TextButton.icon(
-                                    onPressed: () =>
-                                        widget.onOpenDiscussions!(course),
-                                    icon: const Icon(
-                                      Icons.forum_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text('课程讨论'),
-                                  ),
-                              ],
-                            ),
-                          ],
+              : SingleChildScrollView(
+                  key: const PageStorageKey('course-grid-scroll'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ThyouCardGrid(
+                    minCardWidth: 320,
+                    maxColumns: 3,
+                    gap: 12,
+                    equalHeights: true,
+                    children: [
+                      for (final course in courses)
+                        _WorkspaceCourseCard(
+                          key: ValueKey('course-card-${course.courseId}'),
+                          course: course,
+                          onOpen: widget.onOpen == null
+                              ? null
+                              : () => widget.onOpen!(course),
+                          onFiles: widget.onOpenFiles == null
+                              ? null
+                              : () => widget.onOpenFiles!(course),
+                          onHomework: widget.onOpenHomework == null
+                              ? null
+                              : () => widget.onOpenHomework!(course),
+                          onDiscussions: widget.onOpenDiscussions == null
+                              ? null
+                              : () => widget.onOpenDiscussions!(course),
                         ),
-                      );
-                    },
+                    ],
                   ),
                 ),
         ),
       ],
     );
   }
+}
+
+class _WorkspaceCourseCard extends StatelessWidget {
+  const _WorkspaceCourseCard({
+    super.key,
+    required this.course,
+    this.onOpen,
+    this.onFiles,
+    this.onHomework,
+    this.onDiscussions,
+  });
+
+  final LearnCourse course;
+  final VoidCallback? onOpen, onFiles, onHomework, onDiscussions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = [
+      scheme.primary,
+      scheme.secondary,
+      scheme.tertiary,
+    ][course.courseId.hashCode.abs() % 3];
+    final reference = [
+      if (course.courseCode?.trim().isNotEmpty == true) course.courseCode!,
+      if (course.semester?.trim().isNotEmpty == true) course.semester!,
+    ].join(' · ');
+    return ThyouSurface(
+      onTap: onOpen,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 3,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: accent,
+                  borderRadius: ThyouRadius.pillRadius,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Tooltip(
+                  message: course.title,
+                  child: Text(
+                    course.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (course.instructor?.trim().isNotEmpty == true)
+            _CourseMetaLine(
+              icon: Icons.person_outline,
+              text: course.instructor!,
+            ),
+          if (reference.isNotEmpty)
+            _CourseMetaLine(icon: Icons.tag_outlined, text: reference),
+          if (onOpen != null ||
+              onFiles != null ||
+              onHomework != null ||
+              onDiscussions != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (onOpen != null) _action('公告', '课程公告', onOpen!),
+                if (onFiles != null) _action('资料', '课程资料', onFiles!),
+                if (onHomework != null) _action('作业', '课程作业', onHomework!),
+                if (onDiscussions != null)
+                  _action('讨论', '课程讨论', onDiscussions!),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _action(String label, String description, VoidCallback onPressed) =>
+      Expanded(
+        child: Tooltip(
+          message: description,
+          child: TextButton(
+            onPressed: onPressed,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(label, maxLines: 1),
+          ),
+        ),
+      );
 }
 
 class _CourseMetaLine extends StatelessWidget {
@@ -1518,9 +1422,13 @@ class _WorkspaceCardTransactionsState
         ? ServiceActionDialog<CampusCardTransactionReport>(
             key: ValueKey('card-transactions-$_revision'),
             title: '交易明细',
-            load: () => widget.gateway.loadCampusCardTransactions(
-              startDate: startDate,
-              endDate: endDate,
+            load: () => readCampusCardWithVerification(
+              context,
+              widget.gateway,
+              () => widget.gateway.loadCampusCardTransactions(
+                startDate: startDate,
+                endDate: endDate,
+              ),
             ),
             isEmpty: (r) => r.transactions.isEmpty,
             emptyTitle: '该日期范围没有交易',
@@ -1534,9 +1442,13 @@ class _WorkspaceCardTransactionsState
             key: ValueKey('card-transactions-$_revision'),
             title: '交易明细',
             load: () async => validateCampusCardTransactionsResult(
-              await sourceAware.loadCampusCardTransactionsResult(
-                startDate: startDate,
-                endDate: endDate,
+              await readCampusCardWithVerification(
+                context,
+                widget.gateway,
+                () => sourceAware.loadCampusCardTransactionsResult(
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
               ),
               startDate: startDate,
               endDate: endDate,
@@ -1594,34 +1506,40 @@ class _WorkspaceCardTransactionsState
   }
 }
 
-class _WorkspaceSchedule extends StatelessWidget {
+class _WorkspaceSchedule extends ConsumerWidget {
   const _WorkspaceSchedule({required this.gateway, required this.recover});
 
   final CampusRuntimeGateway gateway;
   final VoidCallback recover;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (gateway case final SemesterScheduleRuntimeGateway schedule) {
-      return SemesterSchedulePage(gateway: schedule, onSessionExpired: recover);
+      return SemesterSchedulePage(
+        gateway: schedule,
+        onSessionExpired: recover,
+        onChanged: () => unawaited(
+          ref.read(overviewProvider.notifier).refresh(force: false),
+        ),
+      );
     }
     return const Center(child: Text('学期课表暂时无法使用，请更新应用后重试'));
   }
 }
 
 Widget _buildScheduleWorkspace(WidgetRef ref, {bool embedded = false}) =>
-    Scaffold(
-      appBar: AppBar(
-        title: const Text('课表'),
-        automaticallyImplyLeading: !embedded,
-      ),
-      body: ServicePageScope(
-        child: _WorkspaceRuntime(
-          future: ref.read(campusRuntimeProvider.future),
-          builder: (gateway) => _WorkspaceSchedule(
-            gateway: gateway,
-            recover: () => unawaited(_openCampusWorkspace(ref, 'registrar')),
-          ),
+    ServicePageHost(
+      title: const Text('课表'),
+      showBack: !embedded,
+      child: _WorkspaceRuntime(
+        future: ref.read(campusRuntimeProvider.future),
+        builder: (gateway) => _WorkspaceSchedule(
+          gateway: gateway,
+          recover: () {
+            final username = ref.read(campusAuthProvider).value?.username;
+            _rememberCampusDestination(ref, 'schedule', null, username);
+            const ThyouApp()._returnToAuthenticationFlow(ref);
+          },
         ),
       ),
     );

@@ -12,6 +12,18 @@ typedef ServiceCatalogBridgeLoader = Future<Object?> Function();
 
 enum ServiceCatalogRepositoryFailure { source, invalidPayload, invalidEntry }
 
+/// Recent live acceptance failed these endpoint families. They stay out of the
+/// UI even if a newer or stale Rust catalog advertises them by mistake.
+const serviceCatalogTemporarilyHiddenCapabilities = <String>{
+  'program_completion',
+  'physical_exam_result',
+  'assessment_list',
+  'reserves_search',
+  'library_room_catalog',
+  'library_room_records',
+  'library_reservations',
+};
+
 /// Capability keys that the current runtime is allowed to advertise after a
 /// matching response proof. The Rust catalog is authoritative for the live
 /// list; this copy is a Dart safety boundary for stale payloads and hand-built
@@ -102,10 +114,10 @@ const serviceCatalogCapabilityPresentationMatrix =
         'manage_online_devices': ['write', 'service_session'],
       },
       'tunet': {
-        'refresh': ['action', 'service_session'],
+        'refresh': ['action', 'local_network_context'],
         'read_network_status': ['read', 'anonymous'],
         'connect_network': ['action', 'anonymous'],
-        'disconnect_network': ['action', 'service_session'],
+        'disconnect_network': ['action', 'local_network_context'],
       },
       'library': {
         'refresh': ['action', 'identity_and_service_session'],
@@ -157,10 +169,10 @@ const serviceCatalogCapabilityProofMatrix = <String, Map<String, String>>{
     'manage_online_devices': 'usereg_service_session',
   },
   'tunet': {
-    'refresh': 'tunet_service_session',
+    'refresh': 'tunet_local_status',
     'read_network_status': 'tunet_local_status',
     'connect_network': 'tunet_connect_action',
-    'disconnect_network': 'tunet_service_session',
+    'disconnect_network': 'tunet_connection_target',
   },
   'library': {
     'refresh': 'library_service_session',
@@ -480,10 +492,19 @@ class ServiceCatalogBridgeDecoder {
       );
     }
 
-    final capabilityMetadata = _capabilities(rawCapabilities, serviceId: id)
+    final decodedCapabilities = _capabilities(rawCapabilities, serviceId: id);
+    final capabilityMetadata = decodedCapabilities
         .where((capability) => _isAdvertisedCapability(id, capability.key))
         .toList(growable: false);
+    final onlyTemporarilyHiddenCapabilities =
+        decodedCapabilities.isNotEmpty &&
+        decodedCapabilities.every(
+          (capability) => serviceCatalogTemporarilyHiddenCapabilities.contains(
+            capability.key,
+          ),
+        );
     if (capabilityMetadata.isEmpty &&
+        !onlyTemporarilyHiddenCapabilities &&
         visibleByDefault &&
         standardVisibleCatalogServiceIds.contains(id) &&
         _availabilityRequiresCapabilityProof(availability)) {
@@ -500,13 +521,17 @@ class ServiceCatalogBridgeDecoder {
               'classroom',
               'electricity',
               'campus_card',
+              'usereg',
             }.contains(id) ||
             capabilityMetadata.isEmpty ||
             capabilityMetadata.any(
               (capability) =>
                   !capability.key.startsWith('read_') ||
                   capability.access != 'read' ||
-                  capability.authentication != 'identity_and_service_session',
+                  capability.authentication !=
+                      (id == 'usereg'
+                          ? 'service_session'
+                          : 'identity_and_service_session'),
             ))) {
       throw const ServiceCatalogRepositoryException(
         ServiceCatalogRepositoryFailure.invalidEntry,
@@ -520,7 +545,10 @@ class ServiceCatalogBridgeDecoder {
       iconKey: iconKey,
       availability: availability,
       authenticationSource: authenticationSource,
-      visibleByDefault: visibleByDefault,
+      // If every advertised action for this service is temporarily hidden,
+      // keep parsing the Rust catalog but do not leave an empty parent card in
+      // the UI. Other services and services with verified actions remain.
+      visibleByDefault: visibleByDefault && !onlyTemporarilyHiddenCapabilities,
       capabilities: [
         for (final capability in capabilityMetadata) capability.key,
       ],
@@ -637,6 +665,9 @@ class ServiceCatalogBridgeDecoder {
   }
 
   bool _isAdvertisedCapability(String serviceId, String capability) {
+    if (serviceCatalogTemporarilyHiddenCapabilities.contains(capability)) {
+      return false;
+    }
     final allowed = serviceCatalogAdvertisedCapabilityMatrix[serviceId];
     // Unknown service IDs are rejected from the visible UI later. Keeping
     // their capability payload intact here avoids silently rewriting a
@@ -932,6 +963,7 @@ bool _validServiceAvailability(String value) {
 
 bool _validCapabilityAuthentication(String? value) {
   return value == 'anonymous' ||
+      value == 'local_network_context' ||
       value == 'identity_session' ||
       value == 'service_session' ||
       value == 'identity_and_service_session';

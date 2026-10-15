@@ -113,6 +113,143 @@ void main() {
     },
   );
 
+  test('omits capabilities that have not passed live acceptance', () {
+    final services = ServiceCatalogMapper.fromBridge(
+      _BridgeCatalog([
+        _BridgeEntry(
+          id: 'registrar',
+          category: 'academic',
+          title: '教务系统',
+          availability: 'not_configured',
+          visibleByDefault: true,
+          capabilities: const [
+            'program_completion',
+            'physical_exam_result',
+            'assessment_list',
+          ],
+        ),
+        _BridgeEntry(
+          id: 'library',
+          category: 'library',
+          title: '图书馆',
+          availability: 'not_configured',
+          visibleByDefault: true,
+          capabilities: const [
+            'reserves_search',
+            'library_room_catalog',
+            'library_room_records',
+            'library_reservations',
+          ],
+        ),
+        _BridgeEntry(
+          id: 'program',
+          category: 'academic',
+          title: '培养方案',
+          availability: 'not_configured',
+          visibleByDefault: true,
+          capabilities: const ['program_completion'],
+        ),
+        _BridgeEntry(
+          id: 'physical_exam',
+          category: 'campus',
+          title: '体测',
+          availability: 'not_configured',
+          visibleByDefault: true,
+          capabilities: const ['physical_exam_result'],
+        ),
+        _BridgeEntry(
+          id: 'assessment',
+          category: 'academic',
+          title: '教学评估',
+          availability: 'not_configured',
+          visibleByDefault: true,
+          capabilities: const ['assessment_list'],
+        ),
+        _BridgeEntry(
+          id: 'reserves',
+          category: 'library',
+          title: '教参检索',
+          availability: 'not_configured',
+          visibleByDefault: true,
+          capabilities: const ['reserves_search'],
+        ),
+        _BridgeEntry(
+          id: 'library_room',
+          category: 'library',
+          title: '研读间',
+          availability: 'not_configured',
+          visibleByDefault: true,
+          capabilities: const [
+            'library_room_catalog',
+            'library_room_records',
+            'library_reservations',
+          ],
+        ),
+        _BridgeEntry(
+          id: 'info',
+          category: 'campus',
+          title: '校园资讯',
+          availability: 'available',
+          visibleByDefault: true,
+          capabilities: const ['read_announcements'],
+        ),
+      ]),
+    );
+
+    expect(services.map((service) => service.id), ['info']);
+    expect(services.single.capabilities, ['read_announcements']);
+    expect(
+      serviceCatalogTemporarilyHiddenCapabilities,
+      containsAll([
+        'program_completion',
+        'physical_exam_result',
+        'assessment_list',
+        'reserves_search',
+        'library_room_catalog',
+        'library_room_records',
+        'library_reservations',
+      ]),
+    );
+  });
+
+  test(
+    'hidden-only capabilities do not invalidate the live service catalog',
+    () {
+      final services = ServiceCatalogMapper.fromBridge(
+        _BridgeCatalog([
+          _BridgeEntry(
+            id: 'registrar',
+            category: 'academic',
+            title: '教务系统',
+            availability: 'available',
+            visibleByDefault: true,
+            capabilities: const ['assessment_list'],
+          ),
+          _BridgeEntry(
+            id: 'library',
+            category: 'library',
+            title: '图书馆',
+            availability: 'available',
+            visibleByDefault: true,
+            capabilities: const ['library_room_records', 'read_library_areas'],
+          ),
+          _BridgeEntry(
+            id: 'info',
+            category: 'campus',
+            title: '校园资讯',
+            availability: 'available',
+            visibleByDefault: true,
+            capabilities: const ['read_announcements'],
+          ),
+        ]),
+      );
+
+      expect(services.map((service) => service.id), ['library', 'info']);
+      expect(services.first.capabilities, ['read_library_areas']);
+      expect(services.last.capabilities, ['read_announcements']);
+    },
+  );
+
   test('decodes capability metadata objects from the generated Rust DTO', () {
     const payload = service_catalog_api.ServiceCatalogDto(
       services: [

@@ -187,6 +187,51 @@ class LibrarySeatDto {
           isValid == other.isValid;
 }
 
+/// One seat after the inventory response and the independent socket response
+/// have been joined by `seatId`.
+///
+/// A missing socket record is represented by [`LibrarySocketState::Unknown`].
+/// This makes a valid empty socket array observable to callers without
+/// pretending that the seat has an available or unavailable socket.
+class LibrarySeatWithSocketDto {
+  final BigInt id;
+  final String name;
+  final PlatformInt64 status;
+  final PlatformInt64 areaType;
+  final bool isValid;
+  final LibrarySocketState socketStatus;
+
+  const LibrarySeatWithSocketDto({
+    required this.id,
+    required this.name,
+    required this.status,
+    required this.areaType,
+    required this.isValid,
+    required this.socketStatus,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      status.hashCode ^
+      areaType.hashCode ^
+      isValid.hashCode ^
+      socketStatus.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibrarySeatWithSocketDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          status == other.status &&
+          areaType == other.areaType &&
+          isValid == other.isValid &&
+          socketStatus == other.socketStatus;
+}
+
 /// The socket service exposes these three status strings.  An absent socket
 /// record is represented by the absence of a record in the returned list;
 /// callers must not infer a status from the seat inventory's numeric status.

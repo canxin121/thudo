@@ -24,6 +24,8 @@ class ServiceCatalogPage extends StatefulWidget {
     this.onRetry,
     this.onCategoryChanged,
     this.onServiceTap,
+    this.previewBuilder,
+    this.onOpenLaundry,
     this.emptyTitle = '暂无服务',
     this.emptyMessage = '服务会显示在这里',
     this.filteredEmptyTitle = '没有匹配服务',
@@ -40,6 +42,8 @@ class ServiceCatalogPage extends StatefulWidget {
   final VoidCallback? onRetry;
   final ValueChanged<ServiceCategory?>? onCategoryChanged;
   final ValueChanged<ServiceItem>? onServiceTap;
+  final Widget? Function(BuildContext, ServiceItem)? previewBuilder;
+  final VoidCallback? onOpenLaundry;
   final String emptyTitle;
   final String emptyMessage;
   final String filteredEmptyTitle;
@@ -82,7 +86,18 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = _state;
+    final backendState = _state;
+    final state =
+        backendState is ServiceCatalogReadyState &&
+            backendState.services.isNotEmpty &&
+            widget.onOpenLaundry != null
+        ? ServiceCatalogState.ready([
+            ...backendState.services.where(
+              (service) => service.id != 'laundry',
+            ),
+            laundryServiceItem,
+          ])
+        : backendState;
     final categories = _categoriesFor(state);
     final selectedCategory = categories.contains(_selectedCategory)
         ? _selectedCategory
@@ -93,7 +108,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
         child: SingleChildScrollView(
           child: ThyouContent(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _CatalogHeader(
                   title: widget.title,
@@ -113,12 +128,36 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                   state: state,
                   selectedCategory: selectedCategory,
                   onRetry: _retryCallback,
-                  onServiceTap: widget.onServiceTap,
+                  onServiceTap: (service) {
+                    if (service.id == 'laundry') {
+                      widget.onOpenLaundry?.call();
+                    } else {
+                      widget.onServiceTap?.call(service);
+                    }
+                  },
+                  previewBuilder: widget.previewBuilder,
                   emptyTitle: widget.emptyTitle,
                   emptyMessage: widget.emptyMessage,
                   filteredEmptyTitle: widget.filteredEmptyTitle,
                   filteredEmptyMessage: widget.filteredEmptyMessage,
                 ),
+                if (widget.onOpenLaundry != null &&
+                    (backendState is! ServiceCatalogReadyState ||
+                        backendState.services.isEmpty)) ...[
+                  const SizedBox(height: ThyouSpacing.xl),
+                  ThyouCardGrid(
+                    children: [
+                      ServiceCard(
+                        service: laundryServiceItem,
+                        onTap: widget.onOpenLaundry,
+                        preview: widget.previewBuilder?.call(
+                          context,
+                          laundryServiceItem,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -268,6 +307,7 @@ class _CatalogStateContent extends StatelessWidget {
     required this.selectedCategory,
     required this.onRetry,
     required this.onServiceTap,
+    required this.previewBuilder,
     required this.emptyTitle,
     required this.emptyMessage,
     required this.filteredEmptyTitle,
@@ -278,6 +318,7 @@ class _CatalogStateContent extends StatelessWidget {
   final ServiceCategory? selectedCategory;
   final VoidCallback? onRetry;
   final ValueChanged<ServiceItem>? onServiceTap;
+  final Widget? Function(BuildContext, ServiceItem)? previewBuilder;
   final String emptyTitle;
   final String emptyMessage;
   final String filteredEmptyTitle;
@@ -322,42 +363,39 @@ class _CatalogStateContent extends StatelessWidget {
       );
     }
 
-    return _ServiceGrid(services: services, onServiceTap: onServiceTap);
+    return _ServiceGrid(
+      services: services,
+      onServiceTap: onServiceTap,
+      previewBuilder: previewBuilder,
+    );
   }
 }
 
 class _ServiceGrid extends StatelessWidget {
-  const _ServiceGrid({required this.services, required this.onServiceTap});
+  const _ServiceGrid({
+    required this.services,
+    required this.onServiceTap,
+    required this.previewBuilder,
+  });
 
   final List<ServiceItem> services;
   final ValueChanged<ServiceItem>? onServiceTap;
+  final Widget? Function(BuildContext, ServiceItem)? previewBuilder;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = serviceGridColumnCount(constraints.maxWidth);
-        final gap = serviceCardGridGap;
-        final itemWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
-
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final service in services)
-              SizedBox(
-                width: itemWidth,
-                child: ServiceCard(
-                  service: service,
-                  onTap: onServiceTap == null
-                      ? null
-                      : () => onServiceTap!(service),
-                ),
-              ),
-          ],
-        );
-      },
+    return ThyouCardGrid(
+      gap: serviceCardGridGap,
+      equalHeights: true,
+      children: [
+        for (final service in services)
+          ServiceCard(
+            key: ValueKey(service.id),
+            service: service,
+            preview: previewBuilder?.call(context, service),
+            onTap: onServiceTap == null ? null : () => onServiceTap!(service),
+          ),
+      ],
     );
   }
 }

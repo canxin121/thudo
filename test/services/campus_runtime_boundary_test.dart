@@ -231,7 +231,7 @@ void main() {
       endDate: '2026-09-20',
       transactionType: 'any',
       transactions: [
-        card_api.CampusCardTransaction(
+        card_api.CampusCardTransactionDto(
           transactionId: 'tx-1',
           summary: '午餐',
           occurredAt: '2026-09-19 12:00:00',
@@ -263,7 +263,7 @@ void main() {
       throwsA(isA<StateError>()),
     );
 
-    const account = card_api.CampusCardAccount(
+    const account = card_api.CampusCardAccountDto(
       displayName: '测试用户',
       departmentName: '测试院系',
       departmentId: 1,
@@ -317,7 +317,7 @@ void main() {
     expect(
       () => validateCampusCardAccountResult(
         const runtime_api.CampusCardAccountResultDto(
-          account: card_api.CampusCardAccount(
+          account: card_api.CampusCardAccountDto(
             displayName: '测试用户',
             departmentName: '测试院系',
             departmentId: 1,
@@ -339,7 +339,7 @@ void main() {
     expect(
       () => validateCampusCardAccountResult(
         const runtime_api.CampusCardAccountResultDto(
-          account: card_api.CampusCardAccount(
+          account: card_api.CampusCardAccountDto(
             displayName: '测试\n用户',
             departmentName: '测试院系',
             departmentId: 1,

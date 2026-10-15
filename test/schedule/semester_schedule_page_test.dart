@@ -22,16 +22,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(gateway.calls, 1);
-    expect(find.textContaining('研究生'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('schedule-week-strip'))).height,
+      lessThan(80),
+    );
     expect(find.text('学期课表'), findsNothing);
     expect(find.text('数据库原理'), findsOneWidget);
     expect(find.text('一教 101'), findsOneWidget);
-    expect(find.byKey(const ValueKey('schedule-week-strip')), findsNothing);
+    expect(find.byKey(const ValueKey('schedule-week-strip')), findsOneWidget);
     expect(find.text('快速切换'), findsNothing);
     expect(find.text('实时已确认'), findsNothing);
     expect(find.textContaining('已验证的课表缓存'), findsNothing);
 
-    await tester.tap(find.byTooltip('下一周'));
+    await tester.tap(find.byKey(const ValueKey('schedule-week-2')));
     await tester.pumpAndSettle();
 
     expect(gateway.calls, 1);
@@ -128,28 +131,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('keeps the seven-day board readable on a phone', (tester) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    final gateway = _FakeSemesterScheduleGateway(_previewReport());
-    await tester.pumpWidget(_host(SemesterSchedulePage(gateway: gateway)));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'seven days and conflicting courses fit without horizontal scrolling',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final gateway = _FakeSemesterScheduleGateway(_previewReport());
+      for (final width in [320.0, 390.0, 620.0, 1280.0]) {
+        for (final scale in [1.0, 1.8]) {
+          await tester.binding.setSurfaceSize(Size(width, 844));
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThyouTheme.dark(),
+              home: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: Scaffold(body: SemesterSchedulePage(gateway: gateway)),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const ValueKey('schedule-grid-horizontal-scroll')),
+            findsNothing,
+          );
+          final monday = tester.getRect(find.text('周一'));
+          final sunday = tester.getRect(find.text('周日'));
+          expect(monday.left, greaterThanOrEqualTo(0));
+          expect(sunday.right, lessThanOrEqualTo(width));
+          expect(monday.top, closeTo(sunday.top, 0.01));
+          for (final day in ['周一', '周二', '周三', '周四', '周五', '周六', '周日']) {
+            expect(find.text(day).hitTestable(), findsOneWidget);
+          }
+          final first = tester.getRect(
+            find.byKey(const ValueKey('schedule-course-preview-course-2-1')),
+          );
+          final second = tester.getRect(
+            find.byKey(const ValueKey('schedule-course-preview-course-3-1')),
+          );
+          expect(first.right, lessThanOrEqualTo(second.left));
+          expect(
+            second.right,
+            lessThanOrEqualTo(tester.getRect(find.text('周三')).left),
+          );
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'width=$width scale=$scale',
+          );
+        }
+      }
+      expect(gateway.calls, 1);
+      await tester.tap(find.text('数据库原理'));
+      await tester.pumpAndSettle();
+      expect(find.text('一教 101'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-    final horizontal = find.byKey(
-      const ValueKey('schedule-grid-horizontal-scroll'),
-    );
-    expect(horizontal, findsOneWidget);
-    expect(
-      tester.widget<SingleChildScrollView>(horizontal).scrollDirection,
-      Axis.horizontal,
-    );
-    expect(find.text('周一'), findsOneWidget);
-    expect(find.text('周日'), findsOneWidget);
-    expect(gateway.calls, 1);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('removes the blue week chooser without losing week selection', (
+  testWidgets('week thumbnails select the same locally loaded weekly board', (
     tester,
   ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -159,7 +197,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(FilledButton, '第 1 周'), findsNothing);
-    expect(find.byKey(const ValueKey('schedule-week-strip')), findsNothing);
+    expect(find.byKey(const ValueKey('schedule-week-strip')), findsOneWidget);
     expect(find.text('快速切换'), findsNothing);
 
     await tester.tap(find.byTooltip('下一周'));

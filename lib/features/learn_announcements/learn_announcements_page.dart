@@ -306,33 +306,21 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                 ],
                 onChanged: _isBusy ? null : _selectCourse,
               ),
-              if (_courseSource == 'cache') ...[
-                const SizedBox(height: 5),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _courseStatus == 'stale'
-                        ? '课程列表：已验证缓存（实时服务暂不可用）'
-                        : '课程列表：缓存数据',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+              if (_courseSource == 'cache')
+                ServiceReadMetadata(
+                  label: _courseStatus == 'stale'
+                      ? '课程列表：已验证缓存（实时服务暂不可用）'
+                      : '课程列表：缓存数据',
                 ),
-              ],
-              if (_announcementSource == 'cache') ...[
-                const SizedBox(height: 5),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _announcementStatus == 'stale'
-                        ? '公告列表：已验证过期缓存（实时服务暂时不可用）'
-                        : '公告列表：已验证缓存',
-                    key: const ValueKey<String>(
-                      'learn-announcements-cache-provenance',
-                    ),
-                    style: Theme.of(context).textTheme.bodySmall,
+              if (_announcementSource == 'cache')
+                ServiceReadMetadata(
+                  key: const ValueKey<String>(
+                    'learn-announcements-cache-provenance',
                   ),
+                  label: _announcementStatus == 'stale'
+                      ? '公告列表：已验证过期缓存（实时服务暂时不可用）'
+                      : '公告列表：已验证缓存',
                 ),
-              ],
               const SizedBox(height: 14),
             ],
             Expanded(child: _buildBody()),
@@ -347,7 +335,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
-            child: const Text('重新建立会话'),
+            child: const Text('登录'),
           ),
         if (!_isBusy &&
             (_phase == _LearnAnnouncementsPhase.ready ||
@@ -373,6 +361,8 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         child: ServiceActionErrorView(
           message: _errorMessage ?? '网络学堂公告未确认，请重试',
           sessionExpired: _hasSessionProblem,
+          onLogin: () =>
+              recoverServiceSession(context, widget.onSessionExpired),
           onRetry: _retry,
         ),
       ),
@@ -385,10 +375,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       ),
       _LearnAnnouncementsPhase.emptyAnnouncements => const KeyedSubtree(
         key: ValueKey<String>('learn-announcements-empty'),
-        child: ServiceActionEmptyView(
-          title: '当前课程暂无公告',
-          message: '网络学堂已确认该课程的公告列表为空',
-        ),
+        child: ServiceActionEmptyView(title: '当前课程暂无公告', message: '该课程暂无公告'),
       ),
       _LearnAnnouncementsPhase.ready => KeyedSubtree(
         key: const ValueKey<String>('learn-announcements-ready'),
@@ -573,9 +560,7 @@ class LearnAnnouncementDetailDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final content = _announcementPlainText(announcement.content);
     final missingContentMessage = source == 'cache'
-        ? (status == 'stale'
-              ? '当前为已验证过期缓存，公告正文未持久化；建立网络学堂会话后刷新可查看正文。'
-              : '当前为已验证缓存，公告正文未持久化；建立网络学堂会话后刷新可查看正文。')
+        ? (status == 'stale' ? '联网后刷新以查看公告正文。' : '联网后刷新以查看公告正文。')
         : '网络学堂没有提供这条公告的正文';
     final metadata = <String>[
       if (_trimmed(announcement.publisher).isNotEmpty)

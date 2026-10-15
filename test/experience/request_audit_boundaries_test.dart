@@ -333,6 +333,41 @@ void main() {
   );
 
   testWidgets(
+    'experience preview retries an initial failure after a completed overview refresh',
+    (tester) async {
+      var calls = 0;
+      Widget page(int refreshKey) => fixtures.host(
+        Scaffold(
+          body: ServiceGlancePreview(
+            serviceId: 'campus_card',
+            enabled: true,
+            refreshKey: refreshKey,
+            load: (_) async {
+              calls++;
+              if (calls == 1) throw StateError('temporary fixture failure');
+              return fixtures.snapshot(calls);
+            },
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(page(1));
+      await tester.pump();
+      await tester.pump();
+      expect(calls, 1);
+      expect(find.text('摘要暂不可用'), findsOneWidget);
+
+      await tester.pumpWidget(page(2));
+      await tester.pump();
+      await tester.pump();
+
+      expect(calls, 2);
+      expect(find.text('摘要 2'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'experience request audit disabled automatic refresh keeps preview idle',
     (tester) async {
       var calls = 0;

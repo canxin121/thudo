@@ -1,0 +1,159 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thyou/data/residence_preferences.dart';
+
+void main() {
+  test(
+    'default laundry room survives reload and accepts older selections',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('thyou-room-');
+      addTearDown(() => directory.delete(recursive: true));
+      final store = FileResidencePreferencesStore(
+        supportDirectoryProvider: () async => directory,
+      );
+      const building = LaundryBuildingPreference(
+        provider: 'jieli',
+        buildingId: 'building-17',
+        buildingName: '示例公寓 1 号楼',
+      );
+      await store.save(
+        null,
+        ResidencePreferences(laundryBuilding: building.withRoom(' 三层洗衣房 ')),
+      );
+      final restored = (await store.load(null)).laundryBuilding!;
+      expect(restored.roomName, '三层洗衣房');
+      expect(restored.label, '示例公寓 1 号楼 · 三层洗衣房');
+      expect(
+        LaundryBuildingPreference.fromJson(building.toJson()).roomName,
+        isNull,
+      );
+      await store.save(
+        null,
+        ResidencePreferences(laundryBuilding: restored.withRoom(null)),
+      );
+      expect((await store.load(null)).laundryBuilding?.roomName, isNull);
+    },
+  );
+
+  test(
+    'residence preferences are saved privately and isolated by account',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'thyou-residence-',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final store = FileResidencePreferencesStore(
+        supportDirectoryProvider: () async => directory,
+      );
+      const account = 'student-test-01';
+      const value = ResidencePreferences(
+        dormitory: DormitoryLocationPreference(
+          building: '紫荆公寓 1 号楼',
+          floor: '3',
+          room: '321',
+        ),
+        laundryBuilding: LaundryBuildingPreference(
+          provider: 'jieli',
+          buildingId: 'building-17',
+          buildingName: '紫荆公寓 1 号楼',
+        ),
+      );
+
+      await store.save(account, value);
+      final restored = await store.load(account);
+
+      expect(restored.dormitory?.label, '紫荆1号楼 · 3 层 · 321 室');
+      expect(restored.dormitory?.buildingId, 'zijing-1');
+      expect(restored.laundryBuilding?.provider, 'jieli');
+      expect(restored.laundryBuilding?.buildingId, 'building-17');
+      final otherAccount = await store.load('different-account');
+      expect(otherAccount.dormitory, isNull);
+      expect(otherAccount.laundryBuilding?.buildingId, 'building-17');
+      final files = await directory.list().toList();
+      expect(files, hasLength(2));
+      expect(files.every((file) => !file.path.contains(account)), isTrue);
+    },
+  );
+
+  test('anonymous users can save the shared laundry building only', () async {
+    final directory = await Directory.systemTemp.createTemp('thyou-residence-');
+    addTearDown(() async {
+      if (await directory.exists()) await directory.delete(recursive: true);
+    });
+    final store = FileResidencePreferencesStore(
+      supportDirectoryProvider: () async => directory,
+    );
+    const laundry = LaundryBuildingPreference(
+      provider: 'jieli',
+      buildingId: 'building-29',
+      buildingName: '紫荆公寓 5 号楼',
+    );
+
+    final saved = await store.save(
+      null,
+      const ResidencePreferences(laundryBuilding: laundry),
+    );
+
+    expect(saved.dormitory, isNull);
+    expect((await store.load(null)).laundryBuilding?.buildingId, 'building-29');
+    expect(
+      (await store.load('any-account')).laundryBuilding?.buildingId,
+      'building-29',
+    );
+    await expectLater(
+      store.save(
+        null,
+        const ResidencePreferences(
+          dormitory: DormitoryLocationPreference(
+            building: '紫荆公寓 5 号楼',
+            floor: '3',
+            room: '321',
+          ),
+          laundryBuilding: laundry,
+        ),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test(
+    'partial laundry selections and orphaned room locations are rejected',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'thyou-residence-',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final store = FileResidencePreferencesStore(
+        supportDirectoryProvider: () async => directory,
+      );
+
+      await expectLater(
+        store.save(
+          'account',
+          const ResidencePreferences(
+            dormitory: DormitoryLocationPreference(building: '', floor: '3'),
+          ),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      await expectLater(
+        store.save(
+          'account',
+          const ResidencePreferences(
+            laundryBuilding: LaundryBuildingPreference(
+              provider: 'jieli',
+              buildingId: '',
+              buildingName: '紫荆公寓 1 号楼',
+            ),
+          ),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
+}

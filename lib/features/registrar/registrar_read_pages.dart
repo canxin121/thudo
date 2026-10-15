@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:thyou/core/core.dart';
 import 'package:thyou/data/registrar_repository.dart';
 import 'package:thyou/features/services/widgets/service_action_views.dart';
+import 'package:thyou/features/services/widgets/service_feature_frame.dart';
 
 /// The macOS action surface for a verified Registrar grade read.
 ///
@@ -116,9 +117,7 @@ class RegistrarGradeReportView extends StatelessWidget {
       error: report.error,
     );
     if (report.courses.isEmpty) {
-      final emptyMessage = report.source == null
-          ? '教务页面已确认当前账户没有可显示的成绩'
-          : '教务页面已确认当前没有成绩记录';
+      final emptyMessage = report.source == null ? '暂无成绩' : '暂无成绩';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -362,8 +361,8 @@ class RegistrarExamReportView extends StatelessWidget {
                   ? '当前学期教学日历未列出考试安排'
                   : '当前没有本科考试安排',
               message: report.stage == 'graduate'
-                  ? '已读取研究生教学日历；仅展示学校明确标为考试的记录'
-                  : '教务页面已确认当前没有本科考试安排',
+                  ? '考试安排以学校通知为准'
+                  : '考试安排以学校通知为准',
             ),
           ),
         ],
@@ -655,28 +654,8 @@ Widget? _registrarProvenanceNotice(
       : stale
       ? '实时读取失败，当前显示已验证缓存'
       : '当前显示缓存数据';
-  final generated = generatedAt == null ? '' : '\n生成时间：$generatedAt';
-  final normalizedError = error?.trim();
-  final detail = normalizedError == null || normalizedError.isEmpty
-      ? ''
-      : '\n$normalizedError';
-  final scheme = Theme.of(context).colorScheme;
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: ThyouRadius.medium,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        child: Text(
-          '$label$generated$detail',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ),
-    ),
-  );
+  final generated = generatedAt == null ? '' : ' · $generatedAt';
+  return ServiceReadMetadata(label: '$label$generated', error: error);
 }
 
 String _scheduleSourceLabel(String source) {

@@ -5,11 +5,72 @@ import 'package:thyou/core/core.dart';
 import 'package:thyou/data/service_catalog_repository.dart';
 import 'package:thyou/features/overview/overview_page.dart';
 import 'package:thyou/features/services/service_detail_page.dart';
+import 'package:thyou/features/services/service_catalog_page.dart';
 import 'package:thyou/features/services/service_models.dart';
 import 'package:thyou/features/services/widgets/service_card.dart';
 import 'package:thyou/src/rust/api/service_catalog.dart' as service_catalog_api;
 
 void main() {
+  testWidgets('catalog retry repairs the shared home and services state', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    var loads = 0;
+    var overviewRetries = 0;
+    final repository = ServiceCatalogRepository(
+      loadBridgeCatalog: () async {
+        loads++;
+        if (loads == 1) throw StateError('Synthetic catalog read failure');
+        return {
+          'services': [
+            {
+              'id': 'learn',
+              'title': '网络学堂',
+              'category': 'academic',
+              'availability': 'available',
+              'visibleByDefault': true,
+              'capabilities': ['read_courses'],
+            },
+          ],
+        };
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThyouTheme.light(),
+        home: FTheme(
+          data: FTheme.neutral.light.desktop,
+          platform: FPlatformVariant.macOS,
+          child: OverviewPage(
+            serviceCatalogRepository: repository,
+            onRetry: () => overviewRetries++,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(loads, 1);
+    await tester.tap(find.text('服务').first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ServiceCatalogPage>(find.byType(ServiceCatalogPage)).onBack, isNull);
+    expect(loads, 1);
+    expect(find.byType(ServiceCard), findsNothing);
+
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('网络学堂'), findsOneWidget);
+    expect(loads, 2);
+    expect(overviewRetries, 0);
+
+    await tester.tap(find.text('概览').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(ServiceCard), findsOneWidget);
+    expect(find.text('网络学堂'), findsOneWidget);
+    expect(loads, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('overview service destination loads the Rust catalog boundary', (
     tester,
   ) async {

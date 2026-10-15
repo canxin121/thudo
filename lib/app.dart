@@ -10,6 +10,9 @@ import 'core/core.dart';
 import 'data/campus_runtime.dart';
 import 'data/campus_clock.dart';
 import 'data/experience_preferences.dart';
+import 'data/laundry_read.dart';
+import 'data/money_format.dart';
+import 'data/residence_preferences.dart';
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
 import 'features/auth/login_page.dart';
@@ -17,6 +20,9 @@ import 'features/auth/second_factor_page.dart';
 import 'features/auth/session_lifecycle_observer.dart';
 import 'features/auth/session_recovery_notice.dart';
 import 'features/auth/usereg_login_page.dart';
+import 'features/auth/account_management_panel.dart';
+import 'features/auth/campus_card_verification.dart';
+import 'state/campus_account_sessions.dart';
 import 'features/learn_announcements/learn_announcements_page.dart';
 import 'features/learn_calendar/learn_term_calendar_dialog.dart';
 import 'features/school_calendar/school_calendar_page.dart';
@@ -27,15 +33,20 @@ import 'features/registrar/registrar_read_pages.dart';
 import 'features/schedule/semester_schedule_page.dart';
 import 'features/services/service_models.dart';
 import 'features/services/service_workspace_page.dart';
+import 'features/services/laundry_page.dart';
+import 'features/services/library_seat_browser.dart';
 import 'features/services/widgets/service_feature_frame.dart';
+import 'features/services/widgets/campus_card_balance_trend.dart';
+import 'features/services/widgets/electricity_payment_trend.dart';
 import 'features/services/widgets/service_action_views.dart';
-import 'features/shell/app_loading_state.dart';
 import 'features/shell/app_shell.dart';
 import 'features/thos/thos_pending.dart';
 import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
 import 'state/thos_controller.dart';
 import 'state/experience_controller.dart';
+import 'state/tsinghua_kit_laundry_controller.dart';
+import 'state/residence_preferences_controller.dart';
 import 'state/service_action_state.dart';
 
 part 'features/services/service_workspace_content.dart';
@@ -206,7 +217,7 @@ CampusServiceActionRoute serviceRefreshRouteFor(String serviceId) {
     'electricity' => CampusServiceActionRoute.electricityRemainder,
     'usereg' => CampusServiceActionRoute.useregAccount,
     'tunet' => CampusServiceActionRoute.tunetStatus,
-    'library' => CampusServiceActionRoute.libraryAreas,
+    'library' => CampusServiceActionRoute.librarySeats,
     'campus_card' => CampusServiceActionRoute.cardBalance,
     _ => CampusServiceActionRoute.unsupported,
   };
@@ -350,6 +361,36 @@ final _useregLoginRouteGuardProvider = Provider(
   (ref) => UseregLoginRouteGuard(),
 );
 
+// A UI destination only. No credentials, loaded data or auth operation is
+// retained/replayed; the destination starts its normal read after login.
+class _CampusLoginDestination {
+  const _CampusLoginDestination(this.serviceId, this.feature, this.username);
+  final String serviceId;
+  final String? feature;
+  final String? username;
+}
+
+class _CampusLoginContinuation {
+  _CampusLoginDestination? pending;
+}
+
+final _campusLoginContinuationProvider = Provider(
+  (ref) => _CampusLoginContinuation(),
+);
+
+void _rememberCampusDestination(
+  WidgetRef ref,
+  String serviceId,
+  String? feature,
+  String? username,
+) {
+  ref.read(_campusLoginContinuationProvider).pending = _CampusLoginDestination(
+    serviceId,
+    feature,
+    username,
+  );
+}
+
 class ThyouApp extends ConsumerWidget {
   const ThyouApp({super.key});
 
@@ -379,7 +420,51 @@ class ThyouApp extends ConsumerWidget {
       final enteredVerification =
           !old.requiresSecondFactor && current.requiresSecondFactor;
       final beganAuthenticatedSession =
-          !old.isAuthenticated && current.isAuthenticated;
+          (!old.isAuthenticated || old.needsNetworkLogin) &&
+          current.isAuthenticated &&
+          !current.needsNetworkLogin;
+      if (beganAuthenticatedSession &&
+          current.loginContinuation?.issues.isNotEmpty == true) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          _scaffoldMessengerKey.currentState?.showSnackBar(
+            SnackBar(
+              content: Text(current.loginContinuation!.issues.join('\n')),
+            ),
+          );
+        });
+      }
+      final continuation = ref.read(_campusLoginContinuationProvider);
+      if (changedAccount &&
+          continuation.pending?.username != null &&
+          continuation.pending!.username != current.username) {
+        continuation.pending = null;
+      }
+      if (beganAuthenticatedSession && continuation.pending != null) {
+        final destination = continuation.pending!;
+        continuation.pending = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted ||
+              ref.read(campusAuthProvider).value?.isAuthenticated != true) {
+            return;
+          }
+          if (destination.serviceId == 'schedule') {
+            _navigatorKey.currentState?.push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => _buildScheduleWorkspace(ref),
+              ),
+            );
+          } else {
+            unawaited(
+              _openCampusWorkspace(
+                ref,
+                destination.serviceId,
+                initialFeature: destination.feature,
+              ),
+            );
+          }
+        });
+      }
       if (changedAccount || endedSession || beganAuthenticatedSession) {
         // Invalidate before the new account shell mounts, not after its first
         // frame has already started an identical overview read.
@@ -399,14 +484,11 @@ class ThyouApp extends ConsumerWidget {
       }
     });
     final platform = _foruiPlatform;
-    final theme = platform.desktop
-        ? FTheme.neutral.light.desktop
-        : FTheme.neutral.light.touch;
     final authentication = ref.watch(campusAuthProvider);
     final home = _homeForAuthentication(context, ref, authentication);
 
     return MaterialApp(
-      title: 'THYou',
+      title: AppBrand.name,
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _scaffoldMessengerKey,
@@ -419,7 +501,7 @@ class ThyouApp extends ConsumerWidget {
       ],
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
       builder: (context, child) => FTheme(
-        data: theme,
+        data: _foruiTheme(context, desktop: platform.desktop),
         platform: platform,
         child: FTooltipGroup(
           child: FToaster(
@@ -437,21 +519,55 @@ class ThyouApp extends ConsumerWidget {
     );
   }
 
+  FThemeData _foruiTheme(BuildContext context, {required bool desktop}) {
+    final scheme = Theme.of(context).colorScheme;
+    final family = scheme.brightness == Brightness.dark
+        ? FTheme.neutral.dark
+        : FTheme.neutral.light;
+    final base = desktop ? family.desktop : family.touch;
+    final tokens = ThyouThemeExtension.of(context);
+    return FThemeData(
+      touch: !desktop,
+      typography: base.typography,
+      style: base.style,
+      colors: base.colors.copyWith(
+        background: tokens.canvas,
+        foreground: scheme.onSurface,
+        primary: scheme.primary,
+        primaryForeground: scheme.onPrimary,
+        secondary: scheme.secondaryContainer,
+        secondaryForeground: scheme.onSecondaryContainer,
+        muted: tokens.surfaceSubtle,
+        mutedForeground: scheme.onSurfaceVariant,
+        card: tokens.surfaceRaised,
+        border: scheme.outlineVariant,
+        destructive: scheme.error,
+        destructiveForeground: scheme.onError,
+        error: scheme.error,
+        errorForeground: scheme.onError,
+      ),
+    );
+  }
+
   Widget _homeForAuthentication(
     BuildContext context,
     WidgetRef ref,
     AsyncValue<CampusAuthState> authentication,
   ) {
-    if (authentication.isLoading) {
-      return const ThyouLoadingState();
-    }
-    if (authentication.hasError) {
+    if (authentication.isLoading || authentication.hasError) {
       return LoginPage(
-        errorMessage: runtimeErrorMessage(authentication.error!),
-        onRetry: () {
-          ref.invalidate(campusRuntimeProvider);
-          ref.invalidate(campusAuthProvider);
-        },
+        onOpenNetworkLogin: () => _openNetworkLoginFromLoginPage(ref),
+        isConnecting: authentication.isLoading,
+        isServiceReady: false,
+        errorMessage: authentication.hasError
+            ? runtimeErrorMessage(authentication.error!)
+            : null,
+        onRetry: authentication.isLoading
+            ? null
+            : () {
+                ref.invalidate(campusRuntimeProvider);
+                ref.invalidate(campusAuthProvider);
+              },
         onInferAcademicStage: (username) =>
             ref.read(campusAuthProvider.notifier).inferAcademicStage(username),
         onSubmit:
@@ -490,25 +606,66 @@ class ThyouApp extends ConsumerWidget {
     }
     final cacheOnly =
         session.phase == CampusAuthPhase.expired && session.username != null;
+    if (session.isAuthenticated && session.needsNetworkLogin) {
+      final continuation = session.loginContinuation!;
+      return ServicePageHost(
+        title: const Text('登录网络自助'),
+        showBack: false,
+        child: UseregLoginPage(
+          runtime: ref.read(campusRuntimeProvider.future).then((runtime) {
+            if (runtime is UseregRuntimeGateway) {
+              return runtime as UseregRuntimeGateway;
+            }
+            throw UnsupportedError('当前组件不支持网络自助');
+          }),
+          initialUsername:
+              continuation.useregUsername ?? session.username ?? '',
+          initialCaptcha: continuation.useregCaptcha,
+          onSessionChanged: () => ref.invalidate(campusAccountSessionsProvider),
+          onFinished: (status) => ref
+              .read(campusAuthProvider.notifier)
+              .finishNetworkLoginFlow(status),
+        ),
+      );
+    }
     if (session.isAuthenticated || cacheOnly) {
       final overview = ref.watch(overviewProvider);
       final preferences = ref.watch(experiencePreferencesProvider);
+      final dashboardPreferences =
+          preferences.value ??
+          (preferences.isLoading
+              ? const DashboardPreferences(autoRefresh: false, preload: false)
+              : const DashboardPreferences());
+      final residencePreferences = ref.watch(residencePreferencesProvider);
       final gateway = ref.watch(campusRuntimeProvider).value;
       return ThyouAppShell(
+        accountManagement: AccountManagementPanel(
+          onSessionsChanged: () =>
+              ref.invalidate(serviceCatalogRepositoryProvider),
+          onIdentityLogin: () =>
+              ref.read(campusAuthProvider.notifier).requestLogin(),
+          onSelfServiceLogin: () =>
+              _showUseregLoginDialog(_navigatorKey.currentContext!, ref),
+        ),
         key: ValueKey('account-shell:${session.username}:$cacheOnly'),
         overview: overview,
         todosSection: ThosTodoCard(
+          onLogin: () => _returnToAuthenticationFlow(ref),
           onViewAll: () => unawaited(_openTodosWorkspace(ref)),
         ),
-        preferences: preferences.isLoading || preferences.hasError
-            ? const DashboardPreferences(autoRefresh: false, preload: false)
-            : preferences.requireValue,
+        preferences: dashboardPreferences,
         preferencesReady: !preferences.isLoading,
         preferencesError: preferences.hasError
             ? '首页设置读取失败，可在「定制首页」中重新保存'
             : null,
         onSavePreferences: (value) =>
             ref.read(experiencePreferencesProvider.notifier).save(value),
+        residencePreferences:
+            residencePreferences.value ?? const ResidencePreferences(),
+        residencePreferencesReady: !residencePreferences.isLoading,
+        residencePreferencesError: residencePreferences.hasError
+            ? '宿舍位置暂不可读，可重新设置并保存'
+            : null,
         onAutomaticRefresh: () => unawaited(
           ref.read(overviewProvider.notifier).refresh(force: false),
         ),
@@ -518,9 +675,33 @@ class ThyouApp extends ConsumerWidget {
         onCancelPrefetch: gateway is WorkspacePrefetchRuntimeGateway
             ? (gateway as WorkspacePrefetchRuntimeGateway).cancelQueuedPrefetch
             : null,
-        onLoadServiceGlance: gateway is HomepageGlanceRuntimeGateway
-            ? (gateway as HomepageGlanceRuntimeGateway).loadServiceGlance
-            : null,
+        onLoadServiceGlance: (serviceId) async {
+          // A visible laundry card reads the selected building independently
+          // of academic preloading and primary account-session recovery.
+          if (serviceId == 'laundry') {
+            final (:location, :report) = await loadLaundryForHome(ref);
+            return ServiceGlanceData(
+              headline: laundryMachineHeadline(report),
+              detail:
+                  '${location.buildingName} · ${laundryMachineSummary(report)}',
+              source: 'live',
+              status: report.failedCategories.isEmpty ? 'complete' : 'partial',
+              generatedAt: report.fetchedAt?.toIso8601String() ?? '',
+            );
+          }
+          final current = gateway;
+          if (current is HomepageGlanceRuntimeGateway) {
+            return (current as HomepageGlanceRuntimeGateway).loadServiceGlance(
+              serviceId,
+            );
+          }
+          throw StateError('当前运行时不支持该服务摘要');
+        },
+        onOpenLaundry: () {
+          _navigatorKey.currentState?.push<void>(
+            MaterialPageRoute<void>(builder: (_) => const LaundryPage()),
+          );
+        },
         serviceCatalogRepository: ref.watch(serviceCatalogRepositoryProvider),
         accountLabel: session.username,
         cacheOnly: cacheOnly,
@@ -558,6 +739,7 @@ class ThyouApp extends ConsumerWidget {
     }
 
     return LoginPage(
+      onOpenNetworkLogin: () => _openNetworkLoginFromLoginPage(ref),
       initialUsername: session.username,
       errorMessage: session.phase == CampusAuthPhase.expired
           ? (session.error ?? '统一认证已过期，请重新登录')
@@ -597,11 +779,12 @@ class ThyouApp extends ConsumerWidget {
       return;
     }
     final features = serviceWorkspaceFeatures[service.id];
+    final featureKey = serviceWorkspaceFeatureKey(service.id, action.id);
     if (features != null &&
         (action.id == 'open_page' ||
             action.id == 'refresh' ||
             action.id == 'disconnect_network' ||
-            features.any((feature) => feature.key == action.id))) {
+            features.any((feature) => feature.key == featureKey))) {
       unawaited(
         _openCampusWorkspace(
           ref,
@@ -609,7 +792,7 @@ class ThyouApp extends ConsumerWidget {
           initialService: service,
           initialFeature: action.id == 'disconnect_network'
               ? 'read_network_status'
-              : action.id,
+              : featureKey,
         ),
       );
       return;
@@ -690,13 +873,9 @@ class ThyouApp extends ConsumerWidget {
         );
         return;
       case CampusServiceActionRoute.libraryAreas:
-        unawaited(_showLibraryAreas(actionContext, ref, service));
-        return;
+      case CampusServiceActionRoute.librarySocketStatus:
       case CampusServiceActionRoute.librarySeats:
         unawaited(_showLibrarySeatDialog(actionContext, ref, service));
-        return;
-      case CampusServiceActionRoute.librarySocketStatus:
-        unawaited(_showLibrarySocketStatus(actionContext, ref, service));
         return;
       case CampusServiceActionRoute.classroom:
         unawaited(_showClassroom(actionContext, ref, service));
@@ -723,14 +902,10 @@ class ThyouApp extends ConsumerWidget {
     ref.read(campusAuthProvider.notifier).requestLogin();
   }
 
-  void _returnToCacheShell(WidgetRef ref, CampusRuntimeStatus status) {
-    final username = status.username?.trim();
-    if (status.state != 'expired' || username == null || username.isEmpty) {
-      _returnToAuthenticationFlow(ref);
-      return;
-    }
-    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
-    ref.read(campusAuthProvider.notifier).updateFromStatus(status);
+  void _returnToLogin(WidgetRef ref, CampusRuntimeStatus status) {
+    unawaited(
+      ref.read(campusAuthProvider.notifier).recoverSessionForService(status),
+    );
   }
 
   void _showUnsupportedAction(ServiceItem service, ServiceAction action) {
@@ -765,8 +940,8 @@ class ThyouApp extends ConsumerWidget {
       case CampusServiceActionRoute.tunetStatus:
         await _showTunetStatus(context, ref, service);
         return;
-      case CampusServiceActionRoute.libraryAreas:
-        await _showLibraryAreas(context, ref, service);
+      case CampusServiceActionRoute.librarySeats:
+        await _showLibrarySeatDialog(context, ref, service);
         return;
       case CampusServiceActionRoute.cardBalance:
         await _showCampusCardAccount(context, ref, service);
@@ -1143,7 +1318,7 @@ class ThyouApp extends ConsumerWidget {
     await showServicePage<void>(
       context: context,
       builder: (_) => ServiceActionDialog<ServiceItem>(
-        title: '建立${service.title}服务会话',
+        title: '登录${service.title}',
         width: 500,
         height: 240,
         load: () async {
@@ -1156,7 +1331,7 @@ class ThyouApp extends ConsumerWidget {
           if (runtime case final CampusRuntimeGateway primary) {
             final current = await primary.status();
             if (current.state == 'expired' && current.username != null) {
-              _returnToCacheShell(ref, current);
+              _returnToLogin(ref, current);
               throw StateError('统一认证已过期，当前显示已验证缓存');
             }
             if (current.state == 'requires_second_factor') {
@@ -1174,7 +1349,7 @@ class ThyouApp extends ConsumerWidget {
             throw StateError('统一认证自动续接需要交互认证，请完成当前验证');
           }
           if (result.state == 'expired' && result.username != null) {
-            _returnToCacheShell(ref, result);
+            _returnToLogin(ref, result);
             throw StateError('统一认证已过期，当前显示已验证缓存');
           }
           if (result.error case final error?
@@ -1199,7 +1374,7 @@ class ThyouApp extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${actual.title}服务会话已确认'),
+            Text('${actual.title}已连接'),
             const SizedBox(height: 12),
             _valueLine('当前状态', actual.resolvedStatusLabel),
             _valueLine(
@@ -1211,7 +1386,7 @@ class ThyouApp extends ConsumerWidget {
       ),
     );
     if (confirmed && context.mounted) {
-      _showMessage('${service.title}服务会话已确认');
+      _showMessage('${service.title}已连接');
     }
   }
 
@@ -1382,17 +1557,74 @@ class ThyouApp extends ConsumerWidget {
     }
   }
 
-  Future<void> _showUseregLoginDialog(BuildContext context, WidgetRef ref) =>
-      ref
+  Future<NetworkLoginEntryResult> _openNetworkLoginFromLoginPage(
+    WidgetRef ref,
+  ) async {
+    final context = _navigatorKey.currentContext;
+    if (context == null) return NetworkLoginEntryResult.handled;
+    try {
+      final sessions = await ref.read(campusAccountSessionsProvider.future);
+      if (!context.mounted) return NetworkLoginEntryResult.handled;
+      // Use Rust's local session evidence; opening this entry must not start
+      // authentication or fetch a captcha before campus access is available.
+      if (sessions.selfService.requiresIdentity) {
+        return NetworkLoginEntryResult.campusLoginRequired;
+      }
+      await _showUseregLoginDialog(context, ref);
+    } on Object catch (error) {
+      if (ref.context.mounted) _reportActionError(ref, error);
+    }
+    return NetworkLoginEntryResult.handled;
+  }
+
+  Future<void> _showUseregLoginDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    try {
+      await ref
           .read(_useregLoginRouteGuardProvider)
           .open(() => _showSingleUseregLoginPage(context, ref));
+    } on Object catch (error) {
+      if (ref.context.mounted) _reportActionError(ref, error);
+    }
+  }
 
   Future<void> _showSingleUseregLoginPage(
     BuildContext context,
     WidgetRef ref,
   ) async {
+    final gateway = await ref.read(campusRuntimeProvider.future);
+    var sessions = gateway is CampusAccountManagementRuntimeGateway
+        ? await (gateway as CampusAccountManagementRuntimeGateway)
+              .accountSessions()
+        : null;
+    if (!context.mounted) return;
+    if (sessions?.selfService.state == 'restored_unverified' &&
+        gateway is CampusServiceSessionRuntimeGateway) {
+      try {
+        await (gateway as CampusServiceSessionRuntimeGateway)
+            .establishServiceSession(service: 'usereg');
+        if (!context.mounted) return;
+        ref.invalidate(campusAccountSessionsProvider);
+        ref.invalidate(serviceCatalogRepositoryProvider);
+        return;
+      } on Object catch (error) {
+        sessions = await (gateway as CampusAccountManagementRuntimeGateway)
+            .accountSessions();
+        if (!context.mounted) return;
+        ref.invalidate(campusAccountSessionsProvider);
+        ref.invalidate(serviceCatalogRepositoryProvider);
+        if (sessions.selfService.state != 'expired') {
+          _reportActionError(ref, error);
+          return;
+        }
+      }
+    }
     final initialUsername =
-        ref.read(campusAuthProvider).value?.username?.trim() ?? '';
+        sessions?.selfService.username ??
+        ref.read(campusAuthProvider).value?.username?.trim() ??
+        '';
     final status = await showServicePage<CampusRuntimeStatus>(
       context: context,
       builder: (_) => UseregLoginPage(
@@ -1405,6 +1637,7 @@ class ThyouApp extends ConsumerWidget {
         }),
         onSessionChanged: () {
           if (ref.context.mounted) {
+            ref.invalidate(campusAccountSessionsProvider);
             ref.invalidate(serviceCatalogRepositoryProvider);
           }
         },
@@ -1473,129 +1706,6 @@ class ThyouApp extends ConsumerWidget {
     throw UnsupportedError('当前 runtime 没有电费查询能力');
   }
 
-  Future<void> _showLibraryAreas(
-    BuildContext context,
-    WidgetRef ref,
-    ServiceItem service,
-  ) async {
-    final runtime = await _readRuntime(ref);
-    if (!context.mounted) return;
-    final sourceAware = runtime is LibraryDirectoryResultRuntimeGateway
-        ? runtime as LibraryDirectoryResultRuntimeGateway
-        : null;
-
-    Widget buildAreaList(Iterable<LibraryArea> areas) {
-      final lines = <String>[];
-      void addAreas(Iterable<LibraryArea> current, int depth) {
-        for (final area in current) {
-          if (lines.length >= 100) {
-            return;
-          }
-          final indent = List<String>.filled(depth, '  ').join();
-          final name = _trimmedText(area.name).isEmpty
-              ? '未命名区域'
-              : _trimmedText(area.name);
-          final count = area.availableCount == null
-              ? ''
-              : ' · 可用 ${area.availableCount} 个';
-          lines.add('$indent$name（编号 ${area.id}$count）');
-          addAreas(area.childAreas, depth + 1);
-        }
-      }
-
-      addAreas(areas, 0);
-      if (lines.isEmpty) {
-        return const ServiceActionEmptyView(
-          title: '当前没有可用区域',
-          message: '图书馆服务已确认当前没有可查询的区域',
-        );
-      }
-      return ListView.builder(
-        itemCount: lines.length,
-        itemBuilder: (_, index) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(lines[index]),
-        ),
-      );
-    }
-
-    await showServicePage<void>(
-      context: context,
-      builder: (_) {
-        void onSessionExpired() {
-          unawaited(_establishServiceSession(context, ref, service));
-        }
-
-        if (sourceAware != null) {
-          return ServiceActionDialog<LibraryAreaTreeResult>(
-            title: '图书馆区域',
-            width: 520,
-            height: 420,
-            load: () async => validateLibraryAreaTreeResult(
-              await sourceAware.loadLibraryAreaTreeResult(),
-            ),
-            // Keep an empty stale result in the content path so its source
-            // and outage reason remain visible instead of becoming a generic
-            // live-looking empty dialog.
-            errorMessage: _serviceActionErrorMessage,
-            onSessionExpired: onSessionExpired,
-            onError: (_) => _synchronizeServiceSession(ref),
-            contentBuilder: (_, result) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _WorkspaceProvenanceNotice(
-                  source: result.source,
-                  status: result.status,
-                  prefix: '区域目录',
-                  generatedAt: result.generatedAt,
-                  error: result.error,
-                ),
-                Expanded(child: buildAreaList(result.areas)),
-              ],
-            ),
-          );
-        }
-        return ServiceActionDialog<LibraryAreaTree>(
-          title: '图书馆区域',
-          width: 520,
-          height: 420,
-          load: runtime.loadLibraryAreaTree,
-          isEmpty: (tree) => _libraryAreaChoices(tree.areas).isEmpty,
-          emptyTitle: '当前没有可用区域',
-          emptyMessage: '当前没有可查询的区域',
-          errorMessage: _serviceActionErrorMessage,
-          onSessionExpired: onSessionExpired,
-          onError: (_) => _synchronizeServiceSession(ref),
-          contentBuilder: (_, tree) => buildAreaList(tree.areas),
-        );
-      },
-    );
-  }
-
-  List<_LibraryAreaChoice> _libraryAreaChoices(Iterable<LibraryArea> areas) {
-    final choices = <_LibraryAreaChoice>[];
-    final seen = <BigInt>{};
-
-    void visit(Iterable<LibraryArea> current, String parentLabel) {
-      for (final area in current) {
-        if (area.id <= BigInt.zero || area.isValid == false) {
-          continue;
-        }
-        final name = _trimmedText(area.name).isEmpty
-            ? '未命名区域'
-            : _trimmedText(area.name);
-        final label = parentLabel.isEmpty ? name : '$parentLabel / $name';
-        if (seen.add(area.id)) {
-          choices.add(_LibraryAreaChoice(area: area, label: label));
-        }
-        visit(area.childAreas, label);
-      }
-    }
-
-    visit(areas, '');
-    return choices;
-  }
-
   Future<void> _showLibrarySeatDialog(
     BuildContext context,
     WidgetRef ref,
@@ -1604,22 +1714,6 @@ class ThyouApp extends ConsumerWidget {
     await showServicePage<void>(
       context: context,
       builder: (_) => _LibrarySeatDialog(
-        runtimeFuture: _readRuntime(ref),
-        onSessionChanged: () => _synchronizeServiceSession(ref),
-        onSessionExpired: () =>
-            unawaited(_establishServiceSession(context, ref, service)),
-      ),
-    );
-  }
-
-  Future<void> _showLibrarySocketStatus(
-    BuildContext context,
-    WidgetRef ref,
-    ServiceItem service,
-  ) async {
-    await showServicePage<void>(
-      context: context,
-      builder: (_) => _LibrarySocketStatusDialog(
         runtimeFuture: _readRuntime(ref),
         onSessionChanged: () => _synchronizeServiceSession(ref),
         onSessionExpired: () =>
@@ -1782,7 +1876,11 @@ class ThyouApp extends ConsumerWidget {
                 width: 520,
                 height: 340,
                 load: () async => validateCampusCardAccountResult(
-                  await sourceAware.loadCampusCardAccountResult(),
+                  await readCampusCardWithVerification(
+                    context,
+                    runtime,
+                    sourceAware.loadCampusCardAccountResult,
+                  ),
                 ),
                 errorMessage: _serviceActionErrorMessage,
                 onSessionExpired: onSessionExpired,
@@ -1795,7 +1893,11 @@ class ThyouApp extends ConsumerWidget {
               title: '校园卡账户',
               width: 520,
               height: 340,
-              load: runtime.loadCampusCardAccount,
+              load: () => readCampusCardWithVerification(
+                context,
+                runtime,
+                runtime.loadCampusCardAccount,
+              ),
               errorMessage: _serviceActionErrorMessage,
               onSessionExpired: onSessionExpired,
               onError: (_) => _synchronizeServiceSession(ref),
@@ -1837,15 +1939,20 @@ class ThyouApp extends ConsumerWidget {
         height: 420,
         load: () async {
           final runtime = await _readRuntime(ref);
+          if (!context.mounted) throw StateError('校园卡页面已关闭');
           final sourceAware =
               runtime is CampusCardTransactionsResultRuntimeGateway
               ? runtime as CampusCardTransactionsResultRuntimeGateway
               : null;
           if (sourceAware != null) {
             final result = validateCampusCardTransactionsResult(
-              await sourceAware.loadCampusCardTransactionsResult(
-                startDate: startDate,
-                endDate: endDate,
+              await readCampusCardWithVerification(
+                context,
+                runtime,
+                () => sourceAware.loadCampusCardTransactionsResult(
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
               ),
               startDate: startDate,
               endDate: endDate,
@@ -1861,9 +1968,13 @@ class ThyouApp extends ConsumerWidget {
             );
           }
           return _CampusCardTransactionsDisplay(
-            report: await runtime.loadCampusCardTransactions(
-              startDate: startDate,
-              endDate: endDate,
+            report: await readCampusCardWithVerification(
+              context,
+              runtime,
+              () => runtime.loadCampusCardTransactions(
+                startDate: startDate,
+                endDate: endDate,
+              ),
             ),
           );
         },
@@ -2387,6 +2498,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
   List<LibraryDaySegment> _segments = const [];
   LibraryDaySegment? _selectedSegment;
   LibrarySeatAvailability? _availability;
+  LibrarySeatBrowseResult? _seatResult;
   String? _errorMessage;
   String _errorScope = 'area';
   var _areaResponseReceived = false;
@@ -2418,6 +2530,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       _segments = const [];
       _selectedSegment = null;
       _availability = null;
+      _seatResult = null;
       _errorMessage = null;
       _areaResponseReceived = false;
       _segmentResponseReceived = false;
@@ -2538,6 +2651,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       _selectedSegment = null;
       _segmentResult = null;
       _availability = null;
+      _seatResult = null;
       _segmentResponseReceived = false;
       _errorMessage = null;
       _errorScope = 'floor';
@@ -2577,6 +2691,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       _selectedSegment = null;
       _segmentResult = null;
       _availability = null;
+      _seatResult = null;
       _segmentResponseReceived = false;
       _errorMessage = null;
       _errorScope = 'section';
@@ -2617,6 +2732,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       _selectedSegment = null;
       _segmentResult = null;
       _availability = null;
+      _seatResult = null;
       _segmentResponseReceived = false;
       _errorMessage = null;
     });
@@ -2684,22 +2800,30 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
     setState(() {
       _isBusy = true;
       _availability = null;
+      _seatResult = null;
       _errorScope = 'seats';
       _errorMessage = null;
     });
     try {
-      final result = await runtime.loadLibrarySeats(
-        areaId: area.area.id,
-        segmentId: segment.id,
-        day: segment.day,
-        startTime: segment.startTime,
-        endTime: segment.endTime,
-      );
-      if (mounted) {
-        setState(() {
-          _availability = result;
-          _errorMessage = null;
-        });
+      if (runtime is LibrarySeatBrowseRuntimeGateway) {
+        final result = await (runtime as LibrarySeatBrowseRuntimeGateway)
+            .loadLibrarySeatsWithSockets(
+              areaId: area.area.id,
+              segmentId: segment.id,
+              day: segment.day,
+              startTime: segment.startTime,
+              endTime: segment.endTime,
+            );
+        if (mounted) setState(() => _seatResult = result);
+      } else {
+        final result = await runtime.loadLibrarySeats(
+          areaId: area.area.id,
+          segmentId: segment.id,
+          day: segment.day,
+          startTime: segment.startTime,
+          endTime: segment.endTime,
+        );
+        if (mounted) setState(() => _availability = result);
       }
     } on Object catch (error) {
       if (mounted) {
@@ -2732,10 +2856,17 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
         key: ValueKey('library-${_selectedLibrary?.area.id}'),
         isExpanded: true,
         initialValue: _selectedLibrary,
-        decoration: const InputDecoration(labelText: '图书馆'),
+        decoration: const InputDecoration(labelText: '图书馆', isDense: true),
         items: [
           for (final choice in _libraries)
-            DropdownMenuItem(value: choice, child: Text(choice.label)),
+            DropdownMenuItem(
+              value: choice,
+              child: Text(
+                choice.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
         ],
         onChanged: _isBusy
             ? null
@@ -2752,10 +2883,17 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
         ),
         isExpanded: true,
         initialValue: _selectedFloor,
-        decoration: const InputDecoration(labelText: '楼层'),
+        decoration: const InputDecoration(labelText: '楼层', isDense: true),
         items: [
           for (final choice in _floors)
-            DropdownMenuItem(value: choice, child: Text(choice.label)),
+            DropdownMenuItem(
+              value: choice,
+              child: Text(
+                choice.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
         ],
         onChanged: _isBusy || _floors.isEmpty
             ? null
@@ -2769,7 +2907,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       DropdownButtonFormField<int>(
         key: ValueKey('library-day-$_dayOffset'),
         initialValue: _dayOffset,
-        decoration: const InputDecoration(labelText: '查询日期'),
+        decoration: const InputDecoration(labelText: '日期', isDense: true),
         items: const [
           DropdownMenuItem(value: 0, child: Text('今天')),
           DropdownMenuItem(value: 1, child: Text('明天')),
@@ -2786,584 +2924,145 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
     ];
   }
 
-  Widget _resultContent() {
-    final availability = _availability;
-    if (availability == null) {
-      return const SizedBox.shrink();
-    }
-    if (availability.seats.isEmpty) {
-      return const ServiceActionEmptyView(
-        title: '该时间段没有座位',
-        message: '服务已确认当前区域和时间段没有可显示的座位',
-      );
-    }
-    final available = availability.seats.where((seat) => seat.isValid).length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _WorkspaceMetricStrip(
-          items: [
-            _WorkspaceMetricData(
-              label: '座位总数',
-              value: '${availability.seats.length}',
-              icon: Icons.event_seat_outlined,
+  @override
+  Widget build(BuildContext context) {
+    final summary = [
+      if (_selectedLibrary != null) _selectedLibrary!.label,
+      if (_selectedFloor != null) _selectedFloor!.label,
+      if (_selectedArea != null) _selectedArea!.label,
+      if (_selectedSegment case final segment?)
+        '${segment.day} ${segment.startTime}–${segment.endTime}',
+    ].join(' · ');
+    final filters = <Widget>[
+      ..._seatDirectorySelectors().where((widget) => widget is! SizedBox),
+      DropdownButtonFormField<_LibraryAreaChoice>(
+        key: ValueKey('seat-section-${_selectedArea?.area.id}'),
+        isExpanded: true,
+        initialValue: _selectedArea,
+        decoration: const InputDecoration(labelText: '座位分区', isDense: true),
+        items: [
+          for (final choice in _choices)
+            DropdownMenuItem(
+              value: choice,
+              child: Text(
+                choice.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            _WorkspaceMetricData(
-              label: '当前可用',
-              value: '$available',
-              icon: Icons.check_circle_outline,
-              accent: ThyouThemeExtension.of(context).success,
+        ],
+        onChanged: _isBusy
+            ? null
+            : (value) {
+                if (value == null) return;
+                setState(() {
+                  _selectedArea = value;
+                  _errorMessage = null;
+                });
+                unawaited(_loadSegments());
+              },
+      ),
+      DropdownButtonFormField<LibraryDaySegment>(
+        key: ValueKey(
+          'seat-time-${_selectedArea?.area.id}-${_selectedSegment?.id}',
+        ),
+        isExpanded: true,
+        initialValue: _selectedSegment,
+        decoration: const InputDecoration(labelText: '时间段', isDense: true),
+        items: [
+          for (final segment in _segments)
+            DropdownMenuItem(
+              value: segment,
+              child: Text(
+                '${segment.startTime}–${segment.endTime}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: _isBusy
+            ? null
+            : (value) {
+                if (value == null) return;
+                setState(() {
+                  _selectedSegment = value;
+                  _availability = null;
+                  _seatResult = null;
+                  _errorMessage = null;
+                });
+                unawaited(_loadSeats());
+              },
+      ),
+    ];
+    final message =
+        _errorMessage ??
+        (!_isBusy && _availability == null && _seatResult == null
+            ? (!_areaResponseReceived
+                  ? '场馆列表尚未读取'
+                  : _choices.isEmpty
+                  ? '所选楼层和日期没有开放分区，请调整筛选'
+                  : _segments.isEmpty
+                  ? '该分区暂无开放时段，请调整筛选'
+                  : '请选择时间段查询座位')
+            : null);
+    return ServiceFeatureFrame(
+      title: const Text('图书馆座位'),
+      content: SizedBox(
+        width: 800,
+        height: 580,
+        child: Column(
+          children: [
+            if (_areaResult case final value?)
+              _WorkspaceProvenanceNotice(
+                source: value.source,
+                status: value.status,
+                prefix: '区域目录',
+                generatedAt: value.generatedAt,
+                error: value.error,
+              ),
+            if (_segmentResult case final value?)
+              _WorkspaceProvenanceNotice(
+                source: value.source,
+                status: value.status,
+                prefix: '开放时段',
+                generatedAt: value.generatedAt,
+                error: value.error,
+              ),
+            Expanded(
+              child: LibrarySeatBrowser(
+                summary: summary,
+                filters: filters,
+                availability: _availability,
+                result: _seatResult,
+                loading: _isBusy,
+                message: message,
+                onRetry: _errorMessage == null ? null : _retry,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        Expanded(
-          child: ListView.separated(
-            itemCount: availability.seats.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 9),
-            itemBuilder: (_, index) {
-              final seat = availability.seats[index];
-              return _WorkspaceRecordCard(
-                icon: Icons.event_seat_outlined,
-                title: seat.name,
-                subtitle: '座位编号 ${seat.id} · 区域类型 ${seat.areaType}',
-                trailing: seat.isValid ? '可用' : '不可用',
-                trailingColor: seat.isValid
-                    ? ThyouThemeExtension.of(context).success
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-                badge: _WorkspaceStatusPill(
-                  label: seat.isValid ? '可使用' : '暂不可用',
-                  positive: seat.isValid,
-                  icon: seat.isValid
-                      ? Icons.check_circle_outline
-                      : Icons.block_outlined,
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final choices = _choices;
-    final selectedArea = _selectedArea;
-    final selectedSegment = _selectedSegment;
-    final areaResult = _areaResult;
-    final segmentResult = _segmentResult;
-    final body = !_areaResponseReceived && _errorMessage == null
-        ? const ServiceActionLoadingView(message: '正在读取图书馆区域…')
-        : !_areaResponseReceived
-        ? ServiceActionErrorView(
-            message: _errorMessage ?? '图书馆区域未确认，请重试',
-            sessionExpired: isServiceSessionProblem(_errorMessage ?? ''),
-            onRetry: _retry,
-          )
-        : choices.isEmpty
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (areaResult != null)
-                _WorkspaceProvenanceNotice(
-                  source: areaResult.source,
-                  status: areaResult.status,
-                  prefix: '区域目录',
-                  generatedAt: areaResult.generatedAt,
-                  error: areaResult.error,
-                ),
-              ..._seatDirectorySelectors(),
-              Expanded(
-                child: _errorMessage != null
-                    ? ServiceActionErrorView(
-                        message: _errorMessage!,
-                        sessionExpired: isServiceSessionProblem(_errorMessage!),
-                        onRetry: _retry,
-                      )
-                    : _isBusy
-                    ? const ServiceActionLoadingView(message: '正在读取座位分区…')
-                    : const ServiceActionEmptyView(
-                        title: '当前没有可查询分区',
-                        message: '所选楼层和日期没有可查询的座位分区',
-                      ),
-              ),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (areaResult != null)
-                _WorkspaceProvenanceNotice(
-                  source: areaResult.source,
-                  status: areaResult.status,
-                  prefix: '区域目录',
-                  generatedAt: areaResult.generatedAt,
-                  error: areaResult.error,
-                ),
-              ..._seatDirectorySelectors(),
-              DropdownButtonFormField<_LibraryAreaChoice>(
-                key: ValueKey('seat-section-${selectedArea?.area.id}'),
-                isExpanded: true,
-                initialValue: selectedArea,
-                decoration: const InputDecoration(labelText: '座位分区'),
-                items: [
-                  for (final choice in choices)
-                    DropdownMenuItem<_LibraryAreaChoice>(
-                      value: choice,
-                      child: Text(choice.label),
-                    ),
-                ],
-                onChanged: _isBusy
-                    ? null
-                    : (value) {
-                        if (value == null) {
-                          return;
-                        }
-                        setState(() {
-                          _selectedArea = value;
-                          _errorMessage = null;
-                        });
-                        unawaited(_loadSegments());
-                      },
-              ),
-              const SizedBox(height: 12),
-              if (!_segmentResponseReceived && _isBusy)
-                const LinearProgressIndicator(),
-              if (!_segmentResponseReceived && _isBusy)
-                const SizedBox(height: 12),
-              if (_segmentResponseReceived && _segments.isEmpty)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (segmentResult != null)
-                      _WorkspaceProvenanceNotice(
-                        source: segmentResult.source,
-                        status: segmentResult.status,
-                        prefix: '开放时段',
-                        generatedAt: segmentResult.generatedAt,
-                        error: segmentResult.error,
-                      ),
-                    const ServiceActionEmptyView(
-                      title: '该区域没有开放时间段',
-                      message: '当前区域没有可查询的时间段',
-                    ),
-                  ],
-                )
-              else ...[
-                if (segmentResult != null)
-                  _WorkspaceProvenanceNotice(
-                    source: segmentResult.source,
-                    status: segmentResult.status,
-                    prefix: '开放时段',
-                    generatedAt: segmentResult.generatedAt,
-                    error: segmentResult.error,
-                  ),
-                DropdownButtonFormField<LibraryDaySegment>(
-                  isExpanded: true,
-                  initialValue: selectedSegment,
-                  decoration: const InputDecoration(labelText: '开放时间段'),
-                  items: [
-                    for (final segment in _segments)
-                      DropdownMenuItem<LibraryDaySegment>(
-                        value: segment,
-                        child: Text(
-                          '${segment.day} ${segment.startTime}–${segment.endTime}（${segment.id}）',
-                        ),
-                      ),
-                  ],
-                  onChanged: _isBusy || _segments.isEmpty
-                      ? null
-                      : (value) {
-                          if (value == null) return;
-                          setState(() {
-                            _selectedSegment = value;
-                            _availability = null;
-                            _errorMessage = null;
-                          });
-                          unawaited(_loadSeats());
-                        },
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _isBusy ? null : _loadSegments,
-                    icon: const Icon(Icons.sync),
-                    label: const Text('重新读取时间段'),
-                  ),
-                ),
-                if (_availability != null) ...[
-                  const SizedBox(height: 12),
-                  Expanded(child: _resultContent()),
-                ] else if (_errorMessage == null)
-                  Expanded(
-                    child: _isBusy
-                        ? const ServiceActionLoadingView(message: '正在读取座位')
-                        : const SizedBox.shrink(),
-                  ),
-              ],
-              if (_errorMessage case final message?) ...[
-                const SizedBox(height: 10),
-                Text(
-                  message,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _isBusy ? null : _retry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('重试当前请求'),
-                ),
-              ],
-            ],
-          );
-
-    return ServiceFeatureFrame(
-      title: const Text('查询图书馆座位'),
-      content: SizedBox(width: 600, height: 520, child: body),
+      ),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
           TextButton(
             onPressed: _isBusy
                 ? null
-                : () {
-                    recoverServiceSession(context, widget.onSessionExpired);
-                  },
-            child: const Text('重试连接'),
+                : () => recoverServiceSession(context, widget.onSessionExpired),
+            child: const Text('登录'),
           ),
-        FilledButton(
-          onPressed: _isBusy || selectedSegment == null ? null : _loadSeats,
-          child: _isBusy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('查询座位'),
+        IconButton(
+          tooltip: '刷新座位',
+          onPressed: _isBusy
+              ? null
+              : _selectedSegment == null
+              ? _retry
+              : _loadSeats,
+          icon: const Icon(Icons.refresh),
         ),
         const ServiceCloseButton(),
       ],
     );
   }
-}
-
-class _LibrarySocketStatusDialog extends StatefulWidget {
-  const _LibrarySocketStatusDialog({
-    required this.runtimeFuture,
-    required this.onSessionChanged,
-    required this.onSessionExpired,
-  });
-
-  final Future<CampusReadRuntimeGateway> runtimeFuture;
-  final VoidCallback onSessionChanged;
-  final VoidCallback onSessionExpired;
-
-  @override
-  State<_LibrarySocketStatusDialog> createState() =>
-      _LibrarySocketStatusDialogState();
-}
-
-class _LibrarySocketStatusDialogState
-    extends State<_LibrarySocketStatusDialog> {
-  CampusReadRuntimeGateway? _runtime;
-  LibraryAreaTreeResult? _areaResult;
-  List<_LibraryAreaChoice> _choices = const [];
-  _LibraryAreaChoice? _selectedArea;
-  LibrarySocketStatuses? _statuses;
-  String? _errorMessage;
-  var _areaResponseReceived = false;
-  var _isBusy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    Future<void>.microtask(_initialize);
-  }
-
-  Future<void> _initialize() async {
-    if (_isBusy) {
-      return;
-    }
-    setState(() {
-      _isBusy = true;
-      _areaResult = null;
-      _choices = const [];
-      _selectedArea = null;
-      _statuses = null;
-      _errorMessage = null;
-      _areaResponseReceived = false;
-    });
-    try {
-      _runtime ??= await widget.runtimeFuture;
-      final runtime = _runtime!;
-      final sourceAware = runtime is LibraryDirectoryResultRuntimeGateway
-          ? runtime as LibraryDirectoryResultRuntimeGateway
-          : null;
-      final areaResult = sourceAware == null
-          ? null
-          : validateLibraryAreaTreeResult(
-              await sourceAware.loadLibraryAreaTreeResult(),
-            );
-      final areas =
-          areaResult?.areas ?? (await runtime.loadLibraryAreaTree()).areas;
-      final choices = _flattenLibraryAreaChoices(areas);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _areaResult = areaResult;
-        _choices = List<_LibraryAreaChoice>.unmodifiable(choices);
-        _selectedArea = choices.isEmpty ? null : choices.first;
-        _areaResponseReceived = true;
-      });
-      if (choices.isNotEmpty) {
-        await _loadStatusFor(choices.first.area.id);
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = _serviceActionErrorMessage(error));
-        widget.onSessionChanged();
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isBusy = false);
-      }
-    }
-  }
-
-  Future<void> _loadStatusFor(BigInt sectionId) async {
-    final runtime = _runtime;
-    if (runtime == null) {
-      return;
-    }
-    if (mounted) {
-      setState(() {
-        _isBusy = true;
-        _statuses = null;
-        _errorMessage = null;
-      });
-    }
-    try {
-      final statuses = await runtime.loadLibrarySocketStatus(
-        sectionId: sectionId,
-      );
-      if (mounted) {
-        setState(() {
-          _statuses = statuses;
-          _errorMessage = null;
-        });
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _errorMessage = _serviceActionErrorMessage(error));
-        widget.onSessionChanged();
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isBusy = false);
-      }
-    }
-  }
-
-  Future<void> _loadSelectedStatus() async {
-    final area = _selectedArea;
-    if (_isBusy || area == null) {
-      return;
-    }
-    await _loadStatusFor(area.area.id);
-  }
-
-  Widget _resultContent() {
-    final statuses = _statuses;
-    if (statuses == null) {
-      return const SizedBox.shrink();
-    }
-    if (statuses.records.isEmpty) {
-      return const ServiceActionEmptyView(
-        title: '当前没有插座状态记录',
-        message: '图书馆服务已确认该区域暂时没有插座记录',
-      );
-    }
-    final available = statuses.records
-        .where((record) => record.status == LibrarySocketState.available)
-        .length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _WorkspaceMetricStrip(
-          items: [
-            _WorkspaceMetricData(
-              label: '检测插座',
-              value: '${statuses.records.length}',
-              icon: Icons.power_outlined,
-            ),
-            _WorkspaceMetricData(
-              label: '当前可用',
-              value: '$available',
-              icon: Icons.power_rounded,
-              accent: ThyouThemeExtension.of(context).success,
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Expanded(
-          child: ListView.separated(
-            itemCount: statuses.records.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 9),
-            itemBuilder: (_, index) {
-              final record = statuses.records[index];
-              final state = _librarySocketStateLabel(record.status);
-              final isAvailable = record.status == LibrarySocketState.available;
-              return _WorkspaceRecordCard(
-                icon: Icons.power_outlined,
-                title: '座位 ${record.seatId}',
-                subtitle: '插座状态',
-                trailing: state,
-                trailingColor: isAvailable
-                    ? ThyouThemeExtension.of(context).success
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-                badge: _WorkspaceStatusPill(
-                  label: state,
-                  positive: isAvailable,
-                  warning: record.status == LibrarySocketState.unknown,
-                  icon: isAvailable
-                      ? Icons.check_circle_outline
-                      : record.status == LibrarySocketState.unknown
-                      ? Icons.help_outline
-                      : Icons.power_off_outlined,
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final choices = _choices;
-    final selectedArea = _selectedArea;
-    final areaResult = _areaResult;
-    final body = !_areaResponseReceived && _errorMessage == null
-        ? const ServiceActionLoadingView(message: '正在读取图书馆区域…')
-        : !_areaResponseReceived
-        ? ServiceActionErrorView(
-            message: _errorMessage ?? '图书馆区域未确认，请重试',
-            sessionExpired: isServiceSessionProblem(_errorMessage ?? ''),
-            onRetry: _initialize,
-          )
-        : choices.isEmpty
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (areaResult != null)
-                _WorkspaceProvenanceNotice(
-                  source: areaResult.source,
-                  status: areaResult.status,
-                  prefix: '区域目录',
-                  generatedAt: areaResult.generatedAt,
-                  error: areaResult.error,
-                ),
-              const Expanded(
-                child: ServiceActionEmptyView(
-                  title: '当前没有可查询区域',
-                  message: '当前没有可查询的区域',
-                ),
-              ),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (areaResult != null)
-                _WorkspaceProvenanceNotice(
-                  source: areaResult.source,
-                  status: areaResult.status,
-                  prefix: '区域目录',
-                  generatedAt: areaResult.generatedAt,
-                  error: areaResult.error,
-                ),
-              DropdownButtonFormField<_LibraryAreaChoice>(
-                isExpanded: true,
-                initialValue: selectedArea,
-                decoration: const InputDecoration(labelText: '图书馆区域'),
-                items: [
-                  for (final choice in choices)
-                    DropdownMenuItem<_LibraryAreaChoice>(
-                      value: choice,
-                      child: Text(choice.label),
-                    ),
-                ],
-                onChanged: _isBusy
-                    ? null
-                    : (value) {
-                        if (value == null) {
-                          return;
-                        }
-                        setState(() {
-                          _selectedArea = value;
-                          _statuses = null;
-                          _errorMessage = null;
-                        });
-                        unawaited(_loadSelectedStatus());
-                      },
-              ),
-              const SizedBox(height: 12),
-              if (_errorMessage case final message?) ...[
-                Text(
-                  message,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _isBusy ? null : _loadSelectedStatus,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('重试当前请求'),
-                ),
-              ] else if (_statuses == null && _isBusy)
-                const Expanded(child: ServiceActionLoadingView())
-              else if (_statuses == null)
-                const Expanded(
-                  child: ServiceActionLoadingView(message: '正在读取插座状态'),
-                )
-              else ...[
-                Text('已确认 ${_statuses!.records.length} 条插座状态记录'),
-                const SizedBox(height: 4),
-                Expanded(child: _resultContent()),
-              ],
-            ],
-          );
-
-    return ServiceFeatureFrame(
-      title: const Text('图书馆插座状态'),
-      content: SizedBox(width: 560, height: 460, child: body),
-      actions: [
-        if (isServiceSessionProblem(_errorMessage ?? ''))
-          TextButton(
-            onPressed: _isBusy
-                ? null
-                : () {
-                    recoverServiceSession(context, widget.onSessionExpired);
-                  },
-            child: const Text('重试连接'),
-          ),
-        if (_areaResponseReceived && choices.isNotEmpty)
-          TextButton(
-            onPressed: _isBusy ? null : _loadSelectedStatus,
-            child: const Text('刷新'),
-          ),
-        const ServiceCloseButton(),
-      ],
-    );
-  }
-}
-
-String _librarySocketStateLabel(LibrarySocketState state) {
-  return switch (state) {
-    LibrarySocketState.available => '可用',
-    LibrarySocketState.unavailable => '不可用',
-    LibrarySocketState.unknown => '未知（服务返回）',
-  };
 }
 
 enum _InfoNewsView { news, favorites, subscriptions, subscriptionFeed }
@@ -4129,11 +3828,10 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                   ],
                   if (page?.source == 'cache') ...[
                     const SizedBox(height: 10),
-                    Text(
-                      page?.status == 'stale'
-                          ? '公告列表：已验证缓存（实时服务暂时不可用）'
-                          : '公告列表：缓存数据',
+                    ServiceReadMetadata(
                       key: const ValueKey<String>('info-news-cache-provenance'),
+                      label: '公告列表：上次读取的内容',
+                      error: page?.status == 'stale' ? '暂未更新' : null,
                     ),
                   ],
                   if (errorMessage case final message?) ...[
@@ -4368,15 +4066,7 @@ String _dateText(DateTime value) {
 }
 
 String _formatCents(Object value) {
-  final cents = BigInt.tryParse(value.toString());
-  if (cents == null) {
-    return value.toString();
-  }
-  final negative = cents.isNegative;
-  final absolute = cents.abs();
-  final yuan = absolute ~/ BigInt.from(100);
-  final remainder = (absolute % BigInt.from(100)).toString().padLeft(2, '0');
-  return '${negative ? '-' : ''}¥$yuan.$remainder';
+  return formatCents(value);
 }
 
 class _LibraryAreaChoice {

@@ -1,10 +1,29 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../../../core/widgets/thyou_activity_indicator.dart';
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
 import '../../../data/runtime_lifecycle.dart';
+import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
+import '../../services/service_models.dart';
+
+/// A preview uses only the read capability advertised for this service.
+bool serviceSupportsGlance(ServiceItem service) =>
+    service.canRead &&
+    service.capabilities.contains(
+      const {
+        'learn': 'read_courses',
+        'registrar': 'read_grades',
+        'campus_card': 'read_card_balance',
+        'electricity': 'read_electricity_remainder',
+        'library': 'read_library_areas',
+        'classroom': 'read_classroom_availability',
+        'info': 'read_announcements',
+        'usereg': 'read_network_balance',
+        'tunet': 'read_network_status',
+      }[service.id],
+    );
 
 class ServiceGlancePreview extends StatefulWidget {
   const ServiceGlancePreview({
@@ -12,16 +31,20 @@ class ServiceGlancePreview extends StatefulWidget {
     required this.serviceId,
     required this.load,
     required this.enabled,
+    this.accent,
     this.autoRefresh = true,
     this.refreshKey,
     this.refreshInterval = const Duration(minutes: 15),
+    this.disabledMessage = '点开查看概况',
   });
   final String serviceId;
   final Future<ServiceGlanceData> Function(String) load;
   final bool enabled;
+  final Color? accent;
   final bool autoRefresh;
   final Object? refreshKey;
   final Duration refreshInterval;
+  final String disabledMessage;
   @override
   State<ServiceGlancePreview> createState() => _ServiceGlancePreviewState();
 }
@@ -31,6 +54,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   ServiceGlanceData? _value;
   bool _loading = false;
   bool _failed = false;
+  String? _errorMessage;
   bool _needsLoad = true;
   bool _scheduled = false;
   bool _foreground = true;
@@ -82,11 +106,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _needsLoad = true;
       _nextRefresh = null;
     } else if (oldWidget.refreshKey != widget.refreshKey &&
-        !_failed &&
-        _value != null) {
+        (_failed || _value != null)) {
       // A new completed overview refresh asks for one independent, cache-aware
-      // summary read. Ordinary widget rebuilds do not cause another request.
+      // summary read. It also gives an initial failure another chance without
+      // retrying on ordinary rebuilds or lifecycle notifications.
       _needsLoad = true;
+      _failed = false;
     }
     _visibilityChanged();
   }
@@ -188,8 +213,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           _failed = !cancelled;
         });
       }
-    } on Object {
-      if (mounted && generation == _generation) setState(() => _failed = true);
+    } on Object catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _failed = true;
+          _errorMessage = runtimeErrorMessage(error);
+        });
+      }
     } finally {
       scope.dispose();
       if (identical(_readScope, scope)) _readScope = null;
@@ -216,37 +246,123 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   @override
   Widget build(BuildContext context) {
     final value = _value;
-    final date = value == null ? null : DateTime.tryParse(value.generatedAt);
+    final date = value == null ? null : parseCampusInstant(value.generatedAt);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = widget.accent ?? scheme.primary;
+    final sourceLabel = switch (value?.source) {
+      null => null,
+      'cache' => '本地缓存',
+      'live' => '在线数据',
+      _ => '来源待确认',
+    };
+    final statusLabel = switch (value?.status) {
+      'stale' => ' · 可能已变化',
+      'partial' => ' · 部分数据',
+      _ => '',
+    };
+    final provenance = value == null || sourceLabel == null
+        ? null
+        : '$sourceLabel$statusLabel';
+    final metadata = [
+      ?provenance,
+      if (date != null)
+        '${DateFormat('M/d HH:mm').format(campusWallTime(date))} 更新',
+      if (_failed) '更新失败${value == null ? '' : '，当前显示上次结果'}',
+    ].join(' · ');
+    if (value == null && !_loading && !_failed) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(
+          widget.enabled ? '正在读取概况…' : widget.disabledMessage,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (value != null) ...[
-            Text(value.headline, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(value.detail, maxLines: 2, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 4),
-            Text(
-              '${value.source == 'cache' ? '缓存' : '在线'}'
-              '${value.status == 'stale' ? ' · 可能已变化' : ''}'
-              '${date == null ? '' : ' · ${DateFormat('M/d HH:mm').format(campusWallTime(date))} 北京时间'}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-          if (_loading || (value == null && !_failed && widget.enabled))
-            const ThyouActivityIndicator(label: '正在读取服务摘要'),
-          if (_failed)
             Row(
               children: [
                 Expanded(
-                  child: Text(value == null ? '摘要暂不可用' : '更新未完成，保留上次结果'),
+                  child: Text(
+                    value.headline,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    ),
+                  ),
                 ),
-                TextButton(
-                  onPressed: !_visible || _loading
-                      ? null
-                      : () => _load(interactive: true),
-                  child: const Text('重试'),
+                if (metadata.isNotEmpty)
+                  Tooltip(
+                    message: metadata,
+                    triggerMode: TooltipTriggerMode.tap,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        _failed || value.status == 'partial'
+                            ? Icons.error_outline
+                            : value.source == 'cache'
+                            ? Icons.history
+                            : Icons.info_outline,
+                        size: 14,
+                        color: _failed ? scheme.error : accent,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (value.detail.trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                value.detail,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ],
+          if (_loading && value == null)
+            const Row(
+              children: [
+                SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(strokeWidth: 1.5),
+                ),
+                SizedBox(width: 8),
+                Text('读取中…'),
+              ],
+            ),
+          if (_failed && value == null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _errorMessage?.contains('登录') == true ||
+                            _errorMessage?.contains('会话') == true
+                        ? '登录后查看'
+                        : widget.serviceId == 'tunet'
+                        ? '无法确认本机网络'
+                        : '概况读取失败',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                Tooltip(
+                  message: _errorMessage ?? '概况读取失败',
+                  child: IconButton(
+                    tooltip: '重试',
+                    onPressed: !_visible || _loading
+                        ? null
+                        : () => _load(interactive: true),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ),
               ],
             ),

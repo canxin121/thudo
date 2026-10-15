@@ -6,7 +6,66 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `pending_dto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+/// One course result looked up by course number.
+///
+/// The course number the caller supplied and the account's own student id are
+/// deliberately absent: the first is the caller's own argument, and the second
+/// is derived inside Rust and never leaves a request body.
+class ThosCourseScoreDto {
+  /// The course's own name.
+  final String name;
+
+  /// The credit value the service printed, when it printed one.
+  final double? credit;
+
+  /// The grade as the service rendered it, empty when it printed none.
+  final String grade;
+
+  /// True when the service reported no result at all for this course.
+  ///
+  /// This is the service's own answer about this account and course, so the
+  /// caller can tell it from a response that failed to parse.
+  final bool empty;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const ThosCourseScoreDto({
+    required this.name,
+    this.credit,
+    required this.grade,
+    required this.empty,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      credit.hashCode ^
+      grade.hashCode ^
+      empty.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ThosCourseScoreDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          credit == other.credit &&
+          grade == other.grade &&
+          empty == other.empty &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
 
 class ThosPendingDto {
   final List<ThosTaskDto> items;

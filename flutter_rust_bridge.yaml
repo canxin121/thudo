@@ -1,3 +1,6 @@
 rust_input: crate::api
-rust_root: .local/tsinghua-kit-source/rust/
+rust_root: ../TsinghuaKit/rust/crates/tsinghua-kit-app-bridge
+dart_root: .
 dart_output: lib/src/rust
+add_mod_to_lib: false
+build_runner: false

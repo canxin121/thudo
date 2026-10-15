@@ -1,90 +1,75 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/core.dart';
 import 'package:thyou/data/campus_clock.dart';
 import 'package:thyou/data/experience_preferences.dart';
 import 'package:thyou/data/service_catalog_repository.dart';
 import 'package:thyou/features/overview/overview_data.dart';
 import 'package:thyou/features/overview/overview_page.dart';
 import 'package:thyou/features/services/service_models.dart';
+import 'package:thyou/features/services/widgets/service_card.dart';
+
+import '../support/inspection_rendering.dart';
 
 /// Synthetic, account-free rendering. Screenshots stay in ignored local output;
 /// no system font file or real account data is copied into the repository.
 class RenderCatalog extends ServiceCatalogRepository {
   RenderCatalog() : super(loadBridgeCatalog: () async => null);
-  @override
-  Future<List<ServiceItem>> load() async => const [
-    ServiceItem(
-      id: 'learn',
-      title: '网络学堂',
-      category: ServiceCategory.academics,
-      icon: ServiceIcon.grade,
-      status: ServiceStatus.available,
-      capabilities: ['read_courses'],
-    ),
-    ServiceItem(
-      id: 'campus_card',
-      title: '校园卡',
-      category: ServiceCategory.life,
-      icon: ServiceIcon.campusCard,
-      status: ServiceStatus.available,
-      capabilities: ['read_card_balance'],
-    ),
-    ServiceItem(
-      id: 'electricity',
-      title: '宿舍电费',
-      category: ServiceCategory.life,
-      icon: ServiceIcon.generic,
-      status: ServiceStatus.available,
-      capabilities: ['read_electricity_remainder'],
-    ),
-  ];
-}
+  int loads = 0;
 
-Future<void> capture(WidgetTester tester, GlobalKey key, String name) async {
-  await tester.runAsync(() async {
-    final boundary =
-        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final image = await boundary.toImage(pixelRatio: 1);
-    try {
-      final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-      final file = File('.local/experience-regression/screenshots/$name.png');
-      await file.parent.create(recursive: true);
-      await file.writeAsBytes(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      );
-    } finally {
-      image.dispose();
-    }
-  });
+  @override
+  Future<List<ServiceItem>> load() async {
+    loads++;
+    return const [
+      ServiceItem(
+        id: 'learn',
+        title: '网络学堂',
+        category: ServiceCategory.academics,
+        icon: ServiceIcon.grade,
+        status: ServiceStatus.available,
+        capabilities: ['read_courses'],
+      ),
+      ServiceItem(
+        id: 'campus_card',
+        title: '校园卡',
+        category: ServiceCategory.life,
+        icon: ServiceIcon.campusCard,
+        status: ServiceStatus.available,
+        capabilities: ['read_card_balance'],
+      ),
+      ServiceItem(
+        id: 'registrar',
+        title: '教务系统',
+        category: ServiceCategory.administration,
+        icon: ServiceIcon.grade,
+        status: ServiceStatus.available,
+        capabilities: ['read_grades'],
+      ),
+      ServiceItem(
+        id: 'electricity',
+        title: '宿舍电费',
+        category: ServiceCategory.life,
+        icon: ServiceIcon.generic,
+        status: ServiceStatus.available,
+        capabilities: ['read_electricity_remainder'],
+      ),
+    ];
+  }
 }
 
 void main() {
   testWidgets(
     'experience synthetic dashboard renders desktop and mobile with loaded service summaries',
     (tester) async {
-      var loadedFont = false;
-      await tester.runAsync(() async {
-        for (final path in [
-          '/System/Library/Fonts/PingFang.ttc',
-          '/System/Library/Fonts/Supplemental/Songti.ttc',
-          '/System/Library/Fonts/STHeiti Light.ttc',
-        ]) {
-          final file = File(path);
-          if (!await file.exists()) continue;
-          await ui.loadFontFromList(
-            await file.readAsBytes(),
-            fontFamily: 'ExperienceInspection',
-          );
-          loadedFont = true;
-          break;
-        }
-      });
+      expect(const DashboardPreferences().pinnedServices, [
+        'learn',
+        'registrar',
+        'electricity',
+        'campus_card',
+        'info',
+        'library',
+      ]);
+      final loadedFont = await loadInspectionFonts(tester);
       final now = DateTime.now();
       final overview = OverviewData(
         source: OverviewSource.live,
@@ -123,23 +108,17 @@ void main() {
       );
       final catalog = RenderCatalog();
       final key = GlobalKey();
-      final theme = ThyouTheme.light();
-      final adaptedTheme = loadedFont
-          ? theme.copyWith(
-              textTheme: theme.textTheme.apply(
-                fontFamily: 'ExperienceInspection',
-              ),
-            )
-          : theme;
       Future<ServiceGlanceData> preview(String id) async => ServiceGlanceData(
         headline: switch (id) {
           'learn' => '4 门课程',
           'campus_card' => '¥36.80',
-          _ => '52.6',
+          'registrar' => '2 门课程成绩',
+          _ => '¥52.60',
         },
         detail: switch (id) {
           'learn' => '线性代数 · 程序设计',
           'campus_card' => '校园卡余额',
+          'registrar' => '本科 · 平均绩点 3.50',
           _ => '宿舍电费余额',
         },
         source: 'cache',
@@ -153,16 +132,15 @@ void main() {
         RepaintBoundary(
           key: key,
           child: MaterialApp(
-            theme: adaptedTheme,
+            debugShowCheckedModeBanner: false,
+            theme: inspectionMaterialTheme(loadedFont),
             home: FTheme(
-              data: FTheme.neutral.light.desktop,
+              data: inspectionForuiTheme(loadedFont),
               platform: .macOS,
               child: OverviewPage(
                 data: overview,
                 serviceCatalogRepository: catalog,
-                preferences: const DashboardPreferences(
-                  pinnedServices: ['learn', 'campus_card', 'electricity'],
-                ),
+                preferences: const DashboardPreferences(),
                 onLoadServiceGlance: preview,
                 onSavePreferences: (_) async {},
                 onRetry: () {},
@@ -176,18 +154,41 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('¥36.80'), findsOneWidget);
       expect(find.text('4 门课程'), findsOneWidget);
-      expect(find.text('52.6'), findsOneWidget);
+      expect(find.text('2 门课程成绩'), findsOneWidget);
+      expect(find.text('¥52.60'), findsOneWidget);
+      final serviceCards = find.byType(ServiceCard);
+      expect(serviceCards, findsNWidgets(4));
+      final firstCard = tester.getRect(serviceCards.at(0));
+      final secondCard = tester.getRect(serviceCards.at(1));
+      final thirdCard = tester.getRect(serviceCards.at(2));
+      expect(firstCard.top, secondCard.top);
+      expect(secondCard.top, thirdCard.top);
+      expect(firstCard.left, lessThan(secondCard.left));
+      expect(secondCard.left, lessThan(thirdCard.left));
       expect(tester.takeException(), isNull);
-      await capture(tester, key, 'overview-desktop');
+      await captureInspection(tester, key, 'overview-desktop');
 
       await tester.binding.setSurfaceSize(const Size(390, 844));
       await tester.pump(const Duration(milliseconds: 500));
       expect(tester.takeException(), isNull);
-      await capture(tester, key, 'overview-mobile');
+      await captureInspection(tester, key, 'overview-mobile');
       await tester.ensureVisible(find.text('¥36.80'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await capture(tester, key, 'overview-mobile-services');
+      await captureInspection(tester, key, 'overview-mobile-services');
+
+      expect(catalog.loads, 1);
+      await tester.tap(find.text('服务').last);
+      await tester.pumpAndSettle();
+      expect(find.text('校园服务'), findsOneWidget);
+      expect(find.byType(ServiceCard), findsNWidgets(4));
+      expect(find.text('¥36.80'), findsOneWidget);
+      expect(find.text('4 门课程'), findsOneWidget);
+      expect(find.text('2 门课程成绩'), findsOneWidget);
+      expect(find.text('¥52.60'), findsOneWidget);
+      expect(catalog.loads, 1);
+      expect(tester.takeException(), isNull);
+      await captureInspection(tester, key, 'catalog-mobile');
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -6,9 +6,37 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `validate`
+// These functions are ignored because they are not marked as `pub`: `valid_optional_text`, `validate`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ExperiencePreferencesPayload`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
+
+class DormitoryLocationPreferenceDto {
+  final String? campus;
+  final String? building;
+  final String? floor;
+  final String? room;
+
+  const DormitoryLocationPreferenceDto({
+    this.campus,
+    this.building,
+    this.floor,
+    this.room,
+  });
+
+  @override
+  int get hashCode =>
+      campus.hashCode ^ building.hashCode ^ floor.hashCode ^ room.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DormitoryLocationPreferenceDto &&
+          runtimeType == other.runtimeType &&
+          campus == other.campus &&
+          building == other.building &&
+          floor == other.floor &&
+          room == other.room;
+}
 
 class ExperiencePreferencesDto {
   final bool compact;
@@ -18,6 +46,14 @@ class ExperiencePreferencesDto {
   final List<String> hiddenSections;
   final List<String> pinnedServices;
 
+  /// The user's dormitory address details. These values are presentation
+  /// preferences scoped to the authenticated account, not service records.
+  final DormitoryLocationPreferenceDto? dormitory;
+
+  /// A provider-bound default laundry building. A building ID is only
+  /// meaningful within the provider that issued it.
+  final LaundryBuildingPreferenceDto? laundryBuilding;
+
   const ExperiencePreferencesDto({
     required this.compact,
     required this.autoRefresh,
@@ -25,6 +61,8 @@ class ExperiencePreferencesDto {
     required this.sectionOrder,
     required this.hiddenSections,
     required this.pinnedServices,
+    this.dormitory,
+    this.laundryBuilding,
   });
 
   static Future<ExperiencePreferencesDto> default_() =>
@@ -37,7 +75,9 @@ class ExperiencePreferencesDto {
       preload.hashCode ^
       sectionOrder.hashCode ^
       hiddenSections.hashCode ^
-      pinnedServices.hashCode;
+      pinnedServices.hashCode ^
+      dormitory.hashCode ^
+      laundryBuilding.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -49,5 +89,63 @@ class ExperiencePreferencesDto {
           preload == other.preload &&
           sectionOrder == other.sectionOrder &&
           hiddenSections == other.hiddenSections &&
-          pinnedServices == other.pinnedServices;
+          pinnedServices == other.pinnedServices &&
+          dormitory == other.dormitory &&
+          laundryBuilding == other.laundryBuilding;
+}
+
+class LaundryBuildingPreferenceDto {
+  final String provider;
+  final String buildingId;
+
+  const LaundryBuildingPreferenceDto({
+    required this.provider,
+    required this.buildingId,
+  });
+
+  @override
+  int get hashCode => provider.hashCode ^ buildingId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LaundryBuildingPreferenceDto &&
+          runtimeType == other.runtimeType &&
+          provider == other.provider &&
+          buildingId == other.buildingId;
+}
+
+class ServiceGlanceDto {
+  final String headline;
+  final String detail;
+  final String source;
+  final String status;
+  final String generatedAt;
+
+  const ServiceGlanceDto({
+    required this.headline,
+    required this.detail,
+    required this.source,
+    required this.status,
+    required this.generatedAt,
+  });
+
+  @override
+  int get hashCode =>
+      headline.hashCode ^
+      detail.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      generatedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServiceGlanceDto &&
+          runtimeType == other.runtimeType &&
+          headline == other.headline &&
+          detail == other.detail &&
+          source == other.source &&
+          status == other.status &&
+          generatedAt == other.generatedAt;
 }

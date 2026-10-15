@@ -12,9 +12,11 @@ class DashboardPreferences {
     this.hiddenSections = const [],
     this.pinnedServices = const [
       'learn',
-      'library',
-      'campus_card',
+      'registrar',
       'electricity',
+      'campus_card',
+      'info',
+      'library',
     ],
   });
   final bool compact;

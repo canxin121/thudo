@@ -124,23 +124,12 @@ class ServiceLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = serviceGridColumnCount(constraints.maxWidth);
-        final gap = serviceCardGridGap;
-        final itemWidth =
-            (constraints.maxWidth - gap * (columns - 1)) / columns;
-        final count = itemCount < 1 ? 1 : itemCount;
-
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (var index = 0; index < count; index++)
-              SizedBox(width: itemWidth, child: const ServiceCardSkeleton()),
-          ],
-        );
-      },
+    return ThyouCardGrid(
+      gap: serviceCardGridGap,
+      children: [
+        for (var index = 0; index < (itemCount < 1 ? 1 : itemCount); index++)
+          const ServiceCardSkeleton(),
+      ],
     );
   }
 }

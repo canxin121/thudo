@@ -167,6 +167,17 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   @override
   Widget build(BuildContext context) => ServiceFeatureFrame(
     title: const Text('网络学堂 · 课程作业'),
+    actions: [
+      if (_selected == null &&
+          !_listLoading &&
+          _listError == null &&
+          _list != null)
+        TextButton.icon(
+          onPressed: _loadList,
+          icon: const Icon(Icons.refresh),
+          label: const Text('刷新作业'),
+        ),
+    ],
     content: SizedBox(
       width: 760,
       height: 620,
@@ -233,14 +244,6 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                     );
                   },
                 ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: _loadList,
-            icon: const Icon(Icons.refresh),
-            label: const Text('刷新作业'),
-          ),
         ),
       ],
     );

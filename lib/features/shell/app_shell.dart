@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/service_catalog_repository.dart';
 import '../../data/experience_preferences.dart';
+import '../../data/residence_preferences.dart';
 import '../overview/overview_data.dart';
 import '../overview/overview_page.dart';
 import '../services/service_models.dart';
@@ -13,6 +14,7 @@ class ThyouAppShell extends StatelessWidget {
     required this.overview,
     required this.onRetry,
     this.accountLabel,
+    this.accountManagement,
     this.cacheOnly = false,
     this.recoveryNotice,
     this.serviceCatalogRepository,
@@ -28,15 +30,20 @@ class ThyouAppShell extends StatelessWidget {
     this.preferencesReady = true,
     this.preferencesError,
     this.onSavePreferences,
+    this.residencePreferences = const ResidencePreferences(),
+    this.residencePreferencesReady = true,
+    this.residencePreferencesError,
     this.onAutomaticRefresh,
     this.onPrefetch,
     this.onCancelPrefetch,
     this.onLoadServiceGlance,
+    this.onOpenLaundry,
   });
 
   final AsyncValue<OverviewData> overview;
   final VoidCallback onRetry;
   final String? accountLabel;
+  final Widget? accountManagement;
 
   /// True when the primary Identity proof is expired.  The shell may still
   /// render Rust-validated cache results, but it must not imply that live
@@ -59,10 +66,14 @@ class ThyouAppShell extends StatelessWidget {
   final bool preferencesReady;
   final String? preferencesError;
   final Future<void> Function(DashboardPreferences)? onSavePreferences;
+  final ResidencePreferences residencePreferences;
+  final bool residencePreferencesReady;
+  final String? residencePreferencesError;
   final VoidCallback? onAutomaticRefresh;
   final Future<void> Function()? onPrefetch;
   final VoidCallback? onCancelPrefetch;
   final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
+  final VoidCallback? onOpenLaundry;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +97,7 @@ class ThyouAppShell extends StatelessWidget {
           : null,
       onRetry: onRetry,
       accountLabel: accountLabel,
+      accountManagement: accountManagement,
       cacheOnly: cacheOnly,
       recoveryNotice: recoveryNotice,
       serviceCatalogRepository: serviceCatalogRepository,
@@ -101,10 +113,14 @@ class ThyouAppShell extends StatelessWidget {
       preferencesReady: preferencesReady,
       preferencesError: preferencesError,
       onSavePreferences: onSavePreferences,
+      residencePreferences: residencePreferences,
+      residencePreferencesReady: residencePreferencesReady,
+      residencePreferencesError: residencePreferencesError,
       onAutomaticRefresh: onAutomaticRefresh,
       onPrefetch: onPrefetch,
       onCancelPrefetch: onCancelPrefetch,
       onLoadServiceGlance: onLoadServiceGlance,
+      onOpenLaundry: onOpenLaundry,
     );
   }
 }

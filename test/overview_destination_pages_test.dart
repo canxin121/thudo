@@ -23,7 +23,9 @@ void main() {
     await tester.tap(find.text('设置').last);
     await tester.pumpAndSettle();
     expect(find.text('数据状态'), findsOneWidget);
-    expect(find.text('实时'), findsOneWidget);
+    // Data freshness must not masquerade as an account login badge.
+    expect(find.text('实时'), findsNothing);
+    expect(find.text('可用'), findsOneWidget);
   });
 
   testWidgets('keeps destination errors assigned to their own sections', (

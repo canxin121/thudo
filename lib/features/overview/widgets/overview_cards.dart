@@ -1,3 +1,4 @@
+import 'package:thyou/core/widgets/thyou_responsive.dart';
 import 'package:flutter/material.dart';
 import '../../../data/experience_preferences.dart';
 import 'service_glance_preview.dart';
@@ -41,7 +42,7 @@ class TodayCoursesCard extends StatelessWidget {
     );
 
     return ThyouSurface(
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 12),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -50,12 +51,17 @@ class TodayCoursesCard extends StatelessWidget {
             actionLabel: '查看课表',
             onAction: onViewAll,
           ),
-          if (status != null)
+          if (status == OverviewSectionStatus.empty)
+            OverviewInlineEmptyState(
+              icon: Icons.event_available_outlined,
+              message: recordDate == null ? '今天没有课程' : '该日没有课程',
+            )
+          else if (status != null)
             OverviewSectionStateView(
               status: status,
               emptyIcon: Icons.event_available_outlined,
               emptyTitle: recordDate == null ? '今天没有课程' : '该日没有课程',
-              emptyMessage: '留一点时间给自己',
+              emptyMessage: '',
               errorMessage: effectiveError ?? '请稍后再试',
               onRetry: onRetry,
             )
@@ -81,76 +87,39 @@ class _CourseTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.only(top: 21, bottom: isLast ? 10 : 0),
-      child: Row(
+      padding: EdgeInsets.only(top: 12, bottom: isLast ? 2 : 10),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 62,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  course.startTime,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  course.endTime,
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              ],
+          Text(
+            '${course.startTime}–${course.endTime}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(color: course.accent),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            course.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall,
+          ),
+          if (course.location.trim().isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              course.location,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
             ),
-          ),
-          Container(
-            width: 3,
-            height: 56,
-            margin: const EdgeInsets.only(right: 14),
-            decoration: BoxDecoration(
-              color: course.accent,
-              borderRadius: BorderRadius.circular(99),
+          ],
+          if (course.isCurrent)
+            Text(
+              '进行中',
+              style: theme.textTheme.labelSmall?.copyWith(color: course.accent),
             ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  course.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 7),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 15,
-                      color: ThyouColors.muted,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        course.location,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          ThyouStatusPill(
-            label: course.isCurrent ? '进行中' : '已安排',
-            backgroundColor: course.accent.withValues(alpha: 0.11),
-            foregroundColor: course.accent,
-            icon: course.isCurrent ? Icons.circle : null,
-          ),
         ],
       ),
     );
@@ -191,7 +160,7 @@ class TodoCard extends StatelessWidget {
     );
 
     return ThyouSurface(
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 12),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -200,12 +169,17 @@ class TodoCard extends StatelessWidget {
             actionLabel: '全部',
             onAction: onViewAll,
           ),
-          if (status != null)
+          if (status == OverviewSectionStatus.empty)
+            const OverviewInlineEmptyState(
+              icon: Icons.check_circle_outline,
+              message: '今天没有待办',
+            )
+          else if (status != null)
             OverviewSectionStateView(
               status: status,
               emptyIcon: Icons.check_circle_outline,
               emptyTitle: '今天没有待办',
-              emptyMessage: '安排得很从容',
+              emptyMessage: '',
               errorMessage: effectiveError ?? '请稍后再试',
               onRetry: onRetry,
             )
@@ -245,9 +219,11 @@ class _TodoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final titleStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
-      color: completed ? ThyouColors.faint : ThyouColors.ink,
+      color: completed
+          ? ThyouColors.of(context).faint
+          : ThyouColors.of(context).ink,
       decoration: completed ? TextDecoration.lineThrough : null,
-      decorationColor: ThyouColors.faint,
+      decorationColor: ThyouColors.of(context).faint,
     );
 
     return Padding(
@@ -263,13 +239,16 @@ class _TodoTile extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(6),
             ),
-            side: const BorderSide(color: ThyouColors.borderStrong, width: 1.5),
+            side: BorderSide(
+              color: ThyouColors.of(context).borderStrong,
+              width: 1.5,
+            ),
             fillColor: WidgetStateProperty.resolveWith((states) {
               return states.contains(WidgetState.selected)
-                  ? ThyouColors.primary
+                  ? ThyouColors.of(context).primary
                   : Colors.transparent;
             }),
-            checkColor: Colors.white,
+            checkColor: Theme.of(context).colorScheme.onPrimary,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -286,7 +265,9 @@ class _TodoTile extends StatelessWidget {
                 Text(
                   item.dueLabel,
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: completed ? ThyouColors.faint : ThyouColors.muted,
+                    color: completed
+                        ? ThyouColors.of(context).faint
+                        : ThyouColors.of(context).muted,
                   ),
                 ),
               ],
@@ -308,8 +289,15 @@ class CampusServicesSection extends StatelessWidget {
     this.onCatalogServiceTap,
     this.onViewAll,
     this.previewLoader,
+    this.pinnedServiceIds = const [],
+    this.showLaundry = true,
+    this.hasLaundryLocation = false,
+    this.laundryLocationKey,
+    this.onLaundryTap,
+    this.laundryPreviewEnabled = true,
     this.previewsEnabled = false,
     this.previewsAutoRefresh = true,
+    this.previewDisabledMessage = '服务摘要暂未读取',
     this.previewRefreshKey,
   });
 
@@ -320,8 +308,15 @@ class CampusServicesSection extends StatelessWidget {
   final ValueChanged<ServiceItem>? onCatalogServiceTap;
   final VoidCallback? onViewAll;
   final Future<ServiceGlanceData> Function(String)? previewLoader;
+  final List<String> pinnedServiceIds;
+  final bool showLaundry;
+  final bool hasLaundryLocation;
+  final Object? laundryLocationKey;
+  final VoidCallback? onLaundryTap;
+  final bool laundryPreviewEnabled;
   final bool previewsEnabled;
   final bool previewsAutoRefresh;
+  final String previewDisabledMessage;
   final Object? previewRefreshKey;
 
   @override
@@ -330,15 +325,26 @@ class CampusServicesSection extends StatelessWidget {
     final effectiveError =
         errorMessage ??
         (catalog == null
-            ? '服务目录未配置，无法确认可用能力'
+            ? '校园服务暂时无法加载'
             : catalog.isEmpty
-            ? '服务目录未返回已确认的服务能力，请刷新后重试'
+            ? '暂无可用服务'
             : null);
     final status = resolveOverviewSectionStatus(
       isLoading: isLoading,
       isEmpty: catalog?.isEmpty ?? true,
       errorMessage: effectiveError,
     );
+    final includeLaundry =
+        showLaundry &&
+        onLaundryTap != null &&
+        pinnedServiceIds.contains('laundry');
+    final serviceById = {
+      for (final service in catalog ?? const <ServiceItem>[])
+        service.id: service,
+    };
+    final order = pinnedServiceIds.isEmpty
+        ? (catalog ?? const <ServiceItem>[]).map((item) => item.id).toList()
+        : [...pinnedServiceIds];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,7 +355,7 @@ class CampusServicesSection extends StatelessWidget {
           onAction: onViewAll,
         ),
         const SizedBox(height: 14),
-        if (status != null)
+        if (status != null && !includeLaundry)
           ThyouSurface(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: OverviewSectionStateView(
@@ -362,59 +368,82 @@ class CampusServicesSection extends StatelessWidget {
               compact: false,
               loadingRows: 2,
             ),
-          )
-        else if (catalog != null)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 1040
-                  ? 4
-                  : constraints.maxWidth >= 560
-                  ? 2
-                  : 1;
-              final gap = 14.0;
-              final itemWidth =
-                  (constraints.maxWidth - gap * (columns - 1)) / columns;
-
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  for (final service in catalog)
-                    SizedBox(
-                      width: itemWidth,
-                      child: ServiceCard(
-                        service: service,
-                        compact: true,
-                        preview:
-                            previewLoader != null &&
-                                service.canRead &&
-                                service.capabilities.contains(
-                                  const {
-                                    'learn': 'read_courses',
-                                    'campus_card': 'read_card_balance',
-                                    'electricity': 'read_electricity_remainder',
-                                    'library': 'read_library_areas',
-                                    'classroom': 'read_classroom_availability',
-                                    'info': 'read_announcements',
-                                  }[service.id],
-                                )
-                            ? ServiceGlancePreview(
-                                key: ValueKey('preview-${service.id}'),
-                                serviceId: service.id,
-                                load: previewLoader!,
-                                enabled: previewsEnabled,
-                                autoRefresh: previewsAutoRefresh,
-                                refreshKey: previewRefreshKey,
-                              )
-                            : null,
-                        onTap: onCatalogServiceTap == null
-                            ? null
-                            : () => onCatalogServiceTap!(service),
-                      ),
-                    ),
-                ],
-              );
-            },
+          ),
+        if (status != null && includeLaundry)
+          ThyouSurface(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: OverviewSectionStateView(
+              status: status,
+              emptyIcon: Icons.widgets_outlined,
+              emptyTitle: '校园服务列表暂不可用',
+              emptyMessage: '宿舍洗衣入口仍可直接使用',
+              errorMessage: effectiveError ?? '请稍后再试',
+              onRetry: onRetry,
+              compact: true,
+              loadingRows: 1,
+            ),
+          ),
+        if (catalog != null || includeLaundry)
+          ThyouCardGrid(
+            minColumns: 2,
+            gap: 10,
+            equalHeights: true,
+            children: [
+              for (final id in order)
+                if (id == 'laundry' && includeLaundry)
+                  ServiceCard(
+                    key: const ValueKey('laundry'),
+                    service: laundryServiceItem,
+                    compact: true,
+                    onTap: onLaundryTap,
+                    preview: hasLaundryLocation && previewLoader != null
+                        ? ServiceGlancePreview(
+                            key: ValueKey((
+                              'preview-laundry',
+                              laundryLocationKey,
+                            )),
+                            serviceId: 'laundry',
+                            load: previewLoader!,
+                            enabled: laundryPreviewEnabled,
+                            autoRefresh: previewsAutoRefresh,
+                            disabledMessage: previewDisabledMessage,
+                            refreshKey: previewRefreshKey,
+                            refreshInterval: const Duration(minutes: 3),
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                              hasLaundryLocation ? '点开查看空闲设备' : '选择宿舍楼栋',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                  )
+                else if (serviceById[id] case final service?)
+                  ServiceCard(
+                    key: ValueKey(service.id),
+                    service: service,
+                    compact: true,
+                    preview:
+                        previewLoader != null && serviceSupportsGlance(service)
+                        ? ServiceGlancePreview(
+                            key: ValueKey('preview-${service.id}'),
+                            serviceId: service.id,
+                            load: previewLoader!,
+                            enabled: previewsEnabled,
+                            accent: serviceCategoryAccent(
+                              context,
+                              service.category,
+                            ),
+                            autoRefresh: previewsAutoRefresh,
+                            disabledMessage: previewDisabledMessage,
+                            refreshKey: previewRefreshKey,
+                          )
+                        : null,
+                    onTap: onCatalogServiceTap == null
+                        ? null
+                        : () => onCatalogServiceTap!(service),
+                  ),
+            ],
           ),
       ],
     );

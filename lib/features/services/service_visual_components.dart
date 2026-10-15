@@ -25,79 +25,65 @@ class _WorkspaceMetricStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 760
-            ? items.length.clamp(1, 4)
-            : constraints.maxWidth >= 460
-            ? 2
-            : 1;
-        final gap = 10.0;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final item in items)
-              SizedBox(
-                width: width,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLow,
-                    borderRadius: ThyouRadius.medium,
-                    border: Border.all(color: scheme.outlineVariant),
+    return ThyouCardGrid(
+      minCardWidth: 210,
+      gap: 12,
+      children: [
+        for (final item in items)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: ThyouRadius.medium,
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: (item.accent ?? scheme.primary).withValues(
+                        alpha: 0.12,
+                      ),
+                      borderRadius: ThyouRadius.small,
+                    ),
+                    child: SizedBox.square(
+                      dimension: 34,
+                      child: Icon(
+                        item.icon,
+                        size: 18,
+                        color: item.accent ?? scheme.primary,
+                      ),
+                    ),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
-                    child: Row(
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: (item.accent ?? scheme.primary).withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius: ThyouRadius.small,
-                          ),
-                          child: SizedBox.square(
-                            dimension: 34,
-                            child: Icon(
-                              item.icon,
-                              size: 18,
-                              color: item.accent ?? scheme.primary,
-                            ),
-                          ),
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                item.value,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                            ],
-                          ),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
                   ),
-                ),
+                ],
               ),
-          ],
-        );
-      },
+            ),
+          ),
+      ],
     );
   }
 }
@@ -195,28 +181,17 @@ class _WorkspaceProvenanceNotice extends StatelessWidget {
     // The caller's prefix still names which reader this provenance belongs to;
     // without it a workspace with several readers cannot attribute the line.
     final normalizedPrefix = prefix?.trim() ?? '';
-    final described = normalizedPrefix.isEmpty ? label : '$normalizedPrefix：$label';
+    final described = normalizedPrefix.isEmpty
+        ? label
+        : '$normalizedPrefix：$label';
     final instant = generatedAt == null
         ? null
-        : DateTime.tryParse(generatedAt!);
+        : parseCampusInstant(generatedAt!);
     final observed = instant == null ? null : campusWallTime(instant);
     final stamp = observed == null
         ? ''
         : ' · ${observed.month}/${observed.day} ${observed.hour.toString().padLeft(2, '0')}:${observed.minute.toString().padLeft(2, '0')}';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('$described$stamp', style: Theme.of(context).textTheme.bodySmall),
-          if (error?.trim().isNotEmpty == true)
-            Text(
-              error!.trim(),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-        ],
-      ),
-    );
+    return ServiceReadMetadata(label: '$described$stamp', error: error);
   }
 }
 
@@ -322,7 +297,17 @@ class _WorkspaceTransactionReport extends StatelessWidget {
     final latestBalance = transactions.isEmpty
         ? null
         : _formatCents(transactions.first.postBalanceCents);
-    return Column(
+    final trendPoints = <CampusCardBalanceTrendPoint>[];
+    for (final transaction in transactions) {
+      final balance = BigInt.tryParse(transaction.postBalanceCents.toString());
+      if (balance == null) continue;
+      final point = CampusCardBalanceTrendPoint.fromLedger(
+        occurredAt: transaction.occurredAt,
+        balanceCents: balance,
+      );
+      if (point != null) trendPoints.add(point);
+    }
+    final summary = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (source != null && status != null)
@@ -355,47 +340,52 @@ class _WorkspaceTransactionReport extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 14),
-        Expanded(
-          child: transactions.isEmpty
-              ? const ServiceActionEmptyView(
-                  title: '该日期范围没有交易',
-                  message: '服务已确认这个时间范围没有可显示的流水',
-                )
-              : ListView.separated(
-                  itemCount: transactions.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
-                  itemBuilder: (_, index) {
-                    final item = transactions[index];
-                    final merchant = item.merchantName?.trim();
-                    final title = merchant == null || merchant.isEmpty
-                        ? item.transactionName
-                        : merchant;
-                    final address = item.merchantAddress.trim();
-                    final details = [
-                      item.occurredAt,
-                      if (item.summary.trim().isNotEmpty) item.summary.trim(),
-                      if (address.isNotEmpty) address,
-                    ].join(' · ');
-                    final amount = BigInt.tryParse(item.amountCents.toString());
-                    final color = amount != null && amount.isNegative
-                        ? Theme.of(context).colorScheme.error
-                        : ThyouThemeExtension.of(context).success;
-                    return _WorkspaceRecordCard(
-                      icon: Icons.credit_card_outlined,
-                      title: title,
-                      subtitle: details,
-                      trailing: _formatCents(item.amountCents),
-                      trailingColor: color,
-                      badge: _WorkspaceStatusPill(
-                        label: '余额 ${_formatCents(item.postBalanceCents)}',
-                        icon: Icons.account_balance_wallet_outlined,
-                      ),
-                    );
-                  },
-                ),
-        ),
       ],
+    );
+    final hasTrend = trendPoints.length >= 2;
+    final recordOffset = hasTrend ? 2 : 1;
+    return ListView.separated(
+      itemCount:
+          recordOffset + (transactions.isEmpty ? 1 : transactions.length),
+      separatorBuilder: (_, _) => const SizedBox(height: 14),
+      itemBuilder: (_, index) {
+        if (index == 0) return summary;
+        if (hasTrend && index == 1) {
+          return CampusCardBalanceTrend(points: trendPoints);
+        }
+        if (transactions.isEmpty) {
+          return const ServiceActionEmptyView(
+            title: '该日期范围没有交易',
+            message: '所选日期内没有交易',
+          );
+        }
+        final item = transactions[index - recordOffset];
+        final merchant = item.merchantName?.trim();
+        final title = merchant == null || merchant.isEmpty
+            ? item.transactionName
+            : merchant;
+        final address = item.merchantAddress.trim();
+        final details = [
+          item.occurredAt,
+          if (item.summary.trim().isNotEmpty) item.summary.trim(),
+          if (address.isNotEmpty) address,
+        ].join(' · ');
+        final amount = BigInt.tryParse(item.amountCents.toString());
+        final color = amount != null && amount.isNegative
+            ? Theme.of(context).colorScheme.error
+            : ThyouThemeExtension.of(context).success;
+        return _WorkspaceRecordCard(
+          icon: Icons.credit_card_outlined,
+          title: title,
+          subtitle: details,
+          trailing: _formatCents(item.amountCents),
+          trailingColor: color,
+          badge: _WorkspaceStatusPill(
+            label: '余额 ${_formatCents(item.postBalanceCents)}',
+            icon: Icons.account_balance_wallet_outlined,
+          ),
+        );
+      },
     );
   }
 }
@@ -418,7 +408,36 @@ class _WorkspaceElectricityHistory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final records = history.records;
-    final total = records.fold<double>(0, (sum, item) => sum + item.amount);
+    final successfulRecords = records
+        .where((record) => _paymentSucceeded(record.status))
+        .toList(growable: false);
+    final total = successfulRecords.fold<double>(
+      0,
+      (sum, item) => sum + item.amount,
+    );
+    DateTime? latestSuccessfulTime;
+    String? latestSuccessfulLabel;
+    for (final record in successfulRecords) {
+      final occurredAt = parseCampusLedgerTime(record.occurredAt);
+      if (occurredAt == null ||
+          (latestSuccessfulTime != null &&
+              !occurredAt.isAfter(latestSuccessfulTime))) {
+        continue;
+      }
+      latestSuccessfulTime = occurredAt;
+      latestSuccessfulLabel = record.occurredAt;
+    }
+    final trendPoints = <ElectricityPaymentTrendPoint>[];
+    for (final record in successfulRecords) {
+      final point = ElectricityPaymentTrendPoint.fromLedger(
+        occurredAt: record.occurredAt,
+        amount: record.amount,
+      );
+      if (point != null) trendPoints.add(point);
+    }
+    final trend = trendPoints.length < 2
+        ? null
+        : ElectricityPaymentTrend(points: trendPoints);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -434,18 +453,18 @@ class _WorkspaceElectricityHistory extends StatelessWidget {
           items: [
             _WorkspaceMetricData(
               label: '缴费笔数',
-              value: '${records.length}',
+              value: '${successfulRecords.length}',
               icon: Icons.receipt_long_outlined,
             ),
             _WorkspaceMetricData(
               label: '累计金额',
-              value: total.toStringAsFixed(2),
+              value: formatYuanAmount(total),
               icon: Icons.bolt_outlined,
               accent: Theme.of(context).colorScheme.tertiary,
             ),
             _WorkspaceMetricData(
               label: '最近缴费',
-              value: records.isEmpty ? '—' : records.first.occurredAt,
+              value: latestSuccessfulLabel ?? '—',
               icon: Icons.schedule_outlined,
             ),
           ],
@@ -453,15 +472,15 @@ class _WorkspaceElectricityHistory extends StatelessWidget {
         const SizedBox(height: 14),
         Expanded(
           child: records.isEmpty
-              ? const ServiceActionEmptyView(
-                  title: '暂无缴费记录',
-                  message: '服务已确认当前账户没有可显示的缴费记录',
-                )
+              ? const ServiceActionEmptyView(title: '暂无缴费记录', message: '暂无缴费记录')
               : ListView.separated(
-                  itemCount: records.length,
+                  itemCount: records.length + (trend == null ? 0 : 1),
                   separatorBuilder: (_, _) => const SizedBox(height: 9),
                   itemBuilder: (_, index) {
-                    final record = records[index];
+                    if (trend != null && index == 0) {
+                      return trend;
+                    }
+                    final record = records[index - (trend == null ? 0 : 1)];
                     final source = record.sourceColumns
                         .map((value) => value.trim())
                         .where((value) => value.isNotEmpty)
@@ -472,7 +491,7 @@ class _WorkspaceElectricityHistory extends StatelessWidget {
                       icon: Icons.bolt_outlined,
                       title: record.occurredAt,
                       subtitle: source.isEmpty ? '宿舍电费缴费' : source,
-                      trailing: record.amount.toStringAsFixed(2),
+                      trailing: formatYuanAmount(record.amount),
                       trailingColor: Theme.of(context).colorScheme.tertiary,
                       badge: _WorkspaceStatusPill(
                         label: status.isEmpty ? '状态未知' : status,
@@ -522,79 +541,11 @@ class _WorkspaceElectricityRemainder extends StatelessWidget {
           ),
         Expanded(
           child: _WorkspaceFacts(
-            headline: remainder.remainder.toStringAsFixed(2),
+            headline: formatYuanAmount(remainder.remainder),
             caption: '剩余电费',
             statusLabel: updateTime.isEmpty ? null : '已更新',
             supportingLabel: updateTime.isEmpty ? null : '数据时间 $updateTime',
             facts: {'更新时间': remainder.updateTime},
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _WorkspaceAvailabilitySummary extends StatelessWidget {
-  const _WorkspaceAvailabilitySummary({
-    required this.label,
-    required this.available,
-    required this.total,
-    required this.icon,
-  });
-
-  final String label;
-  final int? available;
-  final int? total;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final ratio = available != null && total != null && total! > 0
-        ? (available! / total!).clamp(0.0, 1.0)
-        : null;
-    return Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.tertiaryContainer,
-            borderRadius: ThyouRadius.medium,
-          ),
-          child: SizedBox.square(
-            dimension: 40,
-            child: Icon(icon, color: scheme.onTertiaryContainer, size: 20),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 3),
-              Text(
-                available == null
-                    ? '数量未提供'
-                    : total == null
-                    ? '可用 $available'
-                    : '可用 $available / 总计 $total',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              if (ratio != null) ...[
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: ThyouRadius.pillRadius,
-                  child: LinearProgressIndicator(
-                    value: ratio,
-                    minHeight: 6,
-                    backgroundColor: scheme.surfaceContainerHighest,
-                    color: scheme.tertiary,
-                  ),
-                ),
-              ],
-            ],
           ),
         ),
       ],
@@ -623,7 +574,8 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
         : offline
         ? '当前设备的 TUNet 门户状态：离线'
         : 'TUNet 门户状态未确认';
-    final subtitle = '按本机物理网卡地址查询；不代表已验证 Wi-Fi 的 802.1X 账号。';
+    // Portal status does not attest the device's 802.1X Wi-Fi credentials.
+    final subtitle = '当前设备';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

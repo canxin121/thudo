@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 ///
 /// Account serials, card IDs, phone numbers, photo names, cookies, and
 /// session tokens are intentionally omitted from this cleaned record.
-class CampusCardAccount {
+class CampusCardAccountDto {
   final String displayName;
   final String? displayNameLatin;
   final String departmentName;
@@ -25,7 +25,7 @@ class CampusCardAccount {
   final PlatformInt64 dailyLimitCents;
   final PlatformInt64 oneTimeLimitCents;
 
-  const CampusCardAccount({
+  const CampusCardAccountDto({
     required this.displayName,
     this.displayNameLatin,
     required this.departmentName,
@@ -60,7 +60,7 @@ class CampusCardAccount {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is CampusCardAccount &&
+      other is CampusCardAccountDto &&
           runtimeType == other.runtimeType &&
           displayName == other.displayName &&
           displayNameLatin == other.displayNameLatin &&
@@ -78,7 +78,7 @@ class CampusCardAccount {
 }
 
 /// One normalized transaction record.
-class CampusCardTransaction {
+class CampusCardTransactionDto {
   final String transactionId;
   final String summary;
   final String occurredAt;
@@ -88,7 +88,7 @@ class CampusCardTransaction {
   final String? merchantName;
   final String transactionName;
 
-  const CampusCardTransaction({
+  const CampusCardTransactionDto({
     required this.transactionId,
     required this.summary,
     required this.occurredAt,
@@ -113,7 +113,7 @@ class CampusCardTransaction {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is CampusCardTransaction &&
+      other is CampusCardTransactionDto &&
           runtimeType == other.runtimeType &&
           transactionId == other.transactionId &&
           summary == other.summary &&
@@ -132,7 +132,7 @@ class CampusCardTransaction {
 /// caller can use [`Self::may_have_next_page`] to avoid presenting a full
 /// page as a complete date-range result.
 class CampusCardTransactionReport {
-  final List<CampusCardTransaction> transactions;
+  final List<CampusCardTransactionDto> transactions;
 
   const CampusCardTransactionReport({required this.transactions});
 

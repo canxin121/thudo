@@ -11,7 +11,7 @@ import 'package:thyou/features/schedule/semester_schedule_page.dart';
 import 'package:thyou/features/services/service_workspace_page.dart';
 import 'package:thyou/state/campus_auth_controller.dart';
 import '../functional_pages/functional_pages_test.dart' as fixtures;
-import 'dashboard_render_test.dart' as render;
+import '../support/inspection_rendering.dart';
 import 'schedule_time_edges_test.dart' as schedule;
 
 void main() {
@@ -59,12 +59,12 @@ void main() {
       expect(find.text('我的课程'), findsOneWidget);
       expect(find.byKey(const ValueKey('workspace-connect')), findsNothing);
       expect(tester.takeException(), isNull);
-      await render.capture(tester, key, 'clean-courses-desktop');
+      await captureInspection(tester, key, 'clean-courses-desktop');
       await tester.binding.setSurfaceSize(const Size(390, 844));
       await tester.pumpAndSettle();
       expect(find.text('网络学堂'), findsNothing);
       expect(tester.takeException(), isNull);
-      await render.capture(tester, key, 'clean-courses-mobile');
+      await captureInspection(tester, key, 'clean-courses-mobile');
       await tester.pumpWidget(const SizedBox());
 
       var theme = ThyouTheme.light();
@@ -91,7 +91,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('UTC 合成课程'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await render.capture(tester, key, 'corrected-schedule-mobile');
+      await captureInspection(tester, key, 'corrected-schedule-mobile');
       await tester.pumpWidget(const SizedBox());
     },
   );

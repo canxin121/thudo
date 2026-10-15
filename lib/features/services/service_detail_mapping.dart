@@ -126,6 +126,7 @@ class ServiceDetailMapper {
       'anonymous' => '无需登录',
       'identity_session' => '需统一认证',
       'service_session' => '需服务会话',
+      'local_network_context' => '使用本机网络状态',
       'identity_and_service_session' => '需统一认证与服务会话',
       _ => null,
     };
@@ -614,16 +615,6 @@ const _capabilitySpecs = <String, _ServiceCapabilitySpec>{
       style: ServiceActionStyle.destructive,
     ),
   ),
-  'read_library_areas': _ServiceCapabilitySpec(
-    label: '开放区域',
-    accessLabel: '只读',
-    authenticationLabel: '需统一认证与服务会话',
-    action: ServiceAction(
-      id: 'read_library_areas',
-      label: '查看开放区域',
-      icon: Icons.map_outlined,
-    ),
-  ),
   'read_library_seats': _ServiceCapabilitySpec(
     label: '座位信息',
     accessLabel: '只读',
@@ -632,16 +623,6 @@ const _capabilitySpecs = <String, _ServiceCapabilitySpec>{
       id: 'read_library_seats',
       label: '查看座位',
       icon: Icons.event_seat_outlined,
-    ),
-  ),
-  'read_library_socket_status': _ServiceCapabilitySpec(
-    label: '座位插座状态',
-    accessLabel: '只读',
-    authenticationLabel: '需统一认证与服务会话',
-    action: ServiceAction(
-      id: 'read_library_socket_status',
-      label: '查看插座状态',
-      icon: Icons.power_outlined,
     ),
   ),
   'read_card_balance': _ServiceCapabilitySpec(

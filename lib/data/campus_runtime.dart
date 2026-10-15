@@ -8,12 +8,15 @@ import 'package:thyou/src/rust/api/academic.dart' as academic_api;
 import 'package:thyou/src/rust/api/campus.dart' as campus_api;
 import 'package:thyou/src/rust/api/experience.dart' as experience_api;
 import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thyou/src/rust/api/schedule.dart' as schedule_api;
 import 'package:thyou/src/rust/api/service_catalog.dart' as service_catalog_api;
 import 'package:thyou/src/rust/api/thos.dart' as thos_api;
 
 import 'registrar_repository.dart' as registrar;
+import 'campus_native_bridge.dart';
 import 'runtime_lifecycle.dart';
 import 'experience_preferences.dart';
+import 'money_format.dart';
 export 'runtime_lifecycle.dart' show CampusRuntimeStatusSource;
 
 typedef CampusRuntimeStatus = runtime_api.CampusRuntimeStatusDto;
@@ -27,6 +30,9 @@ typedef ThosPhaseStepItem = thos_api.ThosPhaseStepItemDto;
 typedef ThosServices = thos_api.ThosServicesDto;
 typedef ThosService = thos_api.ThosServiceDto;
 typedef CampusSemesterSchedule = campus_api.CampusSemesterScheduleDto;
+typedef ScheduleWorkspace = schedule_api.ScheduleWorkspaceDto;
+typedef ScheduleCourseLink = schedule_api.ScheduleCourseLinkDto;
+typedef ScheduleEdit = schedule_api.ScheduleEditDto;
 typedef CampusGrade = academic_api.CampusGradeDto;
 typedef CampusGradeReport = academic_api.CampusGradeReportDto;
 typedef CampusExam = runtime_api.CampusExamDto;
@@ -76,7 +82,7 @@ typedef UseregAccount = runtime_api.UseregAccountDto;
 typedef UseregBalance = runtime_api.UseregBalanceDto;
 typedef UseregDevice = runtime_api.UseregDeviceDto;
 typedef CampusServiceCatalog = service_catalog_api.ServiceCatalogDto;
-typedef CampusCardAccount = card_api.CampusCardAccount;
+typedef CampusCardAccount = card_api.CampusCardAccountDto;
 typedef CampusCardTransactionReport = card_api.CampusCardTransactionReport;
 typedef LibraryArea = library_api.LibraryAreaDto;
 typedef LibraryAreaTree = library_api.LibraryAreaTreeDto;
@@ -85,6 +91,7 @@ typedef LibraryDaySegments = library_api.LibraryDaySegmentsDto;
 typedef LibraryAreaTreeResult = runtime_api.LibraryAreaTreeResultDto;
 typedef LibraryDaySegmentsResult = runtime_api.LibraryDaySegmentsResultDto;
 typedef LibrarySeatAvailability = library_api.LibrarySeatAvailabilityDto;
+typedef LibrarySeatBrowseResult = runtime_api.LibrarySeatBrowseResultDto;
 typedef LibrarySocketStatuses = library_api.LibrarySocketStatusesDto;
 typedef LibrarySocketStatusRecord = library_api.LibrarySocketStatusRecordDto;
 typedef LibrarySocketState = library_api.LibrarySocketState;
@@ -871,6 +878,22 @@ class UseregCaptcha {
   final Uint8List bytes;
 }
 
+class CampusLoginContinuation {
+  const CampusLoginContinuation({
+    this.useregUsername,
+    this.useregCaptcha,
+    this.issues = const [],
+  });
+  final String? useregUsername;
+  final UseregCaptcha? useregCaptcha;
+  final List<String> issues;
+  bool get needsNetworkLogin => useregCaptcha != null;
+}
+
+abstract interface class LoginContinuationRuntimeGateway {
+  Future<CampusLoginContinuation?> takeLoginContinuation();
+}
+
 /// The Flutter side sees only this small application boundary.  The concrete
 /// implementation keeps the Rust opaque runtime, while tests can provide a
 /// deterministic implementation without constructing an HTTP client.
@@ -900,11 +923,36 @@ abstract interface class CampusRuntimeGateway {
   Future<CampusRuntimeStatus> logout();
 }
 
+typedef CampusAccountSession = runtime_api.CampusAccountSessionDto;
+typedef CampusAccountSessions = runtime_api.CampusAccountSessionsDto;
+
+/// Local evidence and independent account actions on the existing runtime.
+abstract interface class CampusAccountManagementRuntimeGateway {
+  Future<CampusAccountSessions> accountSessions();
+  Future<CampusRuntimeStatus> logoutIdentity();
+  Future<CampusAccountSessions> logoutUsereg();
+}
+
 /// Complete semester schedule reads are kept separate from the legacy
 /// day-scoped overview contract. The production bridge implements this
 /// capability; small test gateways do not need to fabricate a calendar.
 abstract interface class SemesterScheduleRuntimeGateway {
   Future<CampusSemesterSchedule> loadSemesterSchedule();
+}
+
+abstract interface class ScheduleEditingRuntimeGateway {
+  Future<ScheduleWorkspace> loadScheduleWorkspace();
+  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input);
+  Future<ScheduleWorkspace> changeScheduleEvent({
+    required String eventId,
+    required String scope,
+    required String action,
+  });
+  Future<ScheduleWorkspace> linkScheduleCourse({
+    required String eventId,
+    String? courseId,
+    required bool automatic,
+  });
 }
 
 /// Academic-stage inference is a Rust-owned rule. Keeping it as an optional
@@ -917,9 +965,14 @@ abstract interface class AcademicStageInferenceRuntimeGateway {
 /// Status and scheduling hint only. All decisions about Cookie validation,
 /// saved credentials, retry eligibility and backoff are made by Rust.
 class SessionRecoveryResult {
-  const SessionRecoveryResult({required this.status, this.retryAfter});
+  const SessionRecoveryResult({
+    required this.status,
+    this.retryAfter,
+    this.requiresLogin = false,
+  });
   final CampusRuntimeStatus status;
   final Duration? retryAfter;
+  final bool requiresLogin;
 }
 
 abstract interface class SessionRecoveryRuntimeGateway {
@@ -981,6 +1034,13 @@ abstract interface class UseregLoginLifecycleRuntimeGateway {
   Future<void> cancelUseregLogin();
 }
 
+abstract interface class UseregEditableLoginRuntimeGateway {
+  Future<void> updateUseregLoginCredentials({
+    required String username,
+    String? password,
+  });
+}
+
 /// Optional read capabilities for services whose authenticated sessions are
 /// owned by Rust. Keeping these methods separate preserves small fake runtime
 /// implementations used by the authentication and overview tests.
@@ -1008,8 +1068,8 @@ abstract interface class CampusReadRuntimeGateway {
   });
 
   /// Reads the independent socket-status response for one server-provided
-  /// library section. An empty record list is a valid, explicitly proven
-  /// empty response; request and parser failures remain errors.
+  /// seat section discovered beneath a floor. An empty array means there
+  /// are no reported statuses, not that the section physically has no sockets.
   Future<LibrarySocketStatuses> loadLibrarySocketStatus({
     required BigInt sectionId,
   });
@@ -1283,6 +1343,18 @@ abstract interface class LibrarySeatDirectoryRuntimeGateway {
   });
 }
 
+/// Rust joins the live seat inventory and optional socket annotations by
+/// seat ID. Socket failure is separate from the successful inventory result.
+abstract interface class LibrarySeatBrowseRuntimeGateway {
+  Future<LibrarySeatBrowseResult> loadLibrarySeatsWithSockets({
+    required BigInt areaId,
+    required BigInt segmentId,
+    required String day,
+    required String startTime,
+    required String endTime,
+  });
+}
+
 LibraryAreaTreeResult validateLibraryAreaTreeResult(
   LibraryAreaTreeResult value,
 ) {
@@ -1524,9 +1596,20 @@ abstract interface class ThosRuntimeGateway {
   });
 }
 
+/// Explicit one-time verification requested by the campus-card service.
+/// The challenge, account binding and submission guard remain in Rust.
+abstract interface class CampusCardPasswordRuntimeGateway {
+  Future<bool> campusCardPasswordPending();
+  Future<void> cancelCampusCardPassword();
+  Future<CampusRuntimeStatus> completeCampusCardPassword(String password);
+}
+
 class FrbCampusRuntimeGateway
     implements
         CampusRuntimeGateway,
+        LoginContinuationRuntimeGateway,
+        CampusAccountManagementRuntimeGateway,
+        CampusCardPasswordRuntimeGateway,
         CampusRuntimeStatusSource,
         SessionRecoveryRuntimeGateway,
         LocalSessionHydrationRuntimeGateway,
@@ -1536,14 +1619,17 @@ class FrbCampusRuntimeGateway
         WorkspacePrefetchRuntimeGateway,
         HomepageGlanceRuntimeGateway,
         SemesterScheduleRuntimeGateway,
+        ScheduleEditingRuntimeGateway,
         AcademicStageInferenceRuntimeGateway,
         CampusServiceSessionRuntimeGateway,
         registrar.RegistrarRuntimeGateway,
         UseregRuntimeGateway,
         UseregLoginLifecycleRuntimeGateway,
+        UseregEditableLoginRuntimeGateway,
         CampusReadRuntimeGateway,
         LibraryDirectoryResultRuntimeGateway,
         LibrarySeatDirectoryRuntimeGateway,
+        LibrarySeatBrowseRuntimeGateway,
         ClassroomRuntimeGateway,
         ClassroomBuildingsResultRuntimeGateway,
         ElectricityRuntimeGateway,
@@ -1586,15 +1672,31 @@ class FrbCampusRuntimeGateway
   Future<CampusRuntimeStatus> hydrateLocalSession() => status();
 
   @override
+  Future<CampusLoginContinuation?> takeLoginContinuation() =>
+      _lifecycle.run(() async {
+        final value = await _runtime.takeLoginContinuation();
+        if (value == null) return null;
+        return CampusLoginContinuation(
+          useregUsername: value.useregUsername,
+          useregCaptcha: value.useregCaptcha == null
+              ? null
+              : UseregCaptcha.fromBridge(value.useregCaptcha!),
+          issues: List.unmodifiable(value.issues),
+        );
+      }, accountBound: true);
+
+  @override
   Future<SessionRecoveryResult> reconcileSession() => _lifecycle.run(
     () async {
       final status = validateCampusRuntimeStatus(
         await _runtime.resumeRestoredSession(),
       );
       final seconds = await _runtime.sessionRecoveryRetrySeconds();
+      final requiresLogin = await _runtime.sessionRecoveryRequiresLogin();
       return SessionRecoveryResult(
         status: status,
         retryAfter: seconds == null ? null : Duration(seconds: seconds),
+        requiresLogin: requiresLogin,
       );
     },
     coalesceKey: 'session-reconciliation',
@@ -1665,8 +1767,25 @@ class FrbCampusRuntimeGateway
     preload: value.preload,
     sectionOrder: List.unmodifiable(value.sectionOrder),
     hiddenSections: List.unmodifiable(value.hiddenSections),
-    pinnedServices: List.unmodifiable(value.pinnedServices),
+    pinnedServices: _migrateDefaultServicePins(value.pinnedServices),
   );
+
+  List<String> _migrateDefaultServicePins(List<String> current) {
+    final selected = current.toSet();
+    const previousDefaults = [
+      {'learn', 'library', 'campus_card', 'electricity'},
+      {'learn', 'electricity', 'campus_card', 'info', 'classroom', 'library'},
+    ];
+    if (previousDefaults.any(
+      (previous) =>
+          selected.length == previous.length && selected.containsAll(previous),
+    )) {
+      // Expand only exact former defaults so saved custom selections keep
+      // their own order and choices.
+      return const DashboardPreferences().pinnedServices;
+    }
+    return List.unmodifiable(current);
+  }
 
   @override
   Future<DashboardPreferences> loadExperiencePreferences() async =>
@@ -1705,6 +1824,21 @@ class FrbCampusRuntimeGateway
   @override
   Future<ServiceGlanceData> loadServiceGlance(String serviceId) async {
     switch (serviceId) {
+      case 'usereg':
+      case 'tunet':
+        final value = await _lifecycle.run(
+          () => _runtime.loadNetworkGlance(service: serviceId),
+          accountBound: serviceId == 'usereg',
+          coalesceKey: 'network-glance:$serviceId',
+          priority: RuntimeOperationPriority.prefetch,
+        );
+        return ServiceGlanceData(
+          headline: value.headline,
+          detail: value.detail,
+          source: value.source,
+          status: value.status,
+          generatedAt: value.generatedAt,
+        );
       case 'library':
         final value = validateLibraryAreaTreeResult(
           await _lifecycle.run(
@@ -1762,6 +1896,43 @@ class FrbCampusRuntimeGateway
           status: value.status!,
           generatedAt: value.generatedAt!,
         );
+      case 'registrar':
+        final value = registrar.validateRegistrarGradeReport(
+          await _lifecycle.run(
+            () => _runtime.loadGrades(),
+            accountBound: true,
+            coalesceKey: 'registrar-grades',
+            priority: RuntimeOperationPriority.prefetch,
+          ),
+        );
+        if (value.source == null ||
+            value.status == null ||
+            value.generatedAt == null) {
+          throw StateError('教务成绩来源未确认');
+        }
+        final graded = value.courses
+            .where((course) => course.gradePoint != null)
+            .toList(growable: false);
+        final averageGradePoint = graded.isEmpty
+            ? null
+            : graded
+                      .map((course) => course.gradePoint!)
+                      .reduce((left, right) => left + right) /
+                  graded.length;
+        final stage = value.stage == 'graduate' ? '研究生' : '本科';
+        return ServiceGlanceData(
+          headline: value.courses.isEmpty
+              ? '暂无成绩记录'
+              : '${value.courses.length} 门课程成绩',
+          detail: value.courses.isEmpty
+              ? '$stage成绩'
+              : averageGradePoint == null
+              ? '$stage · 暂无可计算绩点'
+              : '$stage · 平均绩点 ${averageGradePoint.toStringAsFixed(2)}',
+          source: value.source!,
+          status: value.status!,
+          generatedAt: value.generatedAt!,
+        );
       case 'campus_card':
         final value = validateCampusCardAccountResult(
           await _lifecycle.run(
@@ -1772,8 +1943,7 @@ class FrbCampusRuntimeGateway
           ),
         );
         return ServiceGlanceData(
-          headline:
-              '¥${(value.account.balanceCents.toInt() / 100).toStringAsFixed(2)}',
+          headline: formatCents(value.account.balanceCents),
           detail: '校园卡余额',
           source: value.source,
           status: value.status,
@@ -1789,7 +1959,7 @@ class FrbCampusRuntimeGateway
           ),
         );
         return ServiceGlanceData(
-          headline: '${value.remainder}',
+          headline: formatYuanAmount(value.remainder),
           detail: '宿舍电费余额 · ${value.updateTime}',
           source: value.source,
           status: value.status,
@@ -1901,6 +2071,45 @@ class FrbCampusRuntimeGateway
       coalesceKey: 'semester-schedule',
     );
   }
+
+  @override
+  Future<ScheduleWorkspace> loadScheduleWorkspace() => _lifecycle.run(
+    () => _runtime.loadScheduleWorkspace(),
+    accountBound: true,
+    coalesceKey: 'schedule-workspace',
+  );
+
+  @override
+  Future<ScheduleWorkspace> saveScheduleEvent(ScheduleEdit input) => _lifecycle
+      .run(() => _runtime.saveScheduleEvent(input: input), accountBound: true);
+
+  @override
+  Future<ScheduleWorkspace> changeScheduleEvent({
+    required String eventId,
+    required String scope,
+    required String action,
+  }) => _lifecycle.run(
+    () => _runtime.changeScheduleEvent(
+      eventId: eventId,
+      scope: scope,
+      action: action,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<ScheduleWorkspace> linkScheduleCourse({
+    required String eventId,
+    String? courseId,
+    required bool automatic,
+  }) => _lifecycle.run(
+    () => _runtime.linkScheduleCourse(
+      eventId: eventId,
+      courseId: courseId,
+      automatic: automatic,
+    ),
+    accountBound: true,
+  );
 
   @override
   Future<CampusGradeReport> loadGrades() async {
@@ -2301,6 +2510,36 @@ class FrbCampusRuntimeGateway
   );
 
   @override
+  Future<CampusAccountSessions> accountSessions() => _runtime.accountSessions();
+
+  @override
+  Future<bool> campusCardPasswordPending() =>
+      _runtime.campusCardPasswordPending();
+
+  @override
+  Future<void> cancelCampusCardPassword() =>
+      _lifecycle.run(_runtime.cancelCampusCardPassword);
+
+  @override
+  Future<CampusRuntimeStatus> completeCampusCardPassword(String password) =>
+      _lifecycle.run(
+        () => _runtime.completeCampusCardPassword(password: password),
+      );
+
+  @override
+  Future<CampusRuntimeStatus> logoutIdentity() async =>
+      validateCampusRuntimeStatus(
+        await _lifecycle.run(
+          () => _runtime.logoutCampusAccount(),
+          sessionBoundary: true,
+        ),
+      );
+
+  @override
+  Future<CampusAccountSessions> logoutUsereg() =>
+      _lifecycle.run(() => _runtime.logoutUsereg());
+
+  @override
   Future<UseregLoginPhase> useregLoginPhase() async {
     final phase = await _lifecycle.run(() => _runtime.useregLoginPhase());
     return switch (phase) {
@@ -2316,12 +2555,27 @@ class FrbCampusRuntimeGateway
       _lifecycle.run(() => _runtime.cancelUseregLogin());
 
   @override
+  Future<void> updateUseregLoginCredentials({
+    required String username,
+    String? password,
+  }) => _lifecycle.run(
+    () => _runtime.updateUseregLoginCredentials(
+      username: username,
+      password: password,
+    ),
+  );
+
+  @override
   Future<UseregCaptcha> startUseregLogin({
     required String username,
     required String password,
   }) async {
     final result = await _lifecycle.run(
-      () => _runtime.startUseregLogin(username: username, password: password),
+      () => _runtime.startUseregLoginWithOptions(
+        username: username,
+        password: password,
+        rememberCredentials: true,
+      ),
     );
     return UseregCaptcha.fromBridge(result);
   }
@@ -2450,6 +2704,32 @@ class FrbCampusRuntimeGateway
     accountBound: true,
     coalesceKey: jsonEncode([
       'library-seats',
+      areaId.toString(),
+      segmentId.toString(),
+      day,
+      startTime,
+      endTime,
+    ]),
+  );
+
+  @override
+  Future<LibrarySeatBrowseResult> loadLibrarySeatsWithSockets({
+    required BigInt areaId,
+    required BigInt segmentId,
+    required String day,
+    required String startTime,
+    required String endTime,
+  }) => _lifecycle.run(
+    () => _runtime.loadLibrarySeatsWithSockets(
+      areaId: areaId,
+      segmentId: segmentId,
+      day: day,
+      startTime: startTime,
+      endTime: endTime,
+    ),
+    accountBound: true,
+    coalesceKey: jsonEncode([
+      'library-seats-with-sockets',
       areaId.toString(),
       segmentId.toString(),
       day,
@@ -2599,6 +2879,7 @@ class FrbCampusRuntimeGateway
 const defaultCampusSemester = 'auto';
 
 Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
+  await initializeCampusNativeBridge();
   final runtime = await runtime_api.createRuntime(
     semester: defaultCampusSemester,
     graduate: false,

@@ -8,9 +8,19 @@ class ServicePageScope extends InheritedWidget {
     required super.child,
     this.showTitle = true,
     this.readRefreshRevision = 0,
+    this.toolbar,
+    this.onLogin,
   });
   final bool showTitle;
   final int readRefreshRevision;
+  final ServicePageToolbar? toolbar;
+  final VoidCallback? onLogin;
+
+  static VoidCallback? loginOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ServicePageScope>()?.onLogin;
+
+  static ServicePageToolbar? toolbarOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ServicePageScope>()?.toolbar;
 
   static int readRefreshOf(BuildContext context) =>
       context
@@ -30,6 +40,8 @@ class ServicePageScope extends InheritedWidget {
   @override
   bool updateShouldNotify(ServicePageScope oldWidget) =>
       oldWidget.showTitle != showTitle ||
+      oldWidget.onLogin != onLogin ||
+      oldWidget.toolbar != toolbar ||
       oldWidget.readRefreshRevision != readRefreshRevision;
 }
 
@@ -38,15 +50,298 @@ Future<T?> showServicePage<T>({
   required WidgetBuilder builder,
 }) => Navigator.of(context).push<T>(
   MaterialPageRoute<T>(
-    builder: (context) => Scaffold(
-      appBar: AppBar(toolbarHeight: 40),
-      body: SafeArea(
-        top: false,
-        child: ServicePageScope(child: Builder(builder: builder)),
-      ),
-    ),
+    builder: (context) => ServicePageHost(child: Builder(builder: builder)),
   ),
 );
+
+/// One title/navigation/action area for a service route. Child readers publish
+/// their existing actions here; the callbacks still belong to the reader, so
+/// moving a button never creates another request or destroys its loaded state.
+class ServicePageToolbar extends ChangeNotifier {
+  Object? _owner;
+  Widget? title;
+  List<Widget> actions = const [];
+  final Map<Object, String> metadata = {};
+  final Set<Object> metadataWarnings = {};
+  bool _disposed = false;
+
+  void setActions(Object owner, Widget value, List<Widget> buttons) {
+    if (_disposed) return;
+    _owner = owner;
+    title = value;
+    actions = buttons;
+    notifyListeners();
+  }
+
+  void removeActions(Object owner) {
+    if (_disposed || _owner != owner) return;
+    _owner = null;
+    title = null;
+    actions = const [];
+    notifyListeners();
+  }
+
+  void setMetadata(Object owner, String? value, {bool warning = false}) {
+    if (_disposed) return;
+    if (value == null) {
+      metadataWarnings.remove(owner);
+      if (metadata.remove(owner) == null) return;
+    } else {
+      if (metadata[owner] == value &&
+          metadataWarnings.contains(owner) == warning) {
+        return;
+      }
+      metadata[owner] = value;
+      if (warning) {
+        metadataWarnings.add(owner);
+      } else {
+        metadataWarnings.remove(owner);
+      }
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+class ServicePageHost extends StatefulWidget {
+  const ServicePageHost({
+    super.key,
+    required this.child,
+    this.title,
+    this.showBack = true,
+    this.readRefreshRevision = 0,
+    this.onLogin,
+    this.actions = const [],
+  });
+  final Widget child;
+  final Widget? title;
+  final bool showBack;
+  final int readRefreshRevision;
+  final VoidCallback? onLogin;
+  final List<Widget> actions;
+
+  @override
+  State<ServicePageHost> createState() => _ServicePageHostState();
+}
+
+class _ServicePageHostState extends State<ServicePageHost> {
+  final _toolbar = ServicePageToolbar();
+
+  @override
+  void dispose() {
+    _toolbar.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ServicePageScope(
+    showTitle: false,
+    readRefreshRevision: widget.readRefreshRevision,
+    toolbar: _toolbar,
+    onLogin: widget.onLogin,
+    child: Scaffold(
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(56),
+        child: ListenableBuilder(
+          listenable: _toolbar,
+          builder: (context, _) {
+            final metadata = _toolbar.metadata.values.join(' · ');
+            return AppBar(
+              toolbarHeight: 56,
+              automaticallyImplyLeading: widget.showBack,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DefaultTextStyle.merge(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    child: widget.title ?? _toolbar.title ?? const Text('校园服务'),
+                  ),
+                ],
+              ),
+              actions: [
+                if (metadata.isNotEmpty)
+                  IconButton(
+                    tooltip: '数据状态',
+                    icon: Icon(
+                      _toolbar.metadataWarnings.isEmpty
+                          ? Icons.info_outline
+                          : Icons.error_outline,
+                      size: 20,
+                      color: _toolbar.metadataWarnings.isEmpty
+                          ? null
+                          : Theme.of(context).colorScheme.tertiary,
+                    ),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('数据状态'),
+                        content: SingleChildScrollView(child: Text(metadata)),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('关闭'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_toolbar.actions.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.55,
+                    ),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: _toolbar.actions,
+                      ),
+                    ),
+                  ),
+                ...widget.actions,
+                if (_toolbar.actions.isNotEmpty || widget.actions.isNotEmpty)
+                  const SizedBox(width: 8),
+              ],
+            );
+          },
+        ),
+      ),
+      body: SafeArea(top: false, child: widget.child),
+    ),
+  );
+}
+
+class ServicePageActions extends StatefulWidget {
+  const ServicePageActions({
+    super.key,
+    required this.title,
+    required this.actions,
+    required this.child,
+  });
+  final Widget title;
+  final List<Widget> actions;
+  final Widget child;
+  @override
+  State<ServicePageActions> createState() => ServicePageActionsState();
+}
+
+class ServicePageActionsState extends State<ServicePageActions> {
+  ServicePageToolbar? _toolbar;
+  void _publish() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _toolbar?.setActions(this, widget.title, widget.actions);
+  });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final toolbar = ServicePageScope.toolbarOf(context);
+    if (_toolbar != toolbar) {
+      final old = _toolbar;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => old?.removeActions(this),
+      );
+      _toolbar = toolbar;
+    }
+    _publish();
+  }
+
+  @override
+  void didUpdateWidget(covariant ServicePageActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _publish();
+  }
+
+  @override
+  void dispose() {
+    final toolbar = _toolbar;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => toolbar?.removeActions(this),
+    );
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Keep source/staleness visible alongside the page title, and leave errors
+/// next to the affected content. Without a host this works in an old dialog.
+class ServiceReadMetadata extends StatefulWidget {
+  const ServiceReadMetadata({super.key, required this.label, this.error});
+  final String label;
+  final String? error;
+  @override
+  State<ServiceReadMetadata> createState() => _ServiceReadMetadataState();
+}
+
+class _ServiceReadMetadataState extends State<ServiceReadMetadata> {
+  ServicePageToolbar? _toolbar;
+  void _publish() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) {
+      final error = widget.error?.trim();
+      _toolbar?.setMetadata(
+        this,
+        [widget.label, if (error != null && error.isNotEmpty) error].join('\n'),
+        warning: error != null && error.isNotEmpty,
+      );
+    }
+  });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final toolbar = ServicePageScope.toolbarOf(context);
+    if (_toolbar != toolbar) {
+      final old = _toolbar;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => old?.setMetadata(this, null),
+      );
+      _toolbar = toolbar;
+    }
+    _publish();
+  }
+
+  @override
+  void didUpdateWidget(covariant ServiceReadMetadata oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _publish();
+  }
+
+  @override
+  void dispose() {
+    final toolbar = _toolbar;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => toolbar?.setMetadata(this, null),
+    );
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = widget.error?.trim();
+    if (_toolbar != null) {
+      return const SizedBox.shrink();
+    }
+    return Tooltip(
+      message: [
+        widget.label,
+        if (error != null && error.isNotEmpty) error,
+      ].join('\n'),
+      triggerMode: TooltipTriggerMode.tap,
+      child: Icon(
+        error == null || error.isEmpty
+            ? Icons.info_outline
+            : Icons.error_outline,
+        size: 18,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
 
 void recoverServiceSession(BuildContext context, VoidCallback action) {
   if (!ServicePageScope.contains(context)) Navigator.of(context).pop();
@@ -101,56 +396,61 @@ class ServiceFeatureFrame extends StatelessWidget {
     final footer = (actions ?? const <Widget>[])
         .where((action) => action is! ServiceCloseButton)
         .toList(growable: false);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final inset = constraints.maxWidth < 600 ? 12.0 : 20.0;
-        Widget panel(double height) => SizedBox(
-          height: height,
-          child: Padding(
-            padding: EdgeInsets.all(inset),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (ServicePageScope.showsTitle(context) ||
-                    footer.isNotEmpty) ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (ServicePageScope.showsTitle(context))
-                        Expanded(
-                          child: DefaultTextStyle.merge(
-                            style: Theme.of(context).textTheme.titleLarge,
-                            child: title,
+    final toolbar = ServicePageScope.toolbarOf(context);
+    return ServicePageActions(
+      title: title,
+      actions: footer,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final inset = constraints.maxWidth < 600 ? 12.0 : 20.0;
+          // Lists and forms own their scrolling, either in body or through
+          // scrollable below. A taller panel inside another scroll view would
+          // let an inner list reach its end below the visible page boundary.
+          return SizedBox(
+            height: constraints.maxHeight,
+            child: Padding(
+              padding: EdgeInsets.all(inset),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (toolbar == null &&
+                      (ServicePageScope.showsTitle(context) ||
+                          footer.isNotEmpty)) ...[
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if (ServicePageScope.showsTitle(context))
+                          Expanded(
+                            child: DefaultTextStyle.merge(
+                              style: Theme.of(context).textTheme.titleLarge,
+                              child: title,
+                            ),
+                          )
+                        else
+                          const Spacer(),
+                        Flexible(
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: footer,
                           ),
-                        )
-                      else
-                        const Spacer(),
-                      Flexible(
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: footer,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Expanded(
+                    child: scrollable
+                        ? SingleChildScrollView(child: body)
+                        : body,
                   ),
-                  const SizedBox(height: 8),
                 ],
-                Expanded(
-                  child: scrollable ? SingleChildScrollView(child: body) : body,
-                ),
-              ],
+              ),
             ),
-          ),
-        );
-        // Short screens (including a visible keyboard) can scroll the whole
-        // feature instead of overflowing a form's fixed control rows.
-        if (constraints.maxHeight < 540) {
-          return SingleChildScrollView(child: panel(600));
-        }
-        return panel(constraints.maxHeight);
-      },
+          );
+        },
+      ),
     );
   }
 }

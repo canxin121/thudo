@@ -96,6 +96,14 @@ class _LearnCourseDiscussionsDialogState
   @override
   Widget build(BuildContext context) => ServiceFeatureFrame(
     title: const Text('网络学堂 · 课程讨论'),
+    actions: [
+      if (!_loading && _error == null && _result != null)
+        TextButton.icon(
+          onPressed: _load,
+          icon: const Icon(Icons.refresh),
+          label: const Text('刷新讨论'),
+        ),
+    ],
     content: SizedBox(
       width: 760,
       height: 620,
@@ -161,14 +169,6 @@ class _LearnCourseDiscussionsDialogState
                         );
                       },
                     ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh),
-                label: const Text('刷新讨论'),
-              ),
             ),
           ],
         ],

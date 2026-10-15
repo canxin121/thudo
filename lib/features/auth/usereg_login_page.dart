@@ -31,11 +31,15 @@ class UseregLoginPage extends StatefulWidget {
     required this.runtime,
     required this.initialUsername,
     required this.onSessionChanged,
+    this.initialCaptcha,
+    this.onFinished,
   });
 
   final Future<UseregRuntimeGateway> runtime;
   final String initialUsername;
   final VoidCallback onSessionChanged;
+  final UseregCaptcha? initialCaptcha;
+  final ValueChanged<CampusRuntimeStatus?>? onFinished;
 
   @override
   State<UseregLoginPage> createState() => _UseregLoginPageState();
@@ -52,6 +56,48 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
   bool _started = false;
   bool _completed = false;
   bool _busy = false;
+
+  bool _credentialsValid() {
+    final username = _username.text.trim();
+    // Rust resolves an omitted password from the account-bound local store;
+    // saved credentials never need to be exported into this text field.
+    if (username.isEmpty) {
+      setState(() => _error = '请输入网络自助账号');
+      return false;
+    }
+    return true;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialCaptcha != null) {
+      _started = true;
+      _pending = true;
+      _busy = true;
+      unawaited(_attachPreparedLogin());
+    }
+  }
+
+  Future<void> _attachPreparedLogin() async {
+    try {
+      _gateway = await widget.runtime;
+      if (!mounted) return;
+      await _showImage(widget.initialCaptcha!);
+    } on Object catch (error) {
+      if (mounted) await _recoverPresentation(error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _finish(CampusRuntimeStatus? status) {
+    if (widget.onFinished case final onFinished?) {
+      onFinished(status);
+    } else {
+      Navigator.of(context).pop(status);
+    }
+  }
 
   UseregLoginLifecycleRuntimeGateway get _lifecycle {
     final gateway = _gateway;
@@ -109,19 +155,15 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _error = stateConfirmed
           ? runtimeErrorMessage(error)
           : '${runtimeErrorMessage(error)}\n登录状态暂时无法确认，请取消后重新打开。';
-      if (!_pending) _password.clear();
     });
     widget.onSessionChanged();
   }
 
   Future<void> _getImage() async {
     if (_busy) return;
+    if (!_credentialsValid()) return;
     final username = _username.text.trim();
     final password = _password.text;
-    if (!_pending && (username.isEmpty || password.isEmpty)) {
-      setState(() => _error = username.isEmpty ? '请输入网络自助账号' : '请输入网络自助密码');
-      return;
-    }
     setState(() {
       _busy = true;
       _error = null;
@@ -133,7 +175,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       if (!mounted) return;
       final _ = _lifecycle;
       _started = true;
-      _password.clear();
+      if (_pending) await _updateCredentials();
       final image = _pending
           ? await _gateway!.refreshUseregCaptcha()
           : await _gateway!.startUseregLogin(
@@ -141,7 +183,6 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
               password: password,
             );
       if (!mounted) return;
-      _password.clear();
       _pending = true;
       try {
         await _showImage(image);
@@ -164,7 +205,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _started = false;
       setState(() => _busy = false);
       widget.onSessionChanged();
-      Navigator.of(context).pop();
+      _finish(null);
     } on Object catch (error) {
       if (mounted) {
         setState(() {
@@ -175,30 +216,20 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     }
   }
 
-  Future<void> _restart() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await _lifecycle.cancelUseregLogin();
-      if (!mounted) return;
-      setState(() {
-        _pending = false;
-        _started = false;
-        _captcha = null;
-        _code.clear();
-        _password.clear();
-        _error = null;
-      });
-      widget.onSessionChanged();
-    } on Object catch (error) {
-      await _recoverPresentation(error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+  Future<void> _updateCredentials() async {
+    final gateway = _gateway;
+    if (gateway is UseregEditableLoginRuntimeGateway) {
+      await (gateway as UseregEditableLoginRuntimeGateway)
+          .updateUseregLoginCredentials(
+            username: _username.text.trim(),
+            password: _password.text.isEmpty ? null : _password.text,
+          );
     }
   }
 
   Future<void> _submit() async {
     if (_busy || _captcha == null) return;
+    if (!_credentialsValid()) return;
     final code = _code.text.trim();
     if (code.isEmpty) {
       setState(() => _error = '请输入网络自助验证码');
@@ -209,6 +240,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _error = null;
     });
     try {
+      await _updateCredentials();
       final status = await _gateway!.completeUseregLogin(verifyCode: code);
       if (!mounted) return;
       if (status.error case final error? when error.trim().isNotEmpty) {
@@ -216,12 +248,13 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
         return;
       }
       _completed = true;
+      _password.clear();
       _code.clear();
       setState(() => _busy = false);
       widget.onSessionChanged();
       // The parent verifies the actual USEREG catalog proof, not merely the
       // primary identity state carried by this return value.
-      Navigator.of(context).pop(status);
+      _finish(status);
     } on Object catch (error) {
       await _recoverPresentation(error);
     } finally {
@@ -242,25 +275,31 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('请使用校园网络账号；如果与学号不同，请修改。'),
+                Text(
+                  widget.initialCaptcha != null && _pending
+                      ? '校园账号已登录，输入图片验证码即可完成网络自助登录。'
+                      : '请使用校园网络账号；如果与学号不同，请修改。',
+                ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: _username,
-                  enabled: !_busy && !_pending,
+                  enabled: !_busy,
                   autocorrect: false,
                   decoration: const InputDecoration(labelText: '网络自助账号'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _password,
-                  enabled: !_busy && !_pending,
+                  enabled: !_busy,
                   obscureText: true,
                   enableSuggestions: false,
                   autocorrect: false,
                   decoration: InputDecoration(
-                    labelText: _pending ? '密码已交由后端临时保管' : '网络自助密码',
+                    labelText: '网络自助密码',
+                    hintText: _pending ? '留空使用已填写的密码，或输入新密码' : '留空使用本机已保存的密码',
                   ),
-                  onSubmitted: (_) => _getImage(),
+                  onSubmitted: (_) =>
+                      _captcha == null ? _getImage() : _submit(),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -270,9 +309,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                         height: 72,
                         child: _captcha == null
                             ? Center(
-                                child: Text(
-                                  _pending ? '请手动刷新验证码图片' : '填写账号和密码后获取图片',
-                                ),
+                                child: Text(_pending ? '点击刷新验证码' : '点击获取验证码'),
                               )
                             : Image.memory(
                                 _captcha!.bytes,
@@ -298,11 +335,6 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _submit(),
                 ),
-                if (_pending)
-                  TextButton(
-                    onPressed: _busy ? null : _restart,
-                    child: const Text('重新输入账号密码'),
-                  ),
                 if (_error case final error?) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -317,7 +349,10 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: _busy ? null : _close, child: const Text('取消')),
+          TextButton(
+            onPressed: _busy ? null : _close,
+            child: Text(widget.onFinished == null ? '取消' : '稍后登录网络自助'),
+          ),
           FilledButton(
             onPressed: _busy || _captcha == null ? null : _submit,
             child: _busy

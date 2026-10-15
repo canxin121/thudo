@@ -6,6 +6,24 @@ import 'package:thyou/features/services/widgets/service_action_views.dart';
 import 'package:thyou/state/service_action_state.dart';
 
 void main() {
+  test(
+    'recognizes THOS public authentication failures without matching stale record references',
+    () {
+      for (final message in const [
+        '网上服务大厅会话已失效，请重新建立登录会话',
+        '网上服务大厅会话续接未确认，请重新建立登录会话',
+        '网上服务大厅所需的门户会话未建立，请重试',
+        '请先完成统一认证后读取网上服务大厅待办',
+        '网上服务大厅阶段步骤账号会话未确认',
+      ]) {
+        expect(isServiceSessionProblem(message), isTrue, reason: message);
+      }
+      expect(isServiceSessionProblem('阶段性事项引用已失效，请刷新列表后重试'), isFalse);
+      expect(isServiceSessionProblem('网上服务大厅网络连接失败，请稍后重试'), isFalse);
+      expect(isServiceSessionProblem('服务会话结果未确认，请重试'), isFalse);
+    },
+  );
+
   test('recognizes the service-session errors returned by each adapter', () {
     for (final message in const [
       '网络自助服务会话未建立，请重试',
@@ -93,7 +111,7 @@ void main() {
 
     expect(calls, 1);
     expect(find.byType(ServiceActionErrorView), findsOneWidget);
-    expect(find.text('服务会话需要重新建立'), findsOneWidget);
+    expect(find.text('登录后继续查看'), findsOneWidget);
     expect(find.text('图书馆服务会话已过期，请重新建立'), findsOneWidget);
 
     await tester.tap(find.text('重试').first);
@@ -120,8 +138,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('重新建立会话'), findsOneWidget);
-    await tester.tap(find.text('重新建立会话'));
+    expect(find.text('登录'), findsOneWidget);
+    await tester.tap(find.text('登录'));
     await tester.pumpAndSettle();
 
     expect(recoveryCalls, 1);

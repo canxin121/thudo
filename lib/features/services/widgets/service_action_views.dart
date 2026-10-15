@@ -20,7 +20,7 @@ class ServiceActionDialog<T> extends StatefulWidget {
     required this.contentBuilder,
     this.isEmpty,
     this.emptyTitle = '服务返回空结果',
-    this.emptyMessage = '服务已确认当前没有记录',
+    this.emptyMessage = '暂无记录',
     this.errorMessage,
     this.onError,
     this.onSessionExpired,
@@ -169,6 +169,9 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         message: state.message ?? '服务暂时无法显示，请重试',
         sessionExpired: state.sessionExpired,
         onRetry: _load,
+        onLogin: widget.onSessionExpired == null
+            ? null
+            : () => recoverServiceSession(context, widget.onSessionExpired!),
       ),
       ServiceRequestPhase.ready => widget.contentBuilder(
         context,
@@ -177,11 +180,6 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
     };
 
     final actions = <Widget>[
-      if (state.phase == ServiceRequestPhase.error)
-        TextButton(
-          onPressed: _inFlight ? null : _load,
-          child: const Text('重试'),
-        ),
       if (state.phase == ServiceRequestPhase.ready ||
           state.phase == ServiceRequestPhase.empty)
         TextButton.icon(
@@ -194,13 +192,6 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
                 )
               : const Icon(Icons.refresh),
           label: Text(_refreshing ? '正在更新' : '刷新'),
-        ),
-      if (state.sessionExpired && widget.onSessionExpired != null)
-        TextButton(
-          onPressed: () {
-            recoverServiceSession(context, widget.onSessionExpired!);
-          },
-          child: const Text('重新建立会话'),
         ),
       if (state.phase == ServiceRequestPhase.ready &&
           state.value != null &&
@@ -265,23 +256,25 @@ class ServiceActionEmptyView extends StatelessWidget {
       container: true,
       label: '$title。$message',
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.inbox_outlined,
-              size: 42,
-              color: Theme.of(context).colorScheme.outline,
-            ),
-            const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 5),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.inbox_outlined,
+                size: 42,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+              const SizedBox(height: 12),
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 5),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -294,39 +287,54 @@ class ServiceActionErrorView extends StatelessWidget {
     required this.message,
     required this.onRetry,
     this.sessionExpired = false,
+    this.onLogin,
   });
 
+  final VoidCallback? onLogin;
   final String message;
   final VoidCallback onRetry;
   final bool sessionExpired;
 
   @override
   Widget build(BuildContext context) {
-    final title = sessionExpired ? '服务会话需要重新建立' : '数据加载失败';
+    final title = sessionExpired ? '登录后继续查看' : '数据加载失败';
+    final login = onLogin ?? ServicePageScope.loginOf(context);
     return Semantics(
       container: true,
       liveRegion: true,
       label: '$title。$message',
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              sessionExpired ? Icons.lock_clock_outlined : Icons.error_outline,
-              size: 42,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 5),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 14),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('重试'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                sessionExpired
+                    ? Icons.lock_clock_outlined
+                    : Icons.error_outline,
+                size: 42,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              const SizedBox(height: 12),
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 5),
+              if (!sessionExpired || login == null)
+                Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              if (sessionExpired && login != null)
+                FilledButton.icon(
+                  onPressed: login,
+                  icon: const Icon(Icons.login),
+                  label: const Text('登录'),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('重试'),
+                ),
+            ],
+          ),
         ),
       ),
     );

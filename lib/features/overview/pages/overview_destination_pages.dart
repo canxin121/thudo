@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
 import '../../../core/core.dart' as core;
+import '../../../data/experience_preferences.dart';
+import '../../../data/residence_preferences.dart';
 import '../overview_data.dart';
 import '../overview_theme.dart';
 import '../widgets/overview_components.dart';
+import '../widgets/overview_customization_dialog.dart';
+import '../widgets/residence_settings_dialog.dart';
 import '../widgets/overview_states.dart';
 
 class SchedulePage extends StatelessWidget {
@@ -90,28 +94,14 @@ class CoursesPage extends StatelessWidget {
       title: '课程',
       subtitle: data.semesterLabel,
       child: status == null
-          ? LayoutBuilder(
-              builder: (context, constraints) {
-                final columns = constraints.maxWidth >= 920
-                    ? 3
-                    : constraints.maxWidth >= 560
-                    ? 2
-                    : 1;
-                final gap = 14.0;
-                final width =
-                    (constraints.maxWidth - gap * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final course in data.courses)
-                      SizedBox(
-                        width: width,
-                        child: _CourseSummary(course: course),
-                      ),
-                  ],
-                );
-              },
+          ? core.ThyouCardGrid(
+              minCardWidth: 260,
+              maxColumns: 3,
+              gap: 16,
+              children: [
+                for (final course in data.courses)
+                  _CourseSummary(course: course),
+              ],
             )
           : ThyouSurface(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -133,63 +123,100 @@ class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
     required this.data,
+    this.preferences = const DashboardPreferences(),
+    this.preferencesReady = true,
+    this.preferencesError,
+    this.onCustomize,
+    this.residencePreferences = const ResidencePreferences(),
+    this.residencePreferencesReady = true,
+    this.residencePreferencesError,
+    this.onOpenLaundry,
     this.accountLabel,
+    this.accountManagement,
     this.onLogout,
   });
 
   final OverviewData data;
+  final DashboardPreferences preferences;
+  final bool preferencesReady;
+  final String? preferencesError;
+  final VoidCallback? onCustomize;
+  final ResidencePreferences residencePreferences;
+  final bool residencePreferencesReady;
+  final String? residencePreferencesError;
+  final VoidCallback? onOpenLaundry;
   final String? accountLabel;
+  final Widget? accountManagement;
   final VoidCallback? onLogout;
 
   @override
   Widget build(BuildContext context) {
     return _DestinationPage(
       title: '设置',
-      subtitle: '账户与数据状态',
+      subtitle: '个性化你的校园工作台',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ThyouSurface(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 25,
-                  backgroundColor: ThyouColors.primary,
-                  child: Text(
-                    'Y',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18,
+          accountManagement ??
+              ThyouSurface(
+                padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 25,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primaryContainer,
+                      child: Text(
+                        '清',
+                        style: TextStyle(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        accountLabel?.trim().isNotEmpty == true
-                            ? accountLabel!.trim()
-                            : '统一认证账户',
-                        style: Theme.of(context).textTheme.titleMedium,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            accountLabel?.trim().isNotEmpty == true
+                                ? accountLabel!.trim()
+                                : '统一认证账户',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            data.semesterLabel,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        data.semesterLabel,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                ThyouStatusPill(
-                  label: _sourceLabel(data.source),
-                  backgroundColor: ThyouColors.primarySoft,
-                  foregroundColor: ThyouColors.primary,
-                ),
-              ],
+              ),
+          const SizedBox(height: 14),
+          _HomePreferencesCard(
+            value: preferences,
+            ready: preferencesReady,
+            error: preferencesError,
+            onCustomize: onCustomize,
+          ),
+          const SizedBox(height: 14),
+          _ResidencePreferencesCard(
+            value: residencePreferences,
+            ready: residencePreferencesReady,
+            error: residencePreferencesError,
+            onOpenLaundry: onOpenLaundry,
+            onEdit: () => showDialog<void>(
+              context: context,
+              builder: (_) =>
+                  ResidenceSettingsDialog(initialValue: residencePreferences),
             ),
           ),
           const SizedBox(height: 14),
@@ -214,7 +241,7 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
-          if (onLogout != null) ...[
+          if (accountManagement == null && onLogout != null) ...[
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
@@ -226,6 +253,318 @@ class SettingsPage extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ResidencePreferencesCard extends StatelessWidget {
+  const _ResidencePreferencesCard({
+    required this.value,
+    required this.ready,
+    required this.error,
+    required this.onOpenLaundry,
+    required this.onEdit,
+  });
+
+  final ResidencePreferences value;
+  final bool ready;
+  final String? error;
+  final VoidCallback? onOpenLaundry;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final dormitory = value.dormitory;
+    final laundry = value.laundryBuilding;
+    final scheme = Theme.of(context).colorScheme;
+    return ThyouSurface(
+      padding: const EdgeInsets.fromLTRB(22, 19, 22, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SettingsCardHeader(
+            title: '宿舍位置',
+            description: '选择常住宿舍和默认洗衣楼栋。',
+            actions: [
+              if (onOpenLaundry != null)
+                IconButton.filledTonal(
+                  tooltip: '查看洗衣设备',
+                  onPressed: onOpenLaundry,
+                  icon: const Icon(Icons.local_laundry_service_outlined),
+                ),
+              OutlinedButton.icon(
+                onPressed: ready ? onEdit : null,
+                icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
+                label: Text(ready ? '设置位置' : '正在读取'),
+              ),
+            ],
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              error!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.error),
+            ),
+          ],
+          if (!ready && error == null) ...[
+            const SizedBox(height: 12),
+            const LinearProgressIndicator(minHeight: 2),
+          ] else if (ready && error == null) ...[
+            const SizedBox(height: 16),
+            _ResidenceValueRow(
+              icon: Icons.apartment_outlined,
+              label: '常住位置',
+              value: dormitory?.label ?? '尚未选择宿舍楼',
+            ),
+            const Divider(height: 22),
+            _ResidenceValueRow(
+              icon: Icons.local_laundry_service_outlined,
+              label: '默认洗衣楼',
+              value: laundry?.label ?? '尚未选择洗衣楼栋',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ResidenceValueRow extends StatelessWidget {
+  const _ResidenceValueRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary),
+      const SizedBox(width: 10),
+      SizedBox(
+        width: 80,
+        child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(value, style: Theme.of(context).textTheme.bodyMedium),
+      ),
+    ],
+  );
+}
+
+class _HomePreferencesCard extends StatelessWidget {
+  const _HomePreferencesCard({
+    required this.value,
+    required this.ready,
+    required this.error,
+    required this.onCustomize,
+  });
+
+  final DashboardPreferences value;
+  final bool ready;
+  final String? error;
+  final VoidCallback? onCustomize;
+
+  static const _sectionLabels = {
+    'schedule': '课程',
+    'todos': '待办',
+    'services': '常用服务',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hasSavedPreferences = ready && error == null;
+    final visibleSections = hasSavedPreferences
+        ? value.sectionOrder
+              .where((id) => !value.hiddenSections.contains(id))
+              .map((id) => _sectionLabels[id])
+              .whereType<String>()
+              .toList(growable: false)
+        : const <String>[];
+    final visibleServices = hasSavedPreferences
+        ? value.pinnedServices
+              .map((id) => dashboardServiceLabels[id])
+              .whereType<String>()
+              .toList(growable: false)
+        : const <String>[];
+
+    return ThyouSurface(
+      padding: const EdgeInsets.fromLTRB(22, 19, 22, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SettingsCardHeader(
+            title: '首页与常用服务',
+            description: '已启用内容会直接显示在首页入口卡片中。',
+            actions: [
+              OutlinedButton.icon(
+                onPressed: ready ? onCustomize : null,
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: Text(error == null ? '定制首页' : '重新设置'),
+              ),
+            ],
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              error!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.error),
+            ),
+          ],
+          if (!hasSavedPreferences) ...[
+            const SizedBox(height: 10),
+            Text(
+              error == null
+                  ? '正在读取账号的首页设置…'
+                  : '已保存设置暂不可读。编辑器将从默认选项开始；保存后会写回此账户。',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+          if (hasSavedPreferences) ...[
+            const SizedBox(height: 18),
+            Text('首页模块', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            if (visibleSections.isEmpty)
+              const Text('暂未启用首页模块')
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final label in visibleSections)
+                    _PreferenceChip(
+                      label: label,
+                      icon: Icons.dashboard_outlined,
+                    ),
+                ],
+              ),
+            const SizedBox(height: 16),
+            Text('常用服务', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            if (visibleServices.isEmpty)
+              const Text('暂未选择常用服务')
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final label in visibleServices)
+                    _PreferenceChip(label: label, icon: Icons.bolt_outlined),
+                ],
+              ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _PreferenceChip(
+                  label: value.autoRefresh ? '按需自动更新' : '手动更新',
+                  icon: value.autoRefresh
+                      ? Icons.sync_rounded
+                      : Icons.sync_disabled_rounded,
+                ),
+                _PreferenceChip(
+                  label: value.preload ? '自动获取摘要' : '仅显示已读摘要',
+                  icon: value.preload
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                _PreferenceChip(
+                  label: value.compact ? '紧凑布局' : '标准布局',
+                  icon: Icons.view_agenda_outlined,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsCardHeader extends StatelessWidget {
+  const _SettingsCardHeader({
+    required this.title,
+    required this.description,
+    required this.actions,
+  });
+
+  final String title;
+  final String description;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final heading = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            description,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      );
+      final buttons = Wrap(spacing: 8, runSpacing: 6, children: actions);
+      if (constraints.maxWidth < 560) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [heading, const SizedBox(height: 12), buttons],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: heading),
+          const SizedBox(width: 16),
+          buttons,
+        ],
+      );
+    },
+  );
+}
+
+class _PreferenceChip extends StatelessWidget {
+  const _PreferenceChip({required this.label, required this.icon});
+
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: scheme.primary),
+            const SizedBox(width: 6),
+            Text(label, style: Theme.of(context).textTheme.labelMedium),
+          ],
+        ),
       ),
     );
   }
@@ -250,7 +589,7 @@ class _DestinationPage extends StatelessWidget {
         maxWidth: ThyouMetrics.pageMaxWidth,
         padding: EdgeInsets.zero,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(title, style: Theme.of(context).textTheme.displaySmall),
             const SizedBox(height: 6),
@@ -314,10 +653,10 @@ class _ScheduleRow extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.location_on_outlined,
                       size: 16,
-                      color: ThyouColors.muted,
+                      color: ThyouColors.of(context).muted,
                     ),
                     const SizedBox(width: 5),
                     Expanded(
@@ -332,10 +671,10 @@ class _ScheduleRow extends StatelessWidget {
             ),
           ),
           if (course.isCurrent)
-            const ThyouStatusPill(
+            ThyouStatusPill(
               label: '进行中',
-              backgroundColor: ThyouColors.primarySoft,
-              foregroundColor: ThyouColors.primary,
+              backgroundColor: ThyouColors.of(context).primarySoft,
+              foregroundColor: ThyouColors.of(context).primary,
             ),
         ],
       ),
@@ -402,7 +741,7 @@ class _SettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: ThyouColors.primary, size: 21),
+        Icon(icon, color: ThyouColors.of(context).primary, size: 21),
         const SizedBox(width: 12),
         Expanded(
           child: Text(title, style: Theme.of(context).textTheme.bodyLarge),
@@ -411,14 +750,6 @@ class _SettingRow extends StatelessWidget {
       ],
     );
   }
-}
-
-String _sourceLabel(OverviewSource source) {
-  return switch (source) {
-    OverviewSource.live => '实时',
-    OverviewSource.cache => '缓存',
-    OverviewSource.unknown => '未知',
-  };
 }
 
 String _freshnessLabel(OverviewSource source, OverviewFreshness freshness) {

@@ -3,6 +3,8 @@ import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
 
+enum NetworkLoginEntryResult { handled, campusLoginRequired }
+
 class LoginPage extends StatefulWidget {
   const LoginPage({
     super.key,
@@ -11,7 +13,10 @@ class LoginPage extends StatefulWidget {
     this.initialUsername,
     this.errorMessage,
     this.isSubmitting = false,
+    this.isConnecting = false,
+    this.isServiceReady = true,
     this.onRetry,
+    this.onOpenNetworkLogin,
   });
 
   final Future<void> Function(
@@ -27,7 +32,10 @@ class LoginPage extends StatefulWidget {
   final String? initialUsername;
   final String? errorMessage;
   final bool isSubmitting;
+  final bool isConnecting;
+  final bool isServiceReady;
   final VoidCallback? onRetry;
+  final Future<NetworkLoginEntryResult> Function()? onOpenNetworkLogin;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -37,15 +45,20 @@ class _LoginPageState extends State<LoginPage> {
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
   final _formKey = GlobalKey<FormState>();
+  final _usernameFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  bool _openingNetworkLogin = false;
+  bool _networkNeedsCampusLogin = false;
   bool _obscurePassword = true;
   bool _trustDevice = false;
-  bool _rememberCredentials = false;
   bool? _inferredGraduate;
   bool? _selectedGraduate;
   bool _stageManuallySelected = false;
   bool _stageInferencePending = false;
   String? _stageInferenceMessage;
   int _inferenceGeneration = 0;
+
+  bool get _busy => widget.isSubmitting || _openingNetworkLogin;
 
   @override
   void initState() {
@@ -82,10 +95,15 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() {
     _usernameController.dispose();
     _passwordController.dispose();
+    _usernameFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_busy || widget.isConnecting || !widget.isServiceReady) {
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -99,8 +117,35 @@ class _LoginPageState extends State<LoginPage> {
       graduate,
       _stageManuallySelected,
       _trustDevice,
-      _rememberCredentials,
+      true,
     );
+  }
+
+  Future<void> _openNetworkLogin() async {
+    final open = widget.onOpenNetworkLogin;
+    if (open == null ||
+        _busy ||
+        widget.isConnecting ||
+        !widget.isServiceReady) {
+      return;
+    }
+    setState(() => _openingNetworkLogin = true);
+    try {
+      final result = await open();
+      if (!mounted) return;
+      setState(() {
+        _networkNeedsCampusLogin =
+            result == NetworkLoginEntryResult.campusLoginRequired;
+      });
+    } finally {
+      if (mounted) setState(() => _openingNetworkLogin = false);
+    }
+    if (mounted && _networkNeedsCampusLogin) {
+      (_usernameController.text.trim().isEmpty
+              ? _usernameFocus
+              : _passwordFocus)
+          .requestFocus();
+    }
   }
 
   void _onUsernameChanged(String value) {
@@ -198,7 +243,7 @@ class _LoginPageState extends State<LoginPage> {
                             Row(
                               children: [
                                 Text(
-                                  'THYou',
+                                  AppBrand.name,
                                   style: theme.textTheme.headlineSmall,
                                 ),
                               ],
@@ -215,6 +260,35 @@ class _LoginPageState extends State<LoginPage> {
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
+                            if (widget.isConnecting) ...[
+                              const SizedBox(height: ThyouSpacing.md),
+                              Row(
+                                children: [
+                                  const SizedBox.square(
+                                    dimension: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                  const SizedBox(width: ThyouSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      '正在连接校园服务…',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (_networkNeedsCampusLogin) ...[
+                              const SizedBox(height: ThyouSpacing.md),
+                              Text(
+                                '请先登录校园账号，再继续网络自助登录。',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            ],
                             if (widget.errorMessage != null) ...[
                               const SizedBox(height: ThyouSpacing.lg),
                               _AuthMessage(message: widget.errorMessage!),
@@ -222,7 +296,8 @@ class _LoginPageState extends State<LoginPage> {
                             const SizedBox(height: ThyouSpacing.xl),
                             TextFormField(
                               controller: _usernameController,
-                              enabled: !widget.isSubmitting,
+                              focusNode: _usernameFocus,
+                              enabled: !_busy,
                               keyboardType: TextInputType.text,
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.username],
@@ -252,7 +327,7 @@ class _LoginPageState extends State<LoginPage> {
                                     child: Text('研究生'),
                                   ),
                                 ],
-                                onChanged: widget.isSubmitting
+                                onChanged: _busy
                                     ? null
                                     : _onAcademicStageChanged,
                                 decoration: InputDecoration(
@@ -272,7 +347,8 @@ class _LoginPageState extends State<LoginPage> {
                             ],
                             TextFormField(
                               controller: _passwordController,
-                              enabled: !widget.isSubmitting,
+                              focusNode: _passwordFocus,
+                              enabled: !_busy,
                               obscureText: _obscurePassword,
                               textInputAction: TextInputAction.done,
                               autofillHints: const [AutofillHints.password],
@@ -283,7 +359,7 @@ class _LoginPageState extends State<LoginPage> {
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                                  onPressed: widget.isSubmitting
+                                  onPressed: _busy
                                       ? null
                                       : () => setState(
                                           () => _obscurePassword =
@@ -304,7 +380,7 @@ class _LoginPageState extends State<LoginPage> {
                             const SizedBox(height: ThyouSpacing.xl),
                             CheckboxListTile(
                               value: _trustDevice,
-                              onChanged: widget.isSubmitting
+                              onChanged: _busy
                                   ? null
                                   : (value) => setState(
                                       () => _trustDevice = value ?? false,
@@ -313,46 +389,62 @@ class _LoginPageState extends State<LoginPage> {
                               controlAffinity: ListTileControlAffinity.leading,
                               title: const Text('信任此设备'),
                             ),
-                            CheckboxListTile(
-                              value: _rememberCredentials,
-                              onChanged: widget.isSubmitting
-                                  ? null
-                                  : (value) => setState(
-                                      () =>
-                                          _rememberCredentials = value ?? false,
-                                    ),
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: const Text('在此设备保存统一身份凭据'),
-                              subtitle: const Text(
-                                '密码以明文保存在 App 私有目录，同一系统用户可读取，仅用于 Rust 自动续接。',
-                              ),
-                            ),
                             const SizedBox(height: ThyouSpacing.sm),
                             SizedBox(
                               width: double.infinity,
                               child: FButton(
-                                onPress: widget.isSubmitting ? null : _submit,
+                                key: const ValueKey('login-campus-submit'),
+                                onPress:
+                                    _busy ||
+                                        widget.isConnecting ||
+                                        !widget.isServiceReady
+                                    ? null
+                                    : _submit,
                                 size: .lg,
                                 child: widget.isSubmitting
-                                    ? const SizedBox(
+                                    ? SizedBox(
                                         width: 20,
                                         height: 20,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          color: Colors.white,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onPrimary,
                                         ),
                                       )
-                                    : const Text('登录'),
+                                    : const Text('登录校园账号'),
                               ),
                             ),
+                            if (widget.onOpenNetworkLogin != null) ...[
+                              const SizedBox(height: ThyouSpacing.sm),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FButton(
+                                  key: const ValueKey('login-network-entry'),
+                                  variant: .outline,
+                                  size: .lg,
+                                  onPress:
+                                      _busy ||
+                                          widget.isConnecting ||
+                                          !widget.isServiceReady
+                                      ? null
+                                      : _openNetworkLogin,
+                                  child: _openingNetworkLogin
+                                      ? const SizedBox.square(
+                                          dimension: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Text('登录网络自助'),
+                                ),
+                              ),
+                            ],
                             if (widget.onRetry != null) ...[
                               const SizedBox(height: ThyouSpacing.sm),
                               Center(
                                 child: TextButton(
-                                  onPressed: widget.isSubmitting
-                                      ? null
-                                      : widget.onRetry,
+                                  onPressed: _busy ? null : widget.onRetry,
                                   child: const Text('重试连接'),
                                 ),
                               ),

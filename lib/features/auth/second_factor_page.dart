@@ -212,12 +212,14 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           onPress: _busy || _method.isEmpty ? null : _complete,
                           size: .lg,
                           child: _busy
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 20,
                                   height: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onPrimary,
                                   ),
                                 )
                               : const Text('完成验证'),

@@ -167,7 +167,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('自动更新首页'),
-                  subtitle: const Text('先显示缓存，再更新；返回前台时按需检查'),
+                  subtitle: const Text('打开首页时更新内容'),
                   value: _draft.autoRefresh,
                   onChanged: (value) => setState(
                     () => _draft = _draft.copyWith(autoRefresh: value),
@@ -175,8 +175,8 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                 ),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('预加载常用内容'),
-                  subtitle: const Text('首页就绪后准备课程与服务摘要，不触发付款或验证码操作'),
+                  title: const Text('首页显示服务数据'),
+                  subtitle: const Text('显示课程、余额等信息；关闭后停止自动加载。'),
                   value: _draft.preload,
                   onChanged: (value) =>
                       setState(() => _draft = _draft.copyWith(preload: value)),

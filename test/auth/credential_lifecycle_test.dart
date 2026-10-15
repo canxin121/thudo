@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thyou/app.dart';
 import 'package:thyou/data/campus_runtime.dart';
 import 'package:thyou/features/auth/second_factor_page.dart';
+import 'package:thyou/features/auth/login_page.dart';
 import 'package:thyou/features/services/widgets/service_card.dart';
 import 'package:thyou/state/campus_auth_controller.dart';
 import '../functional_pages/functional_pages_test.dart' as fixtures;
@@ -39,8 +40,9 @@ class LifecycleAuditGateway extends fixtures.FixtureGateway {
 
 Future<ProviderContainer> mountAndOpen(
   WidgetTester tester,
-  LifecycleAuditGateway gateway,
-) async {
+  LifecycleAuditGateway gateway, {
+  bool settle = true,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1280, 900);
   addTearDown(tester.view.resetPhysicalSize);
@@ -59,7 +61,15 @@ Future<ProviderContainer> mountAndOpen(
   final card = find.byType(ServiceCard).first;
   await tester.ensureVisible(card);
   await tester.tap(card);
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    // Let the route transition mount the reader before inspecting a recovery
+    // deliberately held in flight. pumpAndSettle cannot finish its spinner.
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
   return container;
 }
 
@@ -134,7 +144,270 @@ Future<ProviderContainer> lifecycleContainer(
   return container;
 }
 
+class RenewingServiceGateway extends LifecycleAuditGateway
+    implements
+        SessionRecoveryRuntimeGateway,
+        LocalSessionHydrationRuntimeGateway,
+        CampusRuntimeStatusSource {
+  final events = StreamController<CampusRuntimeStatus>.broadcast(sync: true);
+  bool failNextRead = true;
+  bool recoverNext = false;
+  bool stopRecovery = false;
+  bool needsFactor = false;
+  bool factorOnRecovery = false;
+  Completer<void>? recoveryPause;
+
+  @override
+  Stream<CampusRuntimeStatus> get statusChanges => events.stream;
+  @override
+  void disposeLifecycle() => unawaited(events.close());
+  @override
+  Future<CampusRuntimeStatus> hydrateLocalSession() => status();
+  @override
+  Future<CampusRuntimeStatus> status() async => CampusRuntimeStatus(
+    state: signedOut
+        ? 'signed_out'
+        : needsFactor
+        ? 'requires_second_factor'
+        : backendExpired
+        ? 'expired'
+        : 'authenticated',
+    username: signedOut ? null : 'fixture-user',
+    secondFactorMethods: needsFactor ? ['totp'] : [],
+    overviewAvailable: !backendExpired,
+    automaticRecoveryEnabled: !signedOut,
+  );
+
+  @override
+  Future<CampusCardAccount> loadCampusCardAccount() async {
+    if (failNextRead) {
+      failNextRead = false;
+      backendExpired = true;
+      hit('expired-read');
+      events.add(await status());
+      throw StateError('fixture session needs native recovery');
+    }
+    if (backendExpired) throw StateError('fixture recovery is still pending');
+    return super.loadCampusCardAccount();
+  }
+
+  @override
+  Future<SessionRecoveryResult> reconcileSession() async {
+    if (!backendExpired) return SessionRecoveryResult(status: await status());
+    hit('expired-reconcile');
+    await recoveryPause?.future;
+    if (factorOnRecovery) needsFactor = true;
+    if (recoverNext) backendExpired = false;
+    return SessionRecoveryResult(
+      status: await status(),
+      requiresLogin: backendExpired && stopRecovery && !needsFactor,
+      retryAfter: backendExpired && !stopRecovery && !needsFactor
+          ? const Duration(seconds: 60)
+          : null,
+    );
+  }
+}
+
 void main() {
+  test(
+    'lifecycle renewal: recovery errors retain their category without exposing protocol data',
+    () {
+      for (final entry in const {
+        'portal_resource_webvpn_login': 'WebVPN 登录状态尚未恢复，请重试',
+        'portal_resume_network': '登录恢复时连接失败，请检查网络后重试',
+        'portal_resume_account_format': '登录状态响应无法识别，请重试',
+        'portal_resume_account_mismatch': '登录账号与当前账号不一致，请重新登录',
+        'portal_resume_second_factor_required': '登录恢复需要验证，请完成当前验证',
+        'portal_resume_rate_limited': '登录请求过于频繁，请稍后重试',
+        'WebVPN 门户未返回目标服务跳转': 'WebVPN 门户未返回目标服务跳转',
+        'INFO 登录状态恢复未完成，请重试': 'INFO 登录状态恢复未完成，请重试',
+      }.entries) {
+        expect(runtimeErrorMessage(StateError(entry.key)), entry.value);
+        expect(runtimeErrorMessage(StateError(entry.value)), entry.value);
+        final state = CampusAuthState.fromStatus(
+          CampusRuntimeStatus(
+            state: 'expired',
+            username: 'fixture-user',
+            secondFactorMethods: [],
+            overviewAvailable: false,
+            automaticRecoveryEnabled: true,
+            error: entry.key,
+          ),
+        );
+        expect(state.error, entry.value);
+      }
+      for (final error in [
+        'unknown fixture failure https://fixture.invalid/?ticket=fixture-secret',
+        'portal_unknown_fixture_category Cookie=fixture-secret',
+      ]) {
+        expect(runtimeErrorMessage(StateError(error)), '请求未完成，原因尚未确认，请重试');
+      }
+    },
+  );
+
+  testWidgets(
+    'lifecycle renewal: in-flight service recovery survives duplicate callbacks and background transitions',
+    (tester) async {
+      final gateway = RenewingServiceGateway()
+        ..recoveryPause = Completer<void>();
+      final container = await mountAndOpen(tester, gateway, settle: false);
+      final controller = container.read(campusAuthProvider.notifier);
+      final pending = controller.recoverSessionForService(
+        await gateway.status(),
+      );
+      await tester.pump();
+      expect(gateway.calls['expired-reconcile'], 1);
+      expect(find.byType(LoginPage), findsNothing);
+      controller.pauseSessionRecovery();
+      await tester.pump(const Duration(seconds: 10));
+      expect(gateway.calls['expired-reconcile'], 1);
+      gateway.recoverNext = true;
+      gateway.recoveryPause!.complete();
+      await pending;
+      await tester.pumpAndSettle();
+      await controller.resumeSessionRecovery();
+      await tester.pumpAndSettle();
+      expect(gateway.calls['expired-reconcile'], 1);
+      expect(
+        container.read(campusAuthProvider).requireValue.isAuthenticated,
+        isTrue,
+      );
+      expect(
+        find.byKey(const ValueKey('workspace-campus_card')),
+        findsOneWidget,
+      );
+      expect(gateway.calls['card'], 1);
+      expect(gateway.calls['login'], isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'lifecycle renewal: expired service pauses at native second factor without sending codes',
+    (tester) async {
+      final gateway = RenewingServiceGateway()..factorOnRecovery = true;
+      await mountAndOpen(tester, gateway);
+      expect(find.byType(LoginPage), findsNothing);
+      expect(find.byType(SecondFactorPage), findsOneWidget);
+      await tester.pump(const Duration(minutes: 5));
+      expect(gateway.calls['expired-reconcile'], 1);
+      expect(gateway.calls['send-code'], isNull);
+      expect(gateway.calls['login'], isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'lifecycle renewal: native stop after scheduled service recovery exposes the login form',
+    (tester) async {
+      final gateway = RenewingServiceGateway();
+      await mountAndOpen(tester, gateway);
+      expect(find.byType(LoginPage), findsNothing);
+      gateway.stopRecovery = true;
+      await tester.pump(const Duration(seconds: 61));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(gateway.calls['expired-reconcile'], 2);
+      await tester.pump(const Duration(minutes: 5));
+      expect(gateway.calls['expired-reconcile'], 2);
+      expect(gateway.calls['login'], isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'lifecycle renewal: explicit logout cancels the pending service return',
+    (tester) async {
+      final gateway = RenewingServiceGateway()
+        ..recoveryPause = Completer<void>();
+      final container = await mountAndOpen(tester, gateway, settle: false);
+      final controller = container.read(campusAuthProvider.notifier);
+      await controller.logout();
+      gateway.recoverNext = true;
+      gateway.recoveryPause!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('workspace-campus_card')), findsNothing);
+      expect(
+        container.read(campusAuthProvider).requireValue.phase,
+        CampusAuthPhase.signedOut,
+      );
+      await tester.pump(const Duration(minutes: 5));
+      expect(gateway.calls['expired-reconcile'], 1);
+      expect(gateway.calls['card'], isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'lifecycle renewal: service error preserves native retry and returns to the requested page across two expiries',
+    (tester) async {
+      final gateway = RenewingServiceGateway();
+      final container = await mountAndOpen(tester, gateway);
+      final controller = container.read(campusAuthProvider.notifier);
+      expect(find.byType(LoginPage), findsNothing);
+      expect(
+        container
+            .read(campusAuthProvider)
+            .requireValue
+            .sessionRecoveryScheduled,
+        isTrue,
+      );
+      expect(gateway.calls['expired-reconcile'], 1);
+      for (var cycle = 1; cycle <= 2; cycle++) {
+        gateway.recoverNext = true;
+        await tester.pump(const Duration(seconds: 61));
+        await tester.pumpAndSettle();
+        expect(find.byType(LoginPage), findsNothing);
+        expect(
+          find.byKey(const ValueKey('workspace-campus_card')),
+          findsOneWidget,
+        );
+        expect(find.text('账户余额'), findsOneWidget);
+        expect(gateway.calls['card'], cycle);
+        expect(gateway.calls['expired-reconcile'], cycle * 2);
+        expect(
+          container.read(campusAuthProvider).requireValue.isAuthenticated,
+          isTrue,
+        );
+        if (cycle == 1) {
+          gateway.failNextRead = true;
+          gateway.recoverNext = false;
+          await tester.tap(find.widgetWithText(TextButton, '刷新'));
+          await tester.pumpAndSettle();
+          expect(find.byType(LoginPage), findsNothing);
+          expect(
+            container
+                .read(campusAuthProvider)
+                .requireValue
+                .sessionRecoveryScheduled,
+            isTrue,
+          );
+        }
+      }
+      expect(gateway.calls['login'], isNull);
+      expect(gateway.calls['send-code'], isNull);
+      expect(gateway.calls['connect'], isNull);
+      controller.pauseSessionRecovery();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'lifecycle renewal: terminal native recovery opens login without a timer loop',
+    (tester) async {
+      final gateway = RenewingServiceGateway()..stopRecovery = true;
+      await mountAndOpen(tester, gateway);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(gateway.calls['expired-reconcile'], 1);
+      await tester.pump(const Duration(minutes: 5));
+      expect(gateway.calls['expired-reconcile'], 1);
+      expect(gateway.calls['send-code'], isNull);
+      expect(gateway.calls['login'], isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test(
     'lifecycle controller: real status-source contract publishes expiry without another business request',
     () async {

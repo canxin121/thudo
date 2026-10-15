@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:forui/forui.dart';
 
 import 'package:thyou/core/widgets/thyou_surface.dart' as core_surface;
 
@@ -13,7 +12,7 @@ class ThyouSurface extends StatelessWidget {
     required this.child,
     this.padding = EdgeInsets.zero,
     this.tone = ThyouSurfaceTone.raised,
-    this.borderColor = ThyouColors.border,
+    this.borderColor,
     this.radius = ThyouMetrics.cardRadius,
     this.onTap,
   });
@@ -21,7 +20,7 @@ class ThyouSurface extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final ThyouSurfaceTone tone;
-  final Color borderColor;
+  final Color? borderColor;
   final double radius;
   final VoidCallback? onTap;
 
@@ -35,7 +34,7 @@ class ThyouSurface extends StatelessWidget {
       },
       padding: padding,
       borderRadius: BorderRadius.circular(radius),
-      border: BorderSide(color: borderColor),
+      border: BorderSide(color: borderColor ?? ThyouColors.of(context).border),
       onTap: onTap,
       child: child,
     );
@@ -56,20 +55,39 @@ class ThyouSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-        ),
-        if (actionLabel != null && onAction != null)
-          FButton(
-            variant: .ghost,
-            size: .sm,
-            mainAxisSize: .min,
-            onPress: onAction!,
-            child: Text(actionLabel!),
-          ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 260;
+        return Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: compact
+                    ? Theme.of(context).textTheme.titleSmall
+                    : Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            if (actionLabel != null && onAction != null)
+              if (compact)
+                IconButton(
+                  tooltip: actionLabel,
+                  onPressed: onAction,
+                  icon: const Icon(Icons.chevron_right, size: 18),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 24,
+                    height: 32,
+                  ),
+                )
+              else
+                TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          ],
+        );
+      },
     );
   }
 }

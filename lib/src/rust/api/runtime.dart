@@ -3,22 +3,33 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../assessment_read.dart';
+import '../bank_read.dart';
+import '../campus_card_api.dart';
 import '../campus_card_read.dart';
+import '../dorm_password_write.dart';
 import '../frb_generated.dart';
+import '../invoice_read.dart';
 import '../library_read.dart';
+import '../physical_exam_read.dart';
+import '../program_read.dart';
+import '../reserves_read.dart';
+import '../sports_read.dart';
+import '../sports_write.dart';
 import 'academic.dart';
 import 'campus.dart';
 import 'experience.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
+import 'schedule.dart';
 import 'service_catalog.dart';
 import 'thos.dart';
 part 'runtime.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `academic_cache_path`, `academic_schedule_cache_index_path_for_account_stage`, `academic_schedule_cache_path_for_account_stage`, `academic_schedule_cache_path`, `academic_stage_name`, `accept_library_discovery`, `account_cache_candidate_matches_base`, `account_cache_path`, `adopt_learn_course_cache_payload`, `adopt_schedule_cache_context`, `allow_live_operation`, `allow_new_identity_handoff`, `allow_second_factor_operation`, `build_full_source`, `build_learn_source`, `cache_account_scope`, `cache_capabilities_for_catalog`, `cache_context_text_is_safe`, `cache_is_fresh`, `cache_is_usable`, `cache_markup_is_safe`, `cache_semester_for_read`, `cache_semester_from_learn_cache`, `cache_semester_is_safe`, `cache_snapshot`, `cache_user_for_read`, `campus_card_account_cache_is_available_for_catalog`, `campus_card_account_cache_is_fresh`, `campus_card_account_cache_is_usable`, `campus_card_account_cache_path`, `campus_card_account_cache_payload_is_valid`, `campus_card_transaction_cache_is_fresh`, `campus_card_transaction_cache_is_usable`, `campus_card_transaction_cache_path`, `campus_card_transaction_cache_payload_is_valid`, `campus_card_transaction_type_name`, `campus_card_transactions_cache_is_available_for_catalog`, `campus_date_range_between`, `campus_overview_cache_payload_is_valid`, `campus_overview_cache_saved_at_is_usable`, `card_probe_allows_initial_handoff`, `card_probe_reason`, `card_target_from_identity_evidence`, `catalog_semester_for_user`, `catalog_stage_for_user`, `check_recovery_authority`, `classroom_building_cache_is_fresh`, `classroom_building_cache_is_usable`, `classroom_building_cache_path`, `classroom_building_cache_payload_is_valid`, `classroom_service_is_proven`, `classroom_slot_status_name`, `clear_automatic_refresh_state`, `complete_service_second_factor_with_method`, `completed_service_second_factor_handoff`, `configured_card_origin`, `current_semester_week`, `current_service_second_factor`, `days_in_month`, `debug_portal_handoff`, `discover_library_sample_section`, `electricity_history_cache_is_available_for_catalog`, `electricity_history_cache_is_fresh`, `electricity_history_cache_is_usable`, `electricity_history_cache_path`, `electricity_history_cache_payload_is_valid`, `electricity_remainder_cache_is_fresh`, `electricity_remainder_cache_is_usable`, `electricity_remainder_cache_path`, `electricity_remainder_cache_payload_is_valid`, `electricity_service_is_proven`, `ensure_academic_reader_session`, `ensure_campus_card_reader_session`, `ensure_card_client`, `ensure_card_session`, `ensure_classroom_directory_matches_cached`, `ensure_classroom_reader_session`, `ensure_classroom_session`, `ensure_electricity_reader_session`, `ensure_electricity_session`, `ensure_identity_proven_for_read`, `ensure_identity_user_for_live_read`, `ensure_info_and_library`, `ensure_info_reader_session`, `ensure_info_session`, `ensure_learn_session_with_client`, `ensure_learn_session`, `ensure_library_reader_session`, `ensure_portal_bootstrap_inner_with_adapter_and_config`, `ensure_portal_bootstrap_inner_with_adapter`, `ensure_portal_bootstrap_inner`, `ensure_portal_bootstrap`, `establish_electricity_read_at`, `establish_info_and_library_fresh`, `establish_learn_runtime`, `establish_library_read_at`, `establish_registrar_runtime_at`, `establish_registrar_runtime`, `experience_preferences_cache`, `extend_library_section_ids`, `fail`, `fetch_info_news_catalog_once`, `fetch_info_news_detail_once`, `fetch_info_news_list_once`, `fetch_live_learn_course_records`, `find_info_news_detail_cache`, `find_learn_announcement_cache`, `find_learn_course_cache_semester`, `find_registrar_cache_semester`, `find_semester_schedule_cache`, `finish_authenticated_identity_only`, `finish_authenticated_inner`, `finish_authenticated`, `finish_card_handoff`, `finish_downstream_sessions`, `finish_portal_target_with_adapter`, `finish_portal_target`, `identity_available_for_portal_probe`, `info_client_failure_code`, `info_failure_code`, `info_news_cache_is_available_for_catalog`, `info_news_cache_is_fresh`, `info_news_cache_is_usable`, `info_news_cache_option_is_valid`, `info_news_cache_option_matches`, `info_news_cache_path`, `info_news_cache_payload_is_valid`, `info_news_detail_cache_is_fresh`, `info_news_detail_cache_is_usable`, `info_news_detail_cache_path`, `info_news_detail_cache_payload_is_valid`, `info_session_context_exists`, `invalidate_academic_sessions`, `invalidate_classroom_session`, `invalidate_electricity_session`, `invalidate_learn_session`, `invalidate_registrar_session`, `invalidate_service_session`, `is_device_fingerprint`, `is_physical_interface_name`, `is_usable_local_ipv4`, `learn_announcement_cache_is_available_for_catalog`, `learn_announcement_cache_is_fresh`, `learn_announcement_cache_is_usable`, `learn_announcement_cache_path`, `learn_announcement_cache_payload_is_valid`, `learn_cache_is_fresh`, `learn_course_cache_is_available_for_catalog`, `learn_course_cache_is_usable`, `learn_course_list_cache_path`, `learn_course_list_cache_payload_is_valid`, `learn_failure_code`, `learn_semester_cache_path_for_account_stage`, `learn_semester_cache_payload_is_valid`, `library_area_cache_is_available_for_catalog`, `library_area_cache_is_fresh`, `library_area_cache_is_usable`, `library_area_cache_path`, `library_area_tree_cache_payload_is_valid`, `library_day_segments_cache_payload_is_valid`, `library_seat_request_start_at`, `library_segment_cache_is_fresh`, `library_segment_cache_is_usable`, `library_segment_cache_path`, `load_library_day_segments_result_for_date`, `load_overview_live_once`, `load_overview_with_refresh`, `load_private_credential_for_boundary`, `load_tunet_status_using`, `local_ipv4_address`, `local_ipv4_interfaces`, `login_tunet_using`, `login_with_credentials`, `map_campus_card_account_cache_payload`, `map_campus_card_transactions_cache_payload`, `map_classroom_building_cache_payload`, `map_classroom_buildings`, `map_classroom_state`, `map_electricity_history_cache_payload`, `map_electricity_history_records`, `map_electricity_remainder_cache_payload`, `map_electricity_remainder`, `map_exam_cache_payload`, `map_exam_record`, `map_exam_report_with_provenance`, `map_exam_report`, `map_grade_cache_payload`, `map_info_news_cache_payload`, `map_info_news_detail_cache_payload`, `map_learn_announcement_cache_record`, `map_learn_announcement_cache`, `map_learn_announcement`, `map_learn_course_list_cache`, `map_learn_course`, `map_library_area_cache_payload`, `map_library_segment_cache_payload`, `map_semester_schedule_snapshot`, `map_usereg_captcha`, `map_usereg_device`, `mask_email`, `mask_phone`, `nearest_existing_path`, `new_auto_with_persistence`, `new_with_persistence`, `new_with_stage_mode`, `new`, `overview_cache_path_for_account_stage`, `parse_campus_card_transaction_type`, `parse_semester_boundary_date`, `pause_for_service_second_factor`, `persist_identity_resume_state_after_live_read`, `persist_opt_in_credential`, `persist_registrar_current_semester_cache`, `persist_resume_state_after_live_read`, `persist_resume_state`, `portal_fresh_entry_has_terminal_failure`, `portal_handoff_redirect_allowed`, `portal_handoff_target_allowed`, `portal_identity_handoff_target_allowed`, `portal_identity_target_allowed`, `portal_info_config`, `portal_info_target_allowed`, `portal_oauth_bridge_target_allowed`, `portal_oauth_redirect_url`, `portal_probe_requires_login`, `portal_reason_requires_interactive_auth`, `portal_recovery_error_allows_private_credential`, `portal_redirect_rejection_category`, `portal_resume_handoff_error_message`, `portal_roam_login_input`, `portal_second_factor_requires_batch_pause`, `portal_server_selected_oauth_target_allowed`, `portal_target_from_identity_evidence`, `portal_target_from_submitted_identity_evidence`, `portal_webvpn_target_allowed`, `prepare_explicit_login`, `probe_and_bind_card_session`, `probe_existing_portal_with_adapter_and_config`, `probe_existing_portal_with_adapter`, `probe_existing_portal`, `promote_identity_after_current_cookie_proof`, `public_error`, `read_account_bound_overview_cache`, `read_learn_courses`, `read_registrar_current_semester_cache`, `record_business_failure`, `record_card_session_error`, `record_error`, `record_identity_session_error`, `record_portal_dependent_cases_blocked`, `record_primary_auth_error`, `record_usereg_failure`, `recover_restored_session_with_private_credential`, `refresh_academic_service_after_expiry_inner`, `refresh_academic_service_after_expiry`, `refresh_identity_after_expiry_inner`, `refresh_identity_after_expiry_with_adapter_and_config`, `refresh_identity_after_expiry`, `refresh_nonacademic_service_after_expiry_inner`, `refresh_nonacademic_service_after_expiry`, `registrar_current_semester_cache_is_usable`, `registrar_current_semester_cache_path`, `registrar_current_semester_cache_payload_is_valid`, `registrar_exams_cache_is_available_for_catalog`, `registrar_exams_cache_is_usable`, `registrar_exams_cache_path`, `registrar_exams_cache_payload_is_valid`, `registrar_grades_cache_is_available_for_catalog`, `registrar_grades_cache_is_usable`, `registrar_grades_cache_path`, `registrar_grades_cache_payload_is_valid`, `remember_cached_news_links`, `remember_info_news_link_pairs`, `remember_library_section_ids`, `remember_news_links`, `reset_for_login`, `reset_sessions`, `resolve_cache_path`, `resolve_fingerprint`, `resolve_persistent_cache_path`, `resolve_schedule_cache_semester`, `resolve_semester`, `resolved_academic_stage`, `return_stale_schedule`, `run_debug_live_cases`, `run_debug_live_validation`, `same_origin`, `schedule_cache_index_payload_is_valid`, `schedule_cache_is_available_for_catalog`, `schedule_cache_is_fresh`, `schedule_cache_is_usable`, `schedule_cache_matches_context`, `schedule_cache_matches`, `schedule_cache_payload_is_valid`, `search_info_news_once`, `second_factor_method_name`, `select_physical_ipv4`, `selected_info_subscription_rule`, `semester_week_count`, `service_needs_portal_bootstrap`, `service_second_factor_retry_target`, `service_session_is_proven`, `session_state_name`, `stage_context_available_for_cache`, `trace_session_reuse`, `trusted_device_status_name`, `try_restore_identity_for_cache_refresh`, `tunet_status_dto`, `valid_library_area_ids`, `validated_server_selected_portal_oauth`, `validation_campus_date_range`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CampusCardAccountCachePayload`, `CampusCardTransactionCachePayload`, `CampusOverviewCachePayload`, `ClassroomBuildingCachePayload`, `ClassroomBuildingCacheRecord`, `CurrentRecoveryPortalProof`, `ElectricityPaymentHistoryCachePayload`, `ElectricityPaymentHistoryCacheRecord`, `ElectricityRemainderCachePayload`, `InfoNewsDetailCachePayload`, `InfoNewsPageCachePayload`, `LearnAnnouncementCachePayload`, `LearnAnnouncementCacheRecord`, `LearnCourseListCachePayload`, `LearnSemesterCachePayload`, `LibraryAreaTreeCachePayload`, `LibraryDaySegmentsCachePayload`, `LocalIpv4Interface`, `PendingServiceSecondFactor`, `RegistrarCurrentSemesterCachePayload`, `RegistrarExamsCachePayload`, `RegistrarGradesCachePayload`, `ResumeAttemptState`, `SemesterScheduleCacheCandidate`, `SemesterScheduleCacheIndexPayload`, `SemesterScheduleCachePayload`, `SemesterScheduleSnapshot`, `ServiceSecondFactorTarget`, `UseregPendingLogin`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `hash`
-// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `create_backend_validation_runtime`, `probe_learn_file_download`, `run_backend_validation_batch`
+// These functions are ignored because they are not marked as `pub`: `academic_cache_path`, `academic_schedule_cache_index_path_for_account_stage`, `academic_schedule_cache_path_for_account_stage`, `academic_schedule_cache_path`, `academic_stage_name`, `accept_library_discovery`, `account_cache_candidate_matches_base`, `account_cache_path`, `adopt_learn_course_cache_payload`, `adopt_schedule_cache_context`, `advance_usereg_device_generation`, `allow_live_operation`, `allow_new_identity_handoff`, `allow_second_factor_operation`, `assessment_service_is_proven`, `bank_payment_service_is_proven`, `build_full_source`, `build_learn_source`, `bump_info_news_link_generation`, `cache_account_scope`, `cache_capabilities_for_catalog`, `cache_context_text_is_safe`, `cache_is_fresh`, `cache_is_usable`, `cache_markup_is_safe`, `cache_semester_for_read`, `cache_semester_from_learn_cache`, `cache_semester_is_safe`, `cache_snapshot`, `cache_user_for_read`, `cached_thos_pending`, `cached_thos_phase_steps`, `cached_thos_services`, `cached_thos_task_list`, `campus_card_account_cache_is_available_for_catalog`, `campus_card_account_cache_is_fresh`, `campus_card_account_cache_is_usable`, `campus_card_account_cache_path`, `campus_card_account_cache_payload_is_valid`, `campus_card_transaction_cache_is_fresh`, `campus_card_transaction_cache_is_usable`, `campus_card_transaction_cache_path`, `campus_card_transaction_cache_payload_is_valid`, `campus_card_transaction_type_name`, `campus_card_transactions_cache_is_available_for_catalog`, `campus_date_range_between`, `campus_overview_cache_payload_is_valid`, `campus_overview_cache_saved_at_is_usable`, `card_probe_allows_initial_handoff`, `card_probe_reason`, `card_target_from_identity_evidence`, `catalog_semester_for_user`, `catalog_stage_for_user`, `check_recovery_authority`, `classroom_building_cache_is_fresh`, `classroom_building_cache_is_usable`, `classroom_building_cache_path`, `classroom_building_cache_payload_is_valid`, `classroom_service_is_proven`, `classroom_slot_status_name`, `clear_automatic_refresh_state`, `clear_campus_card_failure_code`, `clear_dorm_password_failure_code`, `clear_info_failure_code`, `clear_library_failure_code`, `clear_sports_failure_code`, `clear_usereg_device_targets`, `clear_usereg_failure_code`, `complete_service_second_factor_with_method`, `completed_service_second_factor_handoff`, `configured_card_origin`, `confirm_sports_reservations`, `confirm_sports_slots`, `create_sdk_runtime_with_identity_persistence`, `create_sdk_runtime`, `current_semester_week_on`, `current_semester_week`, `current_service_second_factor`, `days_in_month`, `debug_portal_handoff`, `disconnect_tunet_using`, `disconnect_usereg_device_for_sdk`, `discover_library_sample_section`, `electricity_history_cache_is_available_for_catalog`, `electricity_history_cache_is_fresh`, `electricity_history_cache_is_usable`, `electricity_history_cache_path`, `electricity_history_cache_payload_is_valid`, `electricity_remainder_cache_is_fresh`, `electricity_remainder_cache_is_usable`, `electricity_remainder_cache_path`, `electricity_remainder_cache_payload_is_valid`, `electricity_service_is_proven`, `ensure_academic_reader_session`, `ensure_assessment_reader_session`, `ensure_bank_payment_reader_session`, `ensure_cached_thos_identity`, `ensure_campus_card_reader_session`, `ensure_card_client`, `ensure_card_session`, `ensure_classroom_directory_matches_cached`, `ensure_classroom_reader_session`, `ensure_classroom_session`, `ensure_electricity_reader_session`, `ensure_electricity_session`, `ensure_graduate_income_reader_session`, `ensure_identity_proven_for_read`, `ensure_identity_user_for_live_read`, `ensure_info_and_library`, `ensure_info_reader_session`, `ensure_info_session`, `ensure_invoice_reader_session`, `ensure_learn_session_with_client`, `ensure_learn_session`, `ensure_library_reader_session`, `ensure_library_room_reader_session`, `ensure_physical_exam_reader_session`, `ensure_portal_bootstrap_inner_with_adapter_and_config`, `ensure_portal_bootstrap_inner_with_adapter`, `ensure_portal_bootstrap_inner`, `ensure_portal_bootstrap_with_recovery_policy`, `ensure_portal_bootstrap`, `ensure_program_reader_session`, `ensure_reserves_reader_session`, `ensure_sports_reader_session`, `establish_electricity_read_at`, `establish_info_and_library_fresh`, `establish_learn_runtime`, `establish_library_read_at`, `establish_registrar_runtime_at`, `establish_registrar_runtime`, `experience_preferences_cache`, `extend_library_section_ids`, `fail`, `fetch_info_news_catalog_once`, `fetch_info_news_detail_once`, `fetch_info_news_list_once`, `fetch_live_learn_course_records`, `find_info_news_detail_cache`, `find_learn_announcement_cache`, `find_learn_course_cache_semester`, `find_registrar_cache_semester`, `find_semester_schedule_cache`, `finish_authenticated_identity_only`, `finish_authenticated_inner`, `finish_authenticated`, `finish_card_handoff`, `finish_downstream_sessions`, `finish_portal_target_with_adapter`, `finish_portal_target`, `form_view_dto`, `form_view_from_dto`, `graduate_income_service_is_proven`, `identity_available_for_portal_probe`, `info_client_failure_code`, `info_failure_code`, `info_news_article_reference_is_current`, `info_news_cache_is_available_for_catalog`, `info_news_cache_is_fresh`, `info_news_cache_is_usable`, `info_news_cache_option_is_valid`, `info_news_cache_option_matches`, `info_news_cache_path`, `info_news_cache_payload_is_valid`, `info_news_detail_cache_is_fresh`, `info_news_detail_cache_is_usable`, `info_news_detail_cache_path`, `info_news_detail_cache_payload_is_valid`, `info_news_link_generation`, `info_news_link_snapshot_is_current`, `info_news_page_cache_is_still_current`, `info_news_subscription_reference_is_current`, `info_session_context_exists`, `invalidate_academic_sessions`, `invalidate_assessment_session`, `invalidate_bank_payment_session`, `invalidate_classroom_session`, `invalidate_electricity_session`, `invalidate_graduate_income_session`, `invalidate_info_news_links`, `invalidate_invoice_session`, `invalidate_learn_session`, `invalidate_library_room_session`, `invalidate_physical_exam_session`, `invalidate_program_session`, `invalidate_registrar_session`, `invalidate_reserves_session`, `invalidate_service_session`, `invalidate_sports_session`, `invoice_service_is_proven`, `is_device_fingerprint`, `is_physical_interface_name`, `is_usable_local_ipv4`, `last_assessment_failure_code`, `last_bank_payment_failure_code`, `last_campus_card_failure_code`, `last_course_score_failure_code`, `last_dorm_password_failure_code`, `last_graduate_income_failure_code`, `last_info_failure_code`, `last_invoice_failure_code`, `last_library_failure_code`, `last_library_room_failure_code`, `last_reserves_failure_code`, `last_sports_failure_code`, `last_usereg_failure_code`, `learn_announcement_cache_is_available_for_catalog`, `learn_announcement_cache_is_fresh`, `learn_announcement_cache_is_usable`, `learn_announcement_cache_path`, `learn_announcement_cache_payload_is_valid`, `learn_cache_is_fresh`, `learn_course_cache_is_available_for_catalog`, `learn_course_cache_is_usable`, `learn_course_list_cache_path`, `learn_course_list_cache_payload_is_valid`, `learn_failure_code`, `learn_semester_cache_path_for_account_stage`, `learn_semester_cache_payload_is_valid`, `library_area_cache_is_available_for_catalog`, `library_area_cache_is_fresh`, `library_area_cache_is_usable`, `library_area_cache_path`, `library_area_tree_cache_payload_is_valid`, `library_campus_date_is_current_or_tomorrow`, `library_day_segments_cache_payload_is_valid`, `library_room_catalog_dto`, `library_room_identity_handoff_needed`, `library_room_record_dto`, `library_room_service_is_proven`, `library_seat_request_start_at`, `library_segment_cache_is_fresh`, `library_segment_cache_is_usable`, `library_segment_cache_path`, `load_info_news_detail_result_with_policy`, `load_info_news_with_policy`, `load_library_day_segments_for_campus_date_result`, `load_library_day_segments_result_for_date`, `load_library_sections_for_campus_date`, `load_overview_live_once`, `load_overview_with_refresh_raw`, `load_overview_with_refresh`, `load_private_credential_for_boundary`, `load_tunet_status_using`, `load_usereg_devices_for_sdk`, `local_ipv4_address`, `local_ipv4_interfaces`, `login_library_room_session`, `login_tunet_using`, `login_with_credentials`, `map_campus_card_account_cache_payload`, `map_campus_card_transactions_cache_payload`, `map_classroom_building_cache_payload`, `map_classroom_buildings`, `map_classroom_state`, `map_electricity_history_cache_payload`, `map_electricity_history_records`, `map_electricity_remainder_cache_payload`, `map_electricity_remainder`, `map_exam_cache_payload`, `map_exam_record`, `map_exam_report_with_provenance`, `map_exam_report`, `map_grade_cache_payload`, `map_info_news_cache_payload`, `map_info_news_detail_cache_payload`, `map_learn_announcement_cache_record`, `map_learn_announcement_cache`, `map_learn_announcement`, `map_learn_course_list_cache`, `map_learn_course`, `map_library_area_cache_payload`, `map_library_segment_cache_payload`, `map_semester_schedule_snapshot_raw`, `map_semester_schedule_snapshot`, `map_usereg_captcha`, `map_usereg_device`, `mask_email`, `mask_phone`, `nearest_existing_path`, `new_auto_with_persistence`, `new_with_persistence`, `new_with_stage_mode`, `new`, `overview_cache_path_for_account_stage`, `parse_campus_card_transaction_type`, `parse_semester_boundary_date`, `pause_for_service_second_factor`, `persist_identity_resume_state_after_live_read`, `persist_opt_in_credential`, `persist_registrar_current_semester_cache`, `persist_resume_state_after_live_read`, `persist_resume_state`, `person_dto`, `person_view_from_dto`, `physical_exam_service_is_proven`, `portal_fresh_entry_has_terminal_failure`, `portal_handoff_redirect_allowed`, `portal_handoff_target_allowed`, `portal_identity_handoff_target_allowed`, `portal_identity_target_allowed`, `portal_info_config`, `portal_info_target_allowed`, `portal_oauth_bridge_target_allowed`, `portal_oauth_redirect_url`, `portal_probe_requires_login`, `portal_reason_requires_interactive_auth`, `portal_recovery_error_allows_private_credential`, `portal_redirect_rejection_category`, `portal_resume_handoff_error_message`, `portal_roam_login_input`, `portal_second_factor_requires_batch_pause`, `portal_server_selected_oauth_target_allowed`, `portal_target_from_identity_evidence`, `portal_target_from_submitted_identity_evidence`, `portal_webvpn_target_allowed`, `prepare_assessment_adapter`, `prepare_bank_payment_adapter`, `prepare_explicit_login`, `prepare_graduate_income_adapter`, `prepare_invoice_adapter`, `prepare_library_room_adapter`, `prepare_physical_exam_adapter`, `prepare_program_adapter`, `prepare_reserves_adapter`, `prepare_sports_adapter`, `probe_and_bind_card_session`, `probe_existing_portal_with_adapter_and_config`, `probe_existing_portal_with_adapter`, `probe_existing_portal`, `program_service_is_proven`, `promote_identity_after_current_cookie_proof`, `public_error`, `read_account_bound_overview_cache`, `read_learn_courses`, `read_registrar_current_semester_cache`, `record_business_failure`, `record_card_session_error`, `record_error`, `record_identity_session_error`, `record_portal_dependent_cases_blocked`, `record_primary_auth_error`, `record_usereg_failure`, `recover_restored_session_with_private_credential`, `refresh_academic_service_after_expiry_inner`, `refresh_academic_service_after_expiry`, `refresh_identity_after_expiry_inner`, `refresh_identity_after_expiry_with_adapter_and_config`, `refresh_identity_after_expiry`, `refresh_nonacademic_service_after_expiry_inner`, `refresh_nonacademic_service_after_expiry`, `registrar_current_semester_cache_is_usable`, `registrar_current_semester_cache_path`, `registrar_current_semester_cache_payload_is_valid`, `registrar_exams_cache_is_available_for_catalog`, `registrar_exams_cache_is_usable`, `registrar_exams_cache_path`, `registrar_exams_cache_payload_is_valid`, `registrar_grades_cache_is_available_for_catalog`, `registrar_grades_cache_is_usable`, `registrar_grades_cache_path`, `registrar_grades_cache_payload_is_valid`, `remember_cached_news_links`, `remember_info_news_link_pairs`, `remember_library_section_ids`, `remember_news_links`, `reserves_service_is_proven`, `reset_for_login`, `reset_sessions_with_cookie_policy`, `reset_sessions`, `resolve_cache_path`, `resolve_fingerprint`, `resolve_persistent_cache_path`, `resolve_schedule_cache_semester`, `resolve_semester`, `resolved_academic_stage`, `return_stale_schedule`, `roam_default_after_read_failure`, `run_debug_live_cases`, `run_debug_live_validation`, `same_origin`, `schedule_cache_index_payload_is_valid`, `schedule_cache_is_available_for_catalog`, `schedule_cache_is_fresh`, `schedule_cache_is_usable`, `schedule_cache_matches_context`, `schedule_cache_matches`, `schedule_cache_payload_is_valid`, `schedule_cache_teaching_range`, `search_info_news_once`, `search_info_news_with_policy`, `second_factor_method_name`, `select_physical_ipv4`, `selected_confirmed_slot`, `selected_info_subscription_rule`, `semester_teaching_first_day`, `semester_week_count`, `service_needs_portal_bootstrap`, `service_second_factor_retry_target`, `service_session_is_proven`, `session_state_name`, `sports_service_is_proven`, `stage_context_available_for_cache`, `subscription_rule_is_live`, `thos_compat_error`, `thos_task_list_cache_is_fresh`, `trace_session_reuse`, `trusted_device_status_name`, `try_restore_identity_for_cache_refresh`, `tunet_status_dto`, `usereg_device_reference_is_current`, `valid_library_area_ids`, `validated_server_selected_portal_oauth`, `validation_campus_date_range`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AssessmentAnswersDto`, `AssessmentPersonAnswersDto`, `AssessmentQuestionAnswerDto`, `CampusCardAccountCachePayload`, `CampusCardTransactionCachePayload`, `CampusOverviewCachePayload`, `ClassroomBuildingCachePayload`, `ClassroomBuildingCacheRecord`, `ConfirmedLibrarySeat`, `ConfirmedSportsSlot`, `CurrentRecoveryPortalProof`, `ElectricityPaymentHistoryCachePayload`, `ElectricityPaymentHistoryCacheRecord`, `ElectricityRemainderCachePayload`, `InfoNewsDetailCachePayload`, `InfoNewsPageCachePayload`, `LearnAnnouncementCachePayload`, `LearnAnnouncementCacheRecord`, `LearnCourseListCachePayload`, `LearnSemesterCachePayload`, `LibraryAreaTreeCachePayload`, `LibraryDaySegmentsCachePayload`, `LocalIpv4Interface`, `PendingServiceSecondFactor`, `RegistrarCurrentSemesterCachePayload`, `RegistrarExamsCachePayload`, `RegistrarGradesCachePayload`, `ResumeAttemptState`, `SemesterScheduleCacheCandidate`, `SemesterScheduleCacheIndexPayload`, `SemesterScheduleCachePayload`, `SemesterScheduleSnapshot`, `ServiceSecondFactorTarget`, `TunetConnectionTarget`, `UseregPendingLogin`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `hash`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `auth_status`, `create_backend_validation_runtime`, `logout_identity`, `logout_self_service`, `probe_learn_file_download`, `read_thos_pending`, `run_backend_validation_batch`
 
 Future<BackendSecondFactorPlan> backendValidationSecondFactorPlan({
   required List<String> methods,
@@ -57,11 +68,197 @@ Future<CampusRuntime> createRuntime({
 Future<bool?> inferAcademicStage({required String username}) =>
     RustLib.instance.api.crateApiRuntimeInferAcademicStage(username: username);
 
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AssessmentFormViewDto>>
+abstract class AssessmentFormViewDto implements RustOpaqueInterface {
+  List<AssessmentPersonDto> get assistants;
+
+  String? get comment;
+
+  bool get commentEditable;
+
+  String get course;
+
+  BigInt get fieldCount;
+
+  AssessmentRef get reference;
+
+  int get score;
+
+  List<AssessmentPersonDto> get teachers;
+
+  set assistants(List<AssessmentPersonDto> assistants);
+
+  set comment(String? comment);
+
+  set commentEditable(bool commentEditable);
+
+  set course(String course);
+
+  set fieldCount(BigInt fieldCount);
+
+  set reference(AssessmentRef reference);
+
+  set score(int score);
+
+  set teachers(List<AssessmentPersonDto> teachers);
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AssessmentListItemDto>>
+abstract class AssessmentListItemDto implements RustOpaqueInterface {
+  bool get evaluated;
+
+  String get name;
+
+  AssessmentRef get reference;
+
+  set evaluated(bool evaluated);
+
+  set name(String name);
+
+  set reference(AssessmentRef reference);
+}
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CampusRuntime>>
 abstract class CampusRuntime implements RustOpaqueInterface {
+  /// Projects the same authoritative account slots used by the public SDK.
+  /// This does not open a session or make an HTTP request.
+  Future<CampusAccountSessionsDto> accountSessions();
+
+  /// Adds one INFO article to the current account's favorites.
+  ///
+  /// The article is named only by a reference this runtime returned for the
+  /// same proven account and link snapshot; a foreign, replaced or unknown
+  /// reference is refused before any plan exists.  The write is dispatched
+  /// exactly once and its result is never resolved by asking again: an
+  /// unconfirmed outcome is reported as such and the caller must re-read the
+  /// favorites list to learn what the account now holds.
+  Future<CampusRuntimeStatusDto> addInfoNewsFavorite({
+    required BigInt generation,
+    required String articleId,
+  });
+
+  /// Adds one INFO subscription rule.
+  ///
+  /// The rule names a source or a channel of this account, or both, plus an
+  /// optional keyword; a rule with neither is refused locally.  The same
+  /// condition is not sent twice in one session without a fresh subscription
+  /// read in between, because the service stores a second identical rule
+  /// rather than deduplicating it.
+  Future<CampusRuntimeStatusDto> addInfoNewsSubscription({
+    String? channelId,
+    String? sourceId,
+    String? keyword,
+  });
+
+  /// Applies one campus-card state change.
+  ///
+  /// The request has already been validated by its constructor.  The change is
+  /// dispatched exactly once through the shared transport's exclusive gate,
+  /// which returns the first response without following a redirect: a card
+  /// mutation that may already have been applied is never sent twice.  A
+  /// session error is **not** followed by an automatic re-authentication and a
+  /// second send, for the same reason.
+  ///
+  /// The outcomes are reported distinctly through this Runtime's own recorded
+  /// failure codes — confirmed (the code is cleared), declined
+  /// (`card_write_refused`), unreadable (`card_write_unconfirmed`) and session
+  /// gone (`card_write_session_expired`) — so the SDK layer can map a refusal
+  /// and an unknown effect onto different public error codes.
+  Future<CampusRuntimeStatusDto> applyCampusCardWrite({
+    required CampusCardWriteRequest request,
+  });
+
+  /// Replaces the dormitory service account's own password.
+  ///
+  /// The route is the one the electricity reads already reach, so this uses the
+  /// proven electricity session rather than establishing a second one.  The new
+  /// password arrives as [`DormPassword`], is copied into exactly one body, and
+  /// is never an argument of a log line, a DTO field or a recorded failure code.
+  ///
+  /// The reset is dispatched once through the exclusive gate and is never
+  /// re-authenticated and re-sent: a password change whose answer was lost may
+  /// already be in effect, so the caller is told the outcome is unconfirmed
+  /// (`dorm_write_unconfirmed`) rather than having the change replayed.
+  Future<CampusRuntimeStatusDto> applyDormPasswordReset({
+    required DormPassword password,
+  });
+
+  /// Books one seat of a section whose opening window this Runtime confirmed.
+  ///
+  /// The seat and its category both come from this Runtime's own inventory
+  /// read for that same section and window, so a caller cannot name a seat the
+  /// service never returned nor choose a seat category.  The booking is
+  /// dispatched exactly once: an outcome the service did not confirm is
+  /// reported as `library_write_unconfirmed` and is never sent again, so a
+  /// caller must re-read the reservation list to learn what the account now
+  /// holds.
+  Future<CampusRuntimeStatusDto> bookLibrarySeat({
+    required BigInt sectionId,
+    required BigInt segmentId,
+    required BigInt seatId,
+  });
+
+  /// Books one slot of a venue whose slot list this Runtime already read.
+  ///
+  /// The slot is named by the opaque selector [`Self::load_sports_resources_result`]
+  /// minted for the same account, so the venue's own booking hash, the venue
+  /// and item identifiers, the date and the cost all come from that same read
+  /// and are never a caller's.  The contact number is the one the venue itself
+  /// reported for this account, so a caller cannot make the venue contact a
+  /// third party.
+  ///
+  /// The order is dispatched exactly once through the exclusive gate and is
+  /// never re-authenticated and re-sent: an order whose answer was lost may
+  /// already be in effect, so the caller is told the outcome is unconfirmed
+  /// (`sports_write_unconfirmed`) rather than having it replayed.  A refusal
+  /// the venue itself worded (`sports_write_refused`) is a definite "nothing
+  /// was booked".
+  Future<CampusRuntimeStatusDto> bookSportsSlot({
+    required String selector,
+    required String captcha,
+  });
+
+  /// Reports only the presence of the current card-specific password
+  /// challenge. Its account, public key and one-shot context stay in Rust.
+  Future<bool> campusCardPasswordPending();
+
+  Future<void> cancelCampusCardPassword();
+
+  /// Cancels one reservation selected from this Runtime's latest reservation
+  /// read.
+  ///
+  /// The caller names only a selector this Runtime minted for the same
+  /// account; the service's own cancellation identifier never leaves this
+  /// Runtime.  The cancellation is dispatched exactly once and an unconfirmed
+  /// outcome is never replayed.
+  Future<CampusRuntimeStatusDto> cancelLibraryBooking({
+    required String selector,
+  });
+
+  /// Withdraws one reservation selected from this Runtime's latest reservation
+  /// read.
+  ///
+  /// The caller names only a selector this Runtime minted for the same
+  /// account; the venue's own booking identifier never leaves this Runtime.
+  /// The withdrawal is dispatched exactly once, and an unconfirmed outcome is
+  /// never replayed.
+  Future<CampusRuntimeStatusDto> cancelSportsReservation({
+    required String selector,
+  });
+
   /// Cancels only the unfinished independent login. Does not log out a
   /// proven USEREG session, the primary identity, or any other service.
   Future<void> cancelUseregLogin();
+
+  Future<ScheduleWorkspaceDto> changeScheduleEvent({
+    required String eventId,
+    required String scope,
+    required String action,
+  });
+
+  Future<CampusRuntimeStatusDto> completeCampusCardPassword({
+    required String password,
+  });
 
   Future<CampusRuntimeStatusDto> completeSecondFactor({
     required String method,
@@ -79,8 +276,16 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     String? smsCode,
   });
 
-  /// Logs out of TUNet and confirms that the follow-up portal status is
-  /// explicitly offline before clearing the local service session.
+  /// Completes the explicit captcha flow and reports whether the selected
+  /// SelfService credential was durably stored after authentication.
+  Future<(CampusRuntimeStatusDto, bool)> completeUseregLoginWithResult({
+    required String verifyCode,
+    String? smsCode,
+  });
+
+  /// Explicitly disconnects the portal target established and verified by
+  /// this process. The target is consumed before awaiting the one-shot
+  /// operation, so an interrupted/unclear result cannot silently replay it.
   Future<TunetNetworkStatusDto> disconnectTunet();
 
   /// Disconnects one displayed USEREG device by its current list index.
@@ -108,10 +313,48 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String service,
   });
 
+  Future<ScheduleWorkspaceDto> linkScheduleCourse({
+    required String eventId,
+    String? courseId,
+    required bool automatic,
+  });
+
+  /// Reads the questionnaire form one list row named, so a caller can show
+  /// its questions and fill in answers.
+  /// The row is addressed through the opaque reference the list handed out,
+  /// which the adapter resolves against its own retained route table: a
+  /// caller never names a service path.  The form that comes back is held by
+  /// this runtime until it is submitted or a newer read replaces it, and the
+  /// service's submission state stays inside it.
+  Future<AssessmentFormViewDto> loadAssessmentFormResult({
+    required AssessmentRef reference,
+  });
+
+  /// Reads the teaching-evaluation questionnaire list.
+  ///
+  /// The list is read live every time and never served from a cached copy:
+  /// the page only exists while the questionnaire window is open, so a
+  /// retained list would present a closed window as outstanding work.  The
+  /// service's explicit closed-window answer is reported as that state, and
+  /// an empty list is reported as a failure rather than as "nothing to do".
+  Future<AssessmentListResultDto> loadAssessmentListResult();
+
+  /// Reads one payroll ledger: the years the service offers, then every
+  /// receipt those years hold.
+  ///
+  /// The ledger is read live every time and never served from a cached copy:
+  /// a retained statement would present a superseded disbursement as the
+  /// current one.  The year batches are dispatched sequentially through the
+  /// shared transport, so one call stays inside the request gate's bounded
+  /// read dispatch.
+  Future<BankPaymentLedgerResultDto> loadBankPaymentLedgerResult({
+    required BankLedger ledger,
+  });
+
   /// Legacy campus-card account shape retained for deterministic gateways.
   /// Production callers should use the source-aware result so a stale
   /// balance cannot be mistaken for a live one.
-  Future<CampusCardAccount> loadCampusCardAccount();
+  Future<CampusCardAccountDto> loadCampusCardAccount();
 
   /// Reads the card account through the source-aware cache boundary. A
   /// fresh account cache is returned before any card handoff or account
@@ -156,6 +399,13 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required int weekNumber,
   });
 
+  /// Looks up one course result by the caller's course number.
+  ///
+  /// The student id the service's query needs is derived inside this Runtime
+  /// from the proven identity, so it never appears as an argument, a return
+  /// value, or a log field.
+  Future<ThosCourseScoreDto> loadCourseScoreResult({required String courseId});
+
   /// Legacy electricity-history shape retained for deterministic gateways.
   Future<ElectricityPaymentHistoryDto> loadElectricityPaymentHistory();
 
@@ -198,6 +448,16 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// the authenticated Rust session and maps it to a safe bridge DTO.
   Future<CampusGradeReportDto> loadGrades();
 
+  /// Reads one page of graduate-income records for a `YYYYMMDD` date range.
+  ///
+  /// The page is read live every time and never served from a cached copy.
+  /// The service's own record identifier stays inside Rust: it is an internal
+  /// row key, not something any caller addresses.
+  Future<GraduateIncomeResultDto> loadGraduateIncomeResult({
+    required String begin,
+    required String end,
+  });
+
   Future<InfoNewsPageDto> loadInfoNews({
     required int page,
     required int pageSize,
@@ -236,6 +496,25 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// Reads the user's INFO subscription rules without exposing server rule
   /// IDs or performing subscribe/unsubscribe operations.
   Future<InfoNewsSubscriptionsDto> loadInfoNewsSubscriptions();
+
+  /// Reads one invoice document, addressed by a reference this runtime's
+  /// current list read produced.
+  ///
+  /// The response is a bounded binary read, so an answer that is not the
+  /// service's own PDF is reported as a deployment failure rather than
+  /// returned as a document.  A reference from a superseded list does not
+  /// resolve: the adapter that produced it has already been replaced.
+  Future<InvoiceDocumentResultDto> loadInvoiceDocumentResult({
+    required InvoiceRef reference,
+  });
+
+  /// Reads one page of e-invoice records.
+  ///
+  /// The page is read live every time and never served from a cached copy: a
+  /// retained page would present a superseded reimbursement state as the
+  /// current one.  The caller's page number is bounded before session work,
+  /// and the service's document identifier for each row stays inside Rust.
+  Future<InvoiceListResultDto> loadInvoiceListResult({required int page});
 
   /// Loads the active and expired announcements for one real Learn course
   /// with a source-aware durable cache. Fresh metadata is served before any
@@ -314,8 +593,41 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// directory. A root id is never passed to the day-segment endpoint.
   Future<LibraryAreaTreeDto> loadLibraryFloors({required BigInt libraryId});
 
+  /// Reads the current account's own library reservation list.
+  ///
+  /// This is a read, so it may be repeated.  It is also the only operation
+  /// that produces a cancellation selector: every row that still carries the
+  /// service's own cancellation control is given a fresh opaque handle bound
+  /// to this account and this read, and the service's identifier stays inside
+  /// this Runtime.
+  Future<LibraryReservationsDto> loadLibraryReservations();
+
+  /// Reads the CAB study-room catalogue of kinds and reservable devices.
+  ///
+  /// The catalogue is read live every time and never served from a cached
+  /// copy: a device can be withdrawn or reopened between requests.  A response
+  /// that did not carry the service's own envelope is reported as a failure,
+  /// never as an empty catalogue.
+  Future<LibraryRoomCatalogResultDto> loadLibraryRoomCatalogResult();
+
+  /// Reads the account's own study-room reservations for one bounded window.
+  Future<LibraryRoomRecordsResultDto> loadLibraryRoomRecordsResult({
+    required String begin,
+    required String end,
+  });
+
   /// Reads seat availability using bounded, validated selectors.
   Future<LibrarySeatAvailabilityDto> loadLibrarySeats({
+    required BigInt areaId,
+    required BigInt segmentId,
+    required String day,
+    required String startTime,
+    required String endTime,
+  });
+
+  /// One high-level App read. The runtime keeps the section/window proof,
+  /// requests and seatId join together; Flutter only renders the result.
+  Future<LibrarySeatBrowseResultDto> loadLibrarySeatsWithSockets({
     required BigInt areaId,
     required BigInt segmentId,
     required String day,
@@ -339,7 +651,44 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required BigInt sectionId,
   });
 
+  Future<ServiceGlanceDto> loadNetworkGlance({required String service});
+
   Future<CampusOverviewFacadeDto> loadOverview({required String date});
+
+  /// Reads the physical-education test report.
+  ///
+  /// The service's own "no result" answer is a successful read carrying
+  /// `no_result`, never a failure and never a zero-filled record.  Nothing
+  /// is cached: the report is a grade-like document, and a stale copy has no
+  /// value the caller could not get from the live service.
+  Future<PhysicalExamResultDto> loadPhysicalExamResult();
+
+  /// Reads the degree-program completion report.
+  ///
+  /// The report is a grade-like document, so it is read live every time and
+  /// never served from a cached copy: a report from earlier in this process
+  /// has no value the caller could not get from the live service, and
+  /// presenting it as current would be worse than reporting the failure.
+  Future<ProgramCompletionResultDto> loadProgramCompletionResult();
+
+  /// Reads one catalogue book's detail page, addressed by a reference this
+  /// runtime's current search produced.
+  Future<ReservesDetailResultDto> loadReservesDetailResult({
+    required ReservesRef reference,
+  });
+
+  /// Reads one page of the course-reserve catalogue for a book name.
+  ///
+  /// The page is read live every time and never served from a cached copy: a
+  /// retained page would present a superseded holding as the current one.  A
+  /// page that did not carry the service's own result counter is reported as a
+  /// failure, never as an empty catalogue.
+  Future<ReservesSearchResultDto> loadReservesSearchResult({
+    required String bookName,
+    required int page,
+  });
+
+  Future<ScheduleWorkspaceDto> loadScheduleWorkspace();
 
   /// Reads the published school calendar through the shared throttled Rust
   /// transport. A Learn capability is required by the service workspace,
@@ -358,6 +707,30 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// result is cached by account, semester, and academic stage so changing
   /// weeks in Flutter never issues another day-sized request.
   Future<CampusSemesterScheduleDto> loadSemesterSchedule();
+
+  /// Reads the venue's own image challenge for the booking form.
+  ///
+  /// The image is an ordinary read on the already-proved venue session, so it
+  /// may be repeated: a person whose first image was unreadable asks for
+  /// another.  The captcha a booking carries is always that person's
+  /// transcription of one of these images — this Runtime never invents,
+  /// guesses, re-reads or retries one.
+  Future<SportsCaptcha> loadSportsCaptcha();
+
+  /// Reads the account's unpaid reservations followed by its paid ones.
+  Future<SportsRecordsResultDto> loadSportsRecordsResult();
+
+  /// Reads one venue's limits, configured phone number, and slot list for one
+  /// date.
+  ///
+  /// The venue's availability is read live on every request and never served
+  /// from a cached copy: a retained slot list would present a taken court as
+  /// free.
+  Future<SportsResourcesResultDto> loadSportsResourcesResult({
+    required String gymId,
+    required String itemId,
+    required String date,
+  });
 
   /// The service hall's pending workflow tasks, independent of academic data.
   Future<ThosPendingDto> loadThosPending({required bool forceRefresh});
@@ -419,6 +792,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<CampusRuntimeStatusDto> logout();
 
+  Future<CampusRuntimeStatusDto> logoutCampusAccount();
+
+  Future<CampusAccountSessionsDto> logoutUsereg();
+
   /// Local-only hydration: never restores Identity or establishes a service.
   /// A miss is not an empty overview and must be followed by the normal reader.
   Future<CampusOverviewFacadeDto?> peekOverview({required String date});
@@ -431,12 +808,28 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// credentials.  A refresh does not require another identity login.
   Future<UseregCaptchaDto> refreshUseregCaptcha();
 
+  /// Removes one INFO article from the current account's favorites.
+  Future<CampusRuntimeStatusDto> removeInfoNewsFavorite({
+    required BigInt generation,
+    required String articleId,
+  });
+
+  /// Removes one INFO subscription rule selected from this runtime's most
+  /// recent rule read.
+  Future<CampusRuntimeStatusDto> removeInfoNewsSubscription({
+    required String selector,
+  });
+
   /// Reconcile the current session at startup or foreground. Each pending
   /// probe is bounded by Rust deadlines and consuming-dispatch guards.
   Future<CampusRuntimeStatusDto> resumeRestoredSession();
 
   Future<ExperiencePreferencesDto> saveExperiencePreferences({
     required ExperiencePreferencesDto preferences,
+  });
+
+  Future<ScheduleWorkspaceDto> saveScheduleEvent({
+    required ScheduleEditDto input,
   });
 
   /// Searches the INFO portal's real news endpoint using its observed
@@ -464,6 +857,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<List<String>> serviceSecondFactorMethods();
 
+  /// No retry deadline is not a request for a new password. In particular,
+  /// parser failures and unconfirmed callbacks retain the account context.
+  Future<bool> sessionRecoveryRequiresLogin();
+
   /// Revalidates a session restored from the private Cookie snapshot without
   /// eagerly opening every downstream service.  A persisted Identity flag is
   /// deliberately not enough to authorize a service: portal CSRF and account
@@ -478,6 +875,20 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// was independently proven and explicitly retry only that service later.
   Future<int?> sessionRecoveryRetrySeconds();
 
+  /// Turns on or off the power socket of one seat this Runtime's own seat read
+  /// returned.
+  ///
+  /// This is the one library write that leaves the seat-inventory mapping: the
+  /// socket service is hosted by the campus app origin and its request carries
+  /// no booking token.  The seat's provenance rule is unchanged — the seat must
+  /// be one this Runtime read for that section — and the write is dispatched
+  /// exactly once, so an unconfirmed outcome is never replayed.
+  Future<CampusRuntimeStatusDto> setLibrarySocketState({
+    required BigInt sectionId,
+    required BigInt seatId,
+    required bool isAvailable,
+  });
+
   /// Starts the USEREG login dialog.  The page CSRF/public key, credentials,
   /// and shared-cookie transport remain in Rust; Flutter receives only the
   /// validated captcha image needed for human input.
@@ -486,11 +897,200 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String password,
   });
 
+  /// Starts one USEREG captcha flow with an explicit, per-login credential
+  /// persistence choice. The selected Auth domain remains SelfService.
+  Future<UseregCaptchaDto> startUseregLoginWithOptions({
+    required String username,
+    required String password,
+    required bool rememberCredentials,
+  });
+
   Future<CampusRuntimeStatusDto> status();
+
+  /// Stores one filled-in questionnaire.
+  ///
+  /// The answers are applied to the form this runtime read, so the body that
+  /// leaves is the service's own page with the caller's scores and comments
+  /// filled in; there is no path by which a caller can supply a body, a
+  /// route, or the transaction state a submission carries.
+  ///
+  /// This is a one-shot write.  It is dispatched exactly once: if the
+  /// service did not answer with its own success result, the outcome is
+  /// reported as unconfirmed and is never replayed.  A submission for a row
+  /// already dispatched from this session is refused until a fresh list read
+  /// replaces the generation.
+  Future<CampusRuntimeStatusDto> submitAssessmentForm({
+    required AssessmentAnswers answers,
+  });
+
+  /// Takes the already fetched image once. This does no I/O, login, refresh,
+  /// or credential export and cannot start a new network login on app resume.
+  Future<CampusLoginContinuationDto?> takeLoginContinuation();
+
+  /// Updates only the unsubmitted form. Captcha/page binding is independent
+  /// of the typed credentials. Never refreshes a captcha or sends a login.
+  Future<void> updateUseregLoginCredentials({
+    required String username,
+    String? password,
+  });
 
   /// Non-secret, local-only state for the independent login form. A stale
   /// image must never authorize another validation or final login POST.
   Future<String> useregLoginPhase();
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<InvoiceListItemDto>>
+abstract class InvoiceListItemDto implements RustOpaqueInterface {
+  PlatformInt64 get billAmountCents;
+
+  String get businessNo;
+
+  PlatformInt64 get invoiceAmountCents;
+
+  String get invoiceNo;
+
+  String get issuedOn;
+
+  String get issuerDepartment;
+
+  String get kind;
+
+  String get note;
+
+  String get paymentItem;
+
+  bool get redLetter;
+
+  InvoiceRef get reference;
+
+  bool get reimbursable;
+
+  PlatformInt64 get taxAmountCents;
+
+  String get title;
+
+  set billAmountCents(PlatformInt64 billAmountCents);
+
+  set businessNo(String businessNo);
+
+  set invoiceAmountCents(PlatformInt64 invoiceAmountCents);
+
+  set invoiceNo(String invoiceNo);
+
+  set issuedOn(String issuedOn);
+
+  set issuerDepartment(String issuerDepartment);
+
+  set kind(String kind);
+
+  set note(String note);
+
+  set paymentItem(String paymentItem);
+
+  set redLetter(bool redLetter);
+
+  set reference(InvoiceRef reference);
+
+  set reimbursable(bool reimbursable);
+
+  set taxAmountCents(PlatformInt64 taxAmountCents);
+
+  set title(String title);
+}
+
+/// Source-aware teaching-evaluation questionnaire list.
+///
+/// The list is read live on every request: it is only rendered while the
+/// questionnaire window is open, so a retained copy would present a closed
+/// window as a list that still has work left in it.
+class AssessmentListResultDto {
+  final List<AssessmentListItemDto> items;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const AssessmentListResultDto({
+    required this.items,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      items.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AssessmentListResultDto &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One person of one questionnaire, with their questions in page order.
+class AssessmentPersonDto {
+  final String name;
+
+  /// `true` for a teaching assistant, `false` for a teacher.
+  final bool assistant;
+  final List<AssessmentQuestionDto> questions;
+
+  const AssessmentPersonDto({
+    required this.name,
+    required this.assistant,
+    required this.questions,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ assistant.hashCode ^ questions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AssessmentPersonDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          assistant == other.assistant &&
+          questions == other.questions;
+}
+
+/// One question and the answer the service currently holds for it.
+class AssessmentQuestionDto {
+  final String text;
+  final int score;
+
+  /// The comment the service currently holds, or `None` when this question
+  /// rendered no comment field.
+  final String? comment;
+
+  const AssessmentQuestionDto({
+    required this.text,
+    required this.score,
+    this.comment,
+  });
+
+  @override
+  int get hashCode => text.hashCode ^ score.hashCode ^ comment.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AssessmentQuestionDto &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          score == other.score &&
+          comment == other.comment;
 }
 
 @freezed
@@ -524,13 +1124,187 @@ sealed class BackendWechatSecondFactorAction
       BackendWechatSecondFactorAction_Unsupported;
 }
 
+/// Source-aware payroll receipt ledger.
+///
+/// The ledger is read live on every request and never served from a cached
+/// copy: a retained statement would present a superseded disbursement as the
+/// current one.  Amounts cross the boundary as exact integer cents, so no
+/// caller has to round a decimal to read a payroll figure.
+class BankPaymentLedgerResultDto {
+  final List<BankReceiptMonthDto> months;
+
+  /// The number of receipt rows across every month section.
+  final int receiptCount;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const BankPaymentLedgerResultDto({
+    required this.months,
+    required this.receiptCount,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      months.hashCode ^
+      receiptCount.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BankPaymentLedgerResultDto &&
+          runtimeType == other.runtimeType &&
+          months == other.months &&
+          receiptCount == other.receiptCount &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One payroll receipt row.  It carries only the columns the service prints;
+/// no Cookie, route, or account value is included.
+class BankReceiptDto {
+  final String department;
+  final String project;
+  final String usage;
+  final String description;
+  final String bank;
+  final String time;
+  final PlatformInt64? totalCents;
+  final PlatformInt64? deductionCents;
+  final PlatformInt64? actualCents;
+  final PlatformInt64? depositCents;
+  final PlatformInt64? cashCents;
+
+  const BankReceiptDto({
+    required this.department,
+    required this.project,
+    required this.usage,
+    required this.description,
+    required this.bank,
+    required this.time,
+    this.totalCents,
+    this.deductionCents,
+    this.actualCents,
+    this.depositCents,
+    this.cashCents,
+  });
+
+  @override
+  int get hashCode =>
+      department.hashCode ^
+      project.hashCode ^
+      usage.hashCode ^
+      description.hashCode ^
+      bank.hashCode ^
+      time.hashCode ^
+      totalCents.hashCode ^
+      deductionCents.hashCode ^
+      actualCents.hashCode ^
+      depositCents.hashCode ^
+      cashCents.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BankReceiptDto &&
+          runtimeType == other.runtimeType &&
+          department == other.department &&
+          project == other.project &&
+          usage == other.usage &&
+          description == other.description &&
+          bank == other.bank &&
+          time == other.time &&
+          totalCents == other.totalCents &&
+          deductionCents == other.deductionCents &&
+          actualCents == other.actualCents &&
+          depositCents == other.depositCents &&
+          cashCents == other.cashCents;
+}
+
+/// One month section of payroll receipts.
+class BankReceiptMonthDto {
+  final String month;
+  final List<BankReceiptDto> receipts;
+
+  const BankReceiptMonthDto({required this.month, required this.receipts});
+
+  @override
+  int get hashCode => month.hashCode ^ receipts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BankReceiptMonthDto &&
+          runtimeType == other.runtimeType &&
+          month == other.month &&
+          receipts == other.receipts;
+}
+
+/// Redacted local account evidence for existing App pages.
+class CampusAccountSessionDto {
+  final String state;
+  final String? username;
+  final bool requiresIdentity;
+
+  const CampusAccountSessionDto({
+    required this.state,
+    this.username,
+    required this.requiresIdentity,
+  });
+
+  @override
+  int get hashCode =>
+      state.hashCode ^ username.hashCode ^ requiresIdentity.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CampusAccountSessionDto &&
+          runtimeType == other.runtimeType &&
+          state == other.state &&
+          username == other.username &&
+          requiresIdentity == other.requiresIdentity;
+}
+
+class CampusAccountSessionsDto {
+  final CampusRuntimeStatusDto identity;
+  final CampusAccountSessionDto selfService;
+
+  const CampusAccountSessionsDto({
+    required this.identity,
+    required this.selfService,
+  });
+
+  @override
+  int get hashCode => identity.hashCode ^ selfService.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CampusAccountSessionsDto &&
+          runtimeType == other.runtimeType &&
+          identity == other.identity &&
+          selfService == other.selfService;
+}
+
 /// Source-aware campus-card account. The account record contains only the
 /// normalized display fields already safe for the Flutter boundary; the
 /// account serial, card serial, phone number, cookies, and service tokens stay
 /// inside Rust. A cache result is never flattened into the legacy account
 /// shape because a stale balance must not be rendered as live.
 class CampusCardAccountResultDto {
-  final CampusCardAccount account;
+  final CampusCardAccountDto account;
   final String generatedAt;
   final String source;
   final String status;
@@ -570,7 +1344,7 @@ class CampusCardTransactionsResultDto {
   final String startDate;
   final String endDate;
   final String transactionType;
-  final List<CampusCardTransaction> transactions;
+  final List<CampusCardTransactionDto> transactions;
   final String generatedAt;
   final String source;
   final String status;
@@ -731,6 +1505,33 @@ class CampusExamReportDto {
           source == other.source &&
           status == other.status &&
           error == other.error;
+}
+
+/// Display-only continuation of an explicit App login. Credentials and the
+/// pending captcha submission remain in this same Rust runtime.
+class CampusLoginContinuationDto {
+  final String? useregUsername;
+  final UseregCaptchaDto? useregCaptcha;
+  final List<String> issues;
+
+  const CampusLoginContinuationDto({
+    this.useregUsername,
+    this.useregCaptcha,
+    required this.issues,
+  });
+
+  @override
+  int get hashCode =>
+      useregUsername.hashCode ^ useregCaptcha.hashCode ^ issues.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CampusLoginContinuationDto &&
+          runtimeType == other.runtimeType &&
+          useregUsername == other.useregUsername &&
+          useregCaptcha == other.useregCaptcha &&
+          issues == other.issues;
 }
 
 /// Stable runtime state for Flutter.  It contains no protocol URLs, cookies,
@@ -1049,6 +1850,104 @@ class ElectricityRemainderResultDto {
           runtimeType == other.runtimeType &&
           remainder == other.remainder &&
           updateTime == other.updateTime &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One graduate-income row with exact integer cents.
+class GraduateIncomeRecordDto {
+  final String id;
+  final String year;
+  final String month;
+  final String date;
+  final String yearMonth;
+  final String name;
+  final String department;
+  final PlatformInt64? beforeTaxCents;
+  final PlatformInt64? afterTaxCents;
+  final PlatformInt64? taxCents;
+
+  const GraduateIncomeRecordDto({
+    required this.id,
+    required this.year,
+    required this.month,
+    required this.date,
+    required this.yearMonth,
+    required this.name,
+    required this.department,
+    this.beforeTaxCents,
+    this.afterTaxCents,
+    this.taxCents,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      year.hashCode ^
+      month.hashCode ^
+      date.hashCode ^
+      yearMonth.hashCode ^
+      name.hashCode ^
+      department.hashCode ^
+      beforeTaxCents.hashCode ^
+      afterTaxCents.hashCode ^
+      taxCents.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GraduateIncomeRecordDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          year == other.year &&
+          month == other.month &&
+          date == other.date &&
+          yearMonth == other.yearMonth &&
+          name == other.name &&
+          department == other.department &&
+          beforeTaxCents == other.beforeTaxCents &&
+          afterTaxCents == other.afterTaxCents &&
+          taxCents == other.taxCents;
+}
+
+/// Source-aware graduate-income page.
+class GraduateIncomeResultDto {
+  final List<GraduateIncomeRecordDto> records;
+
+  /// The service's total record count, when it reported one.
+  final BigInt? total;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const GraduateIncomeResultDto({
+    required this.records,
+    this.total,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      records.hashCode ^
+      total.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GraduateIncomeResultDto &&
+          runtimeType == other.runtimeType &&
+          records == other.records &&
+          total == other.total &&
           generatedAt == other.generatedAt &&
           source == other.source &&
           status == other.status &&
@@ -1423,6 +2322,99 @@ class InfoNewsSubscriptionsDto {
           generatedAt == other.generatedAt &&
           source == other.source &&
           status == other.status;
+}
+
+/// Source-aware invoice document bytes.
+///
+/// The bytes are the service's own PDF, already checked for its magic number
+/// and bounded; an answer that was not that document is reported as a failure
+/// rather than returned here.
+class InvoiceDocumentResultDto {
+  final Uint8List bytes;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const InvoiceDocumentResultDto({
+    required this.bytes,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      bytes.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InvoiceDocumentResultDto &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Source-aware e-invoice page.
+///
+/// The page is read live on every request and never served from a cached copy:
+/// a retained page would present a superseded reimbursement state as the
+/// current one.  Each row carries an opaque document reference; the service's
+/// own record identifier never leaves Rust.
+class InvoiceListResultDto {
+  final List<InvoiceListItemDto> records;
+
+  /// The service's total record count across all pages.
+  final BigInt total;
+
+  /// The one-based page this result came from, as the caller asked for it.
+  final int page;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const InvoiceListResultDto({
+    required this.records,
+    required this.total,
+    required this.page,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      records.hashCode ^
+      total.hashCode ^
+      page.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InvoiceListResultDto &&
+          runtimeType == other.runtimeType &&
+          records == other.records &&
+          total == other.total &&
+          page == other.page &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
 }
 
 /// Safe bridge representation of one Learn course announcement. The request
@@ -2194,6 +3186,472 @@ class LibraryDaySegmentsResultDto {
           error == other.error;
 }
 
+/// One reservation row.  The selector is a per-Runtime opaque handle and the
+/// service's own cancellation identifier is never part of this DTO.
+class LibraryReservationDto {
+  final String? selector;
+  final String position;
+  final String time;
+  final String status;
+
+  const LibraryReservationDto({
+    this.selector,
+    required this.position,
+    required this.time,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      selector.hashCode ^ position.hashCode ^ time.hashCode ^ status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryReservationDto &&
+          runtimeType == other.runtimeType &&
+          selector == other.selector &&
+          position == other.position &&
+          time == other.time &&
+          status == other.status;
+}
+
+/// The account's own reservation list.
+///
+/// A row carries a selector only when the service's row also carried a
+/// cancellation control; `selector: None` is the service's own statement that
+/// this reservation can no longer be cancelled, and is deliberately distinct
+/// from a row that is missing.
+class LibraryReservationsDto {
+  final List<LibraryReservationDto> reservations;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const LibraryReservationsDto({
+    required this.reservations,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      reservations.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryReservationsDto &&
+          runtimeType == other.runtimeType &&
+          reservations == other.reservations &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
+/// One group of reservable devices, with the devices themselves.
+class LibraryRoomCatalogKindDto {
+  final BigInt kindId;
+  final String kindName;
+  final List<LibraryRoomDto> rooms;
+
+  const LibraryRoomCatalogKindDto({
+    required this.kindId,
+    required this.kindName,
+    required this.rooms,
+  });
+
+  @override
+  int get hashCode => kindId.hashCode ^ kindName.hashCode ^ rooms.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomCatalogKindDto &&
+          runtimeType == other.runtimeType &&
+          kindId == other.kindId &&
+          kindName == other.kindName &&
+          rooms == other.rooms;
+}
+
+/// Source-aware CAB study-room catalogue.
+///
+/// The catalogue is read live on every request and never served from a cached
+/// copy: a device can be withdrawn or reopened between requests, so a retained
+/// catalogue would present an unusable room as reservable.  An empty `kinds`
+/// list is the service's own answer that nothing is currently reservable; a
+/// response that did not carry the service's envelope is a failure instead.
+class LibraryRoomCatalogResultDto {
+  final List<LibraryRoomCatalogKindDto> kinds;
+
+  /// The number of reservable devices across every kind.
+  final int roomCount;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LibraryRoomCatalogResultDto({
+    required this.kinds,
+    required this.roomCount,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      kinds.hashCode ^
+      roomCount.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomCatalogResultDto &&
+          runtimeType == other.runtimeType &&
+          kinds == other.kinds &&
+          roomCount == other.roomCount &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One reservable study room.
+class LibraryRoomDto {
+  final BigInt deviceId;
+  final String name;
+  final BigInt minReserveMinutes;
+
+  const LibraryRoomDto({
+    required this.deviceId,
+    required this.name,
+    required this.minReserveMinutes,
+  });
+
+  @override
+  int get hashCode =>
+      deviceId.hashCode ^ name.hashCode ^ minReserveMinutes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomDto &&
+          runtimeType == other.runtimeType &&
+          deviceId == other.deviceId &&
+          name == other.name &&
+          minReserveMinutes == other.minReserveMinutes;
+}
+
+/// One participant of a reservation, by printed name only.
+class LibraryRoomMemberDto {
+  final String name;
+
+  const LibraryRoomMemberDto({required this.name});
+
+  @override
+  int get hashCode => name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomMemberDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name;
+}
+
+/// One reservation held by the account.
+///
+/// The service's own cancellation handle and each member's campus account name
+/// are deliberately absent: no cancellation is reachable through this SDK, and
+/// another person's account name has no business crossing this boundary.
+class LibraryRoomRecordDto {
+  final String name;
+  final String deviceName;
+  final String kindName;
+  final String date;
+  final String beginTime;
+  final String endTime;
+  final List<LibraryRoomMemberDto> members;
+
+  const LibraryRoomRecordDto({
+    required this.name,
+    required this.deviceName,
+    required this.kindName,
+    required this.date,
+    required this.beginTime,
+    required this.endTime,
+    required this.members,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      deviceName.hashCode ^
+      kindName.hashCode ^
+      date.hashCode ^
+      beginTime.hashCode ^
+      endTime.hashCode ^
+      members.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomRecordDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          deviceName == other.deviceName &&
+          kindName == other.kindName &&
+          date == other.date &&
+          beginTime == other.beginTime &&
+          endTime == other.endTime &&
+          members == other.members;
+}
+
+/// Source-aware list of the account's own study-room reservations.
+///
+/// The record window is the caller's, bounded in Rust before any request, so a
+/// caller cannot use this read to walk the account's history without bound.
+class LibraryRoomRecordsResultDto {
+  final List<LibraryRoomRecordDto> records;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LibraryRoomRecordsResultDto({
+    required this.records,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      records.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomRecordsResultDto &&
+          runtimeType == other.runtimeType &&
+          records == other.records &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Live seats with optional socket annotations from the same section.
+/// Socket failure is reported separately and cannot discard a successful
+/// inventory read or masquerade as proof that the section has no sockets.
+class LibrarySeatBrowseResultDto {
+  final List<LibrarySeatWithSocketDto> seats;
+  final String? socketError;
+
+  const LibrarySeatBrowseResultDto({required this.seats, this.socketError});
+
+  @override
+  int get hashCode => seats.hashCode ^ socketError.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibrarySeatBrowseResultDto &&
+          runtimeType == other.runtimeType &&
+          seats == other.seats &&
+          socketError == other.socketError;
+}
+
+/// Source-aware physical-education report.  The service's own no-result answer
+/// is carried by `no_result` rather than by an absent envelope, so a student
+/// with no record is distinguishable from an unreadable response.
+class PhysicalExamResultDto {
+  final PhysicalExamReport report;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const PhysicalExamResultDto({
+    required this.report,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      report.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PhysicalExamResultDto &&
+          runtimeType == other.runtimeType &&
+          report == other.report &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Source-aware degree-program completion report.  The report is re-read from
+/// the live service on every request; a read that fails after the adapter was
+/// already prepared still reports the failure rather than a stale report.
+class ProgramCompletionResultDto {
+  final ProgramCompletion report;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const ProgramCompletionResultDto({
+    required this.report,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      report.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProgramCompletionResultDto &&
+          runtimeType == other.runtimeType &&
+          report == other.report &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Source-aware course-reserve book detail.
+///
+/// Only the fields the catalogue page prints cross the boundary; the service's
+/// own book identifier stays inside Rust, and every cover or chapter URL is
+/// already rewritten onto the service's own mapping origin.
+class ReservesDetailResultDto {
+  final ReservesBookDetail book;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const ReservesDetailResultDto({
+    required this.book,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      book.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReservesDetailResultDto &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Source-aware course-reserve catalogue page.
+///
+/// The page is read live on every request and never served from a cached copy.
+/// An empty `books` list with a zero `total` is the service's own answer that
+/// the search matched nothing; a page that did not carry the service's result
+/// counter is reported as a failure instead.
+class ReservesSearchResultDto {
+  final List<ReservesBook> books;
+
+  /// The service's own match count across all pages.
+  final BigInt total;
+
+  /// The service's own page count for this query.
+  final BigInt pageCount;
+
+  /// The one-based page this result came from, as the caller asked for it.
+  final int page;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const ReservesSearchResultDto({
+    required this.books,
+    required this.total,
+    required this.pageCount,
+    required this.page,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      books.hashCode ^
+      total.hashCode ^
+      pageCount.hashCode ^
+      page.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReservesSearchResultDto &&
+          runtimeType == other.runtimeType &&
+          books == other.books &&
+          total == other.total &&
+          pageCount == other.pageCount &&
+          page == other.page &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
 /// A bounded, verified JPEG from the university's fixed public calendar
 /// origin. Flutter receives image bytes rather than a network URL.
 class SchoolCalendarDto {
@@ -2241,6 +3699,80 @@ class SchoolCalendarDto {
           generatedAt == other.generatedAt &&
           source == other.source &&
           status == other.status;
+}
+
+/// Source-aware sports-venue reservation list.
+class SportsRecordsResultDto {
+  final List<SportsReservationRecord> records;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const SportsRecordsResultDto({
+    required this.records,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      records.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsRecordsResultDto &&
+          runtimeType == other.runtimeType &&
+          records == other.records &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Source-aware sports-venue slot list.  The slot list is re-read from the
+/// live service on every request: a venue's availability changes minute by
+/// minute, so a retained copy would present a taken court as free.
+class SportsResourcesResultDto {
+  final SportsResources resources;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const SportsResourcesResultDto({
+    required this.resources,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      resources.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsResourcesResultDto &&
+          runtimeType == other.runtimeType &&
+          resources == other.resources &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
 }
 
 /// Explicitly classified TUNet state. `online` is true only when the portal

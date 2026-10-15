@@ -3,9 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:thyou/core/core.dart';
 
 import '../service_models.dart';
-import 'service_status_badge.dart';
 
 const double serviceCardGridGap = ThyouSpacing.lg;
+
+const laundryServiceItem = ServiceItem(
+  id: 'laundry',
+  title: '洗衣机',
+  category: ServiceCategory.life,
+  summary: '选择宿舍楼栋，查看空闲设备',
+  icon: ServiceIcon.laundry,
+  status: ServiceStatus.available,
+  availability: 'available',
+);
 
 int serviceGridColumnCount(double width) {
   if (width >= 1100) {
@@ -52,77 +61,65 @@ class ServiceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = serviceCategoryAccent(context, service.category);
-    final padding = compact ? ThyouSpacing.compactCard : ThyouSpacing.card;
-    final iconSize = compact ? 40.0 : 44.0;
-
     return Semantics(
       container: true,
       button: onTap != null,
       label: service.title,
       child: ThyouSurface(
         onTap: onTap,
-        padding: padding,
+        padding: EdgeInsets.all(compact ? 12 : 16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.12),
-                    borderRadius: ThyouRadius.medium,
-                  ),
-                  child: SizedBox.square(
-                    dimension: iconSize,
-                    child: Icon(
-                      service.icon.data,
-                      color: accent,
-                      size: compact ? 20 : 22,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                if (!service.canRead)
-                  ServiceStatusBadge(
-                    status: service.status,
-                    label: service.resolvedStatusLabel,
-                  ),
-              ],
-            ),
-            SizedBox(height: compact ? ThyouSpacing.md : ThyouSpacing.lg),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+                Icon(service.icon.data, color: accent, size: 20),
+                const SizedBox(width: 7),
                 Expanded(
                   child: Text(
                     service.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
+                    style: compact
+                        ? theme.textTheme.titleSmall
+                        : theme.textTheme.titleMedium,
                   ),
                 ),
-                if (onTap != null) ...[
-                  const SizedBox(width: ThyouSpacing.sm),
-                  Icon(
-                    Icons.arrow_outward,
-                    size: 17,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ],
               ],
             ),
-
-            ?preview,
-            if (service.summary case final summary?
-                when summary.trim().isNotEmpty) ...[
-              const SizedBox(height: ThyouSpacing.sm),
+            if (preview != null)
+              preview!
+            else ...[
+              const SizedBox(height: 8),
               Text(
-                summary,
+                service.id == 'laundry'
+                    ? '选择宿舍楼栋'
+                    : service.canRead
+                    ? '点开读取最新概况'
+                    : '登录后查看概况',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
+                style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
+              ),
+            ],
+            if (service.id != 'laundry' &&
+                !service.canRead &&
+                preview != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                const {
+                      'requires_authentication',
+                      'requires_service_session',
+                      'requires_independent_login',
+                      'requires_second_factor',
+                    }.contains(service.availability)
+                    ? '登录查看'
+                    : service.resolvedStatusLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(color: accent),
               ),
             ],
           ],

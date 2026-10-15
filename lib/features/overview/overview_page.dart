@@ -6,13 +6,14 @@ import 'package:thyou/data/service_catalog_repository.dart';
 import 'package:thyou/features/services/service_catalog_page.dart';
 import 'package:thyou/features/services/service_detail_page.dart';
 import 'package:thyou/features/services/service_models.dart';
+import 'package:thyou/core/widgets/thyou_responsive.dart';
 
 import '../../data/experience_preferences.dart';
+import '../../data/residence_preferences.dart';
 import '../../data/campus_clock.dart';
 import '../../data/runtime_lifecycle.dart';
 import 'widgets/overview_customization_dialog.dart';
 import 'widgets/overview_glance_strip.dart';
-import '../../core/widgets/thyou_activity_indicator.dart';
 import 'overview_data.dart';
 import 'overview_theme.dart';
 import 'pages/overview_destination_pages.dart';
@@ -20,6 +21,8 @@ import 'widgets/overview_cards.dart';
 import 'widgets/overview_components.dart';
 import 'widgets/overview_navigation.dart';
 import 'widgets/overview_states.dart';
+import 'widgets/service_glance_preview.dart';
+import '../services/widgets/service_card.dart';
 
 const _overviewStackBreakpoint = 840.0;
 const _overviewSidebarBreakpoint = 1100.0;
@@ -29,6 +32,7 @@ class OverviewPage extends StatefulWidget {
     super.key,
     this.data = const OverviewData(),
     this.accountLabel,
+    this.accountManagement,
     this.cacheOnly = false,
     this.recoveryNotice,
     this.sectionErrors,
@@ -48,14 +52,19 @@ class OverviewPage extends StatefulWidget {
     this.preferencesReady = true,
     this.preferencesError,
     this.onSavePreferences,
+    this.residencePreferences = const ResidencePreferences(),
+    this.residencePreferencesReady = true,
+    this.residencePreferencesError,
     this.onAutomaticRefresh,
     this.onPrefetch,
     this.onCancelPrefetch,
     this.onLoadServiceGlance,
+    this.onOpenLaundry,
   });
 
   final OverviewData data;
   final String? accountLabel;
+  final Widget? accountManagement;
   final bool cacheOnly;
   final Widget? recoveryNotice;
   final OverviewSectionErrors? sectionErrors;
@@ -77,10 +86,14 @@ class OverviewPage extends StatefulWidget {
   final bool preferencesReady;
   final String? preferencesError;
   final Future<void> Function(DashboardPreferences)? onSavePreferences;
+  final ResidencePreferences residencePreferences;
+  final bool residencePreferencesReady;
+  final String? residencePreferencesError;
   final VoidCallback? onAutomaticRefresh;
   final Future<void> Function()? onPrefetch;
   final VoidCallback? onCancelPrefetch;
   final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
+  final VoidCallback? onOpenLaundry;
 
   @override
   State<OverviewPage> createState() => _OverviewPageState();
@@ -442,7 +455,7 @@ class _OverviewPageState extends State<OverviewPage>
             namesRoute: true,
             label: overviewDestinations[visibleIndex].label,
             child: Scaffold(
-              backgroundColor: ThyouColors.background,
+              backgroundColor: ThyouColors.of(context).background,
               body: Row(
                 children: [
                   if (showSidebar)
@@ -474,10 +487,11 @@ class _OverviewPageState extends State<OverviewPage>
                                         data: widget.data,
                                         todosSection: widget.todosSection,
                                         onLoadServiceGlance:
-                                            widget.preferencesReady
-                                            ? widget.onLoadServiceGlance
-                                            : null,
+                                            widget.onLoadServiceGlance,
+                                        onOpenLaundry: widget.onOpenLaundry,
                                         preferences: widget.preferences,
+                                        residencePreferences:
+                                            widget.residencePreferences,
                                         onCustomize:
                                             widget.onSavePreferences != null &&
                                                 widget.preferencesReady
@@ -584,16 +598,29 @@ class _OverviewPageState extends State<OverviewPage>
             ),
       3 => ServiceCatalogPage(
         state: _serviceCatalogState(sectionErrors),
-        repository: widget.serviceCatalogRepository,
-        onBack: () => _selectDestination(0),
-        onRetry: widget.onRetry,
+        onOpenLaundry: widget.onOpenLaundry,
+        onRetry: widget.serviceCatalogRepository == null
+            ? widget.onRetry
+            : _retryHomepageServices,
         onServiceTap: (service) {
           _openServiceDetail(context, service);
         },
+        previewBuilder: _catalogPreview,
       ),
       4 => SettingsPage(
         data: widget.data,
+        preferences: widget.preferences,
+        preferencesReady: widget.preferencesReady,
+        preferencesError: widget.preferencesError,
+        residencePreferences: widget.residencePreferences,
+        residencePreferencesReady: widget.residencePreferencesReady,
+        residencePreferencesError: widget.residencePreferencesError,
+        onOpenLaundry: widget.onOpenLaundry,
+        onCustomize: widget.onSavePreferences != null && widget.preferencesReady
+            ? _customize
+            : null,
         accountLabel: widget.accountLabel,
+        accountManagement: widget.accountManagement,
         onLogout: widget.onLogout,
       ),
       _ => _SectionPlaceholder(destination: overviewDestinations[index]),
@@ -608,14 +635,58 @@ class _OverviewPageState extends State<OverviewPage>
         sectionErrors.services ?? '服务目录未配置，无法确认可用能力',
       );
     }
-    if (widget.data.isLoading) {
-      return const ServiceCatalogState.loading();
+    return _homepageServiceState;
+  }
+
+  Widget? _catalogPreview(BuildContext context, ServiceItem service) {
+    final load = widget.onLoadServiceGlance;
+    if (service.id == 'laundry') {
+      final location = widget.residencePreferences.laundryBuilding;
+      final message = !widget.residencePreferencesReady
+          ? '正在读取宿舍设置…'
+          : widget.residencePreferencesError;
+      if (message != null || !widget.residencePreferences.hasLaundryBuilding) {
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text(
+            message ?? '选择宿舍楼栋',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        );
+      }
+      if (load == null) return null;
+      return ServiceGlancePreview(
+        key: ValueKey((
+          'catalog-preview-laundry',
+          location?.catalogId,
+          location?.provider,
+          location?.buildingId,
+        )),
+        serviceId: 'laundry',
+        load: load,
+        enabled: true,
+        accent: serviceCategoryAccent(context, service.category),
+        autoRefresh: widget.preferences.autoRefresh,
+        refreshInterval: const Duration(minutes: 3),
+        refreshKey: widget.data.generatedAt,
+      );
     }
-    final error = sectionErrors.services;
-    if (error != null) {
-      return ServiceCatalogState.error(error);
+    if (load == null ||
+        !widget.preferencesReady ||
+        !widget.preferences.preload ||
+        !serviceSupportsGlance(service)) {
+      return null;
     }
-    return const ServiceCatalogState.error('服务目录尚未加载');
+    return ServiceGlancePreview(
+      key: ValueKey('catalog-preview-${service.id}'),
+      serviceId: service.id,
+      load: load,
+      enabled: !widget.cacheOnly,
+      accent: serviceCategoryAccent(context, service.category),
+      autoRefresh: widget.preferences.autoRefresh,
+      refreshKey: widget.data.generatedAt,
+      disabledMessage: '登录后更新概况',
+    );
   }
 
   void _openServiceDetail(BuildContext context, ServiceItem service) {
@@ -664,6 +735,7 @@ class _OverviewContent extends StatelessWidget {
   const _OverviewContent({
     required this.data,
     required this.preferences,
+    this.residencePreferences = const ResidencePreferences(),
     this.onCustomize,
     this.preferencesError,
     this.preparationStatus,
@@ -671,6 +743,7 @@ class _OverviewContent extends StatelessWidget {
     this.recoveryNotice,
     this.onLogin,
     this.onLoadServiceGlance,
+    this.onOpenLaundry,
     required this.sectionErrors,
     required this.todoCompletion,
     required this.onTodoChanged,
@@ -689,6 +762,7 @@ class _OverviewContent extends StatelessWidget {
 
   final OverviewData data;
   final DashboardPreferences preferences;
+  final ResidencePreferences residencePreferences;
   final VoidCallback? onCustomize;
   final String? preferencesError;
   final String? preparationStatus;
@@ -696,6 +770,7 @@ class _OverviewContent extends StatelessWidget {
   final Widget? recoveryNotice;
   final VoidCallback? onLogin;
   final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
+  final VoidCallback? onOpenLaundry;
   final OverviewSectionErrors sectionErrors;
   final List<bool> todoCompletion;
   final void Function(int index, bool value)? onTodoChanged;
@@ -749,23 +824,27 @@ class _OverviewContent extends StatelessWidget {
     final available = catalog is ServiceCatalogReadyState
         ? catalog.services
         : null;
-    final pinned = available == null
-        ? null
-        : [
-            for (final id in preferences.pinnedServices)
-              ...available.where((service) => service.id == id),
-          ];
     final modules = <String, Widget>{
       'schedule': schedule,
       'todos': todos,
       'services': CampusServicesSection(
-        catalogServices: pinned,
+        catalogServices: available,
+        pinnedServiceIds: preferences.pinnedServices,
+        hasLaundryLocation: residencePreferences.hasLaundryBuilding,
+        laundryLocationKey: (
+          residencePreferences.laundryBuilding?.catalogId,
+          residencePreferences.laundryBuilding?.provider,
+          residencePreferences.laundryBuilding?.buildingId,
+          residencePreferences.laundryBuilding?.roomName,
+        ),
+        onLaundryTap: onOpenLaundry,
         isLoading:
             hasServiceCatalogRepository &&
             catalog is ServiceCatalogLoadingState,
-        previewLoader: preferences.preload ? onLoadServiceGlance : null,
+        previewLoader: onLoadServiceGlance,
         previewsEnabled: !cacheOnly && preferences.preload,
         previewsAutoRefresh: preferences.autoRefresh,
+        previewDisabledMessage: cacheOnly ? '登录后更新概况' : '点开查看最新概况',
         previewRefreshKey: data.generatedAt,
         errorMessage: sectionErrors.services ?? _catalogErrorMessage,
         onRetry: onServiceCatalogRetry ?? onRetry,
@@ -776,27 +855,22 @@ class _OverviewContent extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < _overviewStackBreakpoint;
-        final spacing = preferences.compact ? 12.0 : 20.0;
+        final spacing = narrow || preferences.compact ? 10.0 : 16.0;
         final order = preferences.sectionOrder
             .where((id) => !preferences.hiddenSections.contains(id))
             .toList();
         final sections = <Widget>[];
         for (var i = 0; i < order.length; i++) {
           final id = order[i];
-          if (!narrow &&
-              i + 1 < order.length &&
+          if (i + 1 < order.length &&
               {id, order[i + 1]}.containsAll({'schedule', 'todos'})) {
             sections.add(
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: id == 'schedule' ? 7 : 5, child: modules[id]!),
-                  SizedBox(width: spacing),
-                  Expanded(
-                    flex: id == 'schedule' ? 5 : 7,
-                    child: modules[order[++i]]!,
-                  ),
-                ],
+              ThyouCardGrid(
+                minColumns: 2,
+                maxColumns: 2,
+                gap: spacing,
+                equalHeights: true,
+                children: [modules[id]!, modules[order[++i]]!],
               ),
             );
           } else {
@@ -806,12 +880,8 @@ class _OverviewContent extends StatelessWidget {
         return SingleChildScrollView(
           key: const PageStorageKey('overview-scroll'),
           padding: EdgeInsets.symmetric(
-            horizontal: narrow ? 20 : 36,
-            vertical: preferences.compact
-                ? 18
-                : narrow
-                ? 24
-                : 34,
+            horizontal: narrow ? 12 : 28,
+            vertical: narrow || preferences.compact ? 12 : 24,
           ),
           child: Center(
             child: ConstrainedBox(
@@ -821,47 +891,27 @@ class _OverviewContent extends StatelessWidget {
               child: SizedBox(
                 width: double.infinity,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _OverviewHeader(
                       data: data,
                       isLoading: data.isLoading,
                       onNotifications: onNotifications,
                       onLogout: onLogout,
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: data.isLoading || data.isRefreshing
-                              ? null
-                              : onRetry,
-                          icon: data.isRefreshing
-                              ? const ThyouActivityIndicator(label: '正在更新概览')
-                              : const Icon(Icons.refresh, size: 18),
-                          label: const Text('更新概览'),
-                        ),
-                        if (onCustomize != null)
-                          TextButton.icon(
-                            onPressed: onCustomize,
-                            icon: const Icon(Icons.tune, size: 18),
-                            label: const Text('定制首页'),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    OverviewGlanceStrip(
-                      data: data,
-                      showAcademicTodoCount: todosSection == null,
-                      onSchedule: onSchedule,
-                      onTodos: onTodos,
                       onRefresh: onRetry,
-                      cacheOnly: cacheOnly,
-                      recoveryNotice: recoveryNotice,
-                      onLogin: onLogin,
+                      onCustomize: onCustomize,
                     ),
+                    if (recoveryNotice != null)
+                      recoveryNotice!
+                    else if (cacheOnly && onLogin != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: onLogin,
+                          icon: const Icon(Icons.login, size: 18),
+                          label: const Text('登录'),
+                        ),
+                      ),
                     if (preferencesError != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -877,16 +927,6 @@ class _OverviewContent extends StatelessWidget {
                       if (index > 0) SizedBox(height: spacing),
                       sections[index],
                     ],
-                    if (preparationStatus != null &&
-                        preferences.preload &&
-                        preparationStatus!.contains('未完成'))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 14),
-                        child: Text(
-                          preparationStatus!,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -904,99 +944,109 @@ class _OverviewHeader extends StatelessWidget {
     required this.isLoading,
     required this.onNotifications,
     required this.onLogout,
+    required this.onRefresh,
+    required this.onCustomize,
   });
-
   final OverviewData data;
   final bool isLoading;
-  final VoidCallback? onNotifications;
-  final VoidCallback? onLogout;
+  final VoidCallback? onNotifications, onLogout, onRefresh, onCustomize;
 
   @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: isLoading
-              ? const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ThyouSkeletonBox(width: 112, height: 36),
-                    SizedBox(height: 12),
-                    ThyouSkeletonBox(width: 220, height: 16),
-                    SizedBox(height: 7),
-                    ThyouSkeletonBox(width: 132, height: 14),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('概览', style: Theme.of(context).textTheme.displaySmall),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      data.semesterLabel,
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                  ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text('概览', style: Theme.of(context).textTheme.displaySmall),
+          ),
+          IconButton(
+            tooltip: '概览数据状态',
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('概览数据状态'),
+                content: Text(
+                  [
+                    data.semesterLabel,
+                    overviewProvenance(data),
+                    if (data.date != null) '课程记录日期：${data.date}',
+                    if (data.refreshError != null)
+                      data.refreshError!
+                    else if (data.freshness == OverviewFreshness.stale)
+                      '正在显示上次记录，内容可能已有变化',
+                  ].join('\n'),
                 ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('关闭'),
+                  ),
+                ],
+              ),
+            ),
+            icon: Icon(
+              data.refreshError != null
+                  ? Icons.error_outline
+                  : Icons.info_outline,
+              size: 20,
+              color:
+                  data.refreshError != null ||
+                      data.freshness == OverviewFreshness.stale
+                  ? Theme.of(context).colorScheme.tertiary
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          IconButton(
+            tooltip: '更新概览',
+            onPressed: isLoading || data.isRefreshing ? null : onRefresh,
+            icon: data.isRefreshing
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+          ),
+          if (onCustomize != null ||
+              onNotifications != null ||
+              onLogout != null)
+            PopupMenuButton<String>(
+              tooltip: '概览操作',
+              icon: const Icon(Icons.more_horiz),
+              onSelected: (value) {
+                switch (value) {
+                  case 'customize':
+                    onCustomize?.call();
+                  case 'notifications':
+                    onNotifications?.call();
+                  case 'logout':
+                    onLogout?.call();
+                }
+              },
+              itemBuilder: (_) => [
+                if (onCustomize != null)
+                  const PopupMenuItem(value: 'customize', child: Text('定制首页')),
+                if (onNotifications != null)
+                  const PopupMenuItem(
+                    value: 'notifications',
+                    child: Text('通知'),
+                  ),
+                if (onLogout != null)
+                  const PopupMenuItem(value: 'logout', child: Text('退出校园账号')),
+              ],
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      if (isLoading)
+        const ThyouSkeletonBox(width: 220, height: 16)
+      else
+        Text(
+          '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
+          style: Theme.of(context).textTheme.bodyMedium,
         ),
-        const SizedBox(width: 16),
-        Row(
-          children: [
-            if (onNotifications != null)
-              IconButton(
-                tooltip: '通知',
-                onPressed: onNotifications,
-                style: IconButton.styleFrom(
-                  backgroundColor: ThyouColors.surface,
-                  foregroundColor: ThyouColors.muted,
-                  side: const BorderSide(color: ThyouColors.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: const Icon(Icons.notifications_none_outlined, size: 20),
-              ),
-            if (onNotifications != null) const SizedBox(width: 10),
-            if (onLogout != null)
-              IconButton(
-                tooltip: '退出登录',
-                onPressed: onLogout,
-                style: IconButton.styleFrom(
-                  backgroundColor: ThyouColors.surface,
-                  foregroundColor: ThyouColors.muted,
-                  side: const BorderSide(color: ThyouColors.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                icon: const Icon(Icons.logout_outlined, size: 20),
-              ),
-            if (onLogout != null) const SizedBox(width: 10),
-            if (isLoading)
-              const ThyouSkeletonBox(width: 42, height: 42, radius: 21)
-            else
-              const CircleAvatar(
-                radius: 21,
-                backgroundColor: ThyouColors.primary,
-                child: Text(
-                  'Y',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
+    ],
+  );
 }
 
 class _SectionPlaceholder extends StatelessWidget {

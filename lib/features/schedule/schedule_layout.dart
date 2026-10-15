@@ -330,6 +330,31 @@ bool scheduleEventOverlapsDay(
       end.isAfter(midnight);
 }
 
+/// Row-major miniature: five time bands by all seven days. Date overlap uses
+/// the same campus wall clock as the main board, including multi-day events.
+List<bool> scheduleWeekOccupancy(
+  List<campus_api.CampusScheduleDto> events,
+  DateTime weekStart,
+) {
+  const bands = [0, 590, 810, 920, 1160, 1440];
+  return [
+    for (var row = 0; row < 5; row++)
+      for (var day = 0; day < 7; day++)
+        events.any((event) {
+          final start = campusWallDateTime(event.startsAt);
+          final end = event.endsAt == null
+              ? null
+              : campusWallDateTime(event.endsAt!);
+          final midnight = weekStart.add(Duration(days: day));
+          return start != null &&
+              end != null &&
+              end.isAfter(start) &&
+              start.isBefore(midnight.add(Duration(minutes: bands[row + 1]))) &&
+              end.isAfter(midnight.add(Duration(minutes: bands[row])));
+        }),
+  ];
+}
+
 class _ScheduleInterval {
   const _ScheduleInterval({
     required this.event,

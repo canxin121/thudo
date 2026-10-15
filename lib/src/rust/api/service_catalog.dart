@@ -80,6 +80,7 @@ class RuntimeCacheCapabilities {
 /// Proof flags supplied by the opaque runtime. A session state is necessary
 /// but not sufficient for a service to be advertised as available: the
 /// corresponding adapter must still be retained after its response proof.
+/// `tunet` is process-local disconnect-target evidence, not an Auth session.
 /// The flags contain no cookie, ticket, CSRF value, URL, or response data.
 class RuntimeServiceProofs {
   final bool learn;

@@ -38,6 +38,61 @@ DateTime? parseCampusWallTimestamp(String value) {
   return instant == null ? null : campusWallTime(instant);
 }
 
+/// Parses a validated ledger timestamp into campus wall-clock fields.
+///
+/// Ledger sources may return either an offset-bearing instant or a local
+/// calendar value such as `2026-10-03 09:45:30`. Local values are kept as
+/// written; they are not interpreted in the device timezone.
+DateTime? parseCampusLedgerTime(String value) {
+  final text = value.trim();
+  final instant = parseCampusInstant(text);
+  if (instant != null) {
+    final wall = campusWallTime(instant);
+    return DateTime.utc(
+      wall.year,
+      wall.month,
+      wall.day,
+      wall.hour,
+      wall.minute,
+      wall.second,
+      wall.millisecond,
+      wall.microsecond,
+    );
+  }
+
+  final match = RegExp(
+    r'^(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?)?$',
+  ).firstMatch(text);
+  if (match == null) return null;
+
+  final year = int.parse(match[1]!);
+  final month = int.parse(match[3]!);
+  final day = int.parse(match[4]!);
+  final date = DateTime.utc(year, month, day);
+  if (date.year != year || date.month != month || date.day != day) {
+    return null;
+  }
+
+  final hourText = match[5];
+  if (hourText == null) return date;
+  final hour = int.parse(hourText);
+  final minute = int.parse(match[6]!);
+  final second = int.parse(match[7] ?? '0');
+  if (hour > 23 || minute > 59 || second > 59) return null;
+
+  final fraction = (match[8] ?? '').padRight(6, '0');
+  return DateTime.utc(
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+    int.parse(fraction.substring(0, 3)),
+    int.parse(fraction.substring(3, 6)),
+  );
+}
+
 /// Campus wall-clock display, independent of the device's travel timezone.
 DateTime campusWallTime(DateTime instant) =>
     instant.toUtc().add(const Duration(hours: 8));

@@ -37,8 +37,6 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
   ],
   'library': [
     ServiceFeature('read_library_seats', '座位查询', Icons.event_seat_outlined),
-    ServiceFeature('read_library_areas', '场馆与区域', Icons.local_library_outlined),
-    ServiceFeature('read_library_socket_status', '插座状态', Icons.power_outlined),
   ],
   'campus_card': [
     ServiceFeature('read_card_balance', '我的校园卡', Icons.credit_card_outlined),
@@ -73,6 +71,15 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
   ],
 };
 
+/// Old shortcuts still open the complete, capability-checked seat browser.
+/// Directory and socket reads are supporting data, not separate destinations.
+String? serviceWorkspaceFeatureKey(String serviceId, String? feature) =>
+    switch ((serviceId, feature)) {
+      ('library', 'read_library_areas' || 'read_library_socket_status') =>
+        'read_library_seats',
+      _ => feature,
+    };
+
 typedef ServiceFeatureBuilder =
     Widget Function(
       BuildContext context,
@@ -89,6 +96,7 @@ class ServiceWorkspacePage extends StatefulWidget {
     required this.loadCatalog,
     required this.buildFeature,
     required this.connect,
+    this.connectFeature,
     this.initialService,
     this.initialFeature,
     this.embedded = false,
@@ -98,6 +106,8 @@ class ServiceWorkspacePage extends StatefulWidget {
   final Future<List<ServiceItem>> Function() loadCatalog;
   final ServiceFeatureBuilder buildFeature;
   final Future<void> Function(ServiceItem service) connect;
+  final Future<void> Function(ServiceItem service, String feature)?
+  connectFeature;
   final ServiceItem? initialService;
   final String? initialFeature;
   final bool embedded;
@@ -131,8 +141,12 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _service = widget.initialService;
-    _selected = _features.any((item) => item.key == widget.initialFeature)
-        ? widget.initialFeature!
+    final initialFeature = serviceWorkspaceFeatureKey(
+      widget.serviceId,
+      widget.initialFeature,
+    );
+    _selected = _features.any((item) => item.key == initialFeature)
+        ? initialFeature!
         : (_features.isEmpty ? '' : _features.first.key);
     unawaited(_load());
   }
@@ -205,7 +219,12 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         _error = null;
         if (!_initialFeatureChosen && latest.canRead) {
           final explicit = _features.any(
-            (feature) => feature.key == widget.initialFeature,
+            (feature) =>
+                feature.key ==
+                serviceWorkspaceFeatureKey(
+                  widget.serviceId,
+                  widget.initialFeature,
+                ),
           );
           // Opening a service should land on an operation the current
           // account can actually use. An explicitly requested operation is
@@ -251,7 +270,6 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     // reported once the catalog itself has moved this service from
     // "not readable" to "readable".  A service that was already readable is
     // never re-announced.
-    final wasReadable = service.canRead;
     setState(() {
       _connecting = true;
       _error = null;
@@ -259,29 +277,21 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     });
     String? error;
     try {
-      await widget.connect(service);
+      if (widget.connectFeature case final connect?) {
+        await connect(service, _selected);
+      } else {
+        await widget.connect(service);
+      }
     } on Object catch (_) {
-      error = '服务连接未完成，请检查登录状态后重试。';
+      error = '登录未完成，请重试。';
     }
     if (!mounted) return;
     await _load(resetContent: true);
     if (!mounted) return;
-    final latest = _service;
-    final confirmed = error == null && !wasReadable && latest != null && latest.canRead;
     setState(() {
       _connecting = false;
       _error = error ?? _error;
     });
-    if (confirmed) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('${latest.title}服务会话已确认'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-    }
   }
 
   void _select(String key) {
@@ -310,6 +320,8 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       body = ServiceActionErrorView(
         message: _error!,
         onRetry: () => unawaited(_load(resetContent: true)),
+        onLogin: service == null ? null : () => unawaited(_connect()),
+        sessionExpired: service != null && !service.canRead,
       );
     } else if (service == null || selected == null) {
       body = const ServiceActionEmptyView(
@@ -346,23 +358,44 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           () => unawaited(_load(quiet: true)),
         ),
       );
-      body = ServicePageScope(
-        showTitle: false,
-        readRefreshRevision: _readerRefreshRevision,
-        child: _feature!,
-      );
+      body = _feature!;
     }
-    return Scaffold(
+    return ServicePageHost(
       key: ValueKey('workspace-${widget.serviceId}'),
-      appBar: widget.embedded
-          ? null
-          : AppBar(toolbarHeight: 44, title: Text(selected?.title ?? '校园服务')),
-      body: SafeArea(
+      title: Text(selected?.title ?? '校园服务'),
+      showBack: !widget.embedded,
+      onLogin: () => unawaited(_connect()),
+      readRefreshRevision: _readerRefreshRevision,
+      actions: [
+        if (widget.serviceId == 'learn' && _features.length > 1)
+          PopupMenuButton<String>(
+            tooltip: '更多课程功能',
+            enabled: !_loading && !_connecting,
+            icon: const Icon(Icons.more_horiz),
+            onSelected: _select,
+            itemBuilder: (_) => [
+              for (final feature in _features)
+                if (feature.key != _selected)
+                  PopupMenuItem(
+                    key: ValueKey('workspace-menu-${feature.key}'),
+                    value: feature.key,
+                    child: Row(
+                      children: [
+                        Icon(feature.icon, size: 18),
+                        const SizedBox(width: 10),
+                        Text(feature.title),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+      ],
+      child: SafeArea(
         top: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_features.length > 1)
+            if (widget.serviceId != 'learn' && _features.length > 1)
               _WorkspaceFeatureNav(
                 features: _features,
                 selected: _selected,
@@ -532,16 +565,8 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                 Text(
                   secondFactor
                       ? '完成验证后查看${feature.title}'
-                      : '连接${service.title}后查看${feature.title}',
+                      : '登录后查看${feature.title}',
                   style: Theme.of(context).textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 9),
-                Text(
-                  secondFactor ? '服务需要一次额外验证。完成后会回到当前功能。' : '连接成功后即可查看这项服务的数据。',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 22),
@@ -555,8 +580,8 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                     secondFactor
                         ? '继续验证'
                         : service.availability == 'requires_service_session'
-                        ? '使用统一认证建立会话'
-                        : '连接并查看',
+                        ? '登录并查看'
+                        : '登录',
                   ),
                 ),
               ],

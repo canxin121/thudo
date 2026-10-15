@@ -18,6 +18,33 @@ Widget _host(Widget child) {
 }
 
 void main() {
+  testWidgets('opens network login from the login page', (tester) async {
+    var opened = false;
+    await tester.pumpWidget(
+      _host(
+        LoginPage(
+          onOpenNetworkLogin: () async {
+            opened = true;
+            return NetworkLoginEntryResult.handled;
+          },
+          onSubmit: (_, _, _, _, _, _) async {},
+        ),
+      ),
+    );
+
+    final entry = find.byKey(const ValueKey('login-network-entry'));
+    expect(entry, findsOneWidget);
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    await tester.pump();
+
+    expect(opened, isTrue);
+    expect(find.widgetWithText(FButton, '登录校园账号'), findsOneWidget);
+    expect(find.widgetWithText(FButton, '登录网络自助'), findsOneWidget);
+    expect(find.text('洗衣机查询'), findsNothing);
+    expect(find.text('管理登录账号'), findsNothing);
+  });
+
   testWidgets('hides academic stage until a username is entered', (
     tester,
   ) async {
@@ -43,7 +70,7 @@ void main() {
   });
 
   testWidgets(
-    'uses the inferred stage by default and submits a manual override',
+    'submits a manual stage with mandatory local credentials and no save switch',
     (tester) async {
       bool? submittedGraduate;
       bool? submittedStageSelectionExplicit;
@@ -88,8 +115,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('本科生').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('在此设备保存统一身份凭据'));
-      await tester.pumpAndSettle();
+      expect(find.text('在此设备保存统一身份凭据'), findsNothing);
+      expect(find.textContaining('明文保存在'), findsNothing);
       await tester.ensureVisible(find.byType(FButton));
       await tester.tap(find.byType(FButton));
       await tester.pumpAndSettle();

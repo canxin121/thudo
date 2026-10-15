@@ -616,6 +616,10 @@ bool _isSessionMessage(String message) {
       message.contains('教务服务会话失效') ||
       message.contains('registrar session') ||
       message.contains('RegistrarSessionExpired') ||
+      message.contains('统一认证会话已过期') ||
+      message.contains('统一认证凭证已失效') ||
+      message.contains('请重新登录') ||
+      message.contains('请先登录') ||
       message.contains('请先完成登录');
 }
 

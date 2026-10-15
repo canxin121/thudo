@@ -275,7 +275,7 @@ void main() {
   );
 
   test(
-    'passes the trust-device choice through the high-level gateway',
+    'keeps stage and trust choices while always saving local login credentials',
     () async {
       final runtime = _SecondFactorRuntime();
       final container = ProviderContainer(
@@ -298,7 +298,7 @@ void main() {
       expect(runtime.lastGraduate, isTrue);
       expect(runtime.lastStageSelectionExplicit, isTrue);
       expect(runtime.lastTrustDevice, isTrue);
-      expect(runtime.lastRememberCredentials, isFalse);
+      expect(runtime.lastRememberCredentials, isTrue);
     },
   );
 
@@ -330,7 +330,7 @@ void main() {
       runtimeErrorMessage(
         Exception('https://id.example.test/check?ticket=secret-token'),
       ),
-      '校园服务暂时不可用，请稍后重试',
+      '请求未完成，原因尚未确认，请重试',
     );
     expect(
       runtimeErrorMessage(Exception('用户名或密码错误，请检查后重试')),
@@ -421,7 +421,7 @@ void main() {
         .login(username: 'student', password: 'password');
 
     final message = container.read(campusAuthProvider).value?.error;
-    expect(message, '校园服务暂时不可用，请稍后重试');
+    expect(message, '请求未完成，原因尚未确认，请重试');
     expect(message, isNot(contains('https://')));
     expect(message, isNot(contains('secret-ticket')));
   });

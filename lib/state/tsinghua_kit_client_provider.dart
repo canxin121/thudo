@@ -2,10 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:tsinghua_kit/core.dart';
 
-/// The sole application-owned SDK Client after the production route cutover.
+/// One app-scoped SDK Client shared by the new domain controllers.
 ///
-/// This provider is deliberately not read by legacy routes. Until every page
-/// uses it, the existing CampusRuntime remains the only live request runtime.
+/// During the route migration, campus-account-bound authentication and reads
+/// still use only the legacy CampusRuntime. Account-independent domains such as
+/// laundry may use this Client without opening or duplicating a campus session.
 /// Reading this provider creates one Rust runtime; callers must share it and
 /// must never invalidate it to retry a service read or an authentication step.
 final tsinghuaKitClientProvider = FutureProvider<TsinghuaKitClient>((

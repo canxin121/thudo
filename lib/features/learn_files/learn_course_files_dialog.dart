@@ -241,6 +241,14 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   @override
   Widget build(BuildContext context) => ServiceFeatureFrame(
     title: const Text('网络学堂 · 课程资料'),
+    actions: [
+      if (!_loading && _error == null && _result != null)
+        TextButton.icon(
+          onPressed: _downloadingFileId == null ? _load : null,
+          icon: const Icon(Icons.refresh),
+          label: const Text('刷新资料'),
+        ),
+    ],
     content: SizedBox(
       width: 760,
       height: 620,
@@ -391,14 +399,6 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                         );
                       },
                     ),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _downloadingFileId == null ? _load : null,
-                icon: const Icon(Icons.refresh),
-                label: const Text('刷新资料'),
-              ),
             ),
           ],
         ],

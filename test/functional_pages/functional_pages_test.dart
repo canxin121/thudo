@@ -24,6 +24,8 @@ import 'package:thyou/src/rust/campus_card_read.dart' as card_api;
 import 'package:thyou/src/rust/library_read.dart' as library_api;
 import 'package:thyou/state/campus_auth_controller.dart';
 
+import '../support/inspection_rendering.dart';
+
 const _names = {
   'learn': '网络学堂',
   'registrar': '教务系统',
@@ -545,16 +547,30 @@ class FixtureGateway extends Fake
         records: [
           ElectricityPaymentRecord(
             sourceColumns: ['紫荆 13 号楼', '4 层 402'],
+            sequence: BigInt.from(4),
+            occurredAt: '2026-10-01 12:00:00',
+            amount: 500,
+            status: 'failed',
+          ),
+          ElectricityPaymentRecord(
+            sourceColumns: ['紫荆 13 号楼', '4 层 402'],
+            sequence: BigInt.from(3),
+            occurredAt: '2026-09-30 09:10:00',
+            amount: 999,
+            status: 'processing',
+          ),
+          ElectricityPaymentRecord(
+            sourceColumns: ['紫荆 13 号楼', '4 层 402'],
             sequence: BigInt.from(2),
-            occurredAt: '2026-09-15 18:20:00',
-            amount: 50,
+            occurredAt: '2026-08-30 09:10:00',
+            amount: 30,
             status: 'success',
           ),
           ElectricityPaymentRecord(
             sourceColumns: ['紫荆 13 号楼', '4 层 402'],
             sequence: BigInt.from(1),
-            occurredAt: '2026-08-30 09:10:00',
-            amount: 30,
+            occurredAt: '2026-09-15 18:20:00',
+            amount: 50,
             status: 'success',
           ),
         ],
@@ -654,7 +670,7 @@ class FixtureGateway extends Fake
     if (richData) {
       return CampusCardTransactionReport(
         transactions: [
-          card_api.CampusCardTransaction(
+          card_api.CampusCardTransactionDto(
             transactionId: 'fixture-tx-1',
             summary: '午餐消费',
             occurredAt: '2026-09-19 12:05:00',
@@ -664,7 +680,7 @@ class FixtureGateway extends Fake
             merchantName: '校园卡消费',
             transactionName: '消费',
           ),
-          card_api.CampusCardTransaction(
+          card_api.CampusCardTransactionDto(
             transactionId: 'fixture-tx-2',
             summary: '充值',
             occurredAt: '2026-09-18 08:30:00',
@@ -689,15 +705,15 @@ class _SourceAwareFixtureGateway extends FixtureGateway
   Future<CampusCardAccountResult> loadCampusCardAccountResult() async {
     hit('card-result');
     return const runtime_api.CampusCardAccountResultDto(
-      account: card_api.CampusCardAccount(
+      account: card_api.CampusCardAccountDto(
         displayName: '测试用户',
         departmentName: '测试院系',
         departmentId: 1,
-        effectiveAt: '2026-01-01',
+        effectiveAt: '2025-12-31T16:00:00Z',
         validUntil: '2027-12-31',
         balanceCents: 12345,
         cardStatus: '正常',
-        lastTransactionAt: '',
+        lastTransactionAt: '2026-09-18T16:30:00Z',
         dailyLimitCents: 50000,
         oneTimeLimitCents: 10000,
       ),
@@ -1015,11 +1031,15 @@ Future<void> _app(
     ),
   );
   await tester.pumpAndSettle();
-  if (find.byType(ServiceCard).evaluate().isEmpty) {
+  Finder targetCard() => find.byWidgetPredicate(
+    (widget) => widget is ServiceCard && widget.service.id == gateway.service,
+  );
+  if (targetCard().evaluate().isEmpty) {
     await tester.tap(find.text('全部服务'));
     await tester.pumpAndSettle();
   }
-  final card = find.byType(ServiceCard).first;
+  final card = targetCard();
+  expect(card, findsOneWidget);
   await tester.ensureVisible(card);
   await tester.tap(card);
   await tester.pumpAndSettle();
@@ -1043,6 +1063,52 @@ ServiceItem _service({
 );
 
 void main() {
+  for (final target in [
+    ('campus_card', 'read_card_transactions', '余额走势'),
+    ('electricity', 'read_electricity_history', '缴费金额走势'),
+  ]) {
+    testWidgets(
+      'finance workspace ${target.$1} fits a small screen with large text',
+      (tester) async {
+        await loadInspectionFonts(tester);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final boundary = GlobalKey();
+        final gateway = FixtureGateway(target.$1)..richData = true;
+        await _app(
+          tester,
+          gateway,
+          size: const Size(320, 844),
+          screenshot: boundary,
+        );
+        final tab = find.byKey(ValueKey('workspace-tab-${target.$2}'));
+        await tester.ensureVisible(tab);
+        await tester.tap(tab);
+        await tester.pumpAndSettle();
+        expect(find.text(target.$3), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await captureInspection(
+          tester,
+          boundary,
+          'workspace-${target.$1}-mobile',
+        );
+        if (target.$1 == 'campus_card') {
+          await tester.scrollUntilVisible(
+            find.text('校园卡充值'),
+            160,
+            scrollable: find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('校园卡充值').hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
+
   test(
     'functional pages cover all visible standard services with real capability destinations',
     () {
@@ -1283,27 +1349,32 @@ void main() {
     },
   );
   testWidgets(
-    'functional source-aware card balance makes stale cache provenance visible',
+    'card dates are readable and cache details open from the toolbar',
     (tester) async {
       final gateway = _SourceAwareFixtureGateway();
       await _app(tester, gateway, size: const Size(390, 844));
 
       expect(gateway.calls['card-result'], 1);
       expect(gateway.calls['card'], isNull);
-      // One line carries the reader, the staleness and the observation time in
-      // campus wall clock (2026-09-19T00:00:00Z is 08:00 in Beijing).
-      expect(
-        find.text('校园卡余额：缓存 · 可能已变化 · 9/19 08:00'),
-        findsOneWidget,
-      );
-      expect(find.text('实时校园卡服务暂不可用，当前显示已验证缓存'), findsOneWidget);
+      expect(find.textContaining('缓存 · 可能已变化'), findsNothing);
+      expect(find.text('2026.01.01'), findsOneWidget);
+      expect(find.text('2026.09.19 00:30'), findsOneWidget);
+      expect(find.textContaining('T16:'), findsNothing);
       expect(find.text('实时数据'), findsNothing);
       expect(find.text('账户余额'), findsOneWidget);
+      await tester.tap(find.byTooltip('数据状态'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('校园卡余额：缓存 · 可能已变化 · 9/19 08:00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('实时校园卡服务暂不可用，当前显示已验证缓存'), findsOneWidget);
+      expect(gateway.calls['card-result'], 1);
       expect(tester.takeException(), isNull);
     },
   );
   testWidgets(
-    'functional source-aware library directory makes stale cache provenance visible',
+    'library cache details stay in the toolbar while areas remain visible',
     (tester) async {
       final gateway = _SourceAwareLibraryFixtureGateway();
       await _app(tester, gateway, size: const Size(390, 844));
@@ -1319,10 +1390,17 @@ void main() {
       // stay on the source-aware gateway and the legacy route remains unused.
       expect(gateway.calls['areas-result'], 2);
       expect(gateway.calls['areas'] ?? 0, legacyAreaCallsBefore);
-      expect(find.text('区域目录：缓存 · 可能已变化 · 9/19 08:00'), findsOneWidget);
-      expect(find.text('实时图书馆区域服务暂不可用，当前显示已验证缓存'), findsOneWidget);
+      expect(find.textContaining('缓存 · 可能已变化'), findsNothing);
       expect(find.text('北馆三层中文阅览区'), findsOneWidget);
       expect(find.text('实时数据'), findsNothing);
+      await tester.tap(find.byTooltip('数据状态'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('区域目录：缓存 · 可能已变化 · 9/19 08:00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('实时图书馆区域服务暂不可用，当前显示已验证缓存'), findsOneWidget);
+      expect(gateway.calls['areas-result'], 2);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1344,17 +1422,18 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('unknown portal state does not claim the Wi-Fi is disconnected', (
-    tester,
-  ) async {
-    final gateway = _UnknownTunetFixtureGateway();
-    await _app(tester, gateway, size: const Size(390, 844));
-    expect(gateway.calls['network'], 1);
-    expect(find.text('TUNet 门户状态未确认'), findsOneWidget);
-    expect(find.text('校园网未连接'), findsNothing);
-    expect(find.textContaining('不代表已验证 Wi-Fi 的 802.1X 账号'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'unknown portal state stays accurate without implementation prose',
+    (tester) async {
+      final gateway = _UnknownTunetFixtureGateway();
+      await _app(tester, gateway, size: const Size(390, 844));
+      expect(gateway.calls['network'], 1);
+      expect(find.text('TUNet 门户状态未确认'), findsOneWidget);
+      expect(find.text('校园网未连接'), findsNothing);
+      expect(find.textContaining('不代表已验证 Wi-Fi 的 802.1X 账号'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     'functional course search stays local and selected course reaches announcements',
     (tester) async {
@@ -1765,7 +1844,16 @@ void main() {
         }
         if (target.$1 == 'electricity') {
           expect(find.text('success'), findsNothing);
+          expect(find.text('缴费失败'), findsOneWidget);
+          expect(find.text('处理中'), findsOneWidget);
+          expect(find.text('¥80.00'), findsOneWidget);
+          expect(find.text('2026-09-15 18:20:00'), findsOneWidget);
+          expect(find.text('缴费金额走势'), findsOneWidget);
+          await tester.drag(find.byType(ListView), const Offset(0, -420));
+          await tester.pumpAndSettle();
           expect(find.text('缴费成功'), findsNWidgets(2));
+          await tester.drag(find.byType(ListView), const Offset(0, 700));
+          await tester.pumpAndSettle();
         }
         if (target.$1 == 'classroom') {
           expect(find.textContaining('free'), findsNothing);
@@ -1791,4 +1879,41 @@ void main() {
       }
     },
   );
+
+  testWidgets('electricity history summary uses successful payments only', (
+    tester,
+  ) async {
+    final gateway = FixtureGateway('electricity')..richData = true;
+    await _app(tester, gateway, size: const Size(390, 844));
+    final historyTab = find.byKey(
+      const ValueKey('workspace-tab-read_electricity_history'),
+    );
+    await tester.ensureVisible(historyTab);
+    await tester.tap(historyTab);
+    await tester.pumpAndSettle();
+
+    Finder metricCard(String label) => find
+        .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+        .first;
+
+    expect(
+      find.descendant(of: metricCard('缴费笔数'), matching: find.text('2')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: metricCard('累计金额'), matching: find.text('¥80.00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: metricCard('最近缴费'),
+        matching: find.text('2026-09-15 18:20:00'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('缴费失败'), findsOneWidget);
+    expect(find.text('处理中'), findsOneWidget);
+    expect(find.text('2 条成功记录'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

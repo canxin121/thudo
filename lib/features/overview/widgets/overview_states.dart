@@ -5,6 +5,32 @@ import '../overview_theme.dart';
 
 enum OverviewSectionStatus { loading, empty, error }
 
+class OverviewInlineEmptyState extends StatelessWidget {
+  const OverviewInlineEmptyState({
+    super.key,
+    required this.icon,
+    required this.message,
+  });
+
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: ThyouColors.of(context).muted),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(message, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      ],
+    ),
+  );
+}
+
 OverviewSectionStatus? resolveOverviewSectionStatus({
   required bool isLoading,
   required bool isEmpty,
@@ -46,15 +72,15 @@ class ThyouEmptyState extends StatelessWidget {
           Container(
             width: compact ? 42 : 50,
             height: compact ? 42 : 50,
-            decoration: const BoxDecoration(
-              color: ThyouColors.background,
+            decoration: BoxDecoration(
+              color: ThyouColors.of(context).background,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Icon(
               icon,
               size: compact ? 20 : 24,
-              color: ThyouColors.faint,
+              color: ThyouColors.of(context).faint,
             ),
           ),
           const SizedBox(height: 12),
@@ -89,7 +115,7 @@ class ThyouSkeletonBox extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: ThyouColors.skeleton,
+        color: ThyouColors.of(context).skeleton,
         borderRadius: BorderRadius.circular(radius),
       ),
     );
@@ -220,14 +246,14 @@ class _OverviewSectionError extends StatelessWidget {
             width: compact ? 42 : 50,
             height: compact ? 42 : 50,
             decoration: BoxDecoration(
-              color: ThyouColors.danger.withValues(alpha: 0.1),
+              color: ThyouColors.of(context).danger.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Icon(
               Icons.refresh_rounded,
               size: compact ? 20 : 24,
-              color: ThyouColors.danger,
+              color: ThyouColors.of(context).danger,
             ),
           ),
           const SizedBox(height: 12),
@@ -332,9 +358,9 @@ class _LoadingPanel extends StatelessWidget {
       height: 230,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: ThyouColors.surface,
+        color: ThyouColors.of(context).surface,
         borderRadius: BorderRadius.circular(ThyouMetrics.cardRadius),
-        border: Border.all(color: ThyouColors.border),
+        border: Border.all(color: ThyouColors.of(context).border),
       ),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,9 +389,9 @@ class _LoadingServiceCard extends StatelessWidget {
         height: 116,
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: ThyouColors.surface,
+          color: ThyouColors.of(context).surface,
           borderRadius: BorderRadius.circular(ThyouMetrics.cardRadius),
-          border: Border.all(color: ThyouColors.border),
+          border: Border.all(color: ThyouColors.of(context).border),
         ),
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
