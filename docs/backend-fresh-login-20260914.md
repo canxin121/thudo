@@ -1,5 +1,7 @@
 # 后端独立登录与增量验证修复（2026-09-14）
 
+> 历史后端验证记录。文中 THYou 独立 Rust runner 与命令已退休；当前后端回归及真实只读验收归 TsinghuaKit 管理，见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 ## 结论与验收边界
 
 本轮只修改 Rust 后端、后端测试和命令行测试工具，没有修改 Flutter 页面、生成桥接代码或安装/启动 App。修复后独立 Rust 验证程序编译成功。
@@ -57,21 +59,11 @@ api::runtime::standalone_validation_tests::backend_repair_standalone_validation_
 identity_execution::tests::backend_repair_service_submission_uses_own_encoding_and_action
 ```
 
-## 工具与记录
+## 当前工具归属与历史记录
 
-从项目根目录运行以下命令不发送校园请求：
+Rust 后端 fixtures、回归、真实只读验收及脱敏报告现统一由 TsinghuaKit 管理；当前入口见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。本报告所记录的旧 THYou 操作入口已退役，不应从本文件执行。
 
-```sh
-python3 tools/backend_live.py --plan
-python3 tools/backend_live.py --status
-python3 tools/backend_live.py --build-only
-```
-
-`tools/backend_live.py` 调用 `rust/examples/backend_live.rs`。交互模式在终端读取账号和不回显的密码，不需要把密码写进命令。真实功能请求仍由 Rust 后端完成，而不是 Python 请求网站。
-
-本机已经存在的设备标识位于 App 的 `Data/tmp/.thyou-device-fingerprint`。本轮仅检查该文件存在，没有读取或展示其值，也没有读取原始认证会话文件。运行器的 `--device-cache-path` 可指定这个标识所在目录下的缓存路径；只配置设备标识不等于认证成功。
-
-记录位置：
+以下路径是本轮历史记录位置，不是当前回归台账：
 
 ```text
 .local/backend-regression/results.json

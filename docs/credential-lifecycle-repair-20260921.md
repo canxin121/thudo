@@ -71,25 +71,23 @@ Identity、INFO、Library、Learn、Registrar、CampusCard 的读取共享恢复
 
 ## 专项测试入口
 
+THYou 保留的入口只运行 Flutter 生命周期契约，不访问校园服务、不读取真实凭证，也不执行 Rust 测试：
+
 ```bash
-cd /Volumes/Rc20/Projects/thyou
+# 查看 Flutter 本地生命周期计划
+python3 tools/flutter_lifecycle_check.py --plan
 
-# 查看本地生命周期计划，不编译、不登录
-./backend-check.command --lifecycle --plan
+# 只运行新增或失败的 Flutter 用例
+python3 tools/flutter_lifecycle_check.py
 
-# 只运行新增/失败项，覆盖 Rust 与 Flutter
-./backend-check.command --lifecycle
-
-# 分开显示当前源码证据与历史通过记录，不登录
-./backend-check.command --lifecycle --status
-
-# 只有显式需要重验当前源码时使用：仅重验源码已变化的本地生命周期项
-./backend-check.command --lifecycle --current
+# 查看当前源码与历史通过记录；显式重验源码变化时使用 --current
+python3 tools/flutter_lifecycle_check.py --status
+python3 tools/flutter_lifecycle_check.py --current
 ```
 
-可用 `--rust-only` 或 `--flutter-only` 定向执行。原 `./backend-check.command` 的真实只读验收模式保留，仍是新内存登录的功能检查，不冒充生命周期验证；`--build-only` 只构建程序。
+Rust 生命周期 fixtures 与所有 Rust 后端回归现由 TsinghuaKit 管理；计划、运行和状态命令见 TsinghuaKit 的 `docs/backend-check.md`。两套工具均为离线测试，不替代真实只读验收；后者也不能用历史测试结果冒充当前账号或服务状态。
 
-生命周期模式不使用真实 App 凭证，不需要交互登录。Rust 测试沿用项目回归工具，测试 HOME、会话根目录和 TMPDIR 独立隔离；Flutter 使用合成 Gateway 与实际页面/Controller。已经完成但源码摘要不同的通过项标记为历史证据，默认不重复执行；`--current` 是明确的本地重验选择，仍不会触发校园登录。
+本地生命周期 fixtures 不使用真实 App 凭证，不需要交互登录。Rust 测试在 TsinghuaKit 的隔离目录中运行；Flutter 使用合成 Gateway 与实际页面/Controller。已经完成但源码摘要不同的通过项标记为历史证据，默认不重复执行；只有显式 `--current` 才重验源码变化的本地契约。
 
 ## 已验证覆盖
 
@@ -112,3 +110,21 @@ Flutter 覆盖业务过期同步、二次认证路由、状态事件订阅、sta
 ## 应用交付边界
 
 正常 macOS Debug 构建产物路径为 `build/macos/Build/Products/Debug/thyou.app`。本轮不启动 App、不终止当前用户实例，不通过构建步骤发起认证；已经运行的进程不会热切换为新 Rust/Dart 实现。使用新构建需结束旧实例并重新打开该产物。
+
+## 2026-10-04 追加：整个 App 返回登录页
+
+用户确认本次问题是整个 App 回到校园账号登录页。旧 App 的脱敏日志显示：22:12:58（UTC+8）WebVPN 返回登录边界，后端读取已保存凭据并发起一次自动认证；认证 POST 及后续 OAuth/WebVPN 请求已有响应，但最终未通过认证证明，Identity 回到 anonymous。22:13:00 的恢复调用没有再次探测，22:13:08 的手动登录成功。旧日志只保留了 `other`，不足以确定当时回调的具体失败分类。
+
+本次修正：
+
+- 对照 THU Info `core.ts::login` 和 App 的 `clearCookieHandler`：确认需要重新进行主认证后，清理 Identity、OAuth 和 WebVPN 认证上下文；保留按域/映射路径独立限定的业务 Cookie，业务状态继续需要实际账号证明。不会把“保留 Cookie”说成网络自助会话必然有效。
+- 自动认证回调结果不明确时，保留一次只读账号核对的机会。只读取当前 Cookie 对应的 INFO CSRF/账号，不能重放密码 POST、验证码或旧回调；普通网络故障遵循后端退避。核对通过后释放因主认证未确认而等待的服务，单独失败的服务认证仍保持自己的限制。
+- 增加 Rust `session_recovery_requires_login()`。Flutter 使用明确的原生结果决定是否显示密码表单，删除“没有 retryAfter 就强制登录并永久停止恢复”的推断。晚到的 authenticated/二次认证状态也不会被服务错误回调改成 signedOut。
+- Identity 失效时不再同时发布 `overview_available=true`，避免合法的过期状态被 Dart 契约校验拒绝。
+- 增加主认证失败的固定日志分类；不记录账号、密码、Cookie、ticket 或页面原文。
+
+验证与交付：Dart 相关文件静态分析通过，Rust App bridge `cargo check` 通过，macOS Debug App 构建通过，生成桥接与动态库 hash 校验通过。旧 App 已关闭，新 App 已启动；22:35:38 启动恢复记录为 `cookies_verified`，后续待办、学术概览、成绩和电费读取完成，一卡通 Cookie 证明通过，本次启动没有重新提交校园账号密码。
+
+另外一次同 Runtime 的网络自助只读请求返回了 `usereg_session_expired`；当前网络自助状态为 expired，校园账号仍为 authenticated。这项独立会话尚未恢复，不能把此次校园账号启动恢复当作网络自助也已通过。
+
+本次未运行测试套件，未完成下一次服务器自然失效后的整周期观察；上述记录只证明本次编译、启动和实际读取，不代表长期续期验收已经完成。构建/启动日志位于 `.local/auth-recovery-20261004/app.log`，其中调试连接地址不能公开输出。

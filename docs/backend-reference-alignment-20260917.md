@@ -1,5 +1,7 @@
 # 后端参考实现对齐与认证修复（2026-09-17）
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 ## 范围与结论
 
 工作项目：`/Volumes/Rc20/Projects/thyou`。参考目录：`/Volumes/Rc20/Projects/thu_reference`。
@@ -86,7 +88,7 @@ Fixture 验证了这条路径恰好包含一次表单 GET、一次 trusted POST 
 
 其中成功回调 fixture 验证：验证码只提交一次；验证响应更新的 Cookie 进入下一次 callback GET；验证码不跟随 GET；目标 ticket 仍作为内部证据交给服务层，没有直接宣称目标业务 session 成功。
 
-测试全部使用 `127.0.0.1` 临时端口和合成账号/验证码，经过现有 `CampusHttpTransport`。使用 `tools/backend_regression.py --case ...` 精确选择新增/失败项；没有运行整个 Flutter/Rust 测试套件，也没有覆盖写入旧 passed 结果。
+测试全部使用 `127.0.0.1` 临时端口和合成账号/验证码，经过现有 `CampusHttpTransport`。当时精确选择新增/失败项执行；没有运行整个 Flutter/Rust 测试套件，也没有覆盖写入旧 passed 结果。当前 Rust 回归工具与操作说明归 TsinghuaKit 管理，见 [后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 机器记录：
 

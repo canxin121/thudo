@@ -1,5 +1,7 @@
 # 2026-09-18 真实登录失败诊断
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 ## 实际证据
 
 用户运行目录：`.local/backend-check/run-20260918T063710Z-834226f780754c63bac0a57370aab7ef/`。
@@ -45,14 +47,8 @@ TUNet 的 `tunet_state_unproven` 是独立问题，不受 Identity 登录是否�
 
 本轮没有重新运行真实登录，也没有启动 App。修改了共享源码及终端二进制，未替换已安装的 Flutter App framework；终端启动器使用当前源码，不会调用旧二进制。Flutter/桥接/Cargo 依赖未修改。
 
-## 推荐下一步
+## 当前验收入口
 
-由用户在自己的终端手动执行一次缩小范围的验收：
-
-```bash
-cd /Volumes/Rc20/Projects/thyou && ./backend-check.command --case identity_session --log trace
-```
-
-只确认主认证，暂时不重跑全部依赖检查或 TUNet。凭证仍只在终端输入，不发送到聊天中。下一份日志将允许区分明确凭证拒绝、图形验证码、会话失效与普通失败，再决定实际协议修复，不靠推测反复登录。
+本文原有的 THYou 终端操作步骤已退役并删除，不应按历史说明发起认证或校园请求。当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行；本报告的结果只描述当时的诊断状态。
 
 源代码备份、补丁、实际报告摘要和本地验证结果保存在 `.local/failed-login-diagnosis-20260918/`。

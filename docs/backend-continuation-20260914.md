@@ -1,5 +1,7 @@
 # 后端续修与会话验证（2026-09-14）
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 ## 起点与范围
 
 本轮读取 AGENTS.md、现有回归 ledger 和允许的脱敏 live/resume 诊断后开始。起点是 92 passed，App 正在运行，恢复诊断为 restored；门户最后失败为 portal_resource_login_required，校园卡为 campus_card_probe_account_missing。历史 Identity passed/attempts=1 未重测。
@@ -10,7 +12,7 @@
 
 INFO 资源认证失败新增固定阶段，区分 HTTP 认证拒绝、WebVPN 登录路径、Identity 登录路径和真实登录文档。原有粗粒度 API 保持兼容；Rust Runtime 使用更精确的枚举。诊断从不输出状态正文、URL query、HTML、字段值或账号信息。新增一个只使用本地 loopback 的 backend_repair 测试，证明阶段不丢失、原始正文不外泄且不会继续读取账号或重试。
 
-所有既有 passed 项保持原记录；通过 tools/backend_regression.py --case 仅执行这个新用例。93 passed 的离线结果不是线上功能已可用的结论。
+所有既有 passed 项保持原记录；当时仅执行新增的本地定向用例。93 passed 的离线结果不是线上功能已可用的结论。当前 Rust 回归工具归 TsinghuaKit 管理，见 [后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 ## 验证安排
 

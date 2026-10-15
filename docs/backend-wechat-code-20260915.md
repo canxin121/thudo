@@ -1,22 +1,16 @@
 # 后端验证中的企业微信验证码获取流程
 
-## 目的与边界
+> 历史运维记录。文中的 THYou live runner 与命令已退休；当前 Rust 后端验收归 TsinghuaKit 管理，见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。不要按本历史步骤启动旧后端检查器。
+
+## 目的与边界（历史）
 
 本文记录 THYou 后端真实账号验证时，如何从企业微信当前界面取得刚刚发送的二次认证验证码。该流程只服务于 Rust backend-only live runner，不读取 Flutter 会话，不读取旧 Cookie、ticket、CSRF 或浏览器登录状态。
 
 验证码和密码都是一次性敏感输入：不能写入源码、命令行参数、环境变量、聊天、日志、live ledger、剪贴板持久内容或任何文件。后端 Runtime 退出后，内存会话也不能继续声称可复用。
 
-## 启动一次验证批次
+## 已退休运行器的历史步骤
 
-先在项目根目录确认计划和编译状态，再只启动一个 runner：
-
-```sh
-python3 tools/backend_live.py --status
-python3 tools/backend_live.py --plan
-python3 tools/backend_live.py --build-only
-THYOU_REQUEST_INTERVAL_MS=3000 python3 tools/backend_live.py \
-  --credentials-stdin --send-wechat-once
-```
+以下流程只记录当时的验证方式。相关 THYou runner 已移除，当前 Rust 后端检查由 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理；请勿照抄或执行当年的命令。
 
 实际验证时：
 
@@ -97,11 +91,7 @@ Rust Runtime 提交一次性验证码
 
 允许的线上检查限于课程、待办、课表、成绩、考试、新闻、图书馆读取、教室读取、电费读取、校园卡账户和交易等只读功能。不要自动执行支付、预约、挂失、修改密码、修改额度、踢设备、断网、TUNet 或 USEREG 状态变更流程。
 
-## 相关入口
+## 当前入口
 
-- `tools/backend_live.py`：单进程 fresh-login runner 和脱敏 live ledger 入口；
-- `rust/examples/backend_live.rs`：后端登录、验证码状态和 live batch 执行；
-- `rust/src/api/runtime.rs`：standalone backend Runtime 以及服务 handoff；
-- `rust/src/live_validation.rs`：passed、failed、blocked/dependency 的记录契约；
-- `.local/backend-live-fresh/results.json`：只保存脱敏结果，不保存凭证或验证码；
-- `docs/backend-fresh-login-20260914.md`：fresh Runtime、会话生命周期和线上验收边界。
+- Rust 后端 fixtures、回归与真实只读验收：见 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+- THYou 保留的离线生命周期入口仅验证 Flutter 契约：`python3 tools/flutter_lifecycle_check.py`。

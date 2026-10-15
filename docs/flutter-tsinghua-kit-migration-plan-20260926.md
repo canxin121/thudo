@@ -1,5 +1,7 @@
 # THYou Flutter 切换到 TsinghuaKit 的实施计划
 
+> 2026-10-03 更新：THYou 已改为同级 `../TsinghuaKit` 的 path 依赖，校园 App 桥直接编译当前 engine 源文件，与 backend check 同源。独立账号管理已经接入现有校园 Runtime。本文下方的固定版本与未接入账号管理描述属于此前迁移记录；完整 `Client` 页面切换仍未完成。当前构建方式以 [集成说明](tsinghua-kit-extraction.md) 为准。
+
 状态：SDK 概览接口与 App 离线集成已开始，生产切换尚未完成。以 2026-09-26 的工作树为准。此文档是 App 集成的执行清单；SDK 的 [Flutter API 迁移矩阵](https://github.com/canxin121/TsinghuaKit/blob/main/docs/flutter-api-migration-matrix.md)可用作方法索引。仓库里尚未跟踪的 `docs/tsinghua-kit-api-reorganization-20260926.md` 含已废弃的系统安全存储方案，本计划采用当前 SDK 的普通 JSON 文件契约。
 
 > 2026-09-27 进展、App 侧组件清单与剩余缺口见 [`docs/tsinghua-kit-migration-checklist-20260927.md`](tsinghua-kit-migration-checklist-20260927.md)。
@@ -100,11 +102,11 @@
 
 完成条件：`rg` 静态门禁拒绝 `lib/` 的 `package:thyou/src/rust` 生产导入；App 锁文件和插件解析到同一指定 SDK SHA；`flutter analyze`、迁移相关 Flutter 定向测试、SDK Rust 定向测试及 macOS Debug 构建通过，启动后能在一个 Client 下完成无账号状态/存储路径检查。Android/iOS/Linux/Windows 至少做插件依赖解析和适用平台的构建检查，未实际构建的平台不得宣称已验证。
 
-### 5. 同一 Runtime 的真实只读验收与发布
+### 5. App 集成验收与发布
 
-在新 macOS Debug App 的同一 Client/Runtime 内启用宿主配置的 `backend-live-validation.enabled`，只保留脱敏 `backend-live-results.json`。本地回归先读 `.local/backend-regression/results.json` 与 `docs/backend-repair-20260913.md`，用 `python3 tools/backend_regression.py` 只跑新增/失败项。线上按依赖检查 Identity、Service Hall 待办/阶段、概览输入、News 详情、Learn、Registrar、Library、Classrooms、Campus Card、Electricity 与独立 SelfService 的只读操作；用户明确触发的 Portal 连接/设备断开等可变操作不并入自动只读批次。实际请求仍经过 `CampusHttpTransport` 的统一节流与 Retry-After，单进程共享一个 Runtime，登录与验证码互斥串行，已通过的同一版本测试不重复发起。
+THYou 只验证 Flutter/App 自身行为，例如同一 `TsinghuaKitClient` 下的页面状态、导航、引用生命周期和存储路径；不再运行 THYou 所有的后端回归或真实账号检查入口，也不把 App 页面请求当作独立后端验收证据。Rust 后端 fixtures、回归、真实只读验收及脱敏报告统一由 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理。不得通过 THYou 启动重复 Runtime 或绕过统一 transport；App 集成行为检查应使用同一个生产 Client/Runtime。
 
-只有在新 SHA 的 App 中重新取得成功记录，才把旧 `v0.1.1` 报告移出“历史证据”栏。失败应记录固定分类并修正对应后端或映射；不通过空列表、改文案或前端假数据掩盖。最后核对首次升级、恢复/过期、无网、不同账号、退出与重新登录、Portal/EAP 独立状态，以及旧文件保留/提示行为，然后发布可回退的 App 构建。回退是安装上一版构建，不是在同一进程同时运行两个 Rust 后端。
+后端服务是否可用、失败分类和对应 Rust 修复均按 TsinghuaKit 的当前源码及验收记录判断；历史 `v0.1.1` 报告保留为历史证据，不随 App 版本更新而自动变成当前结果。THYou 仍核对首次升级、恢复/过期、无网、不同账号、退出与重新登录、Portal/EAP 独立状态，以及旧文件保留/提示行为，然后发布可回退的 App 构建。回退是安装上一版构建，不是在同一进程同时运行两个 Rust 后端。
 
 ## 完成定义
 

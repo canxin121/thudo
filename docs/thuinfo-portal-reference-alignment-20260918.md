@@ -1,5 +1,7 @@
 # THUInfo 门户登录/跳转实现逐段对照与修正
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 项目：`/Volumes/Rc20/Projects/thyou`。对应真实运行：`run-20260918T112326Z-ea814b7b5bca43dc912e4fddc029d88f`。
 
 ## 1. 这次日志能证明什么
@@ -149,14 +151,8 @@ THUInfo 源码某些分支最多尝试两次密码提交，roamingWrapper 也会
 
 详细资料目录：`.local/thuinfo-portal-alignment-20260918/`，包含真实报告摘要、参考源文件摘要、两个离线 oracle、精确测试向量、源码 diff、测试台账和构建结果。
 
-## 8. 仍需用户手动取得的真实证据
+## 8. 历史验收边界与当前入口
 
-本轮没有发起新的校园请求或登录。旧日志不能证明被拒绝 URL 的确切字节，因此不能把“源码/参考一致、本地模型通过”直接等同于学校现网已恢复。
+本轮没有发起新的校园请求或登录。旧日志不能证明被拒绝 URL 的确切字节，因此不能把“源码/参考一致、本地模型通过”直接等同于学校现网已恢复。原文中的 THYou 终端复验步骤已退役并删除，不应按历史命令发起登录或请求。
 
-下一轮仅验证门户，不再附带校园卡或 TUNet：
-
-```bash
-cd /Volumes/Rc20/Projects/thyou && ./backend-check.command --case portal_bootstrap --log trace
-```
-
-密码和验证码只在用户自己的终端输入。目标是实际看到门户通过 CSRF 和账号证明；若仍失败，以新增路由类别和精确阶段继续判断，不重复试填未知地址或开放整个来源白名单。
+当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行；本历史报告不是当前线上证据。

@@ -1,6 +1,8 @@
 # 网上服务大厅「待我处理」修复
 
 > 2026-09-24 更新：真实后端定向验收已通过。下面的「此前验证状态」保留首次接入时的历史记录；最新结果见文末「302 续接修复与真实验收」。
+>
+> 工具归属说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 用户明确本次待办是 THU Info 网上服务大厅的「待我处理」。原 THYou 首页和「全部待办」读取网络学堂作业，且完整页复用了最多 5 条的概览摘要；这些结果无法表达 THOS 的审批任务和退回修改事项。本次新增独立的 Rust THOS 读取路径，并将 App 的两个入口接入该路径。
 
@@ -40,7 +42,7 @@ THOS 请求固定使用 `https://webvpn.tsinghua.edu.cn/https/77726476706e697374
 
 ## 本地验证
 
-所有 Rust 回归均为本地合成 HTTP fixture，通过 `python3 tools/backend_regression.py --case <精确用例名>` 运行；没有运行全量测试套件，也没有重跑已通过项。
+所有 Rust 回归均为本地合成 HTTP fixture；本节只保留当时的验证范围与结果，不再记录 THYou 旧回归工具的调用方式。当前 Rust 回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
 
 - Rust 新增 15 项分批通过：完整分页/字段别名、退回事项合并、空结果证明、变化与重复页、冲突记录、HTTP/登录分类、禁止重放 POST、续接路径、账号/Cookie 绑定、单次续接、缓存/刷新/重置和 App 内验证入口。
 - 前 14 项记录对应源码 `f5de2b190581dfad96df528356795f0180a56eda1b0f6fef6a27cd90c47464dd`。最后新增的首页 fragment/编码路径边界用例对应最终源码 `ce28450d092745c4206eab50afc6f91dcec473a5f8a62359d1b3227d2cd7d3e6`；该项第一次遇到 loopback `Network` 失败，原源码单项复跑通过，失败尝试仍保留在台账。
@@ -59,37 +61,11 @@ THOS 请求固定使用 `https://webvpn.tsinghua.edu.cn/https/77726476706e697374
 
 Rust 的 App 内只读验证已经支持 `thos_pending`，要求强制读取并得到 `source=live,status=ready,complete=true`；缓存、部分分页和旧台账不计通过。后续验证须在新构建已登录的同一 Runtime 中使用应用容器的 `backend-live-validation.enabled` 机制，并只选择尚未验证的 THOS 及必要失败依赖；结果仅保存到脱敏 `backend-live-results.json`。不能通过重启旧进程后宣称内存会话仍在，也不能为自动化搜集或导出凭证。
 
-## 用户指定的 backend-check 终端验证
+## 已迁移的终端验收记录
 
-随后按用户的终端测试需求，补齐 `backend-check` 的 `thos_pending` 用例。该用例直接调用同一个 Rust `load_thos_pending(true)`，要求实时、完整且无错误的结果；报告只记录成功/失败、请求数和最终待办数量，不写入事项名称、节点、账号或原始标识。
+原 THYou 终端验收流程及命令已退役，本节不再提供计划、登录、报告查询或复验步骤。历史记录表明，当时为 `thos_pending` 补充了本地定向用例，并检查过依赖计划；这不能替代当前源码验证，也没有由该文档代用户执行真实登录。
 
-先查看计划，不会登录或访问校园接口：
-
-```sh
-cd /Volumes/Rc20/Projects/thyou
-./backend-check.command --case thos_pending --plan
-```
-
-计划只有 `identity_session` → `portal_bootstrap` → `info_session` → `thos_pending` 四项，不依赖课程、作业、教务或校园网出口状态。
-
-真实执行前用 ⌘Q 退出 App，保持一个真实账号验证进程，然后在自己的交互终端执行：
-
-```sh
-./backend-check.command --case thos_pending
-```
-
-启动器会检查并构建当前 Rust 版本，再在终端提示登录。账号、密码和验证码均不回显；发送验证码需要用户当次确认。终端使用独立的新内存会话，不导入 App Cookie，也不持久化本次会话。
-
-若这四项全部 `passed`，且本轮 `thos_pending` 为 `verified`，退出码为 0，表示本次大厅待办完整读取通过。`count: 0` 在完整读取通过后可以是真实空列表；部分分页、计数冲突或错误响应不能因此通过。报告位于命令结束时打印的 `.local/backend-check/run-…/report.json` 和 `report.md`。
-
-```sh
-# 仅查看最近报告，不登录、不请求校园接口
-./backend-check.command --status
-```
-
-如需后续手动复验，使用本轮报告的实际路径执行 `--retry-failed <report.json> --plan`，确认仍仅含未通过项及新进程的必要依赖后再执行；已通过的业务项不会重跑。
-
-此入口新增/更新的 4 项 Rust 本地回归已通过，已用实际终端二进制验证定向 `--plan` 输出；没有代替用户执行真实账号登录。测试历史与验证记录保存在 `.local/thos-cli-check-20260923/verification.json`。新增代码只涉及终端验收及测试，没有改变 Flutter 桥接接口。
+当前 Rust 回归与真实只读验收统一按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
 
 ## 2026-09-24：302 续接修复与真实验收
 
@@ -97,7 +73,7 @@ cd /Volumes/Rc20/Projects/thyou
 
 Rust 现在只把该固定映射中 `do/off/ui/auth/login/form/<32 位十六进制 appId>`（可带 `/0`）以及已知门户登录/THOS 应用跳转识别为目标会话失效。读取 POST 不跟随 302，也不向该地址重发；当前 Runtime 仅可对固定 THOS selector 发起一次共享续接，之后必须再次通过 `allNum` 业务计数证明，完整读完待办和在办列表。外域、其他 WebVPN 映射、错误表单形态、编码逃逸和任意 fragment 继续拒绝。`thos_target` 日志字段只接受源码内固定类别，并有单独回归证明原始 Location 不进入日志。
 
-本次新增 7 项命名 Rust fixture 回归，全部通过，覆盖已知首页和动态身份表单的单次续接、业务证明、其他映射拒绝、路径形态分类与日志脱敏。按 `python3 tools/backend_regression.py --case <精确名称>` 只运行新增项；较早通过项未在最终源码重复执行。最终 Rust 源码摘要为 `51babf0e7234f950ae0cf0c50c53583fef966f6866b0ea6ed4c15779e39a7905`，与真实验收报告的构建摘要一致。
+本次新增 7 项命名 Rust fixture 回归全部通过，覆盖已知首页和动态身份表单的单次续接、业务证明、其他映射拒绝、路径形态分类与日志脱敏。较早通过项未在最终源码重复执行。最终 Rust 源码摘要为 `51babf0e7234f950ae0cf0c50c53583fef966f6866b0ea6ed4c15779e39a7905`，与真实验收报告的构建摘要一致；上述均为历史结果。
 
 最终真实只读报告是 `.local/backend-check/run-20260923T161614Z-b5841a3339064c9daea1c33cb5d879da/report.json`：同一个 Rust Runtime 中 Identity、WebVPN、INFO 和 `thos_pending` 全部 `passed/verified`，命令退出码 0；THOS 用 8 次 HTTP 完成读取，报告待办数量为 0。这里的 0 仅在计数、待办列表和在办列表均完整读取后成立；不是把 302、解析失败或部分分页当成空成功。报告总计 27 次 HTTP。进程退出后本次内存会话不可复用。
 

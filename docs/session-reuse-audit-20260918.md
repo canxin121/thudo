@@ -1,5 +1,7 @@
 # 验证码次数、会话复用和可信设备审计
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 项目：`/Volumes/Rc20/Projects/thyou`。
 
 ## 结论和交付范围
@@ -110,7 +112,7 @@ mfa_required          目标实际要求二次认证
 
 新增测试包括：新鲜内存密码与健康 Cookie 同时存在时的零认证提交；门户初始化后的 SSO 复用；账号不一致/服务故障不重新登录；已有挑战不被密码覆盖；一个服务等待验证码时另一已证明服务继续可用；主/次认证共用一次设备登记；无授权/错误验证码不登记；取消和不明结果不重试；设备上限不自动删除；退出清理；固定日志词表。
 
-终端程序已经由 `backend-check.command --plan --case portal_bootstrap --case campus_card_session` 实际重建，仅输出计划，没有登录。`cargo check --offline --locked --all-targets --features terminal-check` 通过，既有未使用代码警告保留。
+当时的终端程序曾以离线计划模式重建，仅列出门户与校园卡会话检查，没有登录。`cargo check --offline --locked --all-targets --features terminal-check` 通过，既有未使用代码警告保留。该构建记录仅为历史证据。
 
 修改限于共享 runtime、Identity 会话处理和安全日志词表，以及新增测试。未修改依赖、生成桥接、Flutter/Dart 或参考仓库源码。原生 App 构建与安装的最终状态记录在本轮审计目录的 `native-build-result.json`、`native-integration.json` 和 `verification-summary.json`。
 
@@ -118,10 +120,6 @@ mfa_required          目标实际要求二次认证
 
 没有发起新的真实登录、验证码发送、可信设备登记或校园业务请求，也没有启动 App。一个验证码是否足以完成实际目标集，需要结合新的真实路由和学校实际挑战，不能由本地测试承诺。
 
-## 聚焦检查复用路径
+## 当前验收入口
 
-```bash
-cd /Volumes/Rc20/Projects/thyou && ./backend-check.command --case portal_bootstrap --case campus_card_session --log trace
-```
-
-仅包含统一认证、门户证明和校园卡会话三项。它验证的是本轮内的复用决策，不是跨次免登录；尚未完成的稳定指纹持久化和终端可信设备登记，不会因执行这个命令自动启用。
+本文原有的 THYou 终端复验命令已退役，不再提供可执行步骤。此处记录的会话复用结论属于历史结果；当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。

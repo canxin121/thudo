@@ -1,5 +1,7 @@
 # 持久化会话恢复链路继续修复（2026-09-14）
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 ## 基线
 
 本轮开始时：62 个后端回归均已 passed；全部保留且不重跑。App 正在运行，恢复诊断 restored。Portal 最后失败原因为 portal_resume_identity_failure。校园卡与 Identity 原有 live 记录不因门户修复而重测。
@@ -20,7 +22,7 @@
 
 ## 本地回归
 
-仅通过 tools/backend_regression.py --case 执行新增用例，逐项 --exact --test-threads=1；之前 passed 不执行。新用例覆盖固定阶段脱敏、设备绑定元数据、恢复直达目标 SSO、密码表单不提交不重启登录链、失败/跳过批次禁止保存，以及编码映射正反例。
+当时仅按定向方式执行新增用例；之前 passed 项未重跑。新用例覆盖固定阶段脱敏、设备绑定元数据、恢复直达目标 SSO、密码表单不提交不重启登录链、失败/跳过批次禁止保存，以及编码映射正反例。当前 Rust 回归入口归 TsinghuaKit 管理，见 [后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 真实结果与构建核对资料：.local/thuinfo-root-20260914/。其 before/ 仅保存源码；live-*.json 仅有 case 名称与允许的 status、attempts、category、reason、updated_at。未保存任何真实响应正文或课程/成绩/交易数据。
 

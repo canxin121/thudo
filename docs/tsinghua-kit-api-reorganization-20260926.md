@@ -271,16 +271,15 @@ Runtime fallback or duplicate background request path.
    analyze the App and build macOS Debug after switching its production
    provider. Add a static guard that rejects production imports of the old
    bridge after removal.
-4. **Backend regression:** before running it, read
-   `.local/backend-regression/results.json` and
-   `docs/backend-repair-20260913.md`, then use
-   `python3 tools/backend_regression.py` for new or failed cases only. Do not
-   count previous reports as current online evidence.
-5. **Live acceptance:** use the macOS Debug app's single initialized Rust
-   Runtime and `backend-live-validation.enabled`. Keep login, captcha, and
-   mutable session actions serialized; persist only sanitized
-   `backend-live-results.json`. Never put account data, passwords, Cookies,
-   tickets, or CSRF values into logs, fixtures, or test records.
+4. **Backend verification:** backend regression, live read-only acceptance,
+   and their sanitized records are owned by TsinghuaKit. Follow its
+   [current backend-check guide](../../TsinghuaKit/docs/backend-check.md);
+   THYou must not invoke a retired local backend checker or treat historical
+   reports as current service evidence.
+5. **THYou App integration:** run focused Flutter/controller/repository tests,
+   analyze the App, and build macOS Debug after switching its production
+   provider. Any App-run verification is evidence about App integration only,
+   not a substitute for TsinghuaKit backend acceptance.
 6. **Release:** pin THYou to an exact public SDK commit, run dependency
    resolution and platform builds, merge that reviewed commit to the branch
    that triggers GitHub Pages, then verify the published Rustdoc URL. A

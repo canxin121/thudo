@@ -1,6 +1,6 @@
-# THYou
+# 清园
 
-THYou 是面向清华校园生活的跨平台工作台。Flutter 负责界面与交互，Rust 负责协议请求、数据清洗、聚合和本地业务规则；两层之间通过 `flutter_rust_bridge` 的生成绑定连接。
+清园（THYou）是面向清华校园生活的跨平台工作台。Flutter 负责界面与交互，Rust 负责协议请求、数据清洗、聚合和本地业务规则；两层之间通过 `flutter_rust_bridge` 的生成绑定连接。
 
 当前仓库包含第一条可运行的概览垂直切片：统一认证登录、可继续的二次认证、响应式概览页、课程/待办/校园服务卡片、加载与空状态，以及由 Rust runtime 持有的 live 数据源边界。真实校园服务的协议细节不会泄漏到 Flutter 页面。
 
@@ -13,13 +13,13 @@ lib/
   state/                Riverpod 异步状态与 repository 注入边界
   data/                 Flutter 视图模型 repository 和 Rust runtime wrapper
   src/rust/             flutter_rust_bridge 生成的 Dart 绑定
-tools/                  后端只读验收、回归及 TsinghuaKit 源码定位器（定位同级 ../TsinghuaKit）
+tools/                  App 构建与 Flutter 契约检查
 docs/                   协议和架构记录
 ```
 
-`TsinghuaKit` 不放在本仓库内部，而是作为同级目录 `../TsinghuaKit` 的独立 public Git checkout 存在；App 依赖固定到该仓库的发布提交。
+`TsinghuaKit` 不放在本仓库内部，而是作为同级目录 `../TsinghuaKit` 的独立 public Git checkout 存在；App 当前通过 path 依赖使用同级工作区。
 
-Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit)。App 通过 `pubspec.yaml` 固定依赖版本；业务协议实现不再复制在本仓库。
+Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit)。App 通过 `pubspec.yaml` 的 `path: ../TsinghuaKit` 使用本地 SDK；业务协议实现不再复制在本仓库。
 
 ## 本地开发
 
@@ -31,18 +31,25 @@ cargo fmt --manifest-path ../TsinghuaKit/rust/Cargo.toml --all -- --check
 flutter run -d macos
 ```
 
-`../TsinghuaKit` 是 THYou 同级目录下的独立 Git checkout，不在本仓库内部。后端检查工具只读取这个目录，不会切换分支或覆盖本地改动。THYou App 当前在 `pubspec.yaml` 中依赖 public revision `7d28a586ae8771bb6f926b4d32ff98d94c6217cb`（`0.2.0-alpha.1`）。`lib/data/tsinghua_kit_*.dart` 与 `lib/state/tsinghua_kit_*.dart` 已经接入新 SDK 的 `Client` facade（含 Rust 管理的文件持久化），但生产路由和 `campusRuntimeProvider` 仍在创建旧 `CampusRuntime`，页面尚未切换到这些适配层。迁移清单见 `docs/tsinghua-kit-migration-checklist-20260927.md`。不要在 THYou 根目录执行 bridge codegen：根目录的生成绑定仍对应旧 App 契约，`../TsinghuaKit` 则包含新的 `Client` API。
+`../TsinghuaKit` 是 THYou 同级目录下的独立 Git checkout，不在本仓库内部。App 的 SDK 依赖和校园桥接现在都使用这个工作区，包含工作区中尚未提交的后端修复。校园页面仍通过 `CampusRuntimeGateway` 使用一个校园 Runtime；无需校园账号的洗衣页面使用 SDK 的 `Client`。校园桥接 crate `tsinghua-kit-app-bridge` 直接编译 `tsinghua-kit-engine/src/lib.rs`，与 backend check 使用同一份后端源文件。详情见 [桥接与构建说明](docs/tsinghua-kit-extraction.md)。
 
-修改 TsinghuaKit 后，在 SDK 自己的目录生成它的 Rust bridge：
+修改对外 FFI 契约后，使用 2.13.0 生成器在对应目录重新生成，不手改生成文件：
 
 ```bash
+# THYou 的 CampusRuntime 页面桥接，在 THYou 根目录执行
+flutter_rust_bridge_codegen generate
+# SDK 的 Client 桥接，在 SDK 根目录执行
 cd ../TsinghuaKit
 flutter_rust_bridge_codegen generate
 ```
 
-只有完成 App 到新 `Client` facade 的迁移并验证 bridge 契约后，才更新 THYou 的 SDK revision。SDK 自己的 Flutter API 和 Rust FFI 生成配置位于 `../TsinghuaKit/flutter_rust_bridge.yaml`。
+macOS 构建自动运行 `tools/build_macos_campus_runtime.py`，校验本地 SDK 路径及 Dart/Rust 桥接摘要，编译当前 engine 并打包独立的 `libthyou_campus_runtime.dylib`。构建来源（Git revision、包含未提交修改的源码 SHA-256、桥接 hash）写入 App 内 `Contents/Resources/campus-runtime-build.json`，防止新 Dart 页面误加载旧本地库。旧 `.local` checkout 和兼容补丁不再参与构建。
 
-当前 macOS debug 构建和运行已在本机验证。Android 根工程使用 Flutter 3.44.4 对应的 AGP 9.0.1、Gradle 9.1.0 和 Kotlin 2.3.20；Rust plugin module 已对齐到 AGP 9.0.1 和 Java 17。Android debug APK 已在 NDK `28.2.13676358` 和四个 Android Rust target（armv7、arm64、x86_64、i686）上验证。构建时请让 Gradle 使用 JDK 17 或其他受当前 Gradle 支持的版本；本机的 Java 26 会导致 Gradle 报 `Unsupported class file major version 70`。
+App 先显示界面，再连接校园组件；连接失败在登录表单内提供重试，洗衣入口仍可使用。登录默认由 Rust 在本机保存凭据，页面不提供保存开关。一次主动登录会在同一个 Runtime 中顺序连接校园卡、校园服务通道、信息门户、网络学堂、教务、图书馆、教室查询和电费，然后准备网络自助验证码；需要二次认证时就地继续，完成后只推进未执行的步骤。网络自助优先使用已保存的独立账号；没有独立账号时使用本次校园账号，页面直接显示验证码，允许稍后完成。启动恢复不重复这次主动登录流程。
+
+设置中的校园账号与网络自助账号分别显示 Rust 本地会话状态，可分别退出、重新登录。网络自助依赖校园账号的 WebVPN 通道：退出校园账号后保留网络账号选择并标记失效，只有网络自助本身通过账号证明后才显示已登录。
+
+本轮同源校园桥接打包针对 macOS；其他平台的桥接打包尚需接入并重新验证。历史 Android 根工程使用 Flutter 3.44.4 对应的 AGP 9.0.1、Gradle 9.1.0 和 Kotlin 2.3.20；Rust plugin module 已对齐到 AGP 9.0.1 和 Java 17。Android debug APK 已在 NDK `28.2.13676358` 和四个 Android Rust target（armv7、arm64、x86_64、i686）上验证。构建时请让 Gradle 使用 JDK 17 或其他受当前 Gradle 支持的版本；本机的 Java 26 会导致 Gradle 报 `Unsupported class file major version 70`。
 
 ```bash
 JAVA_HOME=/path/to/jdk-17 flutter build apk --debug
@@ -76,77 +83,41 @@ Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cooki
 - 每个校园服务使用独立 adapter，先记录入口、认证流程、请求参数、响应样例和来源，再进入领域模型。
 - 参考实现用于协议和交互研究。MPL-2.0/MIT/BSL/GPL 项目的代码和品牌素材按各自许可证处理；没有明确许可证的仓库只做行为参考，不复制代码。
 - UI 文案保持短而可扫读；解释、协议差异和开发说明放在 `docs/`，不塞进产品页面。
-- 生成的 bridge 文件标记为生成物，Rust 手写逻辑维护在 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit) 的 `rust/src/api/`，Flutter 高层交互放在本仓库的 repository 层。
+- 生成的 bridge 文件标记为生成物，Rust 手写逻辑维护在 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit) 的 `rust/crates/tsinghua-kit-engine/src/api/`，Flutter 高层交互放在本仓库的 repository 层。
 
 
-## 后端日志与终端真实验收
+## Rust 后端验收
 
-```bash
-# 查看计划：不登录、不请求校园接口
-./backend-check.command --plan
+Rust 后端 checker、回归测试和真实只读验收统一由 [TsinghuaKit 管理](https://github.com/canxin121/TsinghuaKit/blob/main/docs/backend-check.md)。本仓库不再保留后端验收启动器、Rust 后端回归入口或真实账号验收说明；后端修复与验证请以 TsinghuaKit 的指南为准。
 
-# 在自己的终端交互登录并顺序执行只读验收
-./backend-check.command
+## Flutter 本地凭证生命周期回归
 
-# 只验证网络自助（含人工验证码）及校园网状态
-./backend-check.command --network-only
-
-# 校外普通网络：检查 WebVPN 等业务，校园网出口项保留为未验证
-./backend-check.command --off-campus
-
-# 只验证网上服务大厅「待我处理」及身份/门户/INFO 依赖
-./backend-check.command --case thos_pending --plan
-./backend-check.command --case thos_pending
-
-# 新增的网上服务大厅全服务目录，只读完整分页
-./backend-check.command --case thos_services --plan
-./backend-check.command --case thos_services
-```
-
-`thos_pending` 读取本次完整的大厅待办分页并合并退回/需本人操作的在办事项；必须得到实时、完整结果才通过，报告仅保存数量。此定向计划不选择校园网出口或学堂作业，校内/校外均可使用；在自己的终端交互执行前先退出 App，保持一个真实账号验证进程。只读 `--plan` 和 `--status` 不建立 Runtime 或登录。
-
-日志采用 tracing / tracing-subscriber / tracing-appender，按模块与级别记录脱敏事件。
-默认真实报告位于 `.local/backend-check/run-*/report.json` 和 `report.md`。
-密码、验证码、Cookie、票据及业务正文不进入日志；不接受管道凭据，不自动重登或执行支付、预约、断网等操作。
-默认交互计划会询问网络自助账号、密码及图片验证码；`--network-only` 只选择网络自助四项、校园网两项及必要的统一认证/门户依赖，`--skip-usereg` 显式放弃网络自助交互并保留未验证状态。`--include-usereg` 用于把旧报告未选择的网络自助项目加入复验；有效数字学号会按 Reference 的第 5 位自动判断本科/研究生，`--graduate` 只在无法按该规则判断时提供研究生偏好；`--case` 可限定检查项及依赖。
-
-`--off-campus` 由用户显式声明网络环境，在请求之前暂不探测 `tunet_status` 与 `tunet_local_status`，不等待校内 auth4 出口接口；其余选定业务继续真实验收。报告保存 `network_environment=off_campus` 和 `unverified/off_campus_network_unverified`，不把请求超时改成成功、已离线或已经解决；包含此未验证项的真实验收退出码为 3（若另有失败则为 1）。默认模式仍检查校园网出口；主动探测时使用 `--case tunet_status`，不能同时加 `--off-campus`。
-
-`--retry-failed FILE` 保留旧 `skipped` 与新 `unverified` 项，不会让未实现、缺少样本或待交互项目从复验中消失。`--include-usereg` 可将旧报告未选择的网络自助项目加入定向计划，实际执行仍需要本机独立账号和图片验证码交互；不重跑此前通过的业务项，也不自动读取或猜测凭据。新报告的 `omitted_cases` 单独列出历史通过未重跑和未选择的目录项。研究生考试已接入当前学期的 `yjs_jxrl_all` 教学日历，仅取服务器明确标为考试的记录，不套用本科考试页。实现与验证边界见 [研究生考试和验收完整性](docs/graduate-exams-and-coverage-20260922.md)。
-
-完整使用说明、日志配置、测试范围和中断边界：`docs/observability-and-terminal-check-20260918.md`。
-
-## 离线凭证生命周期专项回归
+该回归仅运行 THYou 的 Flutter 生命周期契约，不调用校园接口、不读取真实应用凭证，也不执行 Rust 测试。
 
 ```bash
-# 只看计划，不登录
-./backend-check.command --lifecycle --plan
+# 只查看计划
+python3 tools/flutter_lifecycle_check.py --plan
 
-# Rust + Flutter：只执行新增或失败项
-./backend-check.command --lifecycle
+# 仅执行新增或失败的 Flutter 契约
+python3 tools/flutter_lifecycle_check.py
 
-# 区分当前源码与历史通过证据
-./backend-check.command --lifecycle --status
+# 查看当前源码与历史通过证据
+python3 tools/flutter_lifecycle_check.py --status
+
+# 明确要求重验源码已变化的本地用例
+python3 tools/flutter_lifecycle_check.py --current
 ```
 
-该入口使用 loopback HTTP 和合成 Gateway，覆盖会话过期、保存凭证恢复、失败去重、二次认证导航、退出撤销及旧请求失效，不读取真实应用凭证。需要明确重验源码已变化的本地项时可加 `--current`；`--rust-only`、`--flutter-only` 用于定向检查。原终端真实只读验收保留，不能用它的新登录功能检查替代生命周期回归。
+实现边界、测试矩阵与 Flutter 复验记录见 `docs/credential-lifecycle-repair-20260921.md`。
 
-实现边界、测试矩阵与复验记录见 `docs/credential-lifecycle-repair-20260921.md`。
-
-
-### 环境变量授权的只读验收
-
-为非交互运行显式设置 `THYOU_USERNAME` / `THYOU_PASSWORD` 后，执行：
-
-```bash
-./backend-check.command --credentials-env --yes --case registrar_grades
-```
-
-也支持 `--retry-failed`。凭证不进入构建工具、源码或报告；需要二次认证时停止，不自动发送验证码。默认交互方式保持不变。设备信任和校园卡目标密码分别需要 `--trust-device`、`--allow-target-password` 的额外授权。详细说明见 `docs/observability-and-terminal-check-20260918.md`。
 
 ## 即用体验与首页定制
 
-首页采用账号绑定的缓存先显示、受控更新和常用服务摘要；支持模块排序、常用服务、紧凑布局及自动加载偏好。主导航按需挂载并保留状态，读取请求可合并与按优先级调度。架构、边界和测试方法见 [体验优化说明](docs/experience-optimization-20260921.md)。
+清园首页默认展示网络学堂、教务、宿舍电费、校园卡、资讯和图书馆，已支持的摘要会自动显示在入口卡片中。首页与服务目录共用目录状态，卡片可直接进入对应功能；自动更新、预加载、模块排序和紧凑布局可在设置中调整。
+
+“宿舍与洗衣位置”支持保存宿舍楼、楼层和房间。洗衣楼栋从服务商目录选择，设备页还能记住具体洗衣房；首页空闲设备数与设备页使用同一个默认位置。校园卡流水提供余额走势图，电费历史提供成功缴费金额走势图。尚未通过验收的七项能力暂时隐藏。
+
+架构、数据边界和本轮界面验证记录见 [体验优化说明](docs/experience-optimization-20260921.md)。
 
 新增体验回归：`python3 tools/experience_regression.py`，只运行新增或尚未通过的用例。
 
@@ -154,13 +125,7 @@ Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cooki
 
 本地凭据与 Cookie 的自动恢复、前台重试和退出隔离说明见 [参考项目登录恢复对齐](docs/reference-session-recovery-20260922.md)。
 
-## 并发验收与分阶段测速
-
-`./backend-check.command` 默认使用与 Flutter 相同的有界并发入队与共享 Runtime 模型；`--concurrency 1–8` 调整同时提交的就绪任务数，`--mode serial` 选择单任务比较基线。认证和可变 Runtime 仍互斥执行，不会并发重登或绕过校园请求门禁。
-
-每轮 `report.json`、`report.md` 和 `timings.csv` 记录依赖/调度/Runtime 排队、执行、人工输入、HTTP 响应头与正文、解析、缓存和认证续接阶段；JSON 包含微秒级统计和 P50/P95/P99。后端 App 日志同样记录阶段耗时与操作汇总，不只终端显示时间。
-
-离线回归入口：`./backend-check.command --perf-tests`；`--perf-tests --plan` 或 `--perf-tests --status` 不构建、不登录。默认跳过已通过用例。完整用法、测量边界和并发语义见 [并发验收与测速说明](docs/backend-concurrency-timing-20260922.md)。
+后端并发验收与测速由 TsinghuaKit 维护，详见其[并发验收与测速说明](https://github.com/canxin121/TsinghuaKit/blob/main/docs/backend-concurrency-timing-20260922.md)。
 
 run-040846 慢加载修复：默认取消固定 2/3 秒等待，普通 HTTP 有界派发、认证独占，缓存首屏先于在线恢复。证据与验证见 [243 秒慢加载根因修复](docs/latency-repair-run040846-20260922.md)。
 

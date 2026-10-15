@@ -1,5 +1,7 @@
 # 后端功能继续修复：传输、会话复用与课表数据（2026-09-14）
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 ## 本轮起点
 
 开始时 regression ledger 为 73 passed、0 failed；这些记录不重跑、不改写。App 当时未运行。允许的恢复诊断为 restored，最新门户失败为 portal_identity_target_password_form（2026-09-14T06:55:28Z）；独立校园卡此前为 campus_card_session_unconfirmed。下游均为 prerequisite unavailable，不能把它们理解为已经读取了课程、成绩或流水。
@@ -33,7 +35,7 @@ Flutter/Dart 源码和生成桥接代码保持不动。当前课表视图直接�
 
 ## 安全与可追溯性
 
-所有离线用例通过 tools/backend_regression.py --case 精确运行，fixture 会话目录隔离；历史 passed 永远跳过。源码前态、ABI/Dart 指纹、测试台账前态和构建资料放在 .local/thuinfo-functions-20260914/。
+所有离线用例均按当时的定向方式运行，fixture 会话目录隔离；历史 passed 用例未重复执行。源码前态、ABI/Dart 指纹、测试台账前态和构建资料放在 `.local/thuinfo-functions-20260914/`。当前 Rust 回归工具与说明归 TsinghuaKit 管理，见 [后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 本轮不读取或导出真实会话文件，只允许 App 自己的 Rust Runtime 恢复。所有真实调用必须经过原有 CampusHttpTransport/request_gate，至少 2 秒间隔，串行，并遵守 429/503 Retry-After。
 

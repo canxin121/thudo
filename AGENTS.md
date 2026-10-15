@@ -4,9 +4,9 @@
 
 真实账号验证必须只读、单进程、共享一个 Rust Runtime；登录、验证码与可变会话操作保持互斥串行。允许与 Flutter 一致的有界并发入队/依赖调度和后端内部独立数据源并发；所有实际请求仍经过 Rust `CampusHttpTransport` 的统一节流入口，禁止复制 Runtime 或并发重登做压测。不要绕过 transport 直接调用 reqwest `send` / `execute`。不要重复登录、自动重发验证码或自动重放结果不明确的一次性认证请求。已通过的测试不重复执行，只执行新增或失败项。
 
-macOS Debug 的真实账号验证优先在 Flutter 已登录的同一 Rust runtime 内执行，通过应用容器中的 `backend-live-validation.enabled` 启用。只持久化脱敏的 `backend-live-results.json`；不要为了自动化测试建立助手可读取的密码、Cookie、ticket 或 CSRF 仓库。一次登录内每个共享服务 handoff 最多主动重试一次，依赖项失败后不要由多个功能重复触发同一认证链。
+THYou App 的真实账号集成测试仅验证 App 自身行为，应使用 App 已登录的同一 Rust runtime；不得将其当作 TsinghuaKit 后端验收证据。Rust 后端 checker、回归和真实只读验收统一归 TsinghuaKit，按 TsinghuaKit 的 `docs/backend-check.md` 执行，不在本仓库保留或运行重复入口。不要为了自动化测试建立助手可读取的密码、Cookie、ticket 或 CSRF 仓库。
 
-本轮后端回归使用 `python3 tools/backend_regression.py`，状态查看使用 `--status`。先读取 `.local/backend-regression/results.json` 及 `docs/backend-repair-20260913.md`，不要默认运行整个 Flutter/Rust 测试套件。历史通过记录不能冒充当前真实账号线上验证结果。
+THYou 的离线凭证生命周期回归仅覆盖 Flutter 契约：使用 `python3 tools/flutter_lifecycle_check.py`，状态查看使用 `--status`。不要默认运行整个 Flutter 测试套件。历史通过记录不能冒充当前源码测试或真实账号线上验证结果。
 
 凭证不得输出到终端、聊天、Git、测试台账或 Flutter DTO。未保存的内存会话在进程退出后不能声称仍可复用。真实会话不可用时保留已有工作，明确记录线上验证阻塞，不猜测账号信息，也不从无关浏览器或全盘临时文件中搜索凭证。
 

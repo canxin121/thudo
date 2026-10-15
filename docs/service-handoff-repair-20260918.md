@@ -1,5 +1,7 @@
 # 统一认证通过后的门户、校园卡与网络状态修复
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 项目：`/Volumes/Rc20/Projects/thyou`。
 
 ## 真实运行的证据与限制
@@ -90,12 +92,8 @@
 
 仅更新 Rust 后端，Flutter/Dart 和生成桥接不修改。原生构建沿用本机命令行 macOS 12.0 override，不修改全局 Xcode 或工程最低版本。现有 CoreSimulator 警告不作为校园业务失败依据；构建期间不启动 App，不产生新的真实认证或服务请求。
 
-## 下一轮用户手动验收
+## 历史验收边界与当前入口
 
-```bash
-cd /Volumes/Rc20/Projects/thyou && ./backend-check.command --case portal_bootstrap --case campus_card_account --case campus_card_transactions --log trace
-```
+本文原有的 THYou 终端复验命令已退役并移除，本报告不再提供登录或请求步骤。该轮记录仍是历史证据，不能证明后续源码或当前线上业务状态。
 
-计划仅包含统一认证、门户、校园卡会话、账户、交易五项，不重跑其他下游接口或 TUNet。新进程的必要认证不能用已经退出进程的旧内存会话替代，所以仍由用户完成登录及服务明确要求的验证码。
-
-本轮没有替用户重新登录，密码/验证码只在用户自己的终端输入。修复后究竟哪几个真实业务恢复，以这一次新的实际报告为准。
+当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。

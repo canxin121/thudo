@@ -1,5 +1,7 @@
 # 剩余业务接口：参考行为对齐与验证记录
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 项目：`/Volumes/Rc20/Projects/thyou`。
 
 ## 实际运行与证据边界
@@ -106,19 +108,17 @@ THUInfo `LEARN_HOME_URL` 使用 `/f/wlxt/index/course/student/index`；thu-learn
 
 终端构建和回归的源码指纹现在包含 `rust/src` 内编译使用的 `.rs` 与 `.json`，以及 Cargo.toml / Cargo.lock；否则只改新闻策略文件会产生相同版本标识。两份指纹函数的独立合成测试已验证 JSON-only 变化可被检测。
 
-`backend-check.command --plan` 已实际构建新 CLI；全部 Rust targets、terminal-check feature 和 Python 语法检查已通过，未宣称零警告。原生 App 构建/安装证据在本轮审计目录的 `native-build-result.json`、`native-integration.json`；旧 framework 和签名文件在替换前备份。
+当时的终端程序曾以离线计划模式构建；全部 Rust targets、terminal-check feature 和 Python 语法检查已通过，未宣称零警告。原生 App 构建/安装证据在本轮审计目录的 `native-build-result.json`、`native-integration.json`；旧 framework 和签名文件在替换前备份。以上均为历史记录。
 
 Flutter/Dart 页面和生成桥接没有修改。此前可信设备、终端指纹持久化和校园卡首次恢复保护没有扩大；TUNet 地址不匹配也未被假装成在线成功。
 
-## 复测范围
+## 当前验收入口
 
-只测试剩余问题和其必要依赖：
+本文原有的 THYou 终端复测命令已退役并删除；此处保留的结果只描述当时的测试范围，不能用于当前源码或线上结论。
 
-```bash
-cd /Volumes/Rc20/Projects/thyou && ./backend-check.command --case learn_courses --case info_detail --case library_day_segments --case classroom_session --case electricity_session --case campus_card_account
-```
+当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
 
-共 14 项，不重复读取已通过的校园卡交易、INFO 搜索、图书馆插座或 TUNet。必要认证仍由用户在自己的终端完成，不把旧报告或已退出进程的内存会话当成新运行的凭证。
+当时计划共 14 项，不重复读取已通过的校园卡交易、INFO 搜索、图书馆插座或 TUNet；这仅记录历史范围。该历史计划所需认证由用户当时在本机完成；旧报告或已退出进程的内存会话不代表新的会话凭证。
 
 源码与合成测试通过并不证明学校现网已经完全恢复。本轮没有使用真实账号登录或启动 App；所有现网结论必须以用户新的实际报告为准，不要求用户发送密码或验证码。
 

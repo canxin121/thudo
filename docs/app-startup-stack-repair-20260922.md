@@ -1,5 +1,7 @@
 # macOS Debug 启动栈溢出修复
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 用户要求运行 App。首次打开现有 Debug 产物后，进程立即退出；构建和签名通过并不等于启动通过。macOS 报告 `EXC_BAD_ACCESS / SIGBUS`，故障地址位于 2 MiB Tokio worker 的栈保护区，调用链为概览 cache miss → Identity 恢复 → `resume_restored_session` → `telemetry::observe`。
 
 只读反汇编确认 `observe` 的这一实例仅入口栈探测就保留约 368 KiB；原实现只对最外层 observer 进行装箱，内部完整业务 future 仍按值进入计时和 task-local 包装，嵌套恢复时叠加耗尽线程栈。
@@ -13,7 +15,7 @@
 - `backend_repair_startup_overview_recovery_fits_default_worker_stack`：旧实现先复现 stack overflow；修复后 cache miss 经过恢复冷却闸门返回明确错误，零请求。
 - `backend_repair_startup_worker_stack_keeps_recovery_probe_once_only`：嵌套恢复遇到 loopback 503 后仍返回错误，第一次仅一次前置探测，第二次读取零请求，没有 Identity/OAuth 提交。
 
-仅通过 `python3 tools/backend_regression.py --case ...` 执行新增/失败项；2 项通过，历史已通过项未重跑。当前源码指纹 `e5959db312e31b2fa52122e936cc88b9c0445f9c44fc81385f98451a62982b39`，累计 878 passed / 0 failed，其中当前源码 2 项，其他均为历史本地证据。
+本地回归仅执行新增/失败项；2 项通过，历史已通过项未重跑。当前源码指纹 `e5959db312e31b2fa52122e936cc88b9c0445f9c44fc81385f98451a62982b39`，累计 878 passed / 0 failed，其中当前源码 2 项，其他均为历史本地证据。
 
 `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`、`git diff --check`、macOS Debug 构建和严格签名校验通过。桥接接口未变，没有手工修改生成文件。未重建终端验收产物，其旧构建记录不冒充此修复后的二进制。
 

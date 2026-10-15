@@ -106,17 +106,14 @@ THYou 现在识别实际验证码输入区域的可见状态及该脚本激活�
 
 最终 Rust 指纹：`01f03cf7e350d8c51a229ef044a8f7519eb1f9b3907fb39c95265f7e8a7159fc`。代码生成后使用 `cargo fmt` 自动统一导入排序，没有手工编辑生成物。新增测试保留各自实际执行时的源码指纹：1 项与最终 Rust 源码指纹一致，其余 16 项为本轮较早版本通过记录，没有为制造“当前源码全通过”而重跑成功项。
 
-## 真实验证尚缺的步骤
+## 真实验证尚缺的步骤（2026-09-22 历史记录）
+
+> 本节保留当日的缺口与结果说明，不是当前 THYou 后端验收指引。此前的 THYou 终端后端检查器已迁至 TsinghuaKit；当前 Rust 后端检查归 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理。
 
 原 run-062655 报告保持不变，SHA-256 仍为 `4adf1568246dc70f9689bd0db2c9b56dc2a237dbef60a2add05432de9da35404`。其 25 项通过只对应旧构建与旧选定范围，不是本轮新代码的线上证明。
 
-macOS Debug 优先使用新版 App 已登录的同一个 Rust Runtime，通过容器中的 `backend-live-validation.enabled` 和限定为 `registrar_exams` 的选择范围补验；只保存脱敏的 `backend-live-results.json`。USEREG 需在 App 网络自助页人工完成图片验证，不能由后台自动发码或造出已登录状态。
+当时计划优先使用 macOS Debug App 已登录的同一个 Rust Runtime，通过容器中的 `backend-live-validation.enabled` 和限定为 `registrar_exams` 的选择范围补验；只保存脱敏的 `backend-live-results.json`。历史计划中的 USEREG 图片验证须由用户在 App 页面人工完成，不能由后台自动发码或造出已登录状态。
 
-若使用独立终端备用验收，用户在自己的交互终端执行：
+原独立终端备用验收命令已退休；如需新的 Rust 后端验收，请改按上方 TsinghuaKit 指南操作。不要从本历史记录复制旧命令。
 
-```sh
-./backend-check.command --off-campus --include-usereg --retry-failed \
-  .local/backend-check/run-20260922T062655Z-bfa3d6462c1b4c8f984724a94f533a57/report.json
-```
-
-已核对最终二进制的同参数 `--plan`：只包含研究生考试、USEREG 四项、四项新进程必要会话依赖，以及保留为校外未验证的 TUNet 一项，共 10 项。旧报告通过的业务不重跑；不要求在聊天中发送任何凭证。即使 9 项可执行检查通过，校外 `tunet_status` 仍未验证，预期退出 3 而非“所有功能均通过”。
+已核对当时最终二进制的同参数 `--plan`：只包含研究生考试、USEREG 四项、四项新进程必要会话依赖，以及保留为校外未验证的 TUNet 一项，共 10 项。旧报告通过的业务不重跑；不要求在聊天中发送任何凭证。即使 9 项可执行检查通过，校外 `tunet_status` 仍未验证，预期退出 3 而非“所有功能均通过”。

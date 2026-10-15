@@ -1,5 +1,7 @@
 # 校园卡会话探测拒绝后的首次认证恢复
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 项目：`/Volumes/Rc20/Projects/thyou`。
 
 ## 用户这一次实际运行的结果
@@ -64,7 +66,7 @@ card_probe_after_handoff    目标认证回调之后的账号证明
 
 原有 384 条 passed 台账逐项保持不变，未重跑；累计 397 passed 不是现网通过数量。首批测试中的 INFO fixture 一度缺少适配器/入口证明，补齐后验证服务隔离；没有把该 fixture 前置条件错误计作真实产品故障。
 
-终端已通过实际 `backend-check.command --plan --case campus_card_session` 重建，只列出统一认证与校园卡会话两项。全部 Rust 目标及 `terminal-check` feature 的类型检查通过，保留既有未使用代码警告。
+当时的终端程序曾以离线计划模式重建，只列出统一认证与校园卡会话两项。全部 Rust 目标及 `terminal-check` feature 的类型检查通过，保留既有未使用代码警告；此处为历史构建记录。
 
 生产代码变更限定为 `rust/src/api/runtime.rs` 和日志词表 `rust/src/telemetry_labels.rs`，另新增 `runtime_card_probe_tests.rs`。校园卡底层金额/正文解析、门户导航、可信设备策略、终端设备持久化、Flutter/Dart、生成桥接和 Cargo 依赖均未修改。
 
@@ -74,12 +76,8 @@ card_probe_after_handoff    目标认证回调之后的账号证明
 
 补充的五场景参考 oracle 核对了健康账号、负面探测、畸形 JSON、网络异常和不同账号。参考 catch 会对后四者都执行目标登录；本修复有意只恢复明确会话拒绝/合法负面探测，保留其余情况的停止边界，不照搬过宽的异常重登录。
 
-## 下一轮只测校园卡会话
+## 当前验收入口
 
-```bash
-cd /Volumes/Rc20/Projects/thyou && ./backend-check.command --case campus_card_session --log trace
-```
+本文原有的 THYou 终端复验命令已退役并删除；本轮结论只代表当时的本地回归与历史状态，不是当前线上证据。
 
-此计划不执行门户测试，避免为这次校园卡排查重复走已通过的门户认证。它仍是新进程，统一认证需要用户输入；校园卡是否另需验证码由学校实际返回的目标挑战决定，不能保证只有一次。
-
-本轮没有重新登录真实账号、发送真实验证码、登记可信设备或调用校园接口。当前确认的是缺失恢复分支已修正并通过本地完整链路验证，最终线上结果仍以用户的新报告为准。
+当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。

@@ -1,5 +1,7 @@
 # 门户通过后的业务读取：参考库对照与修复
 
+> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+
 项目：`/Volumes/Rc20/Projects/thyou`。
 
 ## 本轮真实证据
@@ -133,14 +135,8 @@
 
 本机原生构建沿用 macOS 12.0 的命令行覆盖参数，没有修改全局 Xcode。此次用一个受监控的构建进程完成，最终退出码为 0，没有重叠启动第二个编译。既有 Xcode/CoreSimulator 组件警告保留在构建日志，不作为校园业务成功或失败的证据。
 
-## 下一次用户手动验收
+## 当前验收入口
 
-只运行修复相关项及必要依赖的命令：
+本文原有的 THYou 终端执行步骤已退役并删除。该历史计划共 15 项，未测试 TUNet，也排除了已通过的搜索/插座等项目；这不构成当前执行指引。
 
-```bash
-cd /Volumes/Rc20/Projects/thyou && ./backend-check.command --case learn_courses --case info_detail --case library_day_segments --case classroom_session --case electricity_session --case campus_card_account --case campus_card_transactions
-```
-
-该计划共 15 项，不测试 TUNet，不再额外执行已通过的搜索/插座等无关项。由于是新进程，必要的统一认证/门户与服务认证仍由用户完成，不能拿旧报告代替新会话证明。电费目标也可能要求独立验证码，属于参考库的分阶段认证，不是自动重试同一次登录。
-
-本轮没有使用真实账号重新登录，没有调用校园接口或启动 App。源码与本地 fixture 通过不等于现网已经全部恢复；新的真实报告才是下一步的验收依据。密码和验证码只在自己的终端输入，不发送到聊天。
+当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
