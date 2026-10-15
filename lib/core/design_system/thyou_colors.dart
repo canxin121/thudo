@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 abstract final class ThyouPalette {
-  static const brand = Color(0xFF4C5CC7);
-  static const brandDeep = Color(0xFF35449F);
+  static const brand = Color(0xFF176B58);
+  static const brandDeep = Color(0xFF105344);
   static const success = Color(0xFF187A55);
   static const successDark = Color(0xFF62D9A3);
   static const warning = Color(0xFF9A5F00);
@@ -52,7 +52,7 @@ final class ThyouColors {
 
   static ThyouColors _create(Brightness brightness) {
     final isLight = brightness == Brightness.light;
-    final canvas = isLight ? const Color(0xFFF8F9FD) : const Color(0xFF101217);
+    final canvas = isLight ? const Color(0xFFF5F7F6) : const Color(0xFF101217);
     final scheme =
         ColorScheme.fromSeed(
           seedColor: ThyouPalette.brand,
@@ -63,20 +63,20 @@ final class ThyouColors {
               ? Colors.white
               : const Color(0xFF0B0C10),
           surfaceContainerLow: isLight
-              ? const Color(0xFFF2F3F8)
+              ? const Color(0xFFF0F4F1)
               : const Color(0xFF17191F),
           surfaceContainer: isLight
-              ? const Color(0xFFECEEF4)
+              ? const Color(0xFFE9EFEC)
               : const Color(0xFF1C1F26),
           surfaceContainerHigh: isLight
-              ? const Color(0xFFE5E7EF)
+              ? const Color(0xFFE2EAE5)
               : const Color(0xFF262932),
           surfaceContainerHighest: isLight
-              ? const Color(0xFFDDE0EA)
+              ? const Color(0xFFDCE5DF)
               : const Color(0xFF31343E),
-          outline: isLight ? const Color(0xFF737785) : const Color(0xFF9295A3),
+          outline: isLight ? const Color(0xFF6E7C77) : const Color(0xFF9295A3),
           outlineVariant: isLight
-              ? const Color(0xFFD0D3DE)
+              ? const Color(0xFFDCE5DF)
               : const Color(0xFF454852),
         );
 

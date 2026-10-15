@@ -1,3 +1,4 @@
+export 'app_brand.dart';
 export 'design_system/thyou_breakpoints.dart';
 export 'design_system/thyou_colors.dart';
 export 'design_system/thyou_radius.dart';
