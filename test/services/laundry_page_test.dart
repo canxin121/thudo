@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/core/design_system/thyou_theme.dart';
-import 'package:thyou/data/residence_preferences.dart';
-import 'package:thyou/features/services/laundry_page.dart';
-import 'package:thyou/state/residence_preferences_controller.dart';
-import 'package:thyou/state/tsinghua_kit_laundry_controller.dart';
+import 'package:shuimuli/core/design_system/shuimuli_theme.dart';
+import 'package:shuimuli/data/residence_preferences.dart';
+import 'package:shuimuli/features/services/laundry_page.dart';
+import 'package:shuimuli/state/residence_preferences_controller.dart';
+import 'package:shuimuli/state/tsinghua_kit_laundry_controller.dart';
 import 'package:tsinghua_kit/laundry.dart' as sdk;
 
 const _residence = ResidencePreferences(
@@ -60,7 +60,7 @@ void main() {
           preferredLaundryRoomsProvider.overrideWith((ref) async => null),
         ],
         child: MaterialApp(
-          theme: ThyouTheme.light(),
+          theme: ShuimuliTheme.light(),
           home: const LaundryPage(),
         ),
       ),
@@ -91,7 +91,7 @@ void main() {
           preferredLaundryRoomsProvider.overrideWith((ref) async => _report),
         ],
         child: MaterialApp(
-          theme: ThyouTheme.light(),
+          theme: ShuimuliTheme.light(),
           home: const LaundryPage(),
         ),
       ),

@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/auth/login_page.dart';
-import 'package:thyou/features/auth/second_factor_page.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/auth/login_page.dart';
+import 'package:shuimuli/features/auth/second_factor_page.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 
 /// Synthetic runtime only: never reads stored credentials or contacts campus.
 class DefaultRecoveryGateway extends Fake
@@ -95,12 +95,12 @@ Future<ProviderContainer> mountApp(
         if (startupFailure)
           campusAuthProvider.overrideWith(StartupFailureController.new),
       ],
-      child: const ThyouApp(),
+      child: const ShuimuliApp(),
     ),
   );
   await tester.pumpAndSettle();
   return ProviderScope.containerOf(
-    tester.element(find.byType(ThyouApp)),
+    tester.element(find.byType(ShuimuliApp)),
     listen: false,
   );
 }
@@ -131,7 +131,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThyouTheme.light(),
+        theme: ShuimuliTheme.light(),
         home: FTheme(
           data: FTheme.neutral.light.desktop,
           platform: .macOS,

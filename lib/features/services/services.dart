@@ -1,4 +1,4 @@
-export 'package:thyou/data/service_catalog_repository.dart';
+export 'package:shuimuli/data/service_catalog_repository.dart';
 export 'service_catalog_page.dart';
 export 'service_detail_mapping.dart';
 export 'service_detail_page.dart';

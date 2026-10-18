@@ -28,7 +28,7 @@ The profile deliberately exposes only the base report. The reference implementat
 
 ## Authentication and session boundary
 
-The report requires an already authenticated Registrar Cookie session. The existing THYou handoff is the evidence-backed sequence:
+The report requires an already authenticated Registrar Cookie session. The existing Shuimuli handoff is the evidence-backed sequence:
 
 1. Authenticate to the identity service and roam into Learn.
 2. Use the Learn session and its bound CSRF token to request `/b/wlxt/common/auth/gnt` with `appId=ALL_ZHJW`.
@@ -98,6 +98,6 @@ The profile was derived from these local sources:
 - `docs/protocols.md` records the same ticket, session, stage, and calendar constraints.
 - The locally audited `thu-info-app` reference records `GET_BKS_REPORT_URL` as `/cj.cjCjbAll.do?m=bks_cjdcx&cjdlx=zw`, `GET_YJS_REPORT_URL` as `/cj.cjCjbAll.do?m=yjs_cjdcx&cjdlx=zw`, undergraduate `flag=di1/2/3`, and the stage-specific table indexes. Its current repository license is BSL-1.1, so this module uses only observed protocol behavior and independently written parsing code.
 
-The route and column positions are static-source evidence, not a live account proof. The reference URLs are expressed through a WebVPN mapping, while THYou's existing Registrar client owns the direct service base and ticket login. The server may change field labels, table markup, or route behavior. The current runtime integration therefore remains strict: only the fixed undergraduate page contract is enabled, while graduate and old JSONP routes stay fail closed. A real authorized account is still required to prove the current deployment's identity handoff, Registrar ticket, and examination table response.
+The route and column positions are static-source evidence, not a live account proof. The reference URLs are expressed through a WebVPN mapping, while Shuimuli's existing Registrar client owns the direct service base and ticket login. The server may change field labels, table markup, or route behavior. The current runtime integration therefore remains strict: only the fixed undergraduate page contract is enabled, while graduate and old JSONP routes stay fail closed. A real authorized account is still required to prove the current deployment's identity handoff, Registrar ticket, and examination table response.
 
 This slice is read only. It contains no grade submission, teaching evaluation submission, course selection, withdrawal, or other mutation route.

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../core/design_system/thyou_theme_extension.dart';
+import '../../core/design_system/shuimuli_theme_extension.dart';
 
-abstract final class ThyouColors {
+abstract final class ShuimuliColors {
   static OverviewColors of(BuildContext context) => OverviewColors(
     Theme.of(context).colorScheme,
-    ThyouThemeExtension.of(context),
+    ShuimuliThemeExtension.of(context),
   );
   static const background = Color(0xFFF5F7F6);
   static const surface = Color(0xFFFFFFFF);
@@ -31,7 +31,7 @@ abstract final class ThyouColors {
 class OverviewColors {
   const OverviewColors(this.scheme, this.tokens);
   final ColorScheme scheme;
-  final ThyouThemeExtension tokens;
+  final ShuimuliThemeExtension tokens;
 
   Color get background => tokens.canvas;
   Color get surface => tokens.surfaceRaised;
@@ -54,7 +54,7 @@ class OverviewColors {
   Color get skeleton => scheme.surfaceContainerHighest;
 }
 
-abstract final class ThyouMetrics {
+abstract final class ShuimuliMetrics {
   static const cardRadius = 22.0;
   static const smallRadius = 12.0;
   static const controlRadius = 14.0;

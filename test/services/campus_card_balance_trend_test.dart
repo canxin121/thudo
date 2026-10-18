@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/core/design_system/thyou_theme.dart';
-import 'package:thyou/features/services/widgets/campus_card_balance_trend.dart';
+import 'package:shuimuli/core/design_system/shuimuli_theme.dart';
+import 'package:shuimuli/features/services/widgets/campus_card_balance_trend.dart';
 
 Widget _host(Widget child, {double textScale = 1}) => MaterialApp(
-  theme: ThyouTheme.light(),
+  theme: ShuimuliTheme.light(),
   home: MediaQuery(
     data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
     child: Scaffold(

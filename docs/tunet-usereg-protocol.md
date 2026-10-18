@@ -6,7 +6,7 @@
 
 本切片以当前公开清华 Portal 页面及其 Portal.js 行为为 TUNet 的主证据，并用近期公开 Rust 实现 [Berrysoft/tunet-rust@9727f206](https://github.com/Berrysoft/tunet-rust/tree/9727f20667c4a54ff8d93a766f3b14b0fa73971a) 的 profile、状态解码和错误分层交叉检查。两者在密码摘要输入顺序上存在差异，因此只采用当前 Portal.js 已核对的 `srun_bx1` 路径；Berrysoft 实现中的其他 HMAC 变体不作为静默回退。
 
-USEREG 的路由和字段以当前公开 [`thu-info-app@bddda4e`](https://github.com/thu-info-community/thu-info-app/tree/bddda4ec23daba4a579d9802928149dc2f0dffac) 网络自助实现的行为为交叉证据；该 HEAD 在本次审计中重新读取了 `network.ts` 和 `strings.ts`。该仓库当前为 BSL 1.1，THYou 只按行为重写，没有复制实现、fixture、Cookie 或响应正文。公开源码能证明请求形状和页面标记，但不能证明 2026-09-12 的生产服务、特定账号或短信通道一定成功。
+USEREG 的路由和字段以当前公开 [`thu-info-app@bddda4e`](https://github.com/thu-info-community/thu-info-app/tree/bddda4ec23daba4a579d9802928149dc2f0dffac) 网络自助实现的行为为交叉证据；该 HEAD 在本次审计中重新读取了 `network.ts` 和 `strings.ts`。该仓库当前为 BSL 1.1，Shuimuli 只按行为重写，没有复制实现、fixture、Cookie 或响应正文。公开源码能证明请求形状和页面标记，但不能证明 2026-09-12 的生产服务、特定账号或短信通道一定成功。
 
 任何线上验证都应只保留脱敏的 method、路径、状态码、Content-Type、响应分类和字段存在性。Cookie、密码、验证码、CSRF、challenge、ticket、RSA 密文、图片正文和完整个人网络信息不得进入日志、错误值、fixture 或文档。
 
@@ -27,7 +27,7 @@ auth4 只接受 IPv4 地址，默认 host 为 `auth4.tsinghua.edu.cn`；auth6 �
 
 Rust 的当前 profile 仍固定为 HTTPS。`HttpsEndpoint::http` 只允许调用方为已经核验的旧/Android 部署或脱敏 fixture 显式选择 HTTP；网络失败不会自动降级到 HTTP，HTTP override 也不会改变默认生产 profile。
 
-当前两个 host 都使用 `ac_id=1`。host 选择网络地址族，不推导出另一个 `ac_id`。请求 callback 固定为合法且可校验的 `thyouChallenge`、`thyouPortal`、`thyouStatus`；解析时会检查 callback 名称，callback 不匹配会归为协议解码错误。
+当前两个 host 都使用 `ac_id=1`。host 选择网络地址族，不推导出另一个 `ac_id`。请求 callback 固定为合法且可校验的 `shuimuliChallenge`、`shuimuliPortal`、`shuimuliStatus`；解析时会检查 callback 名称，callback 不匹配会归为协议解码错误。
 
 `double_stack=0` 是当前桌面 Portal.js 请求形状的一部分，但不进入 checksum 拼接串，因为当前公开 JavaScript 的 checksum 输入没有这个字段。重复参数、profile 固定参数与调用方参数冲突、缺失 IP/`ac_id` 和错误地址族均在请求发送前失败。
 

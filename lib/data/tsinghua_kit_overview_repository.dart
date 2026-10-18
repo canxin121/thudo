@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:thyou/data/campus_clock.dart';
-import 'package:thyou/data/overview_repository.dart' show OverviewReader;
-import 'package:thyou/features/overview/overview_data.dart' as ui;
+import 'package:shuimuli/data/campus_clock.dart';
+import 'package:shuimuli/data/overview_repository.dart' show OverviewReader;
+import 'package:shuimuli/features/overview/overview_data.dart' as ui;
 import 'package:tsinghua_kit/core.dart' show TsinghuaKitException;
 import 'package:tsinghua_kit/overview.dart' as sdk;
 import 'package:tsinghua_kit/read.dart' as provenance;

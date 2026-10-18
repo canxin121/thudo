@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:thyou/core/widgets/thyou_surface.dart';
+import 'package:shuimuli/core/widgets/shuimuli_surface.dart';
 import '../../../data/campus_clock.dart';
 import '../overview_data.dart';
 
@@ -203,8 +203,8 @@ class _CourseTimeline extends StatelessWidget {
       label: semantics,
       onTap: onTap,
       child: ExcludeSemantics(
-        child: ThyouSurface(
-          tone: ThyouSurfaceTone.subtle,
+        child: ShuimuliSurface(
+          tone: ShuimuliSurfaceTone.subtle,
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 13),
           onTap: onTap,
           child: Column(
@@ -408,8 +408,8 @@ class _NextClassGlance extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final time = next == null ? null : '${next!.startTime} – ${next!.endTime}';
-    return ThyouSurface(
-      tone: ThyouSurfaceTone.subtle,
+    return ShuimuliSurface(
+      tone: ShuimuliSurfaceTone.subtle,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       onTap: onTap,
       child: Row(
@@ -477,8 +477,8 @@ class _TodoCountGlance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ThyouSurface(
-      tone: ThyouSurfaceTone.raised,
+    return ShuimuliSurface(
+      tone: ShuimuliSurfaceTone.raised,
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
       onTap: onTap,
       child: Row(

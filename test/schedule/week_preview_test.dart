@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/features/schedule/schedule_layout.dart';
-import 'package:thyou/src/rust/api/campus.dart';
+import 'package:shuimuli/features/schedule/schedule_layout.dart';
+import 'package:shuimuli/src/rust/api/campus.dart';
 
 void main() {
   test(

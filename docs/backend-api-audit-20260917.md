@@ -2,7 +2,7 @@
 
 ## 验收摘要
 
-项目：`/Volumes/Rc20/Projects/thyou`。参考：`/Volumes/Rc20/Projects/thu_reference` 中已固定提交的源码。
+项目：`/Volumes/Rc20/Projects/shuimuli`。参考：`/Volumes/Rc20/Projects/thu_reference` 中已固定提交的源码。
 
 本轮从上次认证修复后的 150 项 passed 台账开始，检查请求入口、参数编码、分页、HTTP/业务失败、身份和业务对象绑定、会话失效分类，以及 WebVPN 下游映射限制。发现问题后先建立失败用例，再改生产实现。
 
@@ -14,7 +14,7 @@
 | 累计回归台账 | 194 passed、0 failed；不包含上述单独记录的集成测试 |
 | 原有 150 项 passed | 均未重跑，台账条目逐项完全保留 |
 | Flutter/Dart 源码、生成桥接、Cargo 依赖 | 未修改 |
-| 原生构建 | 仅 `thyou_core` target，成功 |
+| 原生构建 | 仅 `shuimuli_core` target，成功 |
 | 新框架集成 | 已安装到现有 macOS Debug App，ABI 和签名验证通过 |
 | 真实账号、校园网络、支付或预约请求 | 未执行 |
 
@@ -121,7 +121,7 @@ TUNet 状态读失败仅在明确认证错误时清除登录；收到“不知�
 
 ## 未擅自“对齐”的差异
 
-TUNet 的几个参考项目对密码摘要使用不同 profile：当前 THYou 是页面来源的 challenge-keyed HMAC-MD5；Berrysoft 版本使用另一种 HMAC 输入约定；GoAuthing 使用 MD5(password)。这不能通过任选一个、自动轮流尝试或让失败返回成功解决。本轮未更改摘要算法、未自动新增回退；应以目标部署的当前登录页面和只读/用户授权验证补证。
+TUNet 的几个参考项目对密码摘要使用不同 profile：当前 Shuimuli 是页面来源的 challenge-keyed HMAC-MD5；Berrysoft 版本使用另一种 HMAC 输入约定；GoAuthing 使用 MD5(password)。这不能通过任选一个、自动轮流尝试或让失败返回成功解决。本轮未更改摘要算法、未自动新增回退；应以目标部署的当前登录页面和只读/用户授权验证补证。
 
 研究生考试接口仍为明确不支持，不用本科 route 或模拟空列表替代。图书馆预约、支付充值、校园卡挂失/密码修改、选退课、真实断网和踢设备均未执行。旧测试通过不等于这些高影响操作已获得线上验证。
 
@@ -130,10 +130,10 @@ TUNet 的几个参考项目对密码摘要使用不同 profile：当前 THYou �
 新框架已接入：
 
 ```text
-/Volumes/Rc20/Projects/thyou/build/macos/Build/Products/Debug/thyou.app
+/Volumes/Rc20/Projects/shuimuli/build/macos/Build/Products/Debug/shuimuli.app
 ```
 
-构建仅针对 `thyou_core`，使用 Cargo 离线模式及当前机器所需的命令行 `MACOSX_DEPLOYMENT_TARGET=12.0`。未修改项目部署目标或全局 Xcode 配置；不宣称本次调试构建兼容 macOS 10.15。本机 CoreDevice/CoreSimulator 警告仍记录在日志中，但此次 macOS 原生构建退出码为 0。
+构建仅针对 `shuimuli_core`，使用 Cargo 离线模式及当前机器所需的命令行 `MACOSX_DEPLOYMENT_TARGET=12.0`。未修改项目部署目标或全局 Xcode 配置；不宣称本次调试构建兼容 macOS 10.15。本机 CoreDevice/CoreSimulator 警告仍记录在日志中，但此次 macOS 原生构建退出码为 0。
 
 | 检查 | 结果 |
 |---|---|

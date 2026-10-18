@@ -1,6 +1,6 @@
 # 自动加载、课表时间与页面精简
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 ## 这轮发现的问题
 
@@ -36,13 +36,13 @@ Rust 同时修复 `end` 为纯时间时忽略显式 `endDate` 的提前返回，
 
 刷新及必要操作集中到内容顶部，不再为它们额外占用底部分隔横条。正常可读服务卡片不再到处显示连接状态徽章与重复分类。数据来源/更新时间压缩为一行；缓存陈旧说明和真实失败仍显示。
 
-新增紧凑 `ThyouActivityIndicator`，服务内容、首页摘要、插座、教室状态和刷新操作使用旋转图标，而不是大段等待文案。读屏语义保留具体加载对象，避免同一提示重复朗读。真正需要登录/验证码时仍有明确动作，不把真实失败装饰成持续转圈。
+新增紧凑 `ShuimuliActivityIndicator`，服务内容、首页摘要、插座、教室状态和刷新操作使用旋转图标，而不是大段等待文案。读屏语义保留具体加载对象，避免同一提示重复朗读。真正需要登录/验证码时仍有明确动作，不把真实失败装饰成持续转圈。
 
 ## 验证方法
 
 `test/experience/schedule_time_repair_test.dart` 中五项新测试已先在旧代码复现失败，再验证修复。新增 `schedule_time_edges_test.dart` 覆盖跨日区间、逆序时间、其他时区偏移以及真实课表 Widget 的时间展示；`autoload_simplification_test.dart` 覆盖自动读取、权限、失败去重、摘要独立加载、旋转指示和图书馆自动续读。
 
-Rust 新测试位于 `registrar_time_repair_tests.rs` 与 `api/runtime_experience_tests.rs`，只使用合成输入和隔离的临时目录。Rust 后端回归工具已迁至 TsinghuaKit；Flutter/experience 回归记录仍按 THYou 的 App 专属工作流管理。只执行新增或失败项，不重复历史成功用例。
+Rust 新测试位于 `registrar_time_repair_tests.rs` 与 `api/runtime_experience_tests.rs`，只使用合成输入和隔离的临时目录。Rust 后端回归工具已迁至 TsinghuaKit；Flutter/experience 回归记录仍按 Shuimuli 的 App 专属工作流管理。只执行新增或失败项，不重复历史成功用例。
 
 本轮不读取真实凭据、不重新登录真实账号、不运行校园线上请求验收。代码机制与本地回归不能代替用户账号下每一条课程记录和每个远端服务的线上验证。
 
@@ -54,6 +54,6 @@ Rust 新测试位于 `registrar_time_repair_tests.rs` 与 `api/runtime_experienc
 
 本轮新增 Flutter 测试 **17 项通过、0 项失败**（原有 39 项未重跑，体验台账累计 56 项通过）；新增 Rust 离线测试 **7 项通过、0 项失败**。其中五项课程时间缺陷先在旧实现中复现失败，再通过修复后的定向回归。无真实账号请求。
 
-macOS 构建命令 `CARGO_NET_OFFLINE=true COCOAPODS_DISABLE_STATS=true flutter build macos --debug --no-pub` 已成功退出（0），产物为 `build/macos/Build/Products/Debug/thyou.app`。未强制退出用户当前运行的 App，重开后使用新构建。
+macOS 构建命令 `CARGO_NET_OFFLINE=true COCOAPODS_DISABLE_STATS=true flutter build macos --debug --no-pub` 已成功退出（0），产物为 `build/macos/Build/Products/Debug/shuimuli.app`。未强制退出用户当前运行的 App，重开后使用新构建。
 
 新增合成 UI 渲染检查覆盖桌面 1280×900、手机 390×844 的实际课程工作台与手机 UTC 课表，检查通过、无布局异常。截图保存至 `.local/experience-regression/screenshots/clean-courses-desktop.png`、`clean-courses-mobile.png`、`corrected-schedule-mobile.png`；课程数据仅为合成测试样例。

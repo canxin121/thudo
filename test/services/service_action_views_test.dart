@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/features/services/widgets/service_action_views.dart';
-import 'package:thyou/state/service_action_state.dart';
+import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:shuimuli/state/service_action_state.dart';
 
 void main() {
   test(

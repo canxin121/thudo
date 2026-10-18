@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thyou/data/overview_repository.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/overview/overview_data.dart';
+import 'package:shuimuli/data/overview_repository.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
 
 import 'campus_auth_controller.dart';
 

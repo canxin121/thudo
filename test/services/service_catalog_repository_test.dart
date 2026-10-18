@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/features/services/service_models.dart';
-import 'package:thyou/src/rust/api/service_catalog.dart' as service_catalog_api;
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/features/services/service_models.dart';
+import 'package:shuimuli/src/rust/api/service_catalog.dart' as service_catalog_api;
 
 class _BridgeEntry {
   const _BridgeEntry({

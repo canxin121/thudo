@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/src/rust/api/service_catalog.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/src/rust/api/service_catalog.dart';
 
 ServiceCatalogEntryDto _entry(String id, String authentication) =>
     ServiceCatalogEntryDto(

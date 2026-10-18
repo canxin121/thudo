@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-abstract final class ThyouTypography {
+abstract final class ShuimuliTypography {
   static const List<String> fontFamilyFallback = <String>[
     'SF Pro Display',
     'PingFang SC',

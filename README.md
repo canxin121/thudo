@@ -1,6 +1,8 @@
-# 清园
+# 水木里 · Shuimuli
 
-清园（THYou）是面向清华校园生活的跨平台工作台。Flutter 负责界面与交互，Rust 负责协议请求、数据清洗、聚合和本地业务规则；两层之间通过 `flutter_rust_bridge` 的生成绑定连接。
+水木里（Shuimuli）是面向清华校园生活的跨平台工作台。Flutter 负责界面与交互，Rust 负责协议请求、数据清洗、聚合和本地业务规则；两层之间通过 `flutter_rust_bridge` 的生成绑定连接。
+
+应用显示名为「水木里」，英文名为 `Shuimuli`，Dart 包与项目目录为 `shuimuli`，各平台应用标识统一为 `com.shuimuli.shuimuli`。仓库地址为 [canxin121/shuimuli](https://github.com/canxin121/shuimuli)。命名、旧版数据边界和验证记录见 [项目改名说明](docs/shuimuli-rename-20261018.md)。
 
 当前仓库包含第一条可运行的概览垂直切片：统一认证登录、可继续的二次认证、响应式概览页、课程/待办/校园服务卡片、加载与空状态，以及由 Rust runtime 持有的 live 数据源边界。真实校园服务的协议细节不会泄漏到 Flutter 页面。
 
@@ -31,19 +33,19 @@ cargo fmt --manifest-path ../TsinghuaKit/rust/Cargo.toml --all -- --check
 flutter run -d macos
 ```
 
-`../TsinghuaKit` 是 THYou 同级目录下的独立 Git checkout，不在本仓库内部。App 的 SDK 依赖和校园桥接现在都使用这个工作区，包含工作区中尚未提交的后端修复。校园页面仍通过 `CampusRuntimeGateway` 使用一个校园 Runtime；无需校园账号的洗衣页面使用 SDK 的 `Client`。校园桥接 crate `tsinghua-kit-app-bridge` 直接编译 `tsinghua-kit-engine/src/lib.rs`，与 backend check 使用同一份后端源文件。详情见 [桥接与构建说明](docs/tsinghua-kit-extraction.md)。
+`../TsinghuaKit` 是 Shuimuli 同级目录下的独立 Git checkout，不在本仓库内部。App 的 SDK 依赖和校园桥接现在都使用这个工作区，包含工作区中尚未提交的后端修复。校园页面仍通过 `CampusRuntimeGateway` 使用一个校园 Runtime；无需校园账号的洗衣页面使用 SDK 的 `Client`。校园桥接 crate `tsinghua-kit-app-bridge` 直接编译 `tsinghua-kit-engine/src/lib.rs`，与 backend check 使用同一份后端源文件。详情见 [桥接与构建说明](docs/tsinghua-kit-extraction.md)。
 
 修改对外 FFI 契约后，使用 2.13.0 生成器在对应目录重新生成，不手改生成文件：
 
 ```bash
-# THYou 的 CampusRuntime 页面桥接，在 THYou 根目录执行
+# Shuimuli 的 CampusRuntime 页面桥接，在 Shuimuli 根目录执行
 flutter_rust_bridge_codegen generate
 # SDK 的 Client 桥接，在 SDK 根目录执行
 cd ../TsinghuaKit
 flutter_rust_bridge_codegen generate
 ```
 
-macOS 构建自动运行 `tools/build_macos_campus_runtime.py`，校验本地 SDK 路径及 Dart/Rust 桥接摘要，编译当前 engine 并打包独立的 `libthyou_campus_runtime.dylib`。构建来源（Git revision、包含未提交修改的源码 SHA-256、桥接 hash）写入 App 内 `Contents/Resources/campus-runtime-build.json`，防止新 Dart 页面误加载旧本地库。旧 `.local` checkout 和兼容补丁不再参与构建。
+macOS 构建自动运行 `tools/build_macos_campus_runtime.py`，校验本地 SDK 路径及 Dart/Rust 桥接摘要，编译当前 engine 并打包独立的 `libshuimuli_campus_runtime.dylib`。构建来源（Git revision、包含未提交修改的源码 SHA-256、桥接 hash）写入 App 内 `Contents/Resources/campus-runtime-build.json`，防止新 Dart 页面误加载旧本地库。旧 `.local` checkout 和兼容补丁不再参与构建。
 
 App 先显示界面，再连接校园组件；连接失败在登录表单内提供重试，洗衣入口仍可使用。登录默认由 Rust 在本机保存凭据，页面不提供保存开关。一次主动登录会在同一个 Runtime 中顺序连接校园卡、校园服务通道、信息门户、网络学堂、教务、图书馆、教室查询和电费，然后准备网络自助验证码；需要二次认证时就地继续，完成后只推进未执行的步骤。网络自助优先使用已保存的独立账号；没有独立账号时使用本次校园账号，页面直接显示验证码，允许稍后完成。启动恢复不重复这次主动登录流程。
 
@@ -92,7 +94,7 @@ Rust 后端 checker、回归测试和真实只读验收统一由 [TsinghuaKit �
 
 ## Flutter 本地凭证生命周期回归
 
-该回归仅运行 THYou 的 Flutter 生命周期契约，不调用校园接口、不读取真实应用凭证，也不执行 Rust 测试。
+该回归仅运行 Shuimuli 的 Flutter 生命周期契约，不调用校园接口、不读取真实应用凭证，也不执行 Rust 测试。
 
 ```bash
 # 只查看计划
@@ -113,7 +115,7 @@ python3 tools/flutter_lifecycle_check.py --current
 
 ## 即用体验与首页定制
 
-清园首页默认展示网络学堂、教务、宿舍电费、校园卡、资讯和图书馆，已支持的摘要会自动显示在入口卡片中。首页与服务目录共用目录状态，卡片可直接进入对应功能；自动更新、预加载、模块排序和紧凑布局可在设置中调整。
+水木里首页默认展示网络学堂、教务、宿舍电费、校园卡、资讯和图书馆，已支持的摘要会自动显示在入口卡片中。首页与服务目录共用目录状态，卡片可直接进入对应功能；自动更新、预加载、模块排序和紧凑布局可在设置中调整。
 
 “宿舍与洗衣位置”支持保存宿舍楼、楼层和房间。洗衣楼栋从服务商目录选择，设备页还能记住具体洗衣房；首页空闲设备数与设备页使用同一个默认位置。校园卡流水提供余额走势图，电费历史提供成功缴费金额走势图。尚未通过验收的七项能力暂时隐藏。
 

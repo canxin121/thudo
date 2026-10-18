@@ -1,6 +1,6 @@
 # 后端 API 一致性与认证请求生命周期复查
 
-归档日期：2026-09-17（UTC）。项目：`/Volumes/Rc20/Projects/thyou`。
+归档日期：2026-09-17（UTC）。项目：`/Volumes/Rc20/Projects/shuimuli`。
 
 ## 本轮验收结果
 
@@ -100,12 +100,12 @@
 
 `cargo check --offline --locked --all-targets` 通过，执行的是类型检查，不是全套测试。仍有已存在的未使用代码等警告。
 
-原生构建仅针对 `thyou_core`，继续使用当前 Mac 所需的命令行 `MACOSX_DEPLOYMENT_TARGET=12.0`，未修改项目部署目标或系统 Xcode 组件。第一次外层调用超时；检查发现静态库已完成且旧编译进程均已退出后，才继续完成 framework 链接。最终构建退出码为 0，没有启动重叠构建。初次超时和现有 CoreDevice/CoreSimulator 警告均保留在日志中。
+原生构建仅针对 `shuimuli_core`，继续使用当前 Mac 所需的命令行 `MACOSX_DEPLOYMENT_TARGET=12.0`，未修改项目部署目标或系统 Xcode 组件。第一次外层调用超时；检查发现静态库已完成且旧编译进程均已退出后，才继续完成 framework 链接。最终构建退出码为 0，没有启动重叠构建。初次超时和现有 CoreDevice/CoreSimulator 警告均保留在日志中。
 
 新框架已安装至：
 
 ```text
-/Volumes/Rc20/Projects/thyou/build/macos/Build/Products/Debug/thyou.app
+/Volumes/Rc20/Projects/shuimuli/build/macos/Build/Products/Debug/shuimuli.app
 ```
 
 | 原生验收 | 结果 |

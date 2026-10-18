@@ -4,14 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/experience_preferences.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/overview/overview_page.dart';
-import 'package:thyou/features/thos/thos_pending.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
-import 'package:thyou/state/thos_controller.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/experience_preferences.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/overview/overview_page.dart';
+import 'package:shuimuli/features/thos/thos_pending.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:shuimuli/state/thos_controller.dart';
 
 ThosPending result({int count = 7, bool complete = true, String? error}) =>
     ThosPending(
@@ -58,7 +58,7 @@ class Gateway implements CampusRuntimeGateway, ThosRuntimeGateway {
 Widget host(Gateway gateway, Widget child) => ProviderScope(
   overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
   child: MaterialApp(
-    theme: ThyouTheme.light(),
+    theme: ShuimuliTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.desktop,
       platform: .macOS,
@@ -220,7 +220,7 @@ void main() {
       final oldRefresh = container.read(thosPendingProvider.notifier).refresh();
       await Future<void>.delayed(Duration.zero);
 
-      // ThyouApp invalidates presentation state at the account boundary,
+      // ShuimuliApp invalidates presentation state at the account boundary,
       // while its Rust Runtime remains the same object.
       gateway.pending = null;
       gateway.value = result(count: 1);

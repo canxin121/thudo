@@ -391,8 +391,8 @@ void _rememberCampusDestination(
   );
 }
 
-class ThyouApp extends ConsumerWidget {
-  const ThyouApp({super.key});
+class ShuimuliApp extends ConsumerWidget {
+  const ShuimuliApp({super.key});
 
   // `_homeForAuthentication` is evaluated while building the MaterialApp, so
   // its BuildContext is above the Navigator and root ScaffoldMessenger.  Keep
@@ -492,8 +492,8 @@ class ThyouApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _scaffoldMessengerKey,
-      theme: ThyouTheme.light(),
-      darkTheme: ThyouTheme.dark(),
+      theme: ShuimuliTheme.light(),
+      darkTheme: ShuimuliTheme.dark(),
       locale: const Locale('zh', 'CN'),
       localizationsDelegates: [
         ...GlobalMaterialLocalizations.delegates,
@@ -525,7 +525,7 @@ class ThyouApp extends ConsumerWidget {
         ? FTheme.neutral.dark
         : FTheme.neutral.light;
     final base = desktop ? family.desktop : family.touch;
-    final tokens = ThyouThemeExtension.of(context);
+    final tokens = ShuimuliThemeExtension.of(context);
     return FThemeData(
       touch: !desktop,
       typography: base.typography,
@@ -638,7 +638,7 @@ class ThyouApp extends ConsumerWidget {
               : const DashboardPreferences());
       final residencePreferences = ref.watch(residencePreferencesProvider);
       final gateway = ref.watch(campusRuntimeProvider).value;
-      return ThyouAppShell(
+      return ShuimuliAppShell(
         accountManagement: AccountManagementPanel(
           onSessionsChanged: () =>
               ref.invalidate(serviceCatalogRepositoryProvider),
@@ -2337,7 +2337,7 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
                     label: '在线设备',
                     value: '${devices.length}',
                     icon: Icons.devices_outlined,
-                    accent: ThyouThemeExtension.of(context).success,
+                    accent: ShuimuliThemeExtension.of(context).success,
                   ),
                   _WorkspaceMetricData(
                     label: '可断开设备',
@@ -3449,7 +3449,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                         '来源：${rule.sources.join('、')}',
                       if (rule.keyword.trim().isNotEmpty) '关键词：${rule.keyword}',
                     ];
-                    return ThyouSurface(
+                    return ShuimuliSurface(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3544,8 +3544,8 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ThyouSurface(
-                      tone: ThyouSurfaceTone.subtle,
+                    ShuimuliSurface(
+                      tone: ShuimuliSurfaceTone.subtle,
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                       child: Wrap(
                         spacing: 8,
@@ -3595,8 +3595,8 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                       for (final attachment in attachments)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: ThyouSurface(
-                            tone: ThyouSurfaceTone.subtle,
+                          child: ShuimuliSurface(
+                            tone: ShuimuliSurfaceTone.subtle,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 13,
                               vertical: 12,
@@ -4261,7 +4261,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
               label: '可用教室',
               value: '$availableCount',
               icon: Icons.check_circle_outline,
-              accent: ThyouThemeExtension.of(context).success,
+              accent: ShuimuliThemeExtension.of(context).success,
             ),
             _WorkspaceMetricData(
               label: '查询周次',
@@ -4289,7 +4289,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
                 subtitle: statuses,
                 trailing: _classroomStateLabel(classroom.statuses),
                 trailingColor: available
-                    ? ThyouThemeExtension.of(context).success
+                    ? ShuimuliThemeExtension.of(context).success
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 badge: _WorkspaceStatusPill(
                   label: available

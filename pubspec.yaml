@@ -1,5 +1,5 @@
-name: thyou
-description: "A cross-platform Tsinghua campus workspace powered by Flutter and Rust."
+name: shuimuli
+description: "Shuimuli (水木里): your Tsinghua campus day, powered by Flutter and Rust."
 publish_to: 'none'
 version: 0.1.0+1
 

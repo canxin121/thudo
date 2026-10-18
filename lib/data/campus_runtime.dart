@@ -2,15 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:thyou/src/rust/campus_card_read.dart' as card_api;
-import 'package:thyou/src/rust/library_read.dart' as library_api;
-import 'package:thyou/src/rust/api/academic.dart' as academic_api;
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
-import 'package:thyou/src/rust/api/experience.dart' as experience_api;
-import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thyou/src/rust/api/schedule.dart' as schedule_api;
-import 'package:thyou/src/rust/api/service_catalog.dart' as service_catalog_api;
-import 'package:thyou/src/rust/api/thos.dart' as thos_api;
+import 'package:shuimuli/src/rust/campus_card_read.dart' as card_api;
+import 'package:shuimuli/src/rust/library_read.dart' as library_api;
+import 'package:shuimuli/src/rust/api/academic.dart' as academic_api;
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/src/rust/api/experience.dart' as experience_api;
+import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
+import 'package:shuimuli/src/rust/api/schedule.dart' as schedule_api;
+import 'package:shuimuli/src/rust/api/service_catalog.dart' as service_catalog_api;
+import 'package:shuimuli/src/rust/api/thos.dart' as thos_api;
 
 import 'registrar_repository.dart' as registrar;
 import 'campus_native_bridge.dart';

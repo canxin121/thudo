@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
-import 'package:thyou/core/core.dart';
+import 'package:shuimuli/core/core.dart';
 
 import '../service_models.dart';
 
@@ -20,7 +20,7 @@ class ServiceStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = ThyouThemeExtension.of(context);
+    final tokens = ShuimuliThemeExtension.of(context);
     final foreground = switch (status) {
       ServiceStatus.available => tokens.success,
       ServiceStatus.degraded => tokens.warning,

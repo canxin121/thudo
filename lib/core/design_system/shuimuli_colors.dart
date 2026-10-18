@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-abstract final class ThyouPalette {
+abstract final class ShuimuliPalette {
   static const brand = Color(0xFF176B58);
   static const brandDeep = Color(0xFF105344);
   static const success = Color(0xFF187A55);
@@ -14,8 +14,8 @@ abstract final class ThyouPalette {
 }
 
 @immutable
-final class ThyouColors {
-  const ThyouColors({
+final class ShuimuliColors {
+  const ShuimuliColors({
     required this.scheme,
     required this.canvas,
     required this.surfaceSubtle,
@@ -50,12 +50,12 @@ final class ThyouColors {
   static final light = _create(Brightness.light);
   static final dark = _create(Brightness.dark);
 
-  static ThyouColors _create(Brightness brightness) {
+  static ShuimuliColors _create(Brightness brightness) {
     final isLight = brightness == Brightness.light;
     final canvas = isLight ? const Color(0xFFF5F7F6) : const Color(0xFF101217);
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: ThyouPalette.brand,
+          seedColor: ShuimuliPalette.brand,
           brightness: brightness,
         ).copyWith(
           surface: canvas,
@@ -80,7 +80,7 @@ final class ThyouColors {
               : const Color(0xFF454852),
         );
 
-    return ThyouColors(
+    return ShuimuliColors(
       scheme: scheme,
       canvas: canvas,
       surfaceSubtle: scheme.surfaceContainerLow,
@@ -90,13 +90,13 @@ final class ThyouColors {
       surfaceSunken: isLight
           ? scheme.surfaceContainerHighest
           : scheme.surfaceContainerLowest,
-      success: isLight ? ThyouPalette.success : ThyouPalette.successDark,
+      success: isLight ? ShuimuliPalette.success : ShuimuliPalette.successDark,
       onSuccess: isLight ? Colors.white : const Color(0xFF003822),
-      warning: isLight ? ThyouPalette.warning : ThyouPalette.warningDark,
+      warning: isLight ? ShuimuliPalette.warning : ShuimuliPalette.warningDark,
       onWarning: isLight ? Colors.white : const Color(0xFF3B2000),
-      danger: isLight ? ThyouPalette.danger : ThyouPalette.dangerDark,
+      danger: isLight ? ShuimuliPalette.danger : ShuimuliPalette.dangerDark,
       onDanger: isLight ? Colors.white : const Color(0xFF690005),
-      info: isLight ? ThyouPalette.info : ThyouPalette.infoDark,
+      info: isLight ? ShuimuliPalette.info : ShuimuliPalette.infoDark,
       onInfo: isLight ? Colors.white : const Color(0xFF003544),
       focusRing: scheme.primary,
     );

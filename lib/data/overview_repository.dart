@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
 import 'campus_clock.dart';
 
 typedef CampusOverviewLoader =

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/auth/login_page.dart';
-import 'package:thyou/features/services/widgets/service_card.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
-import 'package:thyou/state/thos_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/auth/login_page.dart';
+import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:shuimuli/state/thos_controller.dart';
 
 import '../functional_pages/functional_pages_test.dart' show FixtureGateway;
 
@@ -81,7 +81,7 @@ Future<void> _openCard(WidgetTester tester, _ExpiringCard gateway) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
-      child: const ThyouApp(),
+      child: const ShuimuliApp(),
     ),
   );
   await tester.pumpAndSettle();
@@ -121,7 +121,7 @@ void main() {
           campusRuntimeProvider.overrideWith((ref) async => gateway),
           thosPendingProvider.overrideWith(_ExpiredTodos.new),
         ],
-        child: const ThyouApp(),
+        child: const ShuimuliApp(),
       ),
     );
     await tester.pumpAndSettle();

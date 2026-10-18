@@ -1,8 +1,8 @@
-# TsinghuaKit public API and THYou migration proposal
+# TsinghuaKit public API and Shuimuli migration proposal
 
 Status: proposed architecture based on the checked-out source on 2026-09-26.
 This is a design and migration plan, not evidence of live campus-account
-validation. The public SDK dependency is pinned in THYou, but App production
+validation. The public SDK dependency is pinned in Shuimuli, but App production
 requests still use the legacy bridge.
 
 ## Recommendation
@@ -10,7 +10,7 @@ requests still use the legacy bridge.
 Keep one Rust `Client` as the only owner of authentication, service sessions,
 HTTP transport, Cookie state, parsing, validation, read caches, opaque
 references, retry classification, and backend errors. Make the Flutter API a
-small, typed view of that same `Client`, organized by domain. Make THYou own
+small, typed view of that same `Client`, organized by domain. Make Shuimuli own
 only UI state and layout, navigation, display preferences, and high-level
 composition such as an overview screen.
 
@@ -31,7 +31,7 @@ the legacy gateway after the last feature migrates.
   declarations are `part` files of a single large `tsinghua_kit.dart`
   library. This makes domain ownership hard to see and makes the umbrella
   import look like the only supported entrypoint.
-- THYou still has the old `CampusRuntimeGateway` surface: the migration matrix
+- Shuimuli still has the old `CampusRuntimeGateway` surface: the migration matrix
   inventories 72 async gateway methods. The current production provider
   creates the old `CampusRuntime`; a consumer smoke file proves that the new
   package imports compile, but it does not prove production calls use it.
@@ -76,7 +76,7 @@ third Auth domain:
 
 ```mermaid
 flowchart TD
-  App[THYou UI and feature repositories]
+  App[Shuimuli UI and feature repositories]
   Kit[One TsinghuaKitClient]
   Rust[One Rust Client and Runtime]
   Identity[Identity Auth slot]
@@ -134,7 +134,7 @@ final tasks = result.data.tasks;
 The stable error surface should preserve service, code, optional retry delay,
 and diagnostic ID, without raw response bodies, URLs, or secrets. Do not keep
 parallel legacy/result variants for the same read: converge them on the typed
-`ReadResult<T>` and keep display-specific conversion in THYou.
+`ReadResult<T>` and keep display-specific conversion in Shuimuli.
 
 Any selector whose validity depends on a prior read must remain opaque and
 Client-bound: service-hall phase references, Learn course/homework/file
@@ -149,10 +149,10 @@ reference from an array index, free-form URL, ID, or response text.
 | --- | --- | --- |
 | Identity and SelfService live sessions | One Rust Client; memory-only by default | Logout/expiry is domain-scoped. Auth passwords are not session snapshots. |
 | Identity cookie/session snapshot | Rust Identity session policy; disabled by default | Restored state starts unverified and requires an explicit read-only validation. The current shared Cookie jar can contain cookies already present at the Identity checkpoint; document that it is not a per-domain cookie partition. |
-| Saved Identity and SelfService passwords | Distinct Auth credential namespaces; disabled by default | Save only after successful Auth, only after explicit opt-in, and never interchange records for same-named accounts. The SDK work tree now supports `HostSecureStorage`, with separate Identity and SelfService keys held in Flutter Secure Storage and encrypted files in the app-private directory; the legacy encrypted-directory option still stores its key beside ciphertext. THYou must update to a published SDK commit and explicitly offer the remember option before enabling this policy. Saved SelfService login still requires a user-entered captcha. |
+| Saved Identity and SelfService passwords | Distinct Auth credential namespaces; disabled by default | Save only after successful Auth, only after explicit opt-in, and never interchange records for same-named accounts. The SDK work tree now supports `HostSecureStorage`, with separate Identity and SelfService keys held in Flutter Secure Storage and encrypted files in the app-private directory; the legacy encrypted-directory option still stores its key beside ciphertext. Shuimuli must update to a published SDK commit and explicitly offer the remember option before enabling this policy. Saved SelfService login still requires a user-entered captcha. |
 | TUNet Portal and Tsinghua Secure/EAP profile values | Rust network-profile store; memory-only by default | Persist only after the user explicitly chooses to save. Use a separate OS secure-store key and namespace from both Auth domains. EAP profile edits do not connect/disconnect Wi-Fi. |
 | Business response cache | Rust Client cache; private temporary/memory-backed by default | If persisted, keep it separate from Auth snapshots and network profiles. Every result retains source, freshness, and coverage. |
-| UI preferences, labels, routes, service-card order | THYou | May use app preferences; must not contain credentials or service proof. |
+| UI preferences, labels, routes, service-card order | Shuimuli | May use app preferences; must not contain credentials or service proof. |
 
 `TsinghuaKitClient` is created once in the application-scoped provider and
 disposed once at provider teardown. Domain facades are views over this Client,
@@ -163,7 +163,7 @@ one-shot mutable operations remain serialized; independent reads may use the
 bounded dispatcher. No screen should create its own Client to get around
 queueing or session ownership.
 
-## THYou migration sequence
+## Shuimuli migration sequence
 
 ### 0. Freeze the call inventory and public contract
 
@@ -191,7 +191,7 @@ pre-session calls; each actual read should perform its normal lazy handoff.
 Keep `CampusAuthState` a presentation model, but make it derive from the two
 SDK `AccountStatus` values. Do not compress SelfService into
 `CampusAuthPhase` or treat TUNet/EAP profile state as signed-in status.
-Clarify whether THYou retains automatic password recovery. The SDK's saved
+Clarify whether Shuimuli retains automatic password recovery. The SDK's saved
 credential API and explicit revalidation are not permission for Flutter to
 read a password or silently replay a login. Until a backend-owned safe recovery
 flow exists, use explicit session revalidation and ask the user to sign in
@@ -205,7 +205,7 @@ login, captcha retry, or one-shot request replay is introduced.
 
 Move THOS pending, task views, service directory, returned items, and phase
 details to `client.serviceHall`. Move Registrar, INFO news, and news detail to
-their domain repositories next. Keep UI-specific service cards in THYou.
+their domain repositories next. Keep UI-specific service cards in Shuimuli.
 Compose the Overview by scheduling these typed reads on the same Client;
 retain per-section errors and provenance instead of turning a failed read into
 an empty list. Delete `establishServiceSession` calls because handoff belongs
@@ -249,12 +249,12 @@ delete profiles or disconnect the OS-managed network.
 
 Once every row in the migration matrix is done, delete the production
 `FrbCampusRuntimeGateway`, old Rust `CampusRuntime` API, duplicate DTOs, and
-THYou's generated bridge output. Keep generated FRB code inside TsinghuaKit's
+Shuimuli's generated bridge output. Keep generated FRB code inside TsinghuaKit's
 Flutter plugin only. Keep small fake repository interfaces in tests where
 they help, but make them model public typed results rather than reintroducing
 the old all-in-one gateway contract.
 
-**Exit:** `lib/` has no production imports of the old `thyou/src/rust/api/*`
+**Exit:** `lib/` has no production imports of the old `shuimuli/src/rust/api/*`
 bridge; exactly one provider creates the SDK Client; there is no legacy
 Runtime fallback or duplicate background request path.
 
@@ -267,20 +267,20 @@ Runtime fallback or duplicate background request path.
    only documented package entrypoints. Keep the smoke test construction-only
    and add targeted fake-bridge tests for Auth-domain separation, opaque
    reference invalidation, and dispose behavior.
-3. **THYou App:** run focused controller/repository tests per migrated domain;
+3. **Shuimuli App:** run focused controller/repository tests per migrated domain;
    analyze the App and build macOS Debug after switching its production
    provider. Add a static guard that rejects production imports of the old
    bridge after removal.
 4. **Backend verification:** backend regression, live read-only acceptance,
    and their sanitized records are owned by TsinghuaKit. Follow its
    [current backend-check guide](../../TsinghuaKit/docs/backend-check.md);
-   THYou must not invoke a retired local backend checker or treat historical
+   Shuimuli must not invoke a retired local backend checker or treat historical
    reports as current service evidence.
-5. **THYou App integration:** run focused Flutter/controller/repository tests,
+5. **Shuimuli App integration:** run focused Flutter/controller/repository tests,
    analyze the App, and build macOS Debug after switching its production
    provider. Any App-run verification is evidence about App integration only,
    not a substitute for TsinghuaKit backend acceptance.
-6. **Release:** pin THYou to an exact public SDK commit, run dependency
+6. **Release:** pin Shuimuli to an exact public SDK commit, run dependency
    resolution and platform builds, merge that reviewed commit to the branch
    that triggers GitHub Pages, then verify the published Rustdoc URL. A
    feature-branch push alone does not prove Pages deployment.

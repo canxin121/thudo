@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thyou/app.dart';
+import 'package:shuimuli/app.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: ThyouApp()));
+  runApp(const ProviderScope(child: ShuimuliApp()));
 }

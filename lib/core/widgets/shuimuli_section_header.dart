@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../design_system/thyou_spacing.dart';
+import '../design_system/shuimuli_spacing.dart';
 
-class ThyouSectionHeader extends StatelessWidget {
-  const ThyouSectionHeader({
+class ShuimuliSectionHeader extends StatelessWidget {
+  const ShuimuliSectionHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.trailing,
-    this.padding = const EdgeInsets.symmetric(vertical: ThyouSpacing.sm),
+    this.padding = const EdgeInsets.symmetric(vertical: ShuimuliSpacing.sm),
   });
 
   final String title;
@@ -24,7 +24,7 @@ class ThyouSectionHeader extends StatelessWidget {
       children: <Widget>[
         Text(title, style: textTheme.titleLarge),
         if (subtitle != null) ...[
-          const SizedBox(height: ThyouSpacing.xs),
+          const SizedBox(height: ShuimuliSpacing.xs),
           Text(
             subtitle!,
             style: textTheme.bodyMedium?.copyWith(
@@ -43,7 +43,7 @@ class ThyouSectionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Expanded(child: titleBlock),
-                const SizedBox(width: ThyouSpacing.md),
+                const SizedBox(width: ShuimuliSpacing.md),
                 trailing!,
               ],
             ),

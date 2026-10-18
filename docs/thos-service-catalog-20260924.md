@@ -1,6 +1,6 @@
 # 网上服务大厅服务目录：首批功能扩充（2026-09-24）
 
-THYou 原来只有网上服务大厅「待我处理」，没有 THU Info 的全服务目录。本轮按 `../thu_reference/thu-info-app/packages/thu-info-lib/src/lib/thos-services.ts` 的 `getThosServices` 和对应页面独立实现只读目录：Rust 从固定 THOS 映射向 `/fp/fp/formHome/AllSvsByConditionpage` 提交参考筛选字段，每页 100 条、最多 100 页；完整读取后返回服务编号、名称、部门、类别及是否处于开放时段。服务器导航 URL、Cookie、ticket 和 CSRF 不进 Flutter DTO 或日志。
+Shuimuli 原来只有网上服务大厅「待我处理」，没有 THU Info 的全服务目录。本轮按 `../thu_reference/thu-info-app/packages/thu-info-lib/src/lib/thos-services.ts` 的 `getThosServices` 和对应页面独立实现只读目录：Rust 从固定 THOS 映射向 `/fp/fp/formHome/AllSvsByConditionpage` 提交参考筛选字段，每页 100 条、最多 100 页；完整读取后返回服务编号、名称、部门、类别及是否处于开放时段。服务器导航 URL、Cookie、ticket 和 CSRF 不进 Flutter DTO 或日志。
 
 目录继续绑定同一 Rust Runtime 的 Identity、INFO、账号和 Cookie jar；读取前以 `allNum` 做 THOS 业务证明。只有明确的目标会话失效才允许一次固定 selector 续接，读取 POST 不跟随重定向，也不重发到 Location。列表必须有 `list`、非负 `total` 和正确页号；缺少服务编号/名称、同编号冲突、分页数量变化或读不完都不能当成完整空目录。完整结果可在同账号内存中复用 60 秒，强制刷新跳过缓存，退出进程后不可恢复。
 

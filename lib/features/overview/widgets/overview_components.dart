@@ -1,48 +1,48 @@
 import 'package:flutter/material.dart';
 
-import 'package:thyou/core/widgets/thyou_surface.dart' as core_surface;
+import 'package:shuimuli/core/widgets/shuimuli_surface.dart' as core_surface;
 
 import '../overview_theme.dart';
 
-enum ThyouSurfaceTone { canvas, subtle, raised }
+enum ShuimuliSurfaceTone { canvas, subtle, raised }
 
-class ThyouSurface extends StatelessWidget {
-  const ThyouSurface({
+class ShuimuliSurface extends StatelessWidget {
+  const ShuimuliSurface({
     super.key,
     required this.child,
     this.padding = EdgeInsets.zero,
-    this.tone = ThyouSurfaceTone.raised,
+    this.tone = ShuimuliSurfaceTone.raised,
     this.borderColor,
-    this.radius = ThyouMetrics.cardRadius,
+    this.radius = ShuimuliMetrics.cardRadius,
     this.onTap,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final ThyouSurfaceTone tone;
+  final ShuimuliSurfaceTone tone;
   final Color? borderColor;
   final double radius;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return core_surface.ThyouSurface(
+    return core_surface.ShuimuliSurface(
       tone: switch (tone) {
-        ThyouSurfaceTone.canvas => core_surface.ThyouSurfaceTone.canvas,
-        ThyouSurfaceTone.subtle => core_surface.ThyouSurfaceTone.subtle,
-        ThyouSurfaceTone.raised => core_surface.ThyouSurfaceTone.raised,
+        ShuimuliSurfaceTone.canvas => core_surface.ShuimuliSurfaceTone.canvas,
+        ShuimuliSurfaceTone.subtle => core_surface.ShuimuliSurfaceTone.subtle,
+        ShuimuliSurfaceTone.raised => core_surface.ShuimuliSurfaceTone.raised,
       },
       padding: padding,
       borderRadius: BorderRadius.circular(radius),
-      border: BorderSide(color: borderColor ?? ThyouColors.of(context).border),
+      border: BorderSide(color: borderColor ?? ShuimuliColors.of(context).border),
       onTap: onTap,
       child: child,
     );
   }
 }
 
-class ThyouSectionHeader extends StatelessWidget {
-  const ThyouSectionHeader({
+class ShuimuliSectionHeader extends StatelessWidget {
+  const ShuimuliSectionHeader({
     super.key,
     required this.title,
     this.actionLabel,
@@ -92,8 +92,8 @@ class ThyouSectionHeader extends StatelessWidget {
   }
 }
 
-class ThyouStatusPill extends StatelessWidget {
-  const ThyouStatusPill({
+class ShuimuliStatusPill extends StatelessWidget {
+  const ShuimuliStatusPill({
     super.key,
     required this.label,
     required this.backgroundColor,

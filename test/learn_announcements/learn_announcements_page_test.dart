@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/learn_announcements/learn_announcements_page.dart';
-import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/learn_announcements/learn_announcements_page.dart';
+import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
 
 class _FakeLearnGateway implements LearnAnnouncementsRuntimeGateway {
   _FakeLearnGateway({

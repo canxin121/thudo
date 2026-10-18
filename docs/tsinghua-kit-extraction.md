@@ -1,8 +1,8 @@
-# TsinghuaKit 与 THYou 当前集成方式
+# TsinghuaKit 与 Shuimuli 当前集成方式
 
 ## 源码与会话
 
-Rust 协议实现、SDK 和 backend check 位于同级独立仓库 `../TsinghuaKit`。THYou 的 `pubspec.yaml` 当前使用 `path: ../TsinghuaKit`，不再解析到旧 Git revision 的 pub cache。必须将两个仓库放在同一个父目录下。
+Rust 协议实现、SDK 和 backend check 位于同级独立仓库 `../TsinghuaKit`。Shuimuli 的 `pubspec.yaml` 当前使用 `path: ../TsinghuaKit`，不再解析到旧 Git revision 的 pub cache。必须将两个仓库放在同一个父目录下。
 
 此前，SDK 依赖固定在 `d8db976`，校园页面的旧桥更停留在 `46b4461`。因此本地 backend check 的后端修复无法进入 App；只重新构建旧桥不能修复这个差异。
 
@@ -13,16 +13,16 @@ Rust 协议实现、SDK 和 backend check 位于同级独立仓库 `../TsinghuaK
 ## 两套 FFI 表
 
 - SDK `Client` 桥：SDK 自己的生成配置与 `lib/src/rust`，由 SDK 的 Cargokit plugin 构建。
-- App `CampusRuntime` 桥：THYou 的 `flutter_rust_bridge.yaml`，Dart 输出 `lib/src/rust`；Rust 输出在 SDK 的 `tsinghua-kit-app-bridge/src/frb_generated.rs`。
+- App `CampusRuntime` 桥：Shuimuli 的 `flutter_rust_bridge.yaml`，Dart 输出 `lib/src/rust`；Rust 输出在 SDK 的 `tsinghua-kit-app-bridge/src/frb_generated.rs`。
 
-两者的原生符号表和内容 hash 不同。macOS 上，`lib/data/campus_native_bridge.dart` 从当前 App bundle 显式加载 `Contents/Frameworks/libthyou_campus_runtime.dylib`，不能误加载 SDK framework。库路径不依赖启动工作目录。
+两者的原生符号表和内容 hash 不同。macOS 上，`lib/data/campus_native_bridge.dart` 从当前 App bundle 显式加载 `Contents/Frameworks/libshuimuli_campus_runtime.dylib`，不能误加载 SDK framework。库路径不依赖启动工作目录。
 
 ## 生成与打包
 
 生成器和 runtime 均使用 `flutter_rust_bridge` 2.13.0。生成文件不能手改。
 
 ```sh
-# 在 THYou 根目录：生成 App 页面桥接
+# 在 Shuimuli 根目录：生成 App 页面桥接
 flutter pub get
 flutter_rust_bridge_codegen generate
 flutter build macos --debug --no-pub
@@ -62,7 +62,7 @@ App 先渲染界面，再连接校园组件。连接失败在登录页内提供�
 
 App 原生打包检查只验证 FFI 初始化和无状态调用，不是线上业务验证。App 集成读取必须复用运行中 App 的同一个 Runtime；backend check 的通过记录也不能作为 App 页面已通过的证据。
 
-Rust 后端验收遵循 TsinghuaKit 的 `docs/backend-check.md`。THYou 不保留第二份后端 checker。历史文档中旧源码路径和版本代表当时的记录。
+Rust 后端验收遵循 TsinghuaKit 的 `docs/backend-check.md`。Shuimuli 不保留第二份后端 checker。历史文档中旧源码路径和版本代表当时的记录。
 
 ## 2026-10-03 App 修复验证记录
 

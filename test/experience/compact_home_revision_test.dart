@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/experience_preferences.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/overview/overview_page.dart';
-import 'package:thyou/features/overview/widgets/overview_cards.dart';
-import 'package:thyou/features/overview/widgets/service_glance_preview.dart';
-import 'package:thyou/features/services/service_models.dart';
-import 'package:thyou/features/services/widgets/service_card.dart';
-import 'package:thyou/features/thos/thos_pending.dart';
-import 'package:thyou/state/thos_controller.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/experience_preferences.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/overview/overview_page.dart';
+import 'package:shuimuli/features/overview/widgets/overview_cards.dart';
+import 'package:shuimuli/features/overview/widgets/service_glance_preview.dart';
+import 'package:shuimuli/features/services/service_models.dart';
+import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:shuimuli/features/thos/thos_pending.dart';
+import 'package:shuimuli/state/thos_controller.dart';
 
 import '../support/inspection_rendering.dart';
 
@@ -91,7 +91,7 @@ void main() {
       for (final dark in [false, true]) {
         for (final scale in [1.0, 1.8]) {
           await tester.binding.setSurfaceSize(Size(width, 1000));
-          final theme = dark ? ThyouTheme.dark() : ThyouTheme.light();
+          final theme = dark ? ShuimuliTheme.dark() : ShuimuliTheme.light();
           await tester.pumpWidget(
             ProviderScope(
               overrides: [thosPendingProvider.overrideWith(_EmptyTodos.new)],
@@ -151,7 +151,7 @@ void main() {
     }
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThyouTheme.light(),
+        theme: ShuimuliTheme.light(),
         home: const Scaffold(
           body: SizedBox(
             width: 145,
@@ -181,7 +181,7 @@ void main() {
         for (final dark in [false, true]) {
           for (final scale in [1.0, 1.8]) {
             await tester.binding.setSurfaceSize(Size(width, 1000));
-            final theme = dark ? ThyouTheme.dark() : ThyouTheme.light();
+            final theme = dark ? ShuimuliTheme.dark() : ShuimuliTheme.light();
             await tester.pumpWidget(
               ProviderScope(
                 overrides: [thosPendingProvider.overrideWith(_Todos.new)],

@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/runtime_lifecycle.dart';
-import 'package:thyou/features/services/widgets/service_action_views.dart';
-import 'package:thyou/features/services/widgets/service_feature_frame.dart';
-import 'package:thyou/state/service_action_state.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/runtime_lifecycle.dart';
+import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
+import 'package:shuimuli/state/service_action_state.dart';
 
 /// Presents only the JPEG returned by Rust's fixed-origin school-calendar
 /// reader. Year, semester and language are user choices, never network URLs.

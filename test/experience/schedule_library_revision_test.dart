@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/experience_preferences.dart';
-import 'package:thyou/features/schedule/semester_schedule_page.dart';
-import 'package:thyou/features/services/library_seat_browser.dart';
-import 'package:thyou/features/services/service_models.dart';
-import 'package:thyou/features/services/widgets/service_card.dart';
-import 'package:thyou/features/services/widgets/service_feature_frame.dart';
-import 'package:thyou/features/overview/widgets/service_glance_preview.dart';
-import 'package:thyou/src/rust/api/campus.dart';
-import 'package:thyou/src/rust/library_read.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/experience_preferences.dart';
+import 'package:shuimuli/features/schedule/semester_schedule_page.dart';
+import 'package:shuimuli/features/services/library_seat_browser.dart';
+import 'package:shuimuli/features/services/service_models.dart';
+import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
+import 'package:shuimuli/features/overview/widgets/service_glance_preview.dart';
+import 'package:shuimuli/src/rust/api/campus.dart';
+import 'package:shuimuli/src/rust/library_read.dart';
 
 const event = CampusScheduleDto(
   id: 'fixture-event',

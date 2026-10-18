@@ -1,6 +1,6 @@
 # 网络学堂课程作业只读列表与详情（2026-09-24）
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 对照本地 `../thu_reference/thu-learn-lib/src/urls.ts` 和 `src/index.ts`：学生作业列表分别来自待提交、已提交、已批改三个固定 POST；详情页面是固定 `/f/wlxt/kczy/zy/student/viewCj` GET，作业说明是固定 `/b/wlxt/kczy/zy/student/detail` POST。参考库的提交、修改、下载、预览等请求不属于此次只读读取。
 

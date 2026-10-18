@@ -1,8 +1,8 @@
 # 验证码次数、会话复用和可信设备审计
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-项目：`/Volumes/Rc20/Projects/thyou`。
+项目：`/Volumes/Rc20/Projects/shuimuli`。
 
 ## 结论和交付范围
 
@@ -86,7 +86,7 @@ Oracle 代码和结果在 `.local/session-reuse-audit-20260918/reference-reuse-o
 
 本轮尝试添加稳定、私有的终端 metadata 路径时，代码写入被工具安全检查拦截。该改动没有落地，也没有改用 shell 或其他路径绕过。未读取或迁移旧指纹，未新建实际可信设备身份，未给终端暴露新的设备信任选项。
 
-临时加入的终端授权钩子已撤回，`rust/src/api/cli_validation.rs` 与 `rust/src/bin/thyou_check.rs` 都和本轮修改前逐字节一致。重新编译的终端会使用本轮修正后的共享 runtime，但跨进程会话、指纹和可信设备策略仍是原来的状态。
+临时加入的终端授权钩子已撤回，`rust/src/api/cli_validation.rs` 与 `rust/src/bin/shuimuli_check.rs` 都和本轮修改前逐字节一致。重新编译的终端会使用本轮修正后的共享 runtime，但跨进程会话、指纹和可信设备策略仍是原来的状态。
 
 因此仍有两个不同问题：同一轮内不必要的认证已得到修复；跨次测试的设备识别/免验证体验尚未完成。不会把后一项混在“全部修好”里。
 
@@ -116,10 +116,10 @@ mfa_required          目标实际要求二次认证
 
 修改限于共享 runtime、Identity 会话处理和安全日志词表，以及新增测试。未修改依赖、生成桥接、Flutter/Dart 或参考仓库源码。原生 App 构建与安装的最终状态记录在本轮审计目录的 `native-build-result.json`、`native-integration.json` 和 `verification-summary.json`。
 
-原生构建已完成、退出码为 0，修复框架已安装到 `build/macos/Build/Products/Debug/thyou.app`。原有 3,713 个非 Rust 导出保留，FRB 哈希 `-189388060` 一致，完整 App 的 deep/strict 签名检查通过；Flutter kernel、Dart 动态库和 Flutter 引擎摘要不变。旧框架和签名资源有回滚备份，没有启动 App。上述安装不包含被拦截的终端稳定设备标识功能。
+原生构建已完成、退出码为 0，修复框架已安装到 `build/macos/Build/Products/Debug/shuimuli.app`。原有 3,713 个非 Rust 导出保留，FRB 哈希 `-189388060` 一致，完整 App 的 deep/strict 签名检查通过；Flutter kernel、Dart 动态库和 Flutter 引擎摘要不变。旧框架和签名资源有回滚备份，没有启动 App。上述安装不包含被拦截的终端稳定设备标识功能。
 
 没有发起新的真实登录、验证码发送、可信设备登记或校园业务请求，也没有启动 App。一个验证码是否足以完成实际目标集，需要结合新的真实路由和学校实际挑战，不能由本地测试承诺。
 
 ## 当前验收入口
 
-本文原有的 THYou 终端复验命令已退役，不再提供可执行步骤。此处记录的会话复用结论属于历史结果；当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+本文原有的 Shuimuli 终端复验命令已退役，不再提供可执行步骤。此处记录的会话复用结论属于历史结果；当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'thyou_colors.dart';
+import 'shuimuli_colors.dart';
 
 @immutable
-final class ThyouThemeExtension extends ThemeExtension<ThyouThemeExtension> {
-  const ThyouThemeExtension({
+final class ShuimuliThemeExtension extends ThemeExtension<ShuimuliThemeExtension> {
+  const ShuimuliThemeExtension({
     required this.canvas,
     required this.surfaceSubtle,
     required this.surfaceRaised,
@@ -20,8 +20,8 @@ final class ThyouThemeExtension extends ThemeExtension<ThyouThemeExtension> {
     required this.focusRing,
   });
 
-  factory ThyouThemeExtension.fromColors(ThyouColors colors) {
-    return ThyouThemeExtension(
+  factory ShuimuliThemeExtension.fromColors(ShuimuliColors colors) {
+    return ShuimuliThemeExtension(
       canvas: colors.canvas,
       surfaceSubtle: colors.surfaceSubtle,
       surfaceRaised: colors.surfaceRaised,
@@ -52,18 +52,18 @@ final class ThyouThemeExtension extends ThemeExtension<ThyouThemeExtension> {
   final Color onInfo;
   final Color focusRing;
 
-  static ThyouThemeExtension of(BuildContext context) {
+  static ShuimuliThemeExtension of(BuildContext context) {
     final theme = Theme.of(context);
-    return theme.extension<ThyouThemeExtension>() ??
-        ThyouThemeExtension.fromColors(
+    return theme.extension<ShuimuliThemeExtension>() ??
+        ShuimuliThemeExtension.fromColors(
           theme.brightness == Brightness.dark
-              ? ThyouColors.dark
-              : ThyouColors.light,
+              ? ShuimuliColors.dark
+              : ShuimuliColors.light,
         );
   }
 
   @override
-  ThyouThemeExtension copyWith({
+  ShuimuliThemeExtension copyWith({
     Color? canvas,
     Color? surfaceSubtle,
     Color? surfaceRaised,
@@ -78,7 +78,7 @@ final class ThyouThemeExtension extends ThemeExtension<ThyouThemeExtension> {
     Color? onInfo,
     Color? focusRing,
   }) {
-    return ThyouThemeExtension(
+    return ShuimuliThemeExtension(
       canvas: canvas ?? this.canvas,
       surfaceSubtle: surfaceSubtle ?? this.surfaceSubtle,
       surfaceRaised: surfaceRaised ?? this.surfaceRaised,
@@ -96,11 +96,11 @@ final class ThyouThemeExtension extends ThemeExtension<ThyouThemeExtension> {
   }
 
   @override
-  ThyouThemeExtension lerp(covariant ThyouThemeExtension? other, double t) {
+  ShuimuliThemeExtension lerp(covariant ShuimuliThemeExtension? other, double t) {
     if (other == null) {
       return this;
     }
-    return ThyouThemeExtension(
+    return ShuimuliThemeExtension(
       canvas: Color.lerp(canvas, other.canvas, t)!,
       surfaceSubtle: Color.lerp(surfaceSubtle, other.surfaceSubtle, t)!,
       surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t)!,

@@ -8,7 +8,7 @@
 
 参考项目的关键行为是：已有会话先用于业务读取，必要时建立目标服务会话；父级认证无效时验证账号并使用已保存凭据恢复登录；多个调用共享进行中的登录。不能把这些行为等价成“把 Cookie 的本地过期日期延长”，也不能把参考实现中宽泛的 catch/retry 直接复制到可能消费一次性票据的路径。
 
-THYou 继续保留自己的 Rust 私有凭证库、严格账号/设备/学段绑定、跨进程撤销与统一请求限流。没有把密码读到 Flutter，也没有读取用户的实际凭证文件。
+Shuimuli 继续保留自己的 Rust 私有凭证库、严格账号/设备/学段绑定、跨进程撤销与统一请求限流。没有把密码读到 Flutter，也没有读取用户的实际凭证文件。
 
 本轮读取的运行资料只有应用已有的脱敏 `backend-session-resume.json` 和日志中的固定事件/状态分类。最近记录中有恢复后的登录成功、门户/服务成功与校园卡证明成功，也有独立的图书馆 `library_segment_day` 业务校验失败。因此不能根据页面连接失败就认定所有已保存凭据都失效，更不能把业务解析失败当作再次提交密码的理由。
 
@@ -54,4 +54,4 @@ THYou 继续保留自己的 Rust 私有凭证库、严格账号/设备/学段绑
 
 体验回归运行器还优化为只编译含有新增/失败用例的测试文件，继续保留逐用例名称过滤与通过项保护，避免为了跳过历史用例却重新加载所有大型 Widget 测试。
 
-最终 macOS Debug 构建已成功（退出码 0）：`CARGO_NET_OFFLINE=true COCOAPODS_DISABLE_STATS=true flutter build macos --debug --no-pub`。最终构建前后核对生产源码指纹一致。应用产物为 `build/macos/Build/Products/Debug/thyou.app`，本轮没有强制重启当前 App 或发起真实账号登录。
+最终 macOS Debug 构建已成功（退出码 0）：`CARGO_NET_OFFLINE=true COCOAPODS_DISABLE_STATS=true flutter build macos --debug --no-pub`。最终构建前后核对生产源码指纹一致。应用产物为 `build/macos/Build/Products/Debug/shuimuli.app`，本轮没有强制重启当前 App 或发起真实账号登录。

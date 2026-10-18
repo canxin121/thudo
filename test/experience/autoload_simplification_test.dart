@@ -3,22 +3,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/experience_preferences.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/overview/overview_page.dart';
-import 'package:thyou/features/overview/widgets/service_glance_preview.dart';
-import 'package:thyou/features/services/service_models.dart';
-import 'package:thyou/features/services/service_workspace_page.dart';
-import 'package:thyou/features/services/widgets/service_action_views.dart';
-import 'package:thyou/features/services/widgets/service_card.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/experience_preferences.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/overview/overview_page.dart';
+import 'package:shuimuli/features/overview/widgets/service_glance_preview.dart';
+import 'package:shuimuli/features/services/service_models.dart';
+import 'package:shuimuli/features/services/service_workspace_page.dart';
+import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 import '../functional_pages/functional_pages_test.dart' as fixtures;
 
 Widget host(Widget child) => MaterialApp(
-  theme: ThyouTheme.light(),
+  theme: ShuimuliTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,
@@ -240,7 +240,7 @@ void main() {
       await tester.pump();
       expect(reads, 1);
       expect(find.byType(ServiceGlancePreview), findsOneWidget);
-      expect(find.byType(ThyouActivityIndicator), findsOneWidget);
+      expect(find.byType(ShuimuliActivityIndicator), findsOneWidget);
       pending.complete(
         const ServiceGlanceData(
           headline: '5 门课程',
@@ -267,7 +267,7 @@ void main() {
           overrides: [
             campusRuntimeProvider.overrideWith((ref) async => gateway),
           ],
-          child: const ThyouApp(),
+          child: const ShuimuliApp(),
         ),
       );
       await tester.pumpAndSettle();

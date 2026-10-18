@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/features/schedule/schedule_layout.dart';
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/features/schedule/schedule_layout.dart';
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
 
 void main() {
   test('builds the fourteen period rows with visible breaks', () {

@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-import '../design_system/thyou_breakpoints.dart';
+import '../design_system/shuimuli_breakpoints.dart';
 
-class ThyouResponsive extends StatelessWidget {
-  const ThyouResponsive({
+class ShuimuliResponsive extends StatelessWidget {
+  const ShuimuliResponsive({
     super.key,
     required this.compact,
     this.medium,
@@ -24,10 +24,10 @@ class ThyouResponsive extends StatelessWidget {
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final builder = switch (ThyouBreakpoints.fromWidth(width)) {
-          ThyouWindowSize.compact => compact,
-          ThyouWindowSize.medium => medium ?? compact,
-          ThyouWindowSize.expanded => expanded ?? medium ?? compact,
+        final builder = switch (ShuimuliBreakpoints.fromWidth(width)) {
+          ShuimuliWindowSize.compact => compact,
+          ShuimuliWindowSize.medium => medium ?? compact,
+          ShuimuliWindowSize.expanded => expanded ?? medium ?? compact,
         };
         return builder(context);
       },
@@ -35,11 +35,11 @@ class ThyouResponsive extends StatelessWidget {
   }
 }
 
-class ThyouContent extends StatelessWidget {
-  const ThyouContent({
+class ShuimuliContent extends StatelessWidget {
+  const ShuimuliContent({
     super.key,
     required this.child,
-    this.maxWidth = ThyouBreakpoints.maxContentWidth,
+    this.maxWidth = ShuimuliBreakpoints.maxContentWidth,
     this.padding,
     this.alignment = Alignment.topCenter,
   });
@@ -57,7 +57,7 @@ class ThyouContent extends StatelessWidget {
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
         return Padding(
-          padding: padding ?? ThyouBreakpoints.pagePadding(width),
+          padding: padding ?? ShuimuliBreakpoints.pagePadding(width),
           child: Align(
             alignment: alignment,
             child: ConstrainedBox(
@@ -75,8 +75,8 @@ class ThyouContent extends StatelessWidget {
 /// Keep children under one parent when the column count changes so an already
 /// loaded card retains its state. Round down widths to avoid a floating-point
 /// overflow pushing the last card of a row onto a separate line.
-class ThyouCardGrid extends StatelessWidget {
-  const ThyouCardGrid({
+class ShuimuliCardGrid extends StatelessWidget {
+  const ShuimuliCardGrid({
     super.key,
     required this.children,
     this.minCardWidth = 240,

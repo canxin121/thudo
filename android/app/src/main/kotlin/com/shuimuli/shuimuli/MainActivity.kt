@@ -1,4 +1,4 @@
-package com.thyou.thyou
+package com.shuimuli.shuimuli
 
 import io.flutter.embedding.android.FlutterActivity
 

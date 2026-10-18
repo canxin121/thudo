@@ -1,8 +1,8 @@
 # 网络学堂课程资料下载（2026-09-24）
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-对照 `../thu_reference/thu-learn-lib/src/urls.ts` 的 `LEARN_FILE_DOWNLOAD` 和参考 CLI 的 CSRF 参数，THYou 现在可从课程资料列表选择保存位置下载单份资料。Flutter 只负责调用系统保存面板、显示等待与明确错误；原始文件 ID、固定学生/教师路径、CSRF、Cookie、账号及课程绑定均保留在 Rust。下载复用当前已证明的 Learn 会话与统一 `CampusHttpTransport`，不建立第二个登录 Runtime，也不直接调用 reqwest `send` / `execute`。
+对照 `../thu_reference/thu-learn-lib/src/urls.ts` 的 `LEARN_FILE_DOWNLOAD` 和参考 CLI 的 CSRF 参数，Shuimuli 现在可从课程资料列表选择保存位置下载单份资料。Flutter 只负责调用系统保存面板、显示等待与明确错误；原始文件 ID、固定学生/教师路径、CSRF、Cookie、账号及课程绑定均保留在 Rust。下载复用当前已证明的 Learn 会话与统一 `CampusHttpTransport`，不建立第二个登录 Runtime，也不直接调用 reqwest `send` / `execute`。
 
 Rust 在每次下载前重新读取当前账号的真实课程资料列表，以课程绑定的不透明选择器找回原始文件 ID；课程、账号、共享 Cookie jar 与 Learn CSRF 任一证据不符即停止。响应必须来自原始固定地址，拒绝重定向、登录 HTML、JSON 包装与无内容结果；正文采用流式上限 512 MB。保存时先在用户所选目录创建私有临时文件，全部读取并确认后才以不覆盖既有文件的硬链接提交；失败清理临时文件。macOS Debug 与 Release 沙盒均加入用户选定文件读写权限。CLI 的 `learn_file_download` 使用相同的下载读取链，但将正文送入空接收器，不在本机保存校园文件。
 

@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/core.dart' hide ThyouSectionHeader;
+import '../../core/core.dart' hide ShuimuliSectionHeader;
 import '../../data/campus_clock.dart';
 import '../../data/campus_runtime.dart';
 import '../../state/thos_controller.dart';
 import '../../state/service_action_state.dart';
 import '../../state/campus_auth_controller.dart';
-import '../overview/widgets/overview_components.dart' show ThyouSectionHeader;
+import '../overview/widgets/overview_components.dart' show ShuimuliSectionHeader;
 import '../overview/widgets/overview_states.dart' show OverviewInlineEmptyState;
 import 'thos_services.dart';
 import 'thos_task_lists.dart';
@@ -19,12 +19,12 @@ class ThosTodoCard extends ConsumerWidget {
   final VoidCallback? onLogin;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ThyouSurface(
+  Widget build(BuildContext context, WidgetRef ref) => ShuimuliSurface(
     padding: const EdgeInsets.all(12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ThyouSectionHeader(
+        ShuimuliSectionHeader(
           title: '待我处理',
           actionLabel: '全部',
           onAction: onViewAll,

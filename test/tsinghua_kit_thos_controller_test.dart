@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/tsinghua_kit_failure.dart';
-import 'package:thyou/data/tsinghua_kit_read.dart';
-import 'package:thyou/data/tsinghua_kit_service_hall_read.dart';
-import 'package:thyou/state/tsinghua_kit_thos_controller.dart';
+import 'package:shuimuli/data/tsinghua_kit_failure.dart';
+import 'package:shuimuli/data/tsinghua_kit_read.dart';
+import 'package:shuimuli/data/tsinghua_kit_service_hall_read.dart';
+import 'package:shuimuli/state/tsinghua_kit_thos_controller.dart';
 import 'package:tsinghua_kit/read.dart' as provenance;
 import 'package:tsinghua_kit/service_hall.dart' as sdk;
 // See data/tsinghua_kit_service_hall_read.dart: the curated entrypoint does

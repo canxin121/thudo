@@ -8,8 +8,8 @@ import '../overview/overview_data.dart';
 import '../overview/overview_page.dart';
 import '../services/service_models.dart';
 
-class ThyouAppShell extends StatelessWidget {
-  const ThyouAppShell({
+class ShuimuliAppShell extends StatelessWidget {
+  const ShuimuliAppShell({
     super.key,
     required this.overview,
     required this.onRetry,

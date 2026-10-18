@@ -2,14 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/campus_clock.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/registrar_repository.dart';
-import 'package:thyou/data/semester_schedule_repository.dart';
-import 'package:thyou/features/schedule/schedule_layout.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/campus_clock.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/registrar_repository.dart';
+import 'package:shuimuli/data/semester_schedule_repository.dart';
+import 'package:shuimuli/features/schedule/schedule_layout.dart';
 import 'schedule_editor.dart';
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
 import '../services/widgets/service_feature_frame.dart';
 
 const _weekdays = <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -175,13 +175,13 @@ class _ScheduleLoading extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListView(
-      padding: ThyouSpacing.screen,
+      padding: ShuimuliSpacing.screen,
       children: [
         _Skeleton(width: 230, height: 28, color: scheme.surfaceContainerHigh),
         const SizedBox(height: 10),
         _Skeleton(width: 180, height: 18, color: scheme.surfaceContainerHigh),
         const SizedBox(height: 20),
-        ThyouSurface(
+        ShuimuliSurface(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
@@ -214,7 +214,7 @@ class _Skeleton extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(color: color, borderRadius: ThyouRadius.small),
+      decoration: BoxDecoration(color: color, borderRadius: ShuimuliRadius.small),
     );
   }
 }
@@ -241,8 +241,8 @@ class _ScheduleError extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Padding(
-          padding: ThyouSpacing.screen,
-          child: ThyouSurface(
+          padding: ShuimuliSpacing.screen,
+          child: ShuimuliSurface(
             padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -697,7 +697,7 @@ class _ScheduleBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: ThyouRadius.pillRadius,
+        borderRadius: ShuimuliRadius.pillRadius,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -744,7 +744,7 @@ class _ScheduleWeekPage extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow,
-                borderRadius: ThyouRadius.medium,
+                borderRadius: ShuimuliRadius.medium,
               ),
               child: Row(
                 children: [
@@ -864,14 +864,14 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
         final hasAllDay = allDayEvents.isNotEmpty;
 
         return ClipRRect(
-          borderRadius: ThyouRadius.large,
+          borderRadius: ShuimuliRadius.large,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
               border: Border.all(
                 color: Theme.of(context).colorScheme.outlineVariant,
               ),
-              borderRadius: ThyouRadius.large,
+              borderRadius: ShuimuliRadius.large,
             ),
             child: Column(
               children: [
@@ -1111,7 +1111,7 @@ class _DayHeader extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: isToday ? scheme.primary : Colors.transparent,
-              borderRadius: ThyouRadius.pillRadius,
+              borderRadius: ShuimuliRadius.pillRadius,
             ),
             child: Padding(
               padding: EdgeInsets.symmetric(
@@ -1432,7 +1432,7 @@ class _ScheduleGridBody extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: scheme.error,
-                          borderRadius: ThyouRadius.pillRadius,
+                          borderRadius: ShuimuliRadius.pillRadius,
                         ),
                         child: const SizedBox(height: 2),
                       ),
@@ -1593,7 +1593,7 @@ class _CourseBlock extends StatelessWidget {
       label: label,
       child: Material(
         color: color.withValues(alpha: compact ? 0.25 : 0.22),
-        borderRadius: ThyouRadius.small,
+        borderRadius: ShuimuliRadius.small,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -1637,7 +1637,7 @@ class _CourseBlock extends StatelessWidget {
               return Container(
                 decoration: BoxDecoration(
                   border: Border.all(color: color.withValues(alpha: 0.58)),
-                  borderRadius: ThyouRadius.small,
+                  borderRadius: ShuimuliRadius.small,
                 ),
                 child: Stack(
                   fit: StackFit.expand,
@@ -1896,7 +1896,7 @@ String _semesterLabel(String semester) {
 
 Color _eventColor(BuildContext context, campus_api.CampusScheduleDto event) {
   final scheme = Theme.of(context).colorScheme;
-  final tokens = ThyouThemeExtension.of(context);
+  final tokens = ShuimuliThemeExtension.of(context);
   return switch (event.kind.trim()) {
     'exam' => scheme.error,
     'deadline' => scheme.tertiary,

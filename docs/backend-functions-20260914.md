@@ -1,6 +1,6 @@
 # 后端功能继续修复：传输、会话复用与课表数据（2026-09-14）
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 ## 本轮起点
 
@@ -10,7 +10,7 @@
 
 ## 已离线复现的六个问题
 
-1. CookieStore 0.22.0 的 matches/get_request_values 迭代不会按 Cookie 路径长度排序。THYou 原样拼接可能把宽路径同名 Cookie 放在具体服务 Cookie 前面。合成 fixture 使用多层路径，复现实际无序结果。修复在原域名、路径、Secure、有效期匹配后按路径长度降序排列，不合并同名 Cookie，不修改 Cookie 的所属域，也不读取任何真实 Cookie。
+1. CookieStore 0.22.0 的 matches/get_request_values 迭代不会按 Cookie 路径长度排序。Shuimuli 原样拼接可能把宽路径同名 Cookie 放在具体服务 Cookie 前面。合成 fixture 使用多层路径，复现实际无序结果。修复在原域名、路径、Secure、有效期匹配后按路径长度降序排列，不合并同名 Cookie，不修改 Cookie 的所属域，也不读取任何真实 Cookie。
 2. establish_service_session 原来在检查 Learn/Registrar 等已有证明之前无条件调用门户认证。已证明的 Learn、Registrar，以及 INFO 已建立时的依赖服务现在复用自己的能力，门户失效不能阻止这些仍有效的服务。新的 Runtime 入口集成用例检查该路径不会发起门户请求。
 3. 课表缺少服务端 ID 时，原去重键只使用标题和开始时间，误删不同教室的同名课程。新键包含完整的事件字段；真实服务端 ID 仍优先，完全相同记录仍去重。参考 THUInfo 按名称、地点、类别区分安排的语义。
 4. RFC3339 时间原来直接丢掉偏移，再按北京时间解释，改变真实时间甚至日期。现在先转换到校园时区后提取墙上时间；服务端未附时区的已有本地时间语义不变。

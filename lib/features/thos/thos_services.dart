@@ -141,7 +141,7 @@ class _ServiceRow extends StatelessWidget {
   final ThosService item;
 
   @override
-  Widget build(BuildContext context) => ThyouSurface(
+  Widget build(BuildContext context) => ShuimuliSurface(
     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
     child: Row(
       children: [

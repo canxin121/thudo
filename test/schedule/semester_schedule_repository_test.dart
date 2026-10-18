@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/registrar_repository.dart';
-import 'package:thyou/data/semester_schedule_repository.dart';
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/registrar_repository.dart';
+import 'package:shuimuli/data/semester_schedule_repository.dart';
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
 
 void main() {
   test('accepts a complete live semester schedule', () async {

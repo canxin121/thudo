@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/design_system/thyou_radius.dart';
+import '../../../core/design_system/shuimuli_radius.dart';
 import '../../../data/campus_clock.dart';
 
 /// One confirmed payment row projected into campus-local chart coordinates.
@@ -66,7 +66,7 @@ class ElectricityPaymentTrend extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: scheme.surfaceContainerLow,
-            borderRadius: ThyouRadius.large,
+            borderRadius: ShuimuliRadius.large,
             border: Border.all(color: scheme.outlineVariant),
           ),
           child: Padding(

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/tsinghua_kit_failure.dart';
+import 'package:shuimuli/data/tsinghua_kit_failure.dart';
 
 void main() {
   test('known Identity codes map to fixed safe messages', () {

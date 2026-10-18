@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/features/services/service_catalog_page.dart';
-import 'package:thyou/features/services/service_detail_page.dart';
-import 'package:thyou/features/services/service_models.dart';
-import 'package:thyou/core/widgets/thyou_responsive.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/features/services/service_catalog_page.dart';
+import 'package:shuimuli/features/services/service_detail_page.dart';
+import 'package:shuimuli/features/services/service_models.dart';
+import 'package:shuimuli/core/widgets/shuimuli_responsive.dart';
 
 import '../../data/experience_preferences.dart';
 import '../../data/residence_preferences.dart';
@@ -455,7 +455,7 @@ class _OverviewPageState extends State<OverviewPage>
             namesRoute: true,
             label: overviewDestinations[visibleIndex].label,
             child: Scaffold(
-              backgroundColor: ThyouColors.of(context).background,
+              backgroundColor: ShuimuliColors.of(context).background,
               body: Row(
                 children: [
                   if (showSidebar)
@@ -865,7 +865,7 @@ class _OverviewContent extends StatelessWidget {
           if (i + 1 < order.length &&
               {id, order[i + 1]}.containsAll({'schedule', 'todos'})) {
             sections.add(
-              ThyouCardGrid(
+              ShuimuliCardGrid(
                 minColumns: 2,
                 maxColumns: 2,
                 gap: spacing,
@@ -886,7 +886,7 @@ class _OverviewContent extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(
-                maxWidth: ThyouMetrics.pageMaxWidth,
+                maxWidth: ShuimuliMetrics.pageMaxWidth,
               ),
               child: SizedBox(
                 width: double.infinity,
@@ -1039,7 +1039,7 @@ class _OverviewHeader extends StatelessWidget {
       ),
       const SizedBox(height: 6),
       if (isLoading)
-        const ThyouSkeletonBox(width: 220, height: 16)
+        const ShuimuliSkeletonBox(width: 220, height: 16)
       else
         Text(
           '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
@@ -1061,9 +1061,9 @@ class _SectionPlaceholder extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
-          child: ThyouSurface(
+          child: ShuimuliSurface(
             padding: const EdgeInsets.fromLTRB(28, 14, 28, 14),
-            child: ThyouEmptyState(
+            child: ShuimuliEmptyState(
               icon: destination.selectedIcon,
               title: '${destination.label}还没有内容',
               message: '稍后再来看看',

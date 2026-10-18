@@ -25,7 +25,7 @@ class _WorkspaceMetricStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ThyouCardGrid(
+    return ShuimuliCardGrid(
       minCardWidth: 210,
       gap: 12,
       children: [
@@ -33,7 +33,7 @@ class _WorkspaceMetricStrip extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: scheme.surfaceContainerLow,
-              borderRadius: ThyouRadius.medium,
+              borderRadius: ShuimuliRadius.medium,
               border: Border.all(color: scheme.outlineVariant),
             ),
             child: Padding(
@@ -45,7 +45,7 @@ class _WorkspaceMetricStrip extends StatelessWidget {
                       color: (item.accent ?? scheme.primary).withValues(
                         alpha: 0.12,
                       ),
-                      borderRadius: ThyouRadius.small,
+                      borderRadius: ShuimuliRadius.small,
                     ),
                     child: SizedBox.square(
                       dimension: 34,
@@ -104,7 +104,7 @@ class _WorkspaceStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tokens = ThyouThemeExtension.of(context);
+    final tokens = ShuimuliThemeExtension.of(context);
     final foreground = positive
         ? tokens.success
         : warning
@@ -119,7 +119,7 @@ class _WorkspaceStatusPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: ThyouRadius.pillRadius,
+        borderRadius: ShuimuliRadius.pillRadius,
         border: Border.all(color: foreground.withValues(alpha: 0.2)),
       ),
       child: Row(
@@ -217,7 +217,7 @@ class _WorkspaceRecordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ThyouSurface(
+    return ShuimuliSurface(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -225,7 +225,7 @@ class _WorkspaceRecordCard extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: scheme.primaryContainer,
-              borderRadius: ThyouRadius.medium,
+              borderRadius: ShuimuliRadius.medium,
             ),
             child: SizedBox.square(
               dimension: 40,
@@ -373,7 +373,7 @@ class _WorkspaceTransactionReport extends StatelessWidget {
         final amount = BigInt.tryParse(item.amountCents.toString());
         final color = amount != null && amount.isNegative
             ? Theme.of(context).colorScheme.error
-            : ThyouThemeExtension.of(context).success;
+            : ShuimuliThemeExtension.of(context).success;
         return _WorkspaceRecordCard(
           icon: Icons.credit_card_outlined,
           title: title,
@@ -579,7 +579,7 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ThyouSurface(
+        ShuimuliSurface(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
           child: Row(
             children: [
@@ -587,7 +587,7 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color:
                       (online
-                              ? ThyouThemeExtension.of(context).success
+                              ? ShuimuliThemeExtension.of(context).success
                               : scheme.outline)
                           .withValues(alpha: 0.13),
                   shape: BoxShape.circle,
@@ -598,7 +598,7 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
                     online ? Icons.wifi_rounded : Icons.wifi_off_rounded,
                     size: 28,
                     color: online
-                        ? ThyouThemeExtension.of(context).success
+                        ? ShuimuliThemeExtension.of(context).success
                         : scheme.outline,
                   ),
                 ),
@@ -645,7 +645,7 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
                   ? '离线'
                   : '未知',
               icon: online ? Icons.link_rounded : Icons.link_off_rounded,
-              accent: online ? ThyouThemeExtension.of(context).success : null,
+              accent: online ? ShuimuliThemeExtension.of(context).success : null,
             ),
             _WorkspaceMetricData(
               label: '服务信号',
@@ -682,7 +682,7 @@ class _WorkspaceNewsCard extends StatelessWidget {
     final source = _trimmedText(item.source);
     final channel = _trimmedText(item.channel);
     final date = _trimmedText(item.publishedAt);
-    return ThyouSurface(
+    return ShuimuliSurface(
       onTap: onTap,
       padding: const EdgeInsets.fromLTRB(16, 15, 15, 14),
       child: Column(

@@ -1,10 +1,10 @@
 # 后端参考实现对齐与认证修复（2026-09-17）
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 ## 范围与结论
 
-工作项目：`/Volumes/Rc20/Projects/thyou`。参考目录：`/Volumes/Rc20/Projects/thu_reference`。
+工作项目：`/Volumes/Rc20/Projects/shuimuli`。参考目录：`/Volumes/Rc20/Projects/thu_reference`。
 
 本轮围绕已有账号登录后仍无法继续门户、校园卡认证的问题，修复 Rust 中的服务二次认证路由、挑战生命周期、TOTP/短信字段和校园卡凭证表单，并收紧 HTTP 响应诊断的脱敏边界。不是把参考 App 的重试、密码保存、并行请求或页面逻辑整体移植到本项目。
 
@@ -115,7 +115,7 @@ Fixture 验证了这条路径恰好包含一次表单 GET、一次 trusted POST 
 新框架已替换到现有调试包：
 
 ```text
-/Volumes/Rc20/Projects/thyou/build/macos/Build/Products/Debug/thyou.app
+/Volumes/Rc20/Projects/shuimuli/build/macos/Build/Products/Debug/shuimuli.app
 ```
 
 | 原生验收 | 结果 |
@@ -124,7 +124,7 @@ Fixture 验证了这条路径恰好包含一次表单 GET、一次 trusted POST 
 | 原有非 Rust 导出符号 | 3,713 / 3,713 全部保留 |
 | 框架加载检查 | 成功；只调用无账号/网络副作用的 FRB 内容哈希函数 |
 | Rust/Dart 桥接内容哈希 | 均为 `-189388060` |
-| `thyou.debug.dylib`、`App.framework/App`、`FlutterMacOS.framework/FlutterMacOS` | SHA-256 与替换前完全一致 |
+| `shuimuli.debug.dylib`、`App.framework/App`、`FlutterMacOS.framework/FlutterMacOS` | SHA-256 与替换前完全一致 |
 | 新框架与整体 App 签名 | ad-hoc 签名；`codesign --verify --deep --strict` 通过 |
 | App 启动和校园请求 | 未执行 |
 

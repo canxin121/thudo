@@ -3,15 +3,15 @@ import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
 
-class ThyouErrorState extends StatelessWidget {
-  const ThyouErrorState({super.key, required this.onRetry});
+class ShuimuliErrorState extends StatelessWidget {
+  const ShuimuliErrorState({super.key, required this.onRetry});
 
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ThyouThemeExtension.of(context);
+    final colors = ShuimuliThemeExtension.of(context);
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -20,11 +20,11 @@ class ThyouErrorState extends StatelessWidget {
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 600;
             final horizontalPadding = compact
-                ? ThyouSpacing.lg
-                : ThyouSpacing.xxxl;
+                ? ShuimuliSpacing.lg
+                : ShuimuliSpacing.xxxl;
             final verticalPadding = compact
-                ? ThyouSpacing.lg
-                : ThyouSpacing.xxl;
+                ? ShuimuliSpacing.lg
+                : ShuimuliSpacing.xxl;
             final availableHeight = constraints.hasBoundedHeight
                 ? constraints.maxHeight - verticalPadding * 2
                 : 0.0;
@@ -41,10 +41,10 @@ class ThyouErrorState extends StatelessWidget {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 500),
-                    child: ThyouSurface(
+                    child: ShuimuliSurface(
                       padding: EdgeInsets.symmetric(
-                        horizontal: compact ? ThyouSpacing.lg : ThyouSpacing.xl,
-                        vertical: compact ? ThyouSpacing.xl : ThyouSpacing.xxl,
+                        horizontal: compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xl,
+                        vertical: compact ? ShuimuliSpacing.xl : ShuimuliSpacing.xxl,
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -63,13 +63,13 @@ class ThyouErrorState extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: ThyouSpacing.lg),
+                          const SizedBox(height: ShuimuliSpacing.lg),
                           Text(
                             '加载失败',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.headlineSmall,
                           ),
-                          const SizedBox(height: ThyouSpacing.xs),
+                          const SizedBox(height: ShuimuliSpacing.xs),
                           Text(
                             '暂时无法加载概览',
                             textAlign: TextAlign.center,
@@ -77,7 +77,7 @@ class ThyouErrorState extends StatelessWidget {
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: ThyouSpacing.xl),
+                          const SizedBox(height: ShuimuliSpacing.xl),
                           FButton(
                             onPress: onRetry,
                             size: .lg,

@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:tsinghua_kit/laundry.dart' as sdk;
 
-import '../../core/widgets/thyou_surface.dart';
-import '../../core/widgets/thyou_responsive.dart';
+import '../../core/widgets/shuimuli_surface.dart';
+import '../../core/widgets/shuimuli_responsive.dart';
 import '../../data/campus_clock.dart';
 import '../../data/laundry_read.dart';
 import '../../data/residence_preferences.dart';
@@ -22,7 +22,7 @@ class LaundryPage extends ConsumerWidget {
     final report = ref.watch(preferredLaundryRoomsProvider);
     final preferences = location.value ?? const ResidencePreferences();
     return Scaffold(
-      backgroundColor: ThyouColors.of(context).background,
+      backgroundColor: ShuimuliColors.of(context).background,
       appBar: AppBar(
         title: const Text('洗衣机'),
         actions: [
@@ -110,20 +110,20 @@ class _LaundryLocationHeader extends StatelessWidget {
   final LaundryBuildingPreference building;
 
   @override
-  Widget build(BuildContext context) => ThyouSurface(
+  Widget build(BuildContext context) => ShuimuliSurface(
     padding: const EdgeInsets.fromLTRB(22, 19, 22, 19),
     child: Row(
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
-            color: ThyouColors.of(context).primarySoft,
+            color: ShuimuliColors.of(context).primarySoft,
             borderRadius: BorderRadius.circular(15),
           ),
           child: SizedBox.square(
             dimension: 48,
             child: Icon(
               Icons.local_laundry_service_outlined,
-              color: ThyouColors.of(context).primary,
+              color: ShuimuliColors.of(context).primary,
             ),
           ),
         ),
@@ -171,7 +171,7 @@ class _LaundryReportView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ThyouCardGrid(
+        ShuimuliCardGrid(
           minCardWidth: 80,
           maxColumns: 3,
           gap: 10,
@@ -188,12 +188,12 @@ class _LaundryReportView extends StatelessWidget {
         const SizedBox(height: 16),
         if (report.failedCategories.isNotEmpty) const _PartialLaundryNotice(),
         if (machines.isEmpty)
-          const ThyouSurface(
+          const ShuimuliSurface(
             padding: EdgeInsets.all(24),
             child: Text('暂未取得设备信息，请稍后刷新。'),
           )
         else
-          ThyouCardGrid(
+          ShuimuliCardGrid(
             minCardWidth: 280,
             maxColumns: 3,
             gap: 12,
@@ -228,7 +228,7 @@ class _LaundryMetric extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => ThyouSurface(
+  Widget build(BuildContext context) => ShuimuliSurface(
     padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,7 +252,7 @@ class _LaundryMachineCard extends StatelessWidget {
   final sdk.LaundryMachine machine;
 
   @override
-  Widget build(BuildContext context) => ThyouSurface(
+  Widget build(BuildContext context) => ShuimuliSurface(
     padding: const EdgeInsets.all(16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -349,7 +349,7 @@ class _LaundryLoadingCard extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => ThyouSurface(
+  Widget build(BuildContext context) => ShuimuliSurface(
     padding: const EdgeInsets.all(28),
     child: Column(
       children: [
@@ -373,7 +373,7 @@ class _LaundryErrorCard extends StatelessWidget {
   final VoidCallback onEditLocation;
 
   @override
-  Widget build(BuildContext context) => ThyouSurface(
+  Widget build(BuildContext context) => ShuimuliSurface(
     padding: const EdgeInsets.all(22),
     child: Column(
       children: [
@@ -407,7 +407,7 @@ class _LocationPrompt extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ThyouSurface(
+  Widget build(BuildContext context) => ShuimuliSurface(
     padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
     child: Column(
       children: [
@@ -455,7 +455,7 @@ Color _machineColor(BuildContext context, sdk.LaundryStatus status) {
   final scheme = Theme.of(context).colorScheme;
   return switch (status) {
     sdk.LaundryStatus.idle => scheme.primary,
-    sdk.LaundryStatus.working => ThyouColors.of(context).amber,
+    sdk.LaundryStatus.working => ShuimuliColors.of(context).amber,
     sdk.LaundryStatus.error || sdk.LaundryStatus.offline => scheme.error,
     sdk.LaundryStatus.standby => scheme.secondary,
     sdk.LaundryStatus.unknown => scheme.onSurfaceVariant,

@@ -7,22 +7,22 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/registrar_repository.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/features/services/service_detail_page.dart';
-import 'package:thyou/features/services/service_models.dart';
-import 'package:thyou/features/services/service_workspace_page.dart';
-import 'package:thyou/features/services/widgets/service_action_views.dart';
-import 'package:thyou/features/services/widgets/service_card.dart';
-import 'package:thyou/features/services/widgets/service_feature_frame.dart';
-import 'package:thyou/src/rust/api/campus.dart' as campus;
-import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thyou/src/rust/api/service_catalog.dart' as catalog;
-import 'package:thyou/src/rust/campus_card_read.dart' as card_api;
-import 'package:thyou/src/rust/library_read.dart' as library_api;
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/registrar_repository.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/features/services/service_detail_page.dart';
+import 'package:shuimuli/features/services/service_models.dart';
+import 'package:shuimuli/features/services/service_workspace_page.dart';
+import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
+import 'package:shuimuli/src/rust/api/campus.dart' as campus;
+import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
+import 'package:shuimuli/src/rust/api/service_catalog.dart' as catalog;
+import 'package:shuimuli/src/rust/campus_card_read.dart' as card_api;
+import 'package:shuimuli/src/rust/library_read.dart' as library_api;
+import 'package:shuimuli/state/campus_auth_controller.dart';
 
 import '../support/inspection_rendering.dart';
 
@@ -1027,7 +1027,7 @@ Future<void> _app(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
-      child: RepaintBoundary(key: screenshot, child: const ThyouApp()),
+      child: RepaintBoundary(key: screenshot, child: const ShuimuliApp()),
     ),
   );
   await tester.pumpAndSettle();

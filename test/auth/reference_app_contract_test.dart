@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/services/service_workspace_page.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/services/service_workspace_page.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 
 void main() {
   test(

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/tsinghua_kit_overview_repository.dart';
-import 'package:thyou/features/overview/overview_data.dart' as ui;
+import 'package:shuimuli/data/tsinghua_kit_overview_repository.dart';
+import 'package:shuimuli/features/overview/overview_data.dart' as ui;
 import 'package:tsinghua_kit/overview.dart' as sdk;
 import 'package:tsinghua_kit/read.dart' as provenance;
 

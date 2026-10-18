@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/data/experience_preferences.dart';
-import 'package:thyou/features/auth/account_management_panel.dart';
-import 'package:thyou/features/auth/login_page.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/overview/overview_page.dart';
-import 'package:thyou/features/overview/overview_theme.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/data/experience_preferences.dart';
+import 'package:shuimuli/features/auth/account_management_panel.dart';
+import 'package:shuimuli/features/auth/login_page.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/overview/overview_page.dart';
+import 'package:shuimuli/features/overview/overview_theme.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 
 import '../services/account_management_test.dart' show AccountFixture, identity;
 import '../support/inspection_rendering.dart';
@@ -35,7 +35,7 @@ void main() {
           overrides: [
             campusRuntimeProvider.overrideWith((ref) async => runtime),
           ],
-          child: const ThyouApp(),
+          child: const ShuimuliApp(),
         ),
       );
       await tester.pumpAndSettle();
@@ -74,7 +74,7 @@ void main() {
         final context = tester.element(find.byType(OverviewPage));
         final material = Theme.of(context).colorScheme;
         final forui = FTheme.of(context).colors;
-        final colors = ThyouColors.of(context);
+        final colors = ShuimuliColors.of(context);
         expect(material.brightness, brightness);
         expect(forui.brightness, brightness);
         expect(forui.foreground, material.onSurface);

@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 
-import 'thyou_colors.dart';
-import 'thyou_radius.dart';
-import 'thyou_spacing.dart';
-import 'thyou_theme_extension.dart';
-import 'thyou_typography.dart';
+import 'shuimuli_colors.dart';
+import 'shuimuli_radius.dart';
+import 'shuimuli_spacing.dart';
+import 'shuimuli_theme_extension.dart';
+import 'shuimuli_typography.dart';
 
-abstract final class ThyouTheme {
-  static ThemeData light() => _build(ThyouColors.light);
+abstract final class ShuimuliTheme {
+  static ThemeData light() => _build(ShuimuliColors.light);
 
-  static ThemeData dark() => _build(ThyouColors.dark);
+  static ThemeData dark() => _build(ShuimuliColors.dark);
 
-  static ThemeData _build(ThyouColors colors) {
+  static ThemeData _build(ShuimuliColors colors) {
     final scheme = colors.scheme;
-    final textTheme = ThyouTypography.forScheme(scheme);
+    final textTheme = ShuimuliTypography.forScheme(scheme);
     final outline = scheme.outlineVariant;
-    final cardShape = RoundedRectangleBorder(borderRadius: ThyouRadius.large);
+    final cardShape = RoundedRectangleBorder(borderRadius: ShuimuliRadius.large);
     final buttonShape = RoundedRectangleBorder(
-      borderRadius: ThyouRadius.medium,
+      borderRadius: ShuimuliRadius.medium,
     );
 
     return ThemeData(
@@ -27,7 +27,7 @@ abstract final class ThyouTheme {
       scaffoldBackgroundColor: colors.canvas,
       canvasColor: colors.canvas,
       shadowColor: scheme.shadow.withValues(alpha: 0.16),
-      fontFamilyFallback: ThyouTypography.fontFamilyFallback,
+      fontFamilyFallback: ShuimuliTypography.fontFamilyFallback,
       textTheme: textTheme,
       primaryTextTheme: textTheme,
       appBarTheme: AppBarThemeData(
@@ -53,7 +53,7 @@ abstract final class ThyouTheme {
         filled: true,
         fillColor: colors.surfaceSubtle,
         isDense: true,
-        contentPadding: ThyouSpacing.input,
+        contentPadding: ShuimuliSpacing.input,
         hintStyle: textTheme.bodyMedium?.copyWith(
           color: scheme.onSurfaceVariant,
         ),
@@ -72,7 +72,7 @@ abstract final class ThyouTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-          padding: const WidgetStatePropertyAll(ThyouSpacing.button),
+          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           elevation: const WidgetStatePropertyAll(0),
           backgroundColor: WidgetStateProperty.resolveWith(
@@ -90,7 +90,7 @@ abstract final class ThyouTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-          padding: const WidgetStatePropertyAll(ThyouSpacing.button),
+          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           elevation: const WidgetStatePropertyAll(0),
           backgroundColor: WidgetStatePropertyAll(scheme.primaryContainer),
@@ -100,7 +100,7 @@ abstract final class ThyouTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-          padding: const WidgetStatePropertyAll(ThyouSpacing.button),
+          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           foregroundColor: WidgetStatePropertyAll(scheme.primary),
           side: WidgetStateProperty.resolveWith(
@@ -116,7 +116,7 @@ abstract final class ThyouTheme {
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 44)),
-          padding: const WidgetStatePropertyAll(ThyouSpacing.button),
+          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           foregroundColor: WidgetStatePropertyAll(scheme.primary),
         ),
@@ -135,7 +135,7 @@ abstract final class ThyouTheme {
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.secondaryContainer,
         indicatorShape: RoundedRectangleBorder(
-          borderRadius: ThyouRadius.medium,
+          borderRadius: ShuimuliRadius.medium,
         ),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStatePropertyAll(textTheme.labelMedium),
@@ -144,19 +144,19 @@ abstract final class ThyouTheme {
         backgroundColor: colors.surfaceRaised,
         modalBackgroundColor: colors.surfaceRaised,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(borderRadius: ThyouRadius.topSheet),
+        shape: const RoundedRectangleBorder(borderRadius: ShuimuliRadius.topSheet),
         clipBehavior: Clip.antiAlias,
         showDragHandle: true,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surfaceRaised,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: ThyouRadius.extraLarge),
+        shape: RoundedRectangleBorder(borderRadius: ShuimuliRadius.extraLarge),
         titleTextStyle: textTheme.headlineSmall,
         contentTextStyle: textTheme.bodyLarge,
         insetPadding: const EdgeInsets.symmetric(
-          horizontal: ThyouSpacing.lg,
-          vertical: ThyouSpacing.xl,
+          horizontal: ShuimuliSpacing.lg,
+          vertical: ShuimuliSpacing.xl,
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -176,31 +176,31 @@ abstract final class ThyouTheme {
           color: scheme.onInverseSurface,
         ),
         actionTextColor: scheme.inversePrimary,
-        shape: RoundedRectangleBorder(borderRadius: ThyouRadius.medium),
-        insetPadding: const EdgeInsets.all(ThyouSpacing.lg),
+        shape: RoundedRectangleBorder(borderRadius: ShuimuliRadius.medium),
+        insetPadding: const EdgeInsets.all(ShuimuliSpacing.lg),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: scheme.inverseSurface,
-          borderRadius: ThyouRadius.small,
+          borderRadius: ShuimuliRadius.small,
         ),
         textStyle: textTheme.bodySmall?.copyWith(
           color: scheme.onInverseSurface,
         ),
         padding: const EdgeInsets.symmetric(
-          horizontal: ThyouSpacing.sm,
-          vertical: ThyouSpacing.xs,
+          horizontal: ShuimuliSpacing.sm,
+          vertical: ShuimuliSpacing.xs,
         ),
       ),
       extensions: <ThemeExtension<dynamic>>[
-        ThyouThemeExtension.fromColors(colors),
+        ShuimuliThemeExtension.fromColors(colors),
       ],
     );
   }
 
   static OutlineInputBorder _inputBorder(Color color, {double width = 1}) {
     return OutlineInputBorder(
-      borderRadius: ThyouRadius.medium,
+      borderRadius: ShuimuliRadius.medium,
       borderSide: BorderSide(color: color, width: width),
     );
   }

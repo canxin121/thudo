@@ -2,21 +2,21 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/campus_native_bridge.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/src/rust/api/runtime.dart' as campus;
-import 'package:thyou/src/rust/api/service_catalog.dart' as catalog;
-import 'package:thyou/src/rust/frb_generated.dart';
+import 'package:shuimuli/data/campus_native_bridge.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/src/rust/api/runtime.dart' as campus;
+import 'package:shuimuli/src/rust/api/service_catalog.dart' as catalog;
+import 'package:shuimuli/src/rust/frb_generated.dart';
 import 'package:tsinghua_kit/laundry.dart';
 
 /// Opt-in App packaging check. Uses only local, stateless native calls and
 /// creates no campus account/session or business-service request.
 void main() {
-  const bundle = String.fromEnvironment('THYOU_MACOS_APP_BUNDLE');
+  const bundle = String.fromEnvironment('SHUIMULI_MACOS_APP_BUNDLE');
   test(
     'packaged campus and SDK bridges both initialize and keep distinct FFI tables',
     () async {
-      final library = macosCampusRuntimeLibrary('$bundle/Contents/MacOS/thyou');
+      final library = macosCampusRuntimeLibrary('$bundle/Contents/MacOS/shuimuli');
       await RustLib.init(
         externalLibrary: ExternalLibrary.open(library.toFilePath()),
       );

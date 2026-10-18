@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/registrar_repository.dart';
-import 'package:thyou/features/services/service_detail_mapping.dart';
-import 'package:thyou/features/services/service_models.dart';
+import 'package:shuimuli/data/registrar_repository.dart';
+import 'package:shuimuli/features/services/service_detail_mapping.dart';
+import 'package:shuimuli/features/services/service_models.dart';
 
 void main() {
   const mapper = ServiceDetailMapper();

@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/residence_preferences.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
-import 'package:thyou/state/residence_preferences_controller.dart';
+import 'package:shuimuli/data/residence_preferences.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:shuimuli/state/residence_preferences_controller.dart';
 
 const _personalLocation = ResidencePreferences(
   dormitory: DormitoryLocationPreference(

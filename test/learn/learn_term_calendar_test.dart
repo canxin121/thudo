@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/learn_calendar/learn_term_calendar_dialog.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/learn_calendar/learn_term_calendar_dialog.dart';
 
 class _CalendarGateway implements LearnCalendarRuntimeGateway {
   var reads = 0;
@@ -40,7 +40,7 @@ class _CalendarGateway implements LearnCalendarRuntimeGateway {
 }
 
 Widget _host(_CalendarGateway gateway) => MaterialApp(
-  theme: ThyouTheme.light(),
+  theme: ShuimuliTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,

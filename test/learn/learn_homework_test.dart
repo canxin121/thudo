@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/learn_homework/learn_course_homework_dialog.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/learn_homework/learn_course_homework_dialog.dart';
 
 class _Gateway implements LearnHomeworkRuntimeGateway {
   int listCalls = 0;
@@ -75,7 +75,7 @@ const _course = LearnCourse(
 );
 
 Widget _host(_Gateway gateway) => MaterialApp(
-  theme: ThyouTheme.light(),
+  theme: ShuimuliTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/registrar_repository.dart';
-import 'package:thyou/features/registrar/registrar_read_pages.dart';
-import 'package:thyou/src/rust/api/academic.dart' as academic_api;
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
-import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
+import 'package:shuimuli/data/registrar_repository.dart';
+import 'package:shuimuli/features/registrar/registrar_read_pages.dart';
+import 'package:shuimuli/src/rust/api/academic.dart' as academic_api;
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
 
 void main() {
   testWidgets(

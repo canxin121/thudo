@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/features/overview/widgets/overview_navigation.dart';
-import 'package:thyou/features/schedule/semester_schedule_page.dart';
-import 'package:thyou/features/services/service_workspace_page.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/features/overview/widgets/overview_navigation.dart';
+import 'package:shuimuli/features/schedule/semester_schedule_page.dart';
+import 'package:shuimuli/features/services/service_workspace_page.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 import '../functional_pages/functional_pages_test.dart' as fixtures;
 import '../support/inspection_rendering.dart';
 import 'schedule_time_edges_test.dart' as schedule;
@@ -45,7 +45,7 @@ void main() {
             overrides: [
               campusRuntimeProvider.overrideWith((ref) async => gateway),
             ],
-            child: const ThyouApp(),
+            child: const ShuimuliApp(),
           ),
         ),
       );
@@ -67,7 +67,7 @@ void main() {
       await captureInspection(tester, key, 'clean-courses-mobile');
       await tester.pumpWidget(const SizedBox());
 
-      var theme = ThyouTheme.light();
+      var theme = ShuimuliTheme.light();
       if (hasFont) {
         theme = theme.copyWith(
           textTheme: theme.textTheme.apply(fontFamily: 'ExperienceInspection'),

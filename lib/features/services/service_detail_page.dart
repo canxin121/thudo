@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
-import 'package:thyou/core/core.dart';
-import 'package:thyou/state/service_action_state.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/state/service_action_state.dart';
 
 import 'service_detail_mapping.dart';
 import 'service_models.dart';
@@ -54,12 +54,12 @@ class ServiceDetailPage extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          child: ThyouContent(
+          child: ShuimuliContent(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _DetailHeader(title: title, onBack: onBack),
-                const SizedBox(height: ThyouSpacing.xl),
+                const SizedBox(height: ShuimuliSpacing.xl),
                 _DetailStateContent(
                   state: state,
                   onRetry: onRetry,
@@ -92,7 +92,7 @@ class _DetailHeader extends StatelessWidget {
             onPress: onBack,
             child: const Icon(Icons.arrow_back),
           ),
-          const SizedBox(width: ThyouSpacing.md),
+          const SizedBox(width: ShuimuliSpacing.md),
         ],
         Expanded(
           child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
@@ -153,12 +153,12 @@ class _ServiceDetailContent extends StatelessWidget {
       children: [
         _ServiceHero(data: data, actions: actions, onAction: onAction),
         if (data.facts.isNotEmpty) ...[
-          const SizedBox(height: ThyouSpacing.lg),
+          const SizedBox(height: ShuimuliSpacing.lg),
           _DetailEntriesCard(title: '信息', entries: data.facts),
         ],
         for (final section in data.sections)
           if (section.entries.isNotEmpty) ...[
-            const SizedBox(height: ThyouSpacing.lg),
+            const SizedBox(height: ShuimuliSpacing.lg),
             _DetailEntriesCard(title: section.title, entries: section.entries),
           ],
       ],
@@ -304,8 +304,8 @@ class _ServiceHero extends StatelessWidget {
     final service = data.service;
     final accent = serviceCategoryAccent(context, service.category);
 
-    return ThyouSurface(
-      padding: ThyouSpacing.card,
+    return ShuimuliSurface(
+      padding: ShuimuliSpacing.card,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 560;
@@ -315,7 +315,7 @@ class _ServiceHero extends StatelessWidget {
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
-                  borderRadius: ThyouRadius.large,
+                  borderRadius: ShuimuliRadius.large,
                 ),
                 child: SizedBox.square(
                   dimension: compact ? 56 : 64,
@@ -326,13 +326,13 @@ class _ServiceHero extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: ThyouSpacing.lg),
+              const SizedBox(width: ShuimuliSpacing.lg),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(service.title, style: theme.textTheme.headlineSmall),
-                    const SizedBox(height: ThyouSpacing.xs),
+                    const SizedBox(height: ShuimuliSpacing.xs),
                     Text(
                       service.category.label,
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -341,7 +341,7 @@ class _ServiceHero extends StatelessWidget {
                     ),
                     if (data.updatedLabel case final label?
                         when label.trim().isNotEmpty) ...[
-                      const SizedBox(height: ThyouSpacing.xs),
+                      const SizedBox(height: ShuimuliSpacing.xs),
                       Text(
                         label,
                         style: theme.textTheme.labelMedium?.copyWith(
@@ -364,22 +364,22 @@ class _ServiceHero extends StatelessWidget {
             children: [
               if (compact) ...[
                 identity,
-                const SizedBox(height: ThyouSpacing.md),
+                const SizedBox(height: ShuimuliSpacing.md),
                 status,
               ] else
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(child: identity),
-                    const SizedBox(width: ThyouSpacing.md),
+                    const SizedBox(width: ShuimuliSpacing.md),
                     status,
                   ],
                 ),
               if (data.description case final description?
                   when description.trim().isNotEmpty) ...[
-                const SizedBox(height: ThyouSpacing.lg),
+                const SizedBox(height: ShuimuliSpacing.lg),
                 Divider(color: theme.colorScheme.outlineVariant),
-                const SizedBox(height: ThyouSpacing.lg),
+                const SizedBox(height: ShuimuliSpacing.lg),
                 Text(
                   description,
                   style: theme.textTheme.bodyLarge?.copyWith(
@@ -388,10 +388,10 @@ class _ServiceHero extends StatelessWidget {
                 ),
               ],
               if (actions.isNotEmpty) ...[
-                const SizedBox(height: ThyouSpacing.lg),
+                const SizedBox(height: ShuimuliSpacing.lg),
                 Wrap(
-                  spacing: ThyouSpacing.sm,
-                  runSpacing: ThyouSpacing.sm,
+                  spacing: ShuimuliSpacing.sm,
+                  runSpacing: ShuimuliSpacing.sm,
                   children: [
                     for (final action in actions)
                       FButton(
@@ -436,15 +436,15 @@ class _DetailEntriesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ThyouSurface(
-      padding: ThyouSpacing.card,
+    return ShuimuliSurface(
+      padding: ShuimuliSpacing.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: ThyouSpacing.md),
+          const SizedBox(height: ShuimuliSpacing.md),
           for (var index = 0; index < entries.length; index++) ...[
-            if (index > 0) const Divider(height: ThyouSpacing.lg),
+            if (index > 0) const Divider(height: ShuimuliSpacing.lg),
             _DetailEntryRow(entry: entries[index]),
           ],
         ],
@@ -486,7 +486,7 @@ class _DetailEntryRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: label),
-            const SizedBox(width: ThyouSpacing.lg),
+            const SizedBox(width: ShuimuliSpacing.lg),
             Flexible(child: value),
           ],
         );
@@ -502,6 +502,6 @@ class _StateSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThyouSurface(padding: EdgeInsets.zero, child: child);
+    return ShuimuliSurface(padding: EdgeInsets.zero, child: child);
   }
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/app_brand.dart';
+import 'package:shuimuli/core/app_brand.dart';
 
 import '../overview_theme.dart';
 import 'overview_components.dart';
@@ -61,9 +61,9 @@ class OverviewSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: ThyouColors.of(context).surface,
+        color: ShuimuliColors.of(context).surface,
         border: Border(
-          right: BorderSide(color: ThyouColors.of(context).border),
+          right: BorderSide(color: ShuimuliColors.of(context).border),
         ),
       ),
       child: SizedBox(
@@ -162,7 +162,7 @@ class _BrandMark extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: Text(
-            '清',
+            AppBrand.monogram,
             style: TextStyle(
               color: Theme.of(context).colorScheme.onPrimaryContainer,
               fontSize: 19,
@@ -200,8 +200,8 @@ class _SidebarDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foreground = selected
-        ? ThyouColors.of(context).primary
-        : ThyouColors.of(context).muted;
+        ? ShuimuliColors.of(context).primary
+        : ShuimuliColors.of(context).muted;
 
     return Semantics(
       container: true,
@@ -223,7 +223,7 @@ class _SidebarDestination extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
               decoration: BoxDecoration(
                 color: selected
-                    ? ThyouColors.of(context).primarySoft
+                    ? ShuimuliColors.of(context).primarySoft
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -258,9 +258,9 @@ class _ProfileTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThyouSurface(
-      tone: ThyouSurfaceTone.subtle,
-      radius: ThyouMetrics.controlRadius,
+    return ShuimuliSurface(
+      tone: ShuimuliSurfaceTone.subtle,
+      radius: ShuimuliMetrics.controlRadius,
       padding: const EdgeInsets.all(11),
       child: Row(
         children: [
@@ -268,7 +268,7 @@ class _ProfileTile extends StatelessWidget {
             radius: 18,
             backgroundColor: Theme.of(context).colorScheme.primaryContainer,
             child: Text(
-              '清',
+              AppBrand.monogram,
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onPrimaryContainer,
                 fontWeight: FontWeight.w700,
@@ -292,7 +292,7 @@ class _ProfileTile extends StatelessWidget {
           ),
           Icon(
             Icons.more_horiz,
-            color: ThyouColors.of(context).muted,
+            color: ShuimuliColors.of(context).muted,
             size: 19,
           ),
         ],

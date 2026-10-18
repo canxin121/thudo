@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/overview/overview_page.dart';
-import 'package:thyou/features/overview/widgets/overview_cards.dart';
-import 'package:thyou/features/overview/widgets/overview_navigation.dart';
-import 'package:thyou/features/overview/widgets/overview_states.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/overview/overview_page.dart';
+import 'package:shuimuli/features/overview/widgets/overview_cards.dart';
+import 'package:shuimuli/features/overview/widgets/overview_navigation.dart';
+import 'package:shuimuli/features/overview/widgets/overview_states.dart';
 
 void main() {
   testWidgets('switches between sidebar and bottom navigation responsively', (
@@ -93,7 +93,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(OverviewSectionStateView), findsNWidgets(3));
-      expect(find.byType(ThyouEmptyState), findsNothing);
+      expect(find.byType(ShuimuliEmptyState), findsNothing);
       expect(find.text('今天没有课程'), findsNothing);
       expect(find.text('今天没有待办'), findsNothing);
       expect(find.text('服务目录未配置，无法确认可用能力'), findsOneWidget);
@@ -115,7 +115,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(OverviewSectionStateView), findsNWidgets(3));
-    expect(find.byType(ThyouSkeletonBox), findsWidgets);
+    expect(find.byType(ShuimuliSkeletonBox), findsWidgets);
   });
 
   testWidgets('shows consistent section errors and exposes retry callback', (
@@ -293,7 +293,7 @@ Finder _findTextContaining(String value) {
 
 Widget _host(Widget child) {
   return MaterialApp(
-    theme: ThyouTheme.light(),
+    theme: ShuimuliTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.desktop,
       platform: .macOS,

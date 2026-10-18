@@ -493,10 +493,10 @@ class _WorkspaceFeatureTab extends StatelessWidget {
       label: feature.title,
       child: Material(
         color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
-        borderRadius: ThyouRadius.pillRadius,
+        borderRadius: ShuimuliRadius.pillRadius,
         child: InkWell(
           onTap: disabled ? null : onTap,
-          borderRadius: ThyouRadius.pillRadius,
+          borderRadius: ShuimuliRadius.pillRadius,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
             child: Row(
@@ -540,7 +540,7 @@ class _WorkspaceConnectionCard extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: ThyouSurface(
+          child: ShuimuliSurface(
             padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
             child: Column(
               mainAxisSize: MainAxisSize.min,

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/experience_preferences.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/overview/overview_page.dart';
-import 'package:thyou/features/services/service_models.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/experience_preferences.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/overview/overview_page.dart';
+import 'package:shuimuli/features/services/service_models.dart';
 
 class ChangingCatalog extends ServiceCatalogRepository {
   ChangingCatalog() : super(loadBridgeCatalog: () async => null);
@@ -30,7 +30,7 @@ class ChangingCatalog extends ServiceCatalogRepository {
 }
 
 Widget host(Widget child) => MaterialApp(
-  theme: ThyouTheme.light(),
+  theme: ShuimuliTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,

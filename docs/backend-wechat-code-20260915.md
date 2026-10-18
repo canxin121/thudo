@@ -1,16 +1,16 @@
 # 后端验证中的企业微信验证码获取流程
 
-> 历史运维记录。文中的 THYou live runner 与命令已退休；当前 Rust 后端验收归 TsinghuaKit 管理，见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。不要按本历史步骤启动旧后端检查器。
+> 历史运维记录。文中的 Shuimuli live runner 与命令已退休；当前 Rust 后端验收归 TsinghuaKit 管理，见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。不要按本历史步骤启动旧后端检查器。
 
 ## 目的与边界（历史）
 
-本文记录 THYou 后端真实账号验证时，如何从企业微信当前界面取得刚刚发送的二次认证验证码。该流程只服务于 Rust backend-only live runner，不读取 Flutter 会话，不读取旧 Cookie、ticket、CSRF 或浏览器登录状态。
+本文记录 Shuimuli 后端真实账号验证时，如何从企业微信当前界面取得刚刚发送的二次认证验证码。该流程只服务于 Rust backend-only live runner，不读取 Flutter 会话，不读取旧 Cookie、ticket、CSRF 或浏览器登录状态。
 
 验证码和密码都是一次性敏感输入：不能写入源码、命令行参数、环境变量、聊天、日志、live ledger、剪贴板持久内容或任何文件。后端 Runtime 退出后，内存会话也不能继续声称可复用。
 
 ## 已退休运行器的历史步骤
 
-以下流程只记录当时的验证方式。相关 THYou runner 已移除，当前 Rust 后端检查由 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理；请勿照抄或执行当年的命令。
+以下流程只记录当时的验证方式。相关 Shuimuli runner 已移除，当前 Rust 后端检查由 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理；请勿照抄或执行当年的命令。
 
 实际验证时：
 
@@ -94,4 +94,4 @@ Rust Runtime 提交一次性验证码
 ## 当前入口
 
 - Rust 后端 fixtures、回归与真实只读验收：见 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
-- THYou 保留的离线生命周期入口仅验证 Flutter 契约：`python3 tools/flutter_lifecycle_check.py`。
+- Shuimuli 保留的离线生命周期入口仅验证 Flutter 契约：`python3 tools/flutter_lifecycle_check.py`。

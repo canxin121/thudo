@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/runtime_lifecycle.dart';
-import 'package:thyou/src/rust/api/runtime.dart';
+import 'package:shuimuli/data/runtime_lifecycle.dart';
+import 'package:shuimuli/src/rust/api/runtime.dart';
 
 CampusRuntimeStatusDto status([String state = 'authenticated']) =>
     CampusRuntimeStatusDto(

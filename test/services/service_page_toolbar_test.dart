@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/features/services/widgets/service_action_views.dart';
-import 'package:thyou/features/services/widgets/service_feature_frame.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
 
 void main() {
   testWidgets('one header exposes metadata on demand and refresh reads once', (
@@ -11,7 +11,7 @@ void main() {
     var reads = 0;
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThyouTheme.dark(),
+        theme: ShuimuliTheme.dark(),
         home: ServicePageHost(
           title: const Text('成绩'),
           child: ServiceActionDialog<int>(

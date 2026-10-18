@@ -1,6 +1,6 @@
 # macOS Debug 启动栈溢出修复
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 用户要求运行 App。首次打开现有 Debug 产物后，进程立即退出；构建和签名通过并不等于启动通过。macOS 报告 `EXC_BAD_ACCESS / SIGBUS`，故障地址位于 2 MiB Tokio worker 的栈保护区，调用链为概览 cache miss → Identity 恢复 → `resume_restored_session` → `telemetry::observe`。
 
@@ -25,4 +25,4 @@
 
 没有主动启动额外真实账号验收批次或手动重复认证，没有读取/导出密码、Cookie、ticket、CSRF。修复前的启动只记录到第一个概览操作，故障发生在恢复观测构造阶段；未发现 HTTP 派发记录。修复后正常 App 启动实际发生了自动恢复和业务请求，不能宣称本轮没有真实请求。研究生考试、USEREG 验证码、校外 auth4 等先前未完成的专项线上验证仍未因此完成。
 
-当前产物：`build/macos/Build/Products/Debug/thyou.app`。脱敏启动记录：`.local/app-startup-stack-repair-20260922/verification.json`。
+当前产物：`build/macos/Build/Products/Debug/shuimuli.app`。脱敏启动记录：`.local/app-startup-stack-repair-20260922/verification.json`。

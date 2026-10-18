@@ -1,10 +1,10 @@
-# 清园即用体验改进（始于 2026-09-21）
+# 水木里即用体验改进（始于 2026-09-21）
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
 ## 2026-10-03 界面与默认位置更新
 
-用户可见名称统一为“清园”，登录页、主导航、平台显示名和窗口标题使用这一名称；主题统一使用校园绿、浅色背景和独立的服务卡片。余额用较大的数字显示，课程时间线保留按真实课程时刻排列的区段。
+用户可见名称统一为“水木里”，登录页、主导航、平台显示名和窗口标题使用这一名称；主题统一使用校园绿、浅色背景和独立的服务卡片。余额用较大的数字显示，课程时间线保留按真实课程时刻排列的区段。
 
 服务目录过滤以下尚未通过验收的能力：`program_completion`、`physical_exam_result`、`assessment_list`、`reserves_search`、`library_room_catalog`、`library_room_records`、`library_reservations`。只有这些能力的父级服务也隐藏；混合服务保留其他已支持入口。
 
@@ -24,7 +24,7 @@
 
 涉及文件的 Dart 静态分析与 `git diff --check` 通过。检查范围为离线 Flutter 界面、状态流和位置偏好；以上七项后端能力继续按未通过验收处理。未运行全量 Flutter 测试或真实账号后端验收。
 
-当前源码的 macOS Debug 构建通过：`CARGO_NET_OFFLINE=true COCOAPODS_DISABLE_STATS=true flutter build macos --debug --no-pub`。产物位于 `build/macos/Build/Products/Debug/thyou.app`，编译产物的 `CFBundleDisplayName` 与 `CFBundleName` 均为“清园”。构建成功后未启动账号会话。iOS/macOS plist 及 Android/macOS XML 配置也已通过格式检查。
+当前源码的 macOS Debug 构建通过：`CARGO_NET_OFFLINE=true COCOAPODS_DISABLE_STATS=true flutter build macos --debug --no-pub`。产物位于 `build/macos/Build/Products/Debug/shuimuli.app`，编译产物的 `CFBundleDisplayName` 与 `CFBundleName` 均为“水木里”。构建成功后未启动账号会话。iOS/macOS plist 及 Android/macOS XML 配置也已通过格式检查。
 
 合成数据渲染图保存在 `.local/experience-regression/screenshots/`：首页桌面/手机、服务目录、宿舍设置、洗衣设备、流水趋势，以及 320px 宽大字体下的校园卡和电费工作页面。字体仅从本机和应用测试资源加载，不将系统字体或真实账号数据写入仓库。截图用于核对布局，数值不是用户实际记录。
 
@@ -38,7 +38,7 @@ Flutter 只负责编排、展示与当前页面状态。业务缓存、账号绑
 
 ## 加载顺序
 
-1. `ThyouBootstrap` 先绘制启动界面，再初始化桥接。初始化失败有明确重试入口，不再在 `runApp` 前长时间等待。
+1. `ShuimuliBootstrap` 先绘制启动界面，再初始化桥接。初始化失败有明确重试入口，不再在 `runApp` 前长时间等待。
 2. 原有身份恢复与账号校验仍生效。桥接就绪并不等于账号已验证；本次没有为了速度省略恢复租约或跨进程校验。
 3. 概览先调用 Rust `peek_overview`：只读取同账号、同学段、同学期、同日期的合规快照，不触发 HTTP 或服务登录。没有快照时再调用正常读取。
 4. 新鲜快照直接可看；旧快照先展示来源与时间，再进行一次受控更新。失败不会擦除上次成功结果，也不会自动无限重试。
@@ -128,7 +128,7 @@ macOS Debug 应用构建已成功：
 CARGO_NET_OFFLINE=true COCOAPODS_DISABLE_STATS=true flutter build macos --debug --no-pub
 ```
 
-产物为 `build/macos/Build/Products/Debug/thyou.app`。构建保留了现有 `thyou_core` 插件尚未支持 Swift Package Manager 的提示，但本次打包成功。应用没有在本轮自动启动，避免触发真实账号恢复与校园网络请求。
+产物为 `build/macos/Build/Products/Debug/shuimuli.app`。构建保留了现有 `shuimuli_core` 插件尚未支持 Swift Package Manager 的提示，但本次打包成功。应用没有在本轮自动启动，避免触发真实账号恢复与校园网络请求。
 
 ## 后续性能验收尺度
 

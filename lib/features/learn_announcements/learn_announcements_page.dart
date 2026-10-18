@@ -429,7 +429,7 @@ class _LearnAnnouncementCard extends StatelessWidget {
         : scheme.onSurfaceVariant;
     return Opacity(
       opacity: enabled ? 1 : 0.6,
-      child: ThyouSurface(
+      child: ShuimuliSurface(
         onTap: enabled ? onTap : null,
         padding: const EdgeInsets.fromLTRB(15, 14, 14, 14),
         child: Row(
@@ -438,7 +438,7 @@ class _LearnAnnouncementCard extends StatelessWidget {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: 0.13),
-                borderRadius: ThyouRadius.medium,
+                borderRadius: ShuimuliRadius.medium,
               ),
               child: SizedBox.square(
                 dimension: 42,
@@ -524,7 +524,7 @@ class _LearnAnnouncementPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: foreground.withValues(alpha: 0.1),
-        borderRadius: ThyouRadius.pillRadius,
+        borderRadius: ShuimuliRadius.pillRadius,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

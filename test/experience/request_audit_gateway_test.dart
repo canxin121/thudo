@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/src/rust/api/runtime.dart' as native;
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/src/rust/api/runtime.dart' as native;
 
 /// Implements the generated boundary without starting Rust or using an account.
 class NativeFixture extends Fake implements native.CampusRuntime {

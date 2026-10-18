@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/registrar_repository.dart';
-import 'package:thyou/features/services/widgets/service_action_views.dart';
-import 'package:thyou/features/services/widgets/service_feature_frame.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/registrar_repository.dart';
+import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
 
 /// The macOS action surface for a verified Registrar grade read.
 ///
@@ -188,14 +188,14 @@ class RegistrarGradeReportView extends StatelessWidget {
                   ? ''
                   : ' · 绩点 ${grade.gradePoint!.toStringAsFixed(2)}';
               final color = _registrarGradeColor(context, grade.grade);
-              return ThyouSurface(
+              return ShuimuliSurface(
                 padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
                 child: Row(
                   children: [
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: color.withValues(alpha: 0.13),
-                        borderRadius: ThyouRadius.medium,
+                        borderRadius: ShuimuliRadius.medium,
                       ),
                       child: SizedBox(
                         width: 56,
@@ -307,7 +307,7 @@ class RegistrarScheduleReportView extends StatelessWidget {
                   _scheduleKindLabel(record.kind),
               ].join(' · ');
               final description = record.description?.trim();
-              return ThyouSurface(
+              return ShuimuliSurface(
                 padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,7 +401,7 @@ class RegistrarExamReportView extends StatelessWidget {
               final scheduleTail = rawSchedule.startsWith(date)
                   ? rawSchedule.substring(date.length).trim()
                   : rawSchedule;
-              return ThyouSurface(
+              return ShuimuliSurface(
                 padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,7 +409,7 @@ class RegistrarExamReportView extends StatelessWidget {
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: ThyouRadius.medium,
+                        borderRadius: ShuimuliRadius.medium,
                       ),
                       child: SizedBox(
                         width: 60,
@@ -501,7 +501,7 @@ class _RegistrarMetricStrip extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow,
-                borderRadius: ThyouRadius.medium,
+                borderRadius: ShuimuliRadius.medium,
                 border: Border.all(color: scheme.outlineVariant),
               ),
               child: Padding(
@@ -545,7 +545,7 @@ class _RegistrarPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: ThyouRadius.pillRadius,
+        borderRadius: ShuimuliRadius.pillRadius,
       ),
       child: Text(
         label,
@@ -566,7 +566,7 @@ Color _registrarGradeColor(BuildContext context, String grade) {
   }
   if (normalized == 'A+' || normalized == 'A') return scheme.primary;
   if (normalized == 'P' || normalized == 'EX') {
-    return ThyouThemeExtension.of(context).success;
+    return ShuimuliThemeExtension.of(context).success;
   }
   return scheme.tertiary;
 }

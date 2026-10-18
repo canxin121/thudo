@@ -1,4 +1,4 @@
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
 
 import 'campus_runtime.dart';
 import 'registrar_repository.dart';

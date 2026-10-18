@@ -2,19 +2,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/experience_preferences.dart';
-import 'package:thyou/data/runtime_lifecycle.dart';
-import 'package:thyou/data/service_catalog_repository.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/overview/overview_page.dart';
-import 'package:thyou/features/overview/widgets/service_glance_preview.dart';
-import 'package:thyou/features/services/service_models.dart';
-import 'package:thyou/features/services/widgets/service_action_views.dart';
-import 'package:thyou/src/rust/api/runtime.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/experience_preferences.dart';
+import 'package:shuimuli/data/runtime_lifecycle.dart';
+import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/overview/overview_page.dart';
+import 'package:shuimuli/features/overview/widgets/service_glance_preview.dart';
+import 'package:shuimuli/features/services/service_models.dart';
+import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:shuimuli/src/rust/api/runtime.dart';
 
 Widget host(Widget child) => MaterialApp(
-  theme: ThyouTheme.light(),
+  theme: ShuimuliTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,

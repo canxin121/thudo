@@ -1,8 +1,8 @@
 # 校园卡会话探测拒绝后的首次认证恢复
 
-> 历史工具说明：本文提及的 THYou 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-项目：`/Volumes/Rc20/Projects/thyou`。
+项目：`/Volumes/Rc20/Projects/shuimuli`。
 
 ## 用户这一次实际运行的结果
 
@@ -78,6 +78,6 @@ card_probe_after_handoff    目标认证回调之后的账号证明
 
 ## 当前验收入口
 
-本文原有的 THYou 终端复验命令已退役并删除；本轮结论只代表当时的本地回归与历史状态，不是当前线上证据。
+本文原有的 Shuimuli 终端复验命令已退役并删除；本轮结论只代表当时的本地回归与历史状态，不是当前线上证据。
 
 当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。

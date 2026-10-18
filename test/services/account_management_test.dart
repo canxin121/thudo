@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/features/auth/login_page.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/auth/account_management_panel.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/features/auth/login_page.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/auth/account_management_panel.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 
 CampusRuntimeStatus identity(String state) => CampusRuntimeStatus(
   state: state,
@@ -82,7 +82,7 @@ Widget host(
 }) => ProviderScope(
   overrides: [campusRuntimeProvider.overrideWith((ref) async => runtime)],
   child: MaterialApp(
-    theme: dark ? ThyouTheme.dark() : ThyouTheme.light(),
+    theme: dark ? ShuimuliTheme.dark() : ShuimuliTheme.light(),
     home: Scaffold(
       body: SingleChildScrollView(
         child: AccountManagementPanel(
@@ -110,7 +110,7 @@ void main() {
           overrides: [
             campusRuntimeProvider.overrideWith((ref) async => runtime),
           ],
-          child: const ThyouApp(),
+          child: const ShuimuliApp(),
         ),
       );
       await tester.pumpAndSettle();

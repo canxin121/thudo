@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/features/services/widgets/service_feature_frame.dart';
+import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
 
 void main() {
   for (final frameOwnsScroll in [false, true]) {

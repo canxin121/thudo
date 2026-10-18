@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/tsinghua_kit_failure.dart';
-import 'package:thyou/data/tsinghua_kit_news_read.dart';
-import 'package:thyou/state/tsinghua_kit_news_controller.dart';
+import 'package:shuimuli/data/tsinghua_kit_failure.dart';
+import 'package:shuimuli/data/tsinghua_kit_news_read.dart';
+import 'package:shuimuli/state/tsinghua_kit_news_controller.dart';
 import 'package:tsinghua_kit/news.dart' as sdk;
 import 'package:tsinghua_kit/read.dart' as provenance;
 

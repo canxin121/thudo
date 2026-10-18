@@ -2,13 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/overview_repository.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/features/shell/app_loading_state.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
-import 'package:thyou/state/overview_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/overview_repository.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/features/shell/app_loading_state.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:shuimuli/state/overview_controller.dart';
 import 'session_recovery_reference_test.dart' as fixtures;
 
 class LocalGateway extends fixtures.RecoveryGateway
@@ -48,13 +48,13 @@ Future<ProviderContainer> mount(
         campusRuntimeProvider.overrideWith((ref) async => gateway),
         overviewRepositoryProvider.overrideWithValue(repository),
       ],
-      child: const ThyouApp(),
+      child: const ShuimuliApp(),
     ),
   );
   await tester.pump();
   await tester.pump();
   return ProviderScope.containerOf(
-    tester.element(find.byType(ThyouApp)),
+    tester.element(find.byType(ShuimuliApp)),
     listen: false,
   );
 }
@@ -78,7 +78,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
       expect(find.textContaining('缓存中的课程先显示'), findsOneWidget);
-      expect(find.byType(ThyouLoadingState), findsNothing);
+      expect(find.byType(ShuimuliLoadingState), findsNothing);
       expect(gateway.reconciliations, 0);
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump();

@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/data/overview_repository.dart';
-import 'package:thyou/features/overview/overview_data.dart';
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
-import 'package:thyou/src/rust/api/runtime.dart' as runtime_api;
-import 'package:thyou/state/overview_controller.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/data/overview_repository.dart';
+import 'package:shuimuli/features/overview/overview_data.dart';
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
+import 'package:shuimuli/state/overview_controller.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 
 class _FakeOverviewRepository extends OverviewRepository {
   _FakeOverviewRepository(this.value);

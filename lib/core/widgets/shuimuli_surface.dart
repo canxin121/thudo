@@ -1,26 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
-import '../design_system/thyou_radius.dart';
-import '../design_system/thyou_spacing.dart';
-import '../design_system/thyou_theme_extension.dart';
+import '../design_system/shuimuli_radius.dart';
+import '../design_system/shuimuli_spacing.dart';
+import '../design_system/shuimuli_theme_extension.dart';
 
-enum ThyouSurfaceTone { canvas, subtle, raised }
+enum ShuimuliSurfaceTone { canvas, subtle, raised }
 
-class ThyouSurface extends StatelessWidget {
-  const ThyouSurface({
+class ShuimuliSurface extends StatelessWidget {
+  const ShuimuliSurface({
     super.key,
     required this.child,
-    this.tone = ThyouSurfaceTone.raised,
-    this.padding = ThyouSpacing.card,
-    this.borderRadius = ThyouRadius.large,
+    this.tone = ShuimuliSurfaceTone.raised,
+    this.padding = ShuimuliSpacing.card,
+    this.borderRadius = ShuimuliRadius.large,
     this.border,
     this.elevation = 0,
     this.onTap,
   });
 
   final Widget child;
-  final ThyouSurfaceTone tone;
+  final ShuimuliSurfaceTone tone;
   final EdgeInsetsGeometry padding;
   final BorderRadius borderRadius;
   final BorderSide? border;
@@ -30,11 +30,11 @@ class ThyouSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = ThyouThemeExtension.of(context);
+    final tokens = ShuimuliThemeExtension.of(context);
     final color = switch (tone) {
-      ThyouSurfaceTone.canvas => tokens.canvas,
-      ThyouSurfaceTone.subtle => tokens.surfaceSubtle,
-      ThyouSurfaceTone.raised => tokens.surfaceRaised,
+      ShuimuliSurfaceTone.canvas => tokens.canvas,
+      ShuimuliSurfaceTone.subtle => tokens.surfaceSubtle,
+      ShuimuliSurfaceTone.raised => tokens.surfaceRaised,
     };
     final shape = RoundedRectangleBorder(
       borderRadius: borderRadius,

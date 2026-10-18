@@ -1,7 +1,7 @@
 # Learn read-only capability audit
 
 This note records the verified read-only boundary for the Learn service. The
-current THYou implementation has evidence-backed Learn roaming, CSRF
+current Shuimuli implementation has evidence-backed Learn roaming, CSRF
 extraction, course records, student assignment records, and a separate course
 announcement adapter. Learn announcements are not INFO news and are never
 used as an INFO fallback.

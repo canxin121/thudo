@@ -2,9 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/app.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/state/campus_auth_controller.dart';
+import 'package:shuimuli/app.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/state/campus_auth_controller.dart';
 
 class RecoveryGateway extends Fake
     implements CampusRuntimeGateway, SessionRecoveryRuntimeGateway {
@@ -101,14 +101,14 @@ Future<ProviderContainer> mount(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
-      child: const ThyouApp(),
+      child: const ShuimuliApp(),
     ),
   );
   await tester.pump();
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
   return ProviderScope.containerOf(
-    tester.element(find.byType(ThyouApp)),
+    tester.element(find.byType(ShuimuliApp)),
     listen: false,
   );
 }

@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/core/core.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/schedule/semester_schedule_page.dart';
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/core/core.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/schedule/semester_schedule_page.dart';
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
 
 void main() {
   testWidgets('loads the semester once and changes weeks locally', (
@@ -141,7 +141,7 @@ void main() {
           await tester.binding.setSurfaceSize(Size(width, 844));
           await tester.pumpWidget(
             MaterialApp(
-              theme: ThyouTheme.dark(),
+              theme: ShuimuliTheme.dark(),
               home: MediaQuery(
                 data: MediaQueryData(textScaler: TextScaler.linear(scale)),
                 child: Scaffold(body: SemesterSchedulePage(gateway: gateway)),
@@ -322,7 +322,7 @@ campus_api.CampusScheduleDto _event({
 
 Widget _host(Widget child) {
   return MaterialApp(
-    theme: ThyouTheme.light(),
+    theme: ShuimuliTheme.light(),
     home: Scaffold(body: child),
   );
 }

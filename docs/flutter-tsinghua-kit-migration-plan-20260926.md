@@ -1,6 +1,6 @@
-# THYou Flutter 切换到 TsinghuaKit 的实施计划
+# Shuimuli Flutter 切换到 TsinghuaKit 的实施计划
 
-> 2026-10-03 更新：THYou 已改为同级 `../TsinghuaKit` 的 path 依赖，校园 App 桥直接编译当前 engine 源文件，与 backend check 同源。独立账号管理已经接入现有校园 Runtime。本文下方的固定版本与未接入账号管理描述属于此前迁移记录；完整 `Client` 页面切换仍未完成。当前构建方式以 [集成说明](tsinghua-kit-extraction.md) 为准。
+> 2026-10-03 更新：Shuimuli 已改为同级 `../TsinghuaKit` 的 path 依赖，校园 App 桥直接编译当前 engine 源文件，与 backend check 同源。独立账号管理已经接入现有校园 Runtime。本文下方的固定版本与未接入账号管理描述属于此前迁移记录；完整 `Client` 页面切换仍未完成。当前构建方式以 [集成说明](tsinghua-kit-extraction.md) 为准。
 
 状态：SDK 概览接口与 App 离线集成已开始，生产切换尚未完成。以 2026-09-26 的工作树为准。此文档是 App 集成的执行清单；SDK 的 [Flutter API 迁移矩阵](https://github.com/canxin121/TsinghuaKit/blob/main/docs/flutter-api-migration-matrix.md)可用作方法索引。仓库里尚未跟踪的 `docs/tsinghua-kit-api-reorganization-20260926.md` 含已废弃的系统安全存储方案，本计划采用当前 SDK 的普通 JSON 文件契约。
 
@@ -8,12 +8,12 @@
 
 ## 目标与当前基线
 
-完成后，THYou 生产进程只创建一个 `TsinghuaKitClient`，所有认证、业务读取、HTTP、Cookie、缓存、账号绑定和限流都由其同一个 Rust Runtime 与 `CampusHttpTransport` 管理。Flutter 保留页面、路由、表单、显示转换和高层交互。生产源码不再导入 `package:thyou/src/rust/**`，不再创建 `CampusRuntime`，也不使用 App 自己的 FRB 生成绑定。Flutter 依赖锁定 TsinghuaKit 公共仓库一个经验证的精确 commit，而不是依靠本机的 `../TsinghuaKit` 路径。
+完成后，Shuimuli 生产进程只创建一个 `TsinghuaKitClient`，所有认证、业务读取、HTTP、Cookie、缓存、账号绑定和限流都由其同一个 Rust Runtime 与 `CampusHttpTransport` 管理。Flutter 保留页面、路由、表单、显示转换和高层交互。生产源码不再导入 `package:shuimuli/src/rust/**`，不再创建 `CampusRuntime`，也不使用 App 自己的 FRB 生成绑定。Flutter 依赖锁定 TsinghuaKit 公共仓库一个经验证的精确 commit，而不是依靠本机的 `../TsinghuaKit` 路径。
 
 当前事实：
 
 - `pubspec.yaml` 和锁文件现固定公共仓库 `14f430af5376e02716eb4c36ce1c43531fd88cfa`，包版本 `0.2.0-alpha.1`。`lib/main.dart` 仍初始化旧 `RustLib`，`campusRuntimeProvider` 仍调用 `createDefaultCampusRuntime()`。因此解析与 macOS Debug 构建通过不代表生产请求已切换。
-- 本地独立 SDK 仓库改为同级的 `../TsinghuaKit`（不再放在 THYou 根目录内部），只保留 `main` 一条分支：`refactor/public-api-v0.2` 已快进合入 `main` 并删除。`3eb896c` 及之后的 `7d28a58`（`service_hall.dart` 导出 `ServiceHallDirectory`）都在 `main` 上，提交已推送。SDK 的 Rust/Dart Overview 已从同一 Client 暴露，有定向单元、公共消费者、桥接和 Rustdoc 编译证据。
+- 本地独立 SDK 仓库改为同级的 `../TsinghuaKit`（不再放在 Shuimuli 根目录内部），只保留 `main` 一条分支：`refactor/public-api-v0.2` 已快进合入 `main` 并删除。`3eb896c` 及之后的 `7d28a58`（`service_hall.dart` 导出 `ServiceHallDirectory`）都在 `main` 上，提交已推送。SDK 的 Rust/Dart Overview 已从同一 Client 暴露，有定向单元、公共消费者、桥接和 Rustdoc 编译证据。
 - App 依赖已从 `3eb896c` 依次提升到 `7d28a58`（`service_hall.dart` 导出 `ServiceHallDirectory`）再到 `e5d2b573fcfde12a18ee990a98d8823d71e7ff39`（2026-09-29 教学评估域）与 `5e546ab70ade6dbb205ad0d096f9e86f6fbc2b73`（2026-09-29 发票域、银行到款与研究生收入域）再到 `c6d0592654b7d2007ac8e1df42c24c6159e1ab08`（2026-09-29 按课程号查成绩域）再到 `14f430af5376e02716eb4c36ce1c43531fd88cfa`（2026-09-29 教学评估表单读取与提交），`pubspec.yaml` 与锁文件解析到同一 SHA，均为 SDK `main` 上的已推送提交。`services()` 返回的 `ServiceHallDirectory` 现已从公共 domain entrypoint 导出，`tsinghua_kit_thos_controller.dart` 与 `tsinghua_kit_service_hall_read.dart` 里的临时说明已删除。
 - Rustdoc Pages 工作流现在只在 SDK `main` 上触发。`refactor/public-api-v0.2` 上既有的手动工作流运行记录（因 `github-pages` 分支保护未部署）属于历史；后续以 `main` 的部署结果为准，未实际部署前不要称 Pages 已更新。
 - SDK 的 Flutter facade 已有双账号 Auth、Service Hall、News、Learn、Registrar/Calendar、Overview、Library、Classrooms、Campus Card、Electricity、SelfService、Portal、Bank（银行到款与研究生收入）与本机网络资料入口；它们都从一个 `TsinghuaKitClient` 取得。App 新增 `tsinghuaKitClientProvider` 和独立首页展示映射，但尚未接入生产路由。现有 App 的通用旧 gateway 仍有 72 个异步入口（含普通/来源感知重复读取）。
@@ -40,10 +40,10 @@
 | 一次登录与恢复 | 旧 App 依赖 `status`、`hydrateLocalSession`、`reconcileSession`、重试时间与缓存工作台；SDK 有两个 `AccountStatus`、Identity 的 `restoredUnverified` 和显式 `revalidateRestoredSession()`，没有旧 gateway 的恢复调度 DTO | 在 SDK 中给出恢复状态及可重试时间的类型化契约，或明确采用“仅显式重新验证、需要时重新登录”的新版体验。不能在 Dart 根据异常字符串安排自动重登。旧账号缓存 shell 的 `expired + username` 显示与 account-bound 读取应单独验证。 |
 | 概览 | SDK 已新增 `client.overview().day(date, ReadPolicy)` 与 Flutter `client.overview.day(date, policy: …)`；App 旧 Controller 仍接旧网关 | App 展示适配器已完成并有定向测试；最终切换时将 provider 注入同一个 Client。Rust 负责缓存来源、部分分区和账号绑定，THOS“待我处理”仍独立于 Learn 作业计数。 |
 | 缓存优先启动 | Service Hall 和 News 可选 `cacheOnly/refresh`；Registrar、Learn 等当前 Dart 方法不接受读取策略。旧 App 先 `peekOverview`，随后刷新 | 为概览及需要首帧离线展示的业务提供明确的 cache-only 与 refresh 入口或等价的 Rust 契约；未命中返回错误/缺失，不发网络请求，也不把旧缓存说成实时。所有结果保留 `ReadMetadata` 来源、新鲜度、观测时间与覆盖范围。 |
-| 通用服务目录 | 旧 UI 依赖 Rust `serviceCatalog()` 的动态服务证明，并提供“建立服务会话”动作；SDK 只提供分领域的安全操作，没有同义目录 | 将通用导航、图标、排序和可见性变成 THYou 展示配置；实际可用性以具体 SDK 读取/结构化错误为准，不把 Identity 已登录推断成每项服务已证明。删除“先建立会话”操作，业务读取在 Rust 内按需 handoff。网上服务大厅的 `serviceHall.services()` 是另一份校方业务目录，仍正常展示其真实数据。 |
+| 通用服务目录 | 旧 UI 依赖 Rust `serviceCatalog()` 的动态服务证明，并提供“建立服务会话”动作；SDK 只提供分领域的安全操作，没有同义目录 | 将通用导航、图标、排序和可见性变成 Shuimuli 展示配置；实际可用性以具体 SDK 读取/结构化错误为准，不把 Identity 已登录推断成每项服务已证明。删除“先建立会话”操作，业务读取在 Rust 内按需 handoff。网上服务大厅的 `serviceHall.services()` 是另一份校方业务目录，仍正常展示其真实数据。 |
 | 字段与引用 | 旧页面按 article/course/task 原始 ID、楼栋下标、设备下标、区域数字 ID 打开后续读取；新 SDK 用当前 Client 的短期不透明引用 | 页面模型同时持有展示文本与 SDK 引用；列表刷新、认证变化后作废旧选择并重取列表。Service Hall 的旧 `unread` 对应 SDK `copies`（Rust 运行键仍为 `unread`）。逐页核对字段差异：如电费历史页面使用六个 `sourceColumns`，当前 SDK 仅暴露时间/金额/状态，需补公开字段或审定新版页面展示；不能悄悄丢信息。 |
 | 本机校园网 | SDK `observePortalStatus()` 只证明查询时 TUNet 门户对本机 IPv4 的登记，`connectPortal`/`disconnectPortal` 是显式门户操作；`systemWifiEap` 仅有可保存/填写的本机资料，没有 OS Wi-Fi 连接器或状态证明 | App 将 Identity、SelfService 两个账号与 Portal/EAP 资料分区。Tsinghua Secure 的当前连接状态必须另由受支持的系统适配器证明；无适配器时显示“未能判断”，提供系统 Wi-Fi 设置入口，不能由门户结果推断已登录/未登录。Portal 资料不得送往 EAP，EAP 密码不得送往门户。 |
-| 文件与调试验收 | SDK 默认内存存储；可分别配置业务缓存、Identity Cookie 快照、两 Auth 域的凭据、网络资料普通 JSON。Debug live-validation 当前仍硬编码 THYou macOS 容器路径 | App 选择私有绝对目录与稳定 namespace；每一类持久化分别显式开启，登录的 `rememberCredentials` 默认关闭。SDK 的 Debug 验收路径应改为宿主可配置，且继续在正在运行的 App 的同一 Client/Runtime 中执行；只落盘脱敏结果。 |
+| 文件与调试验收 | SDK 默认内存存储；可分别配置业务缓存、Identity Cookie 快照、两 Auth 域的凭据、网络资料普通 JSON。Debug live-validation 当前仍硬编码 Shuimuli macOS 容器路径 | App 选择私有绝对目录与稳定 namespace；每一类持久化分别显式开启，登录的 `rememberCredentials` 默认关闭。SDK 的 Debug 验收路径应改为宿主可配置，且继续在正在运行的 App 的同一 Client/Runtime 中执行；只落盘脱敏结果。 |
 
 ### 账号与文件约定
 
@@ -51,7 +51,7 @@
 - 推荐由 App 使用平台应用支持目录，分别传入 `ClientCachePersistence.directory`、`AuthCredentialPersistence.jsonDirectory`、`IdentitySessionPersistence.jsonDirectory` 和 `NetworkProfilePersistence.jsonDirectory` 的独立子目录。以应用标识作为稳定 namespace，不用学号或用户名做 namespace。实际配置只启用用户明确选择持久化的种类；仅创建 Client 不应触发账号登录。
 - 选择普通 JSON 意味着保存的密码和 Cookie 可被同一系统用户读取；UI 文案须如实说明。Auth 密码只在对应域一次成功登录且该次显式勾选后保存；SelfService 下次仍须人工完成图片验证码。Identity 快照恢复后只是 `restoredUnverified`，必须由 Rust 明确重新验证。保存/删除网络资料不改变 OS Wi-Fi 或门户在线状态。
 - 旧 App 的缓存、账号恢复元数据和加密凭据格式不得假装兼容新版 JSON。切换前先列清旧版已知应用私有路径与格式，离线备份且保留原文件；只迁移经过账号绑定检查的非敏感偏好/可验证缓存。不能可靠迁移的密码或 Cookie 不导入新存储，也不读取到 Dart；首次使用明确提示重新登录并重新选择是否保存。失败迁移有可见状态与恢复办法，不能删除旧文件后显示空白成功页。
-- 首页排序、折叠、常用服务等 `DashboardPreferences` 属于 App 展示偏好，可由 THYou 自己的账号作用域 JSON 管理。旧 Rust 偏好的导入必须是一次性、离线且经账号匹配验证；业务结果缓存仍留在 Rust SDK。
+- 首页排序、折叠、常用服务等 `DashboardPreferences` 属于 App 展示偏好，可由 Shuimuli 自己的账号作用域 JSON 管理。旧 Rust 偏好的导入必须是一次性、离线且经账号匹配验证；业务结果缓存仍留在 Rust SDK。
 
 ### App 改动落点
 
@@ -100,13 +100,13 @@
 
 当所有页面和 controller 都可从同一个 Client 工作，才将 `main.dart` 的旧 `RustLib.init`、`campusRuntimeProvider` 与生产路由一起切换。此时确保没有 App 自有 `CampusRuntime` 初始化、没有回退到旧 gateway 的隐藏路径，再删除 `FrbCampusRuntimeGateway`、`lib/src/rust`、旧 gateway DTO/验证器和不再使用的生命周期调度器。测试 fake 可以留下狭窄的 UI/repository 接口，但不能重新暴露万能旧网关。检查 Cargokit/CocoaPods 产物中只由 TsinghuaKit 插件提供目标 Rust FFI。
 
-完成条件：`rg` 静态门禁拒绝 `lib/` 的 `package:thyou/src/rust` 生产导入；App 锁文件和插件解析到同一指定 SDK SHA；`flutter analyze`、迁移相关 Flutter 定向测试、SDK Rust 定向测试及 macOS Debug 构建通过，启动后能在一个 Client 下完成无账号状态/存储路径检查。Android/iOS/Linux/Windows 至少做插件依赖解析和适用平台的构建检查，未实际构建的平台不得宣称已验证。
+完成条件：`rg` 静态门禁拒绝 `lib/` 的 `package:shuimuli/src/rust` 生产导入；App 锁文件和插件解析到同一指定 SDK SHA；`flutter analyze`、迁移相关 Flutter 定向测试、SDK Rust 定向测试及 macOS Debug 构建通过，启动后能在一个 Client 下完成无账号状态/存储路径检查。Android/iOS/Linux/Windows 至少做插件依赖解析和适用平台的构建检查，未实际构建的平台不得宣称已验证。
 
 ### 5. App 集成验收与发布
 
-THYou 只验证 Flutter/App 自身行为，例如同一 `TsinghuaKitClient` 下的页面状态、导航、引用生命周期和存储路径；不再运行 THYou 所有的后端回归或真实账号检查入口，也不把 App 页面请求当作独立后端验收证据。Rust 后端 fixtures、回归、真实只读验收及脱敏报告统一由 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理。不得通过 THYou 启动重复 Runtime 或绕过统一 transport；App 集成行为检查应使用同一个生产 Client/Runtime。
+Shuimuli 只验证 Flutter/App 自身行为，例如同一 `TsinghuaKitClient` 下的页面状态、导航、引用生命周期和存储路径；不再运行 Shuimuli 所有的后端回归或真实账号检查入口，也不把 App 页面请求当作独立后端验收证据。Rust 后端 fixtures、回归、真实只读验收及脱敏报告统一由 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理。不得通过 Shuimuli 启动重复 Runtime 或绕过统一 transport；App 集成行为检查应使用同一个生产 Client/Runtime。
 
-后端服务是否可用、失败分类和对应 Rust 修复均按 TsinghuaKit 的当前源码及验收记录判断；历史 `v0.1.1` 报告保留为历史证据，不随 App 版本更新而自动变成当前结果。THYou 仍核对首次升级、恢复/过期、无网、不同账号、退出与重新登录、Portal/EAP 独立状态，以及旧文件保留/提示行为，然后发布可回退的 App 构建。回退是安装上一版构建，不是在同一进程同时运行两个 Rust 后端。
+后端服务是否可用、失败分类和对应 Rust 修复均按 TsinghuaKit 的当前源码及验收记录判断；历史 `v0.1.1` 报告保留为历史证据，不随 App 版本更新而自动变成当前结果。Shuimuli 仍核对首次升级、恢复/过期、无网、不同账号、退出与重新登录、Portal/EAP 独立状态，以及旧文件保留/提示行为，然后发布可回退的 App 构建。回退是安装上一版构建，不是在同一进程同时运行两个 Rust 后端。
 
 ## 完成定义
 

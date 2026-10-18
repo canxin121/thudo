@@ -6,12 +6,12 @@
 
 用户确认：研究生账号，校外普通网络；没有实际遇到验证码故障，希望全面排查。实际参考目录为 `../thu_reference`，不是 `../thu_refrence`。
 
-本轮按 THYou 已开放的功能对照参考实现，修复网络自助验证码的生命周期、二次验证重复交互、GET 认证请求的门禁分类，并补充主登录图形验证码的安全边界。**这不等于所有线上分支已通过真实账号验收。**
+本轮按 Shuimuli 已开放的功能对照参考实现，修复网络自助验证码的生命周期、二次验证重复交互、GET 认证请求的门禁分类，并补充主登录图形验证码的安全边界。**这不等于所有线上分支已通过真实账号验收。**
 
 尤其要区分：
 
 - **USEREG 网络自助图片验证码**：有参考协议，App 已接入获取、显示、手工刷新、手工提交和取消；本轮修复恢复与清理缺口。
-- **统一认证主登录图形验证码**：参考库也没有完整图片获取/续接协议；THYou 尚未支持人工完成该分支。本轮只补上已知挑战检测，避免仍然提交空 `i_captcha`。用户未实际遇到此分支，不能推断其账号当前被它阻塞。
+- **统一认证主登录图形验证码**：参考库也没有完整图片获取/续接协议；Shuimuli 尚未支持人工完成该分支。本轮只补上已知挑战检测，避免仍然提交空 `i_captcha`。用户未实际遇到此分支，不能推断其账号当前被它阻塞。
 - **短信、微信、验证器二次验证**：已有独立 Rust 协议实现；不是上述图片验证码。只允许用户显式发码/提交，不自动发码、重发或重放未知结果。
 
 本轮没有真实登录、真实校园接口请求或新可信设备登记，没有搜寻或导出密码、Cookie、ticket、CSRF。上轮终端进程已经退出，其内存会话不能复用。
@@ -73,7 +73,7 @@ Rust 不再只凭 `image/*` 与非空字节接受图片：限制压缩体积 2 M
 
 `thu-learn-lib/src/index.ts` 检测 `$("#c_code").removeClass('hidden');` 后抛出 `CAPTCHA_REQUIRED`；其自身也没有图片获取/提交续接。THU Info core 的密码登录仍传空 `i_captcha`。
 
-THYou 现在识别实际验证码输入区域的可见状态及该脚本激活信号；隐藏模板本身不视为激活。bootstrap 已有明确挑战时，停止在密码 POST 之前，释放临时主密码，不安排自动重试；提交结果含相同挑战时保留 `CaptchaRequired` 的类型，不误报密码错误。
+Shuimuli 现在识别实际验证码输入区域的可见状态及该脚本激活信号；隐藏模板本身不视为激活。bootstrap 已有明确挑战时，停止在密码 POST 之前，释放临时主密码，不安排自动重试；提交结果含相同挑战时保留 `CaptchaRequired` 的类型，不误报密码错误。
 
 没有证据时不猜主登录图片 URL，也不借用 USEREG、选课或体育系统的验证码地址。当前明确提示该验证流程尚未支持。如果未来实际触发，需要安全取得该页面的脱敏结构和图片端点/续接证据，再补完整交互；不能把本轮检测防护写成“图形验证码已经可完成”。
 
@@ -102,13 +102,13 @@ THYou 现在识别实际验证码输入区域的可见状态及该脚本激活�
 - 修复开发中出现的编译问题、合成图像 fixture 与测试异步解码等待问题；未重复运行已通过项。Rust runner 当前总计 **876 passed / 0 failed**，是历史累计台账，不是最终源码下全量重跑。
 - 定向 Flutter 静态分析、Rust 格式、补丁空白检查通过；桥接使用 `flutter_rust_bridge_codegen generate` 重新生成，没有手工编辑生成物。
 - 终端当前源码构建与最小 `--plan` 通过，计划没有登录、发码或校园请求。
-- macOS Debug 构建、`codesign --verify --deep --strict` 均通过，产物为 `build/macos/Build/Products/Debug/thyou.app`。精确哈希见 `.local/reference-captcha-audit-20260922/verification.json`；没有自动重启用户既有 App，不声称旧进程已加载新 framework。`thyou_core` 尚未迁移 Swift Package Manager 的既有提示仍在，本次 CocoaPods 构建成功。
+- macOS Debug 构建、`codesign --verify --deep --strict` 均通过，产物为 `build/macos/Build/Products/Debug/shuimuli.app`。精确哈希见 `.local/reference-captcha-audit-20260922/verification.json`；没有自动重启用户既有 App，不声称旧进程已加载新 framework。`shuimuli_core` 尚未迁移 Swift Package Manager 的既有提示仍在，本次 CocoaPods 构建成功。
 
 最终 Rust 指纹：`01f03cf7e350d8c51a229ef044a8f7519eb1f9b3907fb39c95265f7e8a7159fc`。代码生成后使用 `cargo fmt` 自动统一导入排序，没有手工编辑生成物。新增测试保留各自实际执行时的源码指纹：1 项与最终 Rust 源码指纹一致，其余 16 项为本轮较早版本通过记录，没有为制造“当前源码全通过”而重跑成功项。
 
 ## 真实验证尚缺的步骤（2026-09-22 历史记录）
 
-> 本节保留当日的缺口与结果说明，不是当前 THYou 后端验收指引。此前的 THYou 终端后端检查器已迁至 TsinghuaKit；当前 Rust 后端检查归 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理。
+> 本节保留当日的缺口与结果说明，不是当前 Shuimuli 后端验收指引。此前的 Shuimuli 终端后端检查器已迁至 TsinghuaKit；当前 Rust 后端检查归 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理。
 
 原 run-062655 报告保持不变，SHA-256 仍为 `4adf1568246dc70f9689bd0db2c9b56dc2a237dbef60a2add05432de9da35404`。其 25 项通过只对应旧构建与旧选定范围，不是本轮新代码的线上证明。
 

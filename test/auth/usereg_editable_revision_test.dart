@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thyou/data/campus_runtime.dart';
-import 'package:thyou/features/auth/usereg_login_page.dart';
-import 'package:thyou/features/services/widgets/service_feature_frame.dart';
+import 'package:shuimuli/data/campus_runtime.dart';
+import 'package:shuimuli/features/auth/usereg_login_page.dart';
+import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
 import 'usereg_captcha_lifecycle_test.dart' show CaptchaGateway;
 
 class _Editable extends CaptchaGateway

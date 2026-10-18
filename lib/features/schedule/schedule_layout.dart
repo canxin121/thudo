@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:thyou/src/rust/api/campus.dart' as campus_api;
+import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
 import '../../data/campus_clock.dart';
 
 /// The Registrar period boundaries used by the reference schedule view.
