@@ -131,6 +131,8 @@ class TodoCard extends StatelessWidget {
     super.key,
     required this.items,
     required this.completed,
+    this.title = '待办',
+    this.emptyMessage = '今天没有待办',
     this.source = OverviewSource.unknown,
     this.isLoading = false,
     this.errorMessage,
@@ -141,6 +143,8 @@ class TodoCard extends StatelessWidget {
 
   final List<TodoItem> items;
   final List<bool> completed;
+  final String title;
+  final String emptyMessage;
   final OverviewSource source;
   final bool isLoading;
   final String? errorMessage;
@@ -165,20 +169,20 @@ class TodoCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ShuimuliSectionHeader(
-            title: '待办',
+            title: title,
             actionLabel: '全部',
             onAction: onViewAll,
           ),
           if (status == OverviewSectionStatus.empty)
-            const OverviewInlineEmptyState(
+            OverviewInlineEmptyState(
               icon: Icons.check_circle_outline,
-              message: '今天没有待办',
+              message: emptyMessage,
             )
           else if (status != null)
             OverviewSectionStateView(
               status: status,
               emptyIcon: Icons.check_circle_outline,
-              emptyTitle: '今天没有待办',
+              emptyTitle: emptyMessage,
               emptyMessage: '',
               errorMessage: effectiveError ?? '请稍后再试',
               onRetry: onRetry,
@@ -261,9 +265,16 @@ class _TodoTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: titleStyle,
                 ),
+                if (item.description != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    item.description!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
                 const SizedBox(height: 5),
                 Text(
-                  item.dueLabel,
+                  item.dueAtUtc == null ? item.dueLabel : '截止 ${item.dueLabel}',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: completed
                         ? ShuimuliColors.of(context).faint

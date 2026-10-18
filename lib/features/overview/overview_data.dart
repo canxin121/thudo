@@ -45,11 +45,15 @@ class TodoItem {
   const TodoItem({
     required this.title,
     required this.dueLabel,
+    this.dueAtUtc,
+    this.description,
     this.isCompleted = false,
   });
 
   final String title;
   final String dueLabel;
+  final DateTime? dueAtUtc;
+  final String? description;
   final bool isCompleted;
 }
 

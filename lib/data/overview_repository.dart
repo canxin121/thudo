@@ -390,6 +390,8 @@ class OverviewRepository implements OverviewReader {
       dueLabel: dueAt == null
           ? '未设置截止时间'
           : campusDeadlineLabel(DateTime.parse(dueAt), _now),
+      dueAtUtc: dueAt == null ? null : DateTime.parse(dueAt).toUtc(),
+      description: item.description,
       isCompleted: item.status == 'completed' || item.status == 'archived',
     );
   }

@@ -1518,6 +1518,11 @@ class _WorkspaceSchedule extends ConsumerWidget {
       return SemesterSchedulePage(
         gateway: schedule,
         onSessionExpired: recover,
+        deadlinesBuilder: (firstDay, lastDay) => HomeworkDeadlinesForWeek(
+          firstDay: firstDay,
+          lastDay: lastDay,
+          onViewAll: () => unawaited(_openTodosWorkspace(ref)),
+        ),
         onChanged: () => unawaited(
           ref.read(overviewProvider.notifier).refresh(force: false),
         ),
@@ -1548,6 +1553,10 @@ Future<void> _openTodosWorkspace(WidgetRef ref) async {
   final context = ShuimuliApp._navigatorKey.currentContext;
   if (context == null) return;
   await Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(builder: (_) => const ThosPendingPage()),
+    MaterialPageRoute<void>(
+      builder: (_) => CampusTodosPage(
+        onLogin: () => const ShuimuliApp()._returnToAuthenticationFlow(ref),
+      ),
+    ),
   );
 }

@@ -31,6 +31,8 @@ import 'features/learn_discussions/learn_course_discussions_dialog.dart';
 import 'features/learn_homework/learn_course_homework_dialog.dart';
 import 'features/registrar/registrar_read_pages.dart';
 import 'features/schedule/semester_schedule_page.dart';
+import 'features/schedule/homework_week_deadlines.dart';
+import 'features/overview/widgets/campus_todos.dart';
 import 'features/services/service_models.dart';
 import 'features/services/service_workspace_page.dart';
 import 'features/services/laundry_page.dart';
@@ -40,7 +42,6 @@ import 'features/services/widgets/campus_card_balance_trend.dart';
 import 'features/services/widgets/electricity_payment_trend.dart';
 import 'features/services/widgets/service_action_views.dart';
 import 'features/shell/app_shell.dart';
-import 'features/thos/thos_pending.dart';
 import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
 import 'state/thos_controller.dart';
@@ -649,7 +650,7 @@ class ShuimuliApp extends ConsumerWidget {
         ),
         key: ValueKey('account-shell:${session.username}:$cacheOnly'),
         overview: overview,
-        todosSection: ThosTodoCard(
+        todosSection: CampusTodosSection(
           onLogin: () => _returnToAuthenticationFlow(ref),
           onViewAll: () => unawaited(_openTodosWorkspace(ref)),
         ),

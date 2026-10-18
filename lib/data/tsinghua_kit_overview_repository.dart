@@ -115,6 +115,7 @@ class TsinghuaKitOverviewRepository implements OverviewReader {
               dueLabel: item.dueAtUtc == null
                   ? '未设置截止时间'
                   : campusDeadlineLabel(item.dueAtUtc!, _now),
+              dueAtUtc: item.dueAtUtc,
             ),
           )
           .toList(growable: false),

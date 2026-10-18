@@ -24,11 +24,13 @@ class SemesterSchedulePage extends StatefulWidget {
     required this.gateway,
     this.onSessionExpired,
     this.onChanged,
+    this.deadlinesBuilder,
   });
 
   final SemesterScheduleRuntimeGateway gateway;
   final VoidCallback? onSessionExpired;
   final VoidCallback? onChanged;
+  final Widget Function(DateTime firstDay, DateTime lastDay)? deadlinesBuilder;
 
   @override
   State<SemesterSchedulePage> createState() => _SemesterSchedulePageState();
@@ -121,6 +123,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
             onWeekChanged: (value) => setState(() => _selectedWeek = value),
             onRetry: _retry,
             onEventTap: _openEvent,
+            deadlinesBuilder: widget.deadlinesBuilder,
           );
         }
 
@@ -214,7 +217,10 @@ class _Skeleton extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(color: color, borderRadius: ShuimuliRadius.small),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: ShuimuliRadius.small,
+      ),
     );
   }
 }
@@ -302,6 +308,7 @@ class _ScheduleReady extends StatefulWidget {
     required this.onWeekChanged,
     required this.onRetry,
     required this.onEventTap,
+    this.deadlinesBuilder,
   });
 
   final SemesterScheduleReport report;
@@ -309,6 +316,7 @@ class _ScheduleReady extends StatefulWidget {
   final ValueChanged<int> onWeekChanged;
   final VoidCallback onRetry;
   final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final Widget Function(DateTime firstDay, DateTime lastDay)? deadlinesBuilder;
 
   @override
   State<_ScheduleReady> createState() => _ScheduleReadyState();
@@ -419,6 +427,10 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
                       pageStart.add(const Duration(days: 6)),
                     );
                     return _ScheduleWeekPage(
+                      deadlines: widget.deadlinesBuilder?.call(
+                        pageStart,
+                        pageEnd,
+                      ),
                       days: [
                         for (var day = 0; day < 7; day++)
                           pageStart.add(Duration(days: day)),
@@ -723,6 +735,7 @@ class _ScheduleWeekPage extends StatelessWidget {
     required this.lastDay,
     required this.events,
     required this.onEventTap,
+    this.deadlines,
   });
 
   final List<DateTime> days;
@@ -730,6 +743,7 @@ class _ScheduleWeekPage extends StatelessWidget {
   final DateTime lastDay;
   final List<campus_api.CampusScheduleDto> events;
   final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
+  final Widget? deadlines;
 
   @override
   Widget build(BuildContext context) {
@@ -737,6 +751,7 @@ class _ScheduleWeekPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ?deadlines,
         if (events.isEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -754,7 +769,10 @@ class _ScheduleWeekPage extends StatelessWidget {
                     color: scheme.primary,
                   ),
                   const SizedBox(width: 9),
-                  Text('本周暂无安排', style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    deadlines == null ? '本周暂无安排' : '本周暂无课程安排',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ],
               ),
             ),
