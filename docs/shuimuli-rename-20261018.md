@@ -34,6 +34,8 @@ Flutter/Rust 生成绑定使用固定版本 `flutter_rust_bridge_codegen 2.13.0`
 | `flutter analyze --no-pub` | 通过，无问题 |
 | `flutter_rust_bridge_codegen generate` | 2.13.0 生成成功，Dart/Rust hash 一致 |
 | `flutter build macos --debug --no-pub` | 通过，产物为 `shuimuli.app` |
+| `flutter build apk --debug --no-pub --target-platform android-arm64` | 使用 JDK 17 构建通过，产物为 `build/app/outputs/flutter-apk/app-debug.apk` |
+| APK 包内元数据 | `aapt2 dump badging` 确认显示名「水木里」、包名 `com.shuimuli.shuimuli`、入口 `com.shuimuli.shuimuli.MainActivity`；ZIP 条目无旧项目名 |
 | macOS 产物元数据、原生符号和来源摘要 | 中文显示名、bundle ID、可执行文件均一致；22 个新前缀符号全部可解析，来源摘要匹配当前 SDK 源码 |
 | Android/iOS/macOS/Linux/Windows 命名配置 | 包标识、入口目录、显示名与可执行文件配置一致；Apple plist/PBX 语法检查通过 |
 | Flutter 生命周期新增/失败项 | 执行 14 项，13 项通过、1 项失败；另外 9 项历史通过记录未重跑 |
