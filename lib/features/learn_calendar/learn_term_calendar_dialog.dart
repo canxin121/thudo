@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/services/widgets/service_action_views.dart';
 
 /// The date range and teaching-week calculation are supplied by Rust's
 /// authenticated Learn read. This page only presents the verified result.

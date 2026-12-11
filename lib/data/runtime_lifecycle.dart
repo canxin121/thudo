@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:shuimuli/src/rust/api/runtime.dart' show CampusRuntimeStatusDto;
+import 'package:thudo/src/rust/api/runtime.dart' show CampusRuntimeStatusDto;
 
 /// Non-secret backend status only. Authentication, retries and credential I/O
 /// remain in Rust; Flutter publishes its outcome and manages presentation.

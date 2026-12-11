@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
-import 'package:shuimuli/core/core.dart';
+import 'package:thudo/core/core.dart';
 
 import 'service_card.dart';
 
@@ -20,7 +20,7 @@ class ServiceEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = ShuimuliThemeExtension.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
       child: Column(
@@ -71,7 +71,7 @@ class ServiceErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tokens = ShuimuliThemeExtension.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
       child: Column(
@@ -124,7 +124,7 @@ class ServiceLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShuimuliCardGrid(
+    return ThudoCardGrid(
       gap: serviceCardGridGap,
       children: [
         for (var index = 0; index < (itemCount < 1 ? 1 : itemCount); index++)
@@ -139,8 +139,8 @@ class ServiceCardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShuimuliSurface(
-      padding: ShuimuliSpacing.card,
+    return ThudoSurface(
+      padding: ThudoSpacing.card,
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -151,11 +151,11 @@ class ServiceCardSkeleton extends StatelessWidget {
               ServiceSkeletonBox(width: 58, height: 22, radius: 99),
             ],
           ),
-          SizedBox(height: ShuimuliSpacing.lg),
+          SizedBox(height: ThudoSpacing.lg),
           ServiceSkeletonBox(width: 130, height: 18),
-          SizedBox(height: ShuimuliSpacing.sm),
+          SizedBox(height: ThudoSpacing.sm),
           ServiceSkeletonBox(width: 70, height: 14),
-          SizedBox(height: ShuimuliSpacing.sm),
+          SizedBox(height: ThudoSpacing.sm),
           ServiceSkeletonBox(height: 14),
         ],
       ),
@@ -177,7 +177,7 @@ class ServiceSkeletonBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ShuimuliThemeExtension.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     return Container(
       width: width,
       height: height,
@@ -197,19 +197,19 @@ class ServiceDetailLoadingView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ShuimuliSurface(
-          padding: ShuimuliSpacing.card,
+        ThudoSurface(
+          padding: ThudoSpacing.card,
           child: const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ServiceSkeletonBox(width: 64, height: 64, radius: 18),
-              SizedBox(width: ShuimuliSpacing.lg),
+              SizedBox(width: ThudoSpacing.lg),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ServiceSkeletonBox(width: 160, height: 22),
-                    SizedBox(height: ShuimuliSpacing.sm),
+                    SizedBox(height: ThudoSpacing.sm),
                     ServiceSkeletonBox(width: 220, height: 16),
                   ],
                 ),
@@ -217,16 +217,16 @@ class ServiceDetailLoadingView extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: ShuimuliSpacing.lg),
-        ShuimuliSurface(
-          padding: ShuimuliSpacing.card,
+        const SizedBox(height: ThudoSpacing.lg),
+        ThudoSurface(
+          padding: ThudoSpacing.card,
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ServiceSkeletonBox(width: 100, height: 18),
-              SizedBox(height: ShuimuliSpacing.lg),
+              SizedBox(height: ThudoSpacing.lg),
               ServiceSkeletonBox(height: 16),
-              SizedBox(height: ShuimuliSpacing.sm),
+              SizedBox(height: ThudoSpacing.sm),
               ServiceSkeletonBox(width: 260, height: 16),
             ],
           ),

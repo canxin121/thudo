@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/residence_preferences.dart';
+import 'package:thudo/data/residence_preferences.dart';
 
 void main() {
   test(
     'default laundry room survives reload and accepts older selections',
     () async {
-      final directory = await Directory.systemTemp.createTemp('shuimuli-room-');
+      final directory = await Directory.systemTemp.createTemp('thudo-room-');
       addTearDown(() => directory.delete(recursive: true));
       final store = FileResidencePreferencesStore(
         supportDirectoryProvider: () async => directory,
@@ -40,7 +40,7 @@ void main() {
     'residence preferences are saved privately and isolated by account',
     () async {
       final directory = await Directory.systemTemp.createTemp(
-        'shuimuli-residence-',
+        'thudo-residence-',
       );
       addTearDown(() async {
         if (await directory.exists()) await directory.delete(recursive: true);
@@ -79,7 +79,7 @@ void main() {
   );
 
   test('anonymous users can save the shared laundry building only', () async {
-    final directory = await Directory.systemTemp.createTemp('shuimuli-residence-');
+    final directory = await Directory.systemTemp.createTemp('thudo-residence-');
     addTearDown(() async {
       if (await directory.exists()) await directory.delete(recursive: true);
     });
@@ -123,7 +123,7 @@ void main() {
     'partial laundry selections and orphaned room locations are rejected',
     () async {
       final directory = await Directory.systemTemp.createTemp(
-        'shuimuli-residence-',
+        'thudo-residence-',
       );
       addTearDown(() async {
         if (await directory.exists()) await directory.delete(recursive: true);

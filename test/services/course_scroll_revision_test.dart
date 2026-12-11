@@ -2,11 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/overview/widgets/overview_navigation.dart';
-import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/overview/widgets/overview_navigation.dart';
+import 'package:thudo/features/services/widgets/service_feature_frame.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 
 import '../functional_pages/functional_pages_test.dart' show FixtureGateway;
 import '../support/inspection_rendering.dart';
@@ -47,7 +47,7 @@ Future<_NineCourses> _openCourses(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
-      child: const ShuimuliApp(),
+      child: const ThudoApp(),
     ),
   );
   await tester.pumpAndSettle();

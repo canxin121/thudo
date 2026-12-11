@@ -1,4 +1,4 @@
-# Shuimuli 协议与许可证基线
+# THUdo 协议与许可证基线
 
 本记录用于指导 Rust 适配器设计。它只记录协议事实、差异和许可边界；具体登录和请求实现必须在编写时再次用近期源码、公开页面或 fixture 验证。核验日期：2026-09-11。
 
@@ -67,7 +67,7 @@ Flutter bridge 的入口应类似 `identity_begin_login`、`learn_list_courses`�
 
 ## 参考项目的许可边界
 
-| 项目 | 许可判断 | Shuimuli 的使用方式 |
+| 项目 | 许可判断 | THUdo 的使用方式 |
 | --- | --- | --- |
 | `BenderBlog/traintime_pda` / XDYou | MPL-2.0，部分文件需逐文件看 SPDX | 借鉴页面/repository/课表和跨端布局；不要复制品牌素材。直接复用 MPL 文件时保留文件级义务。 |
 | `thu-info-community/thu-info-app` | 当前 monorepo 为 BSL 1.1 | 只读服务清单、协议和路由变化，自行重写；不直接引入源码、fixture 或素材。 |

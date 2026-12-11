@@ -7,7 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
+import 'package:thudo/core/core.dart';
 
 /// Test-only fonts for inspectable local screenshots. Fonts stay outside Git.
 Future<bool> loadInspectionFonts(WidgetTester tester) async {
@@ -49,7 +49,7 @@ Future<bool> loadInspectionFonts(WidgetTester tester) async {
 }
 
 ThemeData inspectionMaterialTheme(bool loadedCjk) {
-  final theme = ShuimuliTheme.light();
+  final theme = ThudoTheme.light();
   return loadedCjk
       ? theme.copyWith(
           textTheme: theme.textTheme.apply(fontFamily: 'ExperienceInspection'),

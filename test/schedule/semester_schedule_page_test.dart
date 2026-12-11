@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -5,10 +6,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/schedule/semester_schedule_page.dart';
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/schedule/semester_schedule_page.dart';
+import 'package:thudo/features/services/widgets/service_feature_frame.dart';
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+
+ScrollableState _scheduleScrollable(WidgetTester tester) =>
+    tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const ValueKey('schedule-grid-vertical-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
 
 void main() {
   testWidgets('loads the semester once and changes weeks locally', (
@@ -58,6 +68,38 @@ void main() {
 
     expect(find.text('数据库原理'), findsOneWidget);
     expect(find.textContaining('已验证的课表缓存'), findsNothing);
+  });
+
+  testWidgets('a re-read keeps the verified board instead of the skeleton', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+
+    final gateway = _DeferredSecondCallGateway(_pageReport());
+    await tester.pumpWidget(
+      _toolbarHost(SemesterSchedulePage(gateway: gateway)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(gateway.calls, 1);
+    expect(find.text('数据库原理'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('刷新课表'));
+    await tester.pump();
+
+    // The Rust read is cache-first, so a refresh must not blank a board the
+    // user is already reading.
+    expect(find.text('数据库原理'), findsOneWidget);
+    expect(find.text('正在更新课表'), findsOneWidget);
+
+    gateway.finishSecond();
+    await tester.pumpAndSettle();
+
+    expect(gateway.calls, 2);
+    expect(find.text('数据库原理'), findsOneWidget);
+    expect(find.text('正在更新课表'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('renders a complete schedule board preview', (tester) async {
@@ -141,7 +183,7 @@ void main() {
           await tester.binding.setSurfaceSize(Size(width, 844));
           await tester.pumpWidget(
             MaterialApp(
-              theme: ShuimuliTheme.dark(),
+              theme: ThudoTheme.dark(),
               home: MediaQuery(
                 data: MediaQueryData(textScaler: TextScaler.linear(scale)),
                 child: Scaffold(body: SemesterSchedulePage(gateway: gateway)),
@@ -187,6 +229,80 @@ void main() {
     },
   );
 
+  testWidgets('a normal desktop window shows the whole day without scrolling', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    await tester.pumpWidget(
+      _host(
+        SemesterSchedulePage(
+          gateway: _FakeSemesterScheduleGateway(_previewReport()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scrollable = _scheduleScrollable(tester);
+    expect(scrollable.position.axis, Axis.vertical);
+    // The whole registrar day is on screen, so nothing is left to scroll and
+    // every period row keeps a readable height instead of hiding behind a
+    // fixed-size board.
+    expect(scrollable.position.maxScrollExtent, 0);
+    for (final period in ['1', '7', '14']) {
+      expect(find.text(period), findsWidgets, reason: 'period $period');
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a short window keeps the vertical scroll', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1280, 420));
+    await tester.pumpWidget(
+      _host(
+        SemesterSchedulePage(
+          gateway: _FakeSemesterScheduleGateway(_previewReport()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scrollable = _scheduleScrollable(tester);
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('day headers keep the weekday and its date on one line', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final gateway = _FakeSemesterScheduleGateway(_previewReport());
+    // A desktop column has room for the full date; a phone column shows the
+    // day of month. Both must sit on the weekday's line, not below it.
+    for (final (width, date) in [(1280.0, '9/14'), (390.0, '14')]) {
+      await tester.binding.setSurfaceSize(Size(width, 844));
+      await tester.pumpWidget(_host(SemesterSchedulePage(gateway: gateway)));
+      await tester.pumpAndSettle();
+
+      final weekday = tester.getRect(find.text('周一'));
+      final dateRects = [
+        for (final element in find.text(date).evaluate())
+          MatrixUtils.transformRect(
+            element.renderObject!.getTransformTo(null),
+            Offset.zero & (element.renderObject! as RenderBox).size,
+          ),
+      ];
+      expect(
+        dateRects.any((rect) => (rect.center.dy - weekday.center.dy).abs() < 1),
+        isTrue,
+        reason:
+            'width=$width: the date "$date" should share the weekday line '
+            '(weekday center ${weekday.center.dy}, dates ${dateRects.map((r) => r.center.dy).toList()})',
+      );
+      expect(tester.takeException(), isNull, reason: 'width=$width');
+    }
+  });
+
   testWidgets('week thumbnails select the same locally loaded weekly board', (
     tester,
   ) async {
@@ -206,6 +322,25 @@ void main() {
     expect(gateway.calls, 1);
     expect(tester.takeException(), isNull);
   });
+}
+
+/// A second read that stays in flight until the test releases it, so the
+/// "already showing a verified board" path can be observed.
+class _DeferredSecondCallGateway implements SemesterScheduleRuntimeGateway {
+  _DeferredSecondCallGateway(this.response);
+
+  final campus_api.CampusSemesterScheduleDto response;
+  int calls = 0;
+  final Completer<campus_api.CampusSemesterScheduleDto> _second = Completer();
+
+  @override
+  Future<campus_api.CampusSemesterScheduleDto> loadSemesterSchedule() {
+    calls++;
+    if (calls == 1) return Future.value(response);
+    return _second.future;
+  }
+
+  void finishSecond() => _second.complete(response);
 }
 
 class _FakeSemesterScheduleGateway implements SemesterScheduleRuntimeGateway {
@@ -322,7 +457,16 @@ campus_api.CampusScheduleDto _event({
 
 Widget _host(Widget child) {
   return MaterialApp(
-    theme: ShuimuliTheme.light(),
+    theme: ThudoTheme.light(),
     home: Scaffold(body: child),
+  );
+}
+
+/// The per-card refresh button lives in the service toolbar, so a page-level
+/// refresh can only be exercised inside a real host.
+Widget _toolbarHost(Widget child) {
+  return MaterialApp(
+    theme: ThudoTheme.light(),
+    home: ServicePageHost(child: child),
   );
 }

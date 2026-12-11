@@ -1,6 +1,6 @@
 # 后端 API 返回值绑定与会话错误复查
 
-项目：`/Volumes/Rc20/Projects/shuimuli`。本轮归档标识：20260918。
+项目：`/Volumes/Rc20/Projects/thudo`。本轮归档标识：20260918。
 
 ## 验收摘要
 
@@ -113,7 +113,7 @@
 新框架已安装到现有调试包：
 
 ```text
-/Volumes/Rc20/Projects/shuimuli/build/macos/Build/Products/Debug/shuimuli.app
+/Volumes/Rc20/Projects/thudo/build/macos/Build/Products/Debug/thudo.app
 ```
 
 | 验收项 | 结果 |
@@ -127,7 +127,7 @@
 | 源码与实际安装框架的构建记录 | 匹配 |
 | App 启动/真实校园请求 | 未执行 |
 
-只构建 `shuimuli_core`，使用离线 Cargo 和此前确认的命令行 `MACOSX_DEPLOYMENT_TARGET=12.0`。没有修改项目部署配置或全局 Xcode 组件，不声称这个 Debug 构建已验证兼容 macOS 10.15。现有 CoreDevice/CoreSimulator 警告和未使用代码警告仍在日志中；构建和全目标类型检查退出码均为 0。
+只构建 `thudo_core`，使用离线 Cargo 和此前确认的命令行 `MACOSX_DEPLOYMENT_TARGET=12.0`。没有修改项目部署配置或全局 Xcode 组件，不声称这个 Debug 构建已验证兼容 macOS 10.15。现有 CoreDevice/CoreSimulator 警告和未使用代码警告仍在日志中；构建和全目标类型检查退出码均为 0。
 
 原框架、主可执行文件和签名资源已备份，安装流程有失败回滚；实际结果是 `installed_and_verified`。
 

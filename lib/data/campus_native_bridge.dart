@@ -37,7 +37,7 @@ class CampusNativeBridgeException implements Exception {
 /// Resolve from the executable, never from the working directory. Finder,
 /// `open`, and Flutter tooling can launch the same bundle with different cwd.
 Uri macosCampusRuntimeLibrary(String executable) =>
-    Uri.file(executable).resolve('../Frameworks/libshuimuli_campus_runtime.dylib');
+    Uri.file(executable).resolve('../Frameworks/libthudo_campus_runtime.dylib');
 
 final _campusBridge = NativeBridgeInitialization(() async {
   try {

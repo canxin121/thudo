@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_native_bridge.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/auth/login_page.dart';
-import 'package:shuimuli/features/services/laundry_page.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_native_bridge.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/auth/login_page.dart';
+import 'package:thudo/features/services/laundry_page.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 
 class _SignedOutRuntime implements CampusRuntimeGateway {
   @override
@@ -39,7 +39,7 @@ void main() {
             throw const CampusNativeBridgeException('synthetic unavailable');
           }),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -62,7 +62,7 @@ void main() {
         overrides: [
           campusRuntimeProvider.overrideWith((ref) => pending.future),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     expect(find.byType(LoginPage), findsOneWidget);
@@ -114,7 +114,7 @@ void main() {
             return _SignedOutRuntime();
           }),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -161,7 +161,7 @@ void main() {
             throw const CampusNativeBridgeException('synthetic unavailable');
           }),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();

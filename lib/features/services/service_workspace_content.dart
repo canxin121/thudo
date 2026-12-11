@@ -39,7 +39,7 @@ Future<void> _openCampusWorkspace(
   ServiceItem? initialService,
   String? initialFeature,
 }) async {
-  final navigator = ShuimuliApp._navigatorKey.currentState;
+  final navigator = ThudoApp._navigatorKey.currentState;
   if (navigator == null) return;
   await navigator.push<void>(
     MaterialPageRoute<void>(
@@ -76,7 +76,7 @@ Future<void> _workspaceSessionChanged(
   }
   if (const {'expired', 'anonymous', 'signed_out'}.contains(status.state)) {
     _rememberCampusDestination(ref, serviceId, feature, status.username);
-    const ShuimuliApp()._returnToLogin(ref, status);
+    const ThudoApp()._returnToLogin(ref, status);
   } else if (status.state == 'requires_second_factor') {
     _rememberCampusDestination(ref, serviceId, feature, status.username);
     ref.read(campusAuthProvider.notifier).updateFromStatus(status);
@@ -88,16 +88,16 @@ Future<void> _connectWorkspace(
   ServiceItem service, {
   String? feature,
 }) async {
-  final context = ShuimuliApp._navigatorKey.currentContext;
+  final context = ThudoApp._navigatorKey.currentContext;
   if (context == null) return;
   final gateway = await ref.read(campusRuntimeProvider.future);
   if (!context.mounted) return;
   if (service.id == 'tunet') {
-    await const ShuimuliApp()._showTunetLoginDialog(context, ref);
+    await const ThudoApp()._showTunetLoginDialog(context, ref);
     return;
   }
   if (service.id == 'usereg') {
-    await const ShuimuliApp()._showUseregLoginDialog(context, ref);
+    await const ThudoApp()._showUseregLoginDialog(context, ref);
     return;
   }
   final initial = await gateway.status();
@@ -105,7 +105,7 @@ Future<void> _connectWorkspace(
   if (initial.state != 'authenticated' &&
       initial.state != 'requires_second_factor') {
     _rememberCampusDestination(ref, service.id, feature, initial.username);
-    const ShuimuliApp()._returnToLogin(ref, initial);
+    const ThudoApp()._returnToLogin(ref, initial);
     return;
   }
   Object? connectionError;
@@ -124,7 +124,7 @@ Future<void> _connectWorkspace(
   if (!context.mounted) return;
   if (status.state == 'expired' && status.username != null) {
     _rememberCampusDestination(ref, service.id, feature, status.username);
-    const ShuimuliApp()._returnToLogin(ref, status);
+    const ThudoApp()._returnToLogin(ref, status);
     return;
   }
   if (status.state == 'requires_second_factor' &&
@@ -141,7 +141,7 @@ Future<void> _connectWorkspace(
           gateway: gateway,
           initial: status,
           onLogout: () => ref.read(campusAuthProvider.notifier).logout(),
-          onRestart: () => const ShuimuliApp()._returnToAuthenticationFlow(ref),
+          onRestart: () => const ThudoApp()._returnToAuthenticationFlow(ref),
         ),
       ),
     );
@@ -750,7 +750,7 @@ class _WorkspaceFacts extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        ShuimuliCardGrid(
+        ThudoCardGrid(
           minCardWidth: 240,
           maxColumns: 3,
           gap: 12,
@@ -925,7 +925,7 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
             DecoratedBox(
               decoration: BoxDecoration(
                 color: scheme.primaryContainer,
-                borderRadius: ShuimuliRadius.pillRadius,
+                borderRadius: ThudoRadius.pillRadius,
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -949,7 +949,7 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
               : SingleChildScrollView(
                   key: const PageStorageKey('course-grid-scroll'),
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: ShuimuliCardGrid(
+                  child: ThudoCardGrid(
                     minCardWidth: 320,
                     maxColumns: 3,
                     gap: 12,
@@ -1007,7 +1007,7 @@ class _WorkspaceCourseCard extends StatelessWidget {
       if (course.courseCode?.trim().isNotEmpty == true) course.courseCode!,
       if (course.semester?.trim().isNotEmpty == true) course.semester!,
     ].join(' · ');
-    return ShuimuliSurface(
+    return ThudoSurface(
       onTap: onOpen,
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -1021,7 +1021,7 @@ class _WorkspaceCourseCard extends StatelessWidget {
                 height: 22,
                 decoration: BoxDecoration(
                   color: accent,
-                  borderRadius: ShuimuliRadius.pillRadius,
+                  borderRadius: ThudoRadius.pillRadius,
                 ),
               ),
               const SizedBox(width: 9),
@@ -1249,14 +1249,14 @@ class _WorkspaceGradesState extends State<_WorkspaceGrades> {
                     final color = _gradeColor(context, row.grade);
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: ShuimuliSurface(
+                      child: ThudoSurface(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                         child: Row(
                           children: [
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 color: color.withValues(alpha: 0.13),
-                                borderRadius: ShuimuliRadius.medium,
+                                borderRadius: ThudoRadius.medium,
                               ),
                               child: SizedBox(
                                 width: 58,
@@ -1324,7 +1324,7 @@ class _GradeMetric extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
-        borderRadius: ShuimuliRadius.medium,
+        borderRadius: ThudoRadius.medium,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
@@ -1362,7 +1362,7 @@ Color _gradeColor(BuildContext context, String grade) {
   }
   if (normalized == 'A+' || normalized == 'A') return scheme.primary;
   if (normalized == 'P' || normalized == 'EX') {
-    return ShuimuliThemeExtension.of(context).success;
+    return ThudoThemeExtension.of(context).success;
   }
   return scheme.tertiary;
 }
@@ -1518,11 +1518,6 @@ class _WorkspaceSchedule extends ConsumerWidget {
       return SemesterSchedulePage(
         gateway: schedule,
         onSessionExpired: recover,
-        deadlinesBuilder: (firstDay, lastDay) => HomeworkDeadlinesForWeek(
-          firstDay: firstDay,
-          lastDay: lastDay,
-          onViewAll: () => unawaited(_openTodosWorkspace(ref)),
-        ),
         onChanged: () => unawaited(
           ref.read(overviewProvider.notifier).refresh(force: false),
         ),
@@ -1543,19 +1538,19 @@ Widget _buildScheduleWorkspace(WidgetRef ref, {bool embedded = false}) =>
           recover: () {
             final username = ref.read(campusAuthProvider).value?.username;
             _rememberCampusDestination(ref, 'schedule', null, username);
-            const ShuimuliApp()._returnToAuthenticationFlow(ref);
+            const ThudoApp()._returnToAuthenticationFlow(ref);
           },
         ),
       ),
     );
 
 Future<void> _openTodosWorkspace(WidgetRef ref) async {
-  final context = ShuimuliApp._navigatorKey.currentContext;
+  final context = ThudoApp._navigatorKey.currentContext;
   if (context == null) return;
   await Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (_) => CampusTodosPage(
-        onLogin: () => const ShuimuliApp()._returnToAuthenticationFlow(ref),
+        onLogin: () => const ThudoApp()._returnToAuthenticationFlow(ref),
       ),
     ),
   );

@@ -2,9 +2,9 @@
 
 > 2026-09-24 更新：真实后端定向验收已通过。下面的「此前验证状态」保留首次接入时的历史记录；最新结果见文末「302 续接修复与真实验收」。
 >
-> 工具归属说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 工具归属说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-用户明确本次待办是 THU Info 网上服务大厅的「待我处理」。原 Shuimuli 首页和「全部待办」读取网络学堂作业，且完整页复用了最多 5 条的概览摘要；这些结果无法表达 THOS 的审批任务和退回修改事项。本次新增独立的 Rust THOS 读取路径，并将 App 的两个入口接入该路径。
+用户明确本次待办是 THU Info 网上服务大厅的「待我处理」。原 THUdo 首页和「全部待办」读取网络学堂作业，且完整页复用了最多 5 条的概览摘要；这些结果无法表达 THOS 的审批任务和退回修改事项。本次新增独立的 Rust THOS 读取路径，并将 App 的两个入口接入该路径。
 
 ## 参考对照
 
@@ -16,7 +16,7 @@
 - `packages/thu-info-lib/__tests__/thos-services.ts`：任务标识、字段别名、分页与失败响应契约。
 - `apps/thu-info-app/src/ui/home/thos.tsx`：待办列表合并需要本人操作的在办/退回事项。
 
-| 用途 | THU Info 协议 | Shuimuli 实现 |
+| 用途 | THU Info 协议 | THUdo 实现 |
 | --- | --- | --- |
 | 共享门户续接 | selector `56B13DDF68BB3DEA13D98E1E3E776D3E` | 复用当前 Runtime 的 Identity、INFO 和 Cookie jar；不建立第二个登录实现 |
 | 服务业务证明 | POST `/fp/fp/formHome/allNum`，JSON `{}` | 必须验证 `zbNum` 和 `AuditSvsNum` 为非负整数；登录页、缺字段和错误封装不能证明成功 |
@@ -42,16 +42,16 @@ THOS 请求固定使用 `https://webvpn.tsinghua.edu.cn/https/77726476706e697374
 
 ## 本地验证
 
-所有 Rust 回归均为本地合成 HTTP fixture；本节只保留当时的验证范围与结果，不再记录 Shuimuli 旧回归工具的调用方式。当前 Rust 回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+所有 Rust 回归均为本地合成 HTTP fixture；本节只保留当时的验证范围与结果，不再记录 THUdo 旧回归工具的调用方式。当前 Rust 回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
 
 - Rust 新增 15 项分批通过：完整分页/字段别名、退回事项合并、空结果证明、变化与重复页、冲突记录、HTTP/登录分类、禁止重放 POST、续接路径、账号/Cookie 绑定、单次续接、缓存/刷新/重置和 App 内验证入口。
 - 前 14 项记录对应源码 `f5de2b190581dfad96df528356795f0180a56eda1b0f6fef6a27cd90c47464dd`。最后新增的首页 fragment/编码路径边界用例对应最终源码 `ce28450d092745c4206eab50afc6f91dcec473a5f8a62359d1b3227d2cd7d3e6`；该项第一次遇到 loopback `Network` 失败，原源码单项复跑通过，失败尝试仍保留在台账。
 - 当前累计 Rust 台账为 893 passed / 0 failed，包含历史通过记录，不是最终源码的全量重测或真实账号验收。
 - Flutter 新增 8 项通过：完整列表与详情、独立首页卡片、错误/不完整状态、经确认的空结果、刷新合并、运行时更换、同一 Runtime 的账号会话失效及 DTO 来源边界。首次两项失败后，仅重跑失败项并执行新增项；其中运行时替换测试改为 Riverpod 可通知依赖变化的 `overrideWithValue`，没有把仅替换 factory 当成实际会话切换。
 - 定向 `flutter analyze --no-pub`（包含所有本次修改的 Dart 文件、测试及生成桥接）、`cargo fmt --manifest-path rust/Cargo.toml --all -- --check` 和 `git diff --check` 通过。
-- `flutter build macos --debug --no-pub` 和 `codesign --verify --deep --strict` 通过。构建保留了既有 `shuimuli_core` 尚未迁移 Swift Package Manager 的提示，本次 CocoaPods 构建成功。
+- `flutter build macos --debug --no-pub` 和 `codesign --verify --deep --strict` 通过。构建保留了既有 `thudo_core` 尚未迁移 Swift Package Manager 的提示，本次 CocoaPods 构建成功。
 
-产物为 `build/macos/Build/Products/Debug/shuimuli.app`。脱敏机器记录为 `.local/thos-repair-20260923/verification.json`，构建输出为同目录 `macos-build.log`。
+产物为 `build/macos/Build/Products/Debug/thudo.app`。脱敏机器记录为 `.local/thos-repair-20260923/verification.json`，构建输出为同目录 `macos-build.log`。
 
 ## 此前真实账号验证状态（首次接入时）
 
@@ -63,7 +63,7 @@ Rust 的 App 内只读验证已经支持 `thos_pending`，要求强制读取并�
 
 ## 已迁移的终端验收记录
 
-原 Shuimuli 终端验收流程及命令已退役，本节不再提供计划、登录、报告查询或复验步骤。历史记录表明，当时为 `thos_pending` 补充了本地定向用例，并检查过依赖计划；这不能替代当前源码验证，也没有由该文档代用户执行真实登录。
+原 THUdo 终端验收流程及命令已退役，本节不再提供计划、登录、报告查询或复验步骤。历史记录表明，当时为 `thos_pending` 补充了本地定向用例，并检查过依赖计划；这不能替代当前源码验证，也没有由该文档代用户执行真实登录。
 
 当前 Rust 回归与真实只读验收统一按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
 
@@ -77,4 +77,4 @@ Rust 现在只把该固定映射中 `do/off/ui/auth/login/form/<32 位十六进�
 
 最终真实只读报告是 `.local/backend-check/run-20260923T161614Z-b5841a3339064c9daea1c33cb5d879da/report.json`：同一个 Rust Runtime 中 Identity、WebVPN、INFO 和 `thos_pending` 全部 `passed/verified`，命令退出码 0；THOS 用 8 次 HTTP 完成读取，报告待办数量为 0。这里的 0 仅在计数、待办列表和在办列表均完整读取后成立；不是把 302、解析失败或部分分页当成空成功。报告总计 27 次 HTTP。进程退出后本次内存会话不可复用。
 
-`flutter build macos --debug --no-pub` 与 `codesign --verify --deep --strict` 通过；构建产物 `build/macos/Build/Products/Debug/shuimuli.app` 已启动并确认进程存在。终端的真实验收和 App 的 Rust 后端使用同一份修复源码，但**没有在该新 App 进程中完成登录后的页面验收**；启动和签名结果不能替代 App 内在线验证。脱敏机器记录见 `.local/thos-live-redirect-20260923/verification.json`。
+`flutter build macos --debug --no-pub` 与 `codesign --verify --deep --strict` 通过；构建产物 `build/macos/Build/Products/Debug/thudo.app` 已启动并确认进程存在。终端的真实验收和 App 的 Rust 后端使用同一份修复源码，但**没有在该新 App 进程中完成登录后的页面验收**；启动和签名结果不能替代 App 内在线验证。脱敏机器记录见 `.local/thos-live-redirect-20260923/verification.json`。

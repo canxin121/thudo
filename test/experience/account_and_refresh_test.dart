@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_clock.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/overview_page.dart';
-import 'package:shuimuli/features/overview/widgets/overview_navigation.dart';
-import 'package:shuimuli/features/shell/app_shell.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_clock.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/widgets/overview_navigation.dart';
+import 'package:thudo/features/shell/app_shell.dart';
 
 Widget host(Widget child) => MaterialApp(
-  theme: ShuimuliTheme.light(),
+  theme: ThudoTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,
@@ -43,7 +43,7 @@ void main() {
       );
       await tester.pumpWidget(
         host(
-          ShuimuliAppShell(
+          ThudoAppShell(
             overview: reloading,
             accountLabel: 'new-account',
             onRetry: () {},
@@ -68,7 +68,7 @@ void main() {
       ).copyWithPrevious(const AsyncData(privateData));
       await tester.pumpWidget(
         host(
-          ShuimuliAppShell(
+          ThudoAppShell(
             overview: failed,
             accountLabel: 'new-account',
             onRetry: () {},

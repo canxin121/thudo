@@ -2,7 +2,7 @@
 
 ## 本轮结果
 
-在 `/Volumes/Rc20/Projects/shuimuli` 工作，以 `thu_reference` 固定源码和前两轮的真实本地回归证据为起点，继续检查账号绑定、认证结果一次性消费、缓存范围、服务目录和公开状态是否与业务权限一致。
+在 `/Volumes/Rc20/Projects/thudo` 工作，以 `thu_reference` 固定源码和前两轮的真实本地回归证据为起点，继续检查账号绑定、认证结果一次性消费、缓存范围、服务目录和公开状态是否与业务权限一致。
 
 | 验收项 | 本轮实际结果 |
 |---|---|
@@ -86,7 +86,7 @@
 
 `rust/tests/dorm_electricity_contract.rs` 直接用 `#[path]` 引入 `transport.rs`。共享 transport 已依赖 `request_gate` 与 `webvpn_url`，但测试 crate 根模块没有这些依赖，造成全目标检查的三处 `E0433`。
 
-本轮将其改为引用实际产品库公开的 `shuimuli_core::{dorm_electricity_read, transport}`，从而编译和链接到与产品相同的请求边界，而不是维护一份拆开的源码副本。
+本轮将其改为引用实际产品库公开的 `thudo_core::{dorm_electricity_read, transport}`，从而编译和链接到与产品相同的请求边界，而不是维护一份拆开的源码副本。
 
 该文件已在编辑前备份。随后全部 Rust targets 类型检查通过，电费历史用例没有被重新执行。检查仍有未使用项等现存警告，不能表述为“零警告”或“所有测试都已运行通过”。
 
@@ -109,7 +109,7 @@
 更新后的框架已接入现有调试包：
 
 ```text
-/Volumes/Rc20/Projects/shuimuli/build/macos/Build/Products/Debug/shuimuli.app
+/Volumes/Rc20/Projects/thudo/build/macos/Build/Products/Debug/thudo.app
 ```
 
 | 检查 | 结果 |
@@ -123,7 +123,7 @@
 | 源码与安装构建 | 摘要匹配 |
 | App 运行/在线请求 | 未启动、未发起 |
 
-只构建 `shuimuli_core`，使用离线 Cargo 和既有命令行 `MACOSX_DEPLOYMENT_TARGET=12.0` 覆盖。没有更改项目最低版本或系统 Xcode 配置；本机 CoreDevice/CoreSimulator 警告仍保留，不宣称本次 Debug 二进制兼容 macOS 10.15。
+只构建 `thudo_core`，使用离线 Cargo 和既有命令行 `MACOSX_DEPLOYMENT_TARGET=12.0` 覆盖。没有更改项目最低版本或系统 Xcode 配置；本机 CoreDevice/CoreSimulator 警告仍保留，不宣称本次 Debug 二进制兼容 macOS 10.15。
 
 原框架和 App 签名资源已备份，替换流程具备失败回滚。Flutter/Dart 源码、生成桥接和依赖未改动。
 

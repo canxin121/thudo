@@ -1,13 +1,14 @@
-import 'package:shuimuli/core/widgets/shuimuli_responsive.dart';
+import 'package:thudo/core/widgets/thudo_responsive.dart';
 import 'package:flutter/material.dart';
 import '../../../data/experience_preferences.dart';
 import 'service_glance_preview.dart';
 
 import '../overview_data.dart';
 import '../overview_theme.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
 import 'overview_components.dart';
+import 'overview_freshness.dart';
 import 'overview_states.dart';
 
 class TodayCoursesCard extends StatelessWidget {
@@ -15,19 +16,32 @@ class TodayCoursesCard extends StatelessWidget {
     super.key,
     required this.courses,
     this.recordDate,
+    this.allFinished = false,
     this.source = OverviewSource.unknown,
+    this.freshness = OverviewFreshness.ready,
+    this.generatedAt,
     this.isLoading = false,
+    this.isRefreshing = false,
     this.errorMessage,
     this.onRetry,
+    this.onRefresh,
     this.onViewAll,
   });
 
   final List<Course> courses;
   final String? recordDate;
+
+  /// True when today's plan is empty only because every course already ended.
+  /// The card then says so instead of claiming the day never had courses.
+  final bool allFinished;
   final OverviewSource source;
+  final OverviewFreshness freshness;
+  final DateTime? generatedAt;
   final bool isLoading;
+  final bool isRefreshing;
   final String? errorMessage;
   final VoidCallback? onRetry;
+  final VoidCallback? onRefresh;
   final VoidCallback? onViewAll;
 
   @override
@@ -40,27 +54,42 @@ class TodayCoursesCard extends StatelessWidget {
       isEmpty: courses.isEmpty,
       errorMessage: effectiveError,
     );
+    final emptyState = recordDate != null
+        ? (icon: Icons.event_available_outlined, message: '该日没有课程')
+        : allFinished
+        ? (icon: Icons.event_busy_outlined, message: '今天的课程已结束')
+        : (icon: Icons.event_available_outlined, message: '今天没有课程');
 
-    return ShuimuliSurface(
+    return ThudoSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShuimuliSectionHeader(
+          ThudoSectionHeader(
             title: recordDate == null ? '今日课程' : '$recordDate 课程记录',
             actionLabel: '查看课表',
             onAction: onViewAll,
+            statusBuilder: (compact) => OverviewFreshnessBadge(
+              scope: '课程',
+              source: source,
+              freshness: freshness,
+              generatedAt: generatedAt,
+              showTag: !compact,
+            ),
+            onRefresh: onRefresh,
+            refreshing: isRefreshing,
+            refreshTooltip: '刷新今日课程',
           ),
           if (status == OverviewSectionStatus.empty)
             OverviewInlineEmptyState(
-              icon: Icons.event_available_outlined,
-              message: recordDate == null ? '今天没有课程' : '该日没有课程',
+              icon: emptyState.icon,
+              message: emptyState.message,
             )
           else if (status != null)
             OverviewSectionStateView(
               status: status,
-              emptyIcon: Icons.event_available_outlined,
-              emptyTitle: recordDate == null ? '今天没有课程' : '该日没有课程',
+              emptyIcon: emptyState.icon,
+              emptyTitle: emptyState.message,
               emptyMessage: '',
               errorMessage: effectiveError ?? '请稍后再试',
               onRetry: onRetry,
@@ -134,9 +163,13 @@ class TodoCard extends StatelessWidget {
     this.title = '待办',
     this.emptyMessage = '今天没有待办',
     this.source = OverviewSource.unknown,
+    this.freshness = OverviewFreshness.ready,
+    this.generatedAt,
     this.isLoading = false,
+    this.isRefreshing = false,
     this.errorMessage,
     this.onRetry,
+    this.onRefresh,
     this.onChanged,
     this.onViewAll,
   });
@@ -146,9 +179,13 @@ class TodoCard extends StatelessWidget {
   final String title;
   final String emptyMessage;
   final OverviewSource source;
+  final OverviewFreshness freshness;
+  final DateTime? generatedAt;
   final bool isLoading;
+  final bool isRefreshing;
   final String? errorMessage;
   final VoidCallback? onRetry;
+  final VoidCallback? onRefresh;
   final void Function(int index, bool value)? onChanged;
   final VoidCallback? onViewAll;
 
@@ -163,15 +200,25 @@ class TodoCard extends StatelessWidget {
       errorMessage: effectiveError,
     );
 
-    return ShuimuliSurface(
+    return ThudoSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShuimuliSectionHeader(
+          ThudoSectionHeader(
             title: title,
             actionLabel: '全部',
             onAction: onViewAll,
+            statusBuilder: (compact) => OverviewFreshnessBadge(
+              scope: '待办',
+              source: source,
+              freshness: freshness,
+              generatedAt: generatedAt,
+              showTag: !compact,
+            ),
+            onRefresh: onRefresh,
+            refreshing: isRefreshing,
+            refreshTooltip: '刷新待办',
           ),
           if (status == OverviewSectionStatus.empty)
             OverviewInlineEmptyState(
@@ -224,10 +271,10 @@ class _TodoTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final titleStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
       color: completed
-          ? ShuimuliColors.of(context).faint
-          : ShuimuliColors.of(context).ink,
+          ? ThudoColors.of(context).faint
+          : ThudoColors.of(context).ink,
       decoration: completed ? TextDecoration.lineThrough : null,
-      decorationColor: ShuimuliColors.of(context).faint,
+      decorationColor: ThudoColors.of(context).faint,
     );
 
     return Padding(
@@ -244,12 +291,12 @@ class _TodoTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
             side: BorderSide(
-              color: ShuimuliColors.of(context).borderStrong,
+              color: ThudoColors.of(context).borderStrong,
               width: 1.5,
             ),
             fillColor: WidgetStateProperty.resolveWith((states) {
               return states.contains(WidgetState.selected)
-                  ? ShuimuliColors.of(context).primary
+                  ? ThudoColors.of(context).primary
                   : Colors.transparent;
             }),
             checkColor: Theme.of(context).colorScheme.onPrimary,
@@ -277,8 +324,8 @@ class _TodoTile extends StatelessWidget {
                   item.dueAtUtc == null ? item.dueLabel : '截止 ${item.dueLabel}',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: completed
-                        ? ShuimuliColors.of(context).faint
-                        : ShuimuliColors.of(context).muted,
+                        ? ThudoColors.of(context).faint
+                        : ThudoColors.of(context).muted,
                   ),
                 ),
               ],
@@ -360,14 +407,14 @@ class CampusServicesSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ShuimuliSectionHeader(
+        ThudoSectionHeader(
           title: '校园服务',
           actionLabel: '全部服务',
           onAction: onViewAll,
         ),
         const SizedBox(height: 14),
         if (status != null && !includeLaundry)
-          ShuimuliSurface(
+          ThudoSurface(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: OverviewSectionStateView(
               status: status,
@@ -381,7 +428,7 @@ class CampusServicesSection extends StatelessWidget {
             ),
           ),
         if (status != null && includeLaundry)
-          ShuimuliSurface(
+          ThudoSurface(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: OverviewSectionStateView(
               status: status,
@@ -395,7 +442,7 @@ class CampusServicesSection extends StatelessWidget {
             ),
           ),
         if (catalog != null || includeLaundry)
-          ShuimuliCardGrid(
+          ThudoCardGrid(
             minColumns: 2,
             gap: 10,
             equalHeights: true,

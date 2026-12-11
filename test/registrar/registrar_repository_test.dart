@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/registrar_repository.dart';
-import 'package:shuimuli/src/rust/api/academic.dart' as academic_api;
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
-import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/data/registrar_repository.dart';
+import 'package:thudo/src/rust/api/academic.dart' as academic_api;
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 
 void main() {
   test(

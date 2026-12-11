@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/campus_native_bridge.dart';
+import 'package:thudo/data/campus_native_bridge.dart';
 
 void main() {
   test('native bridge shares pending and completed initialization', () async {
@@ -52,9 +52,9 @@ void main() {
   test('macOS bridge resolves the distinct library inside a movable bundle', () {
     expect(
       macosCampusRuntimeLibrary(
-        '/Applications/水木里 App.app/Contents/MacOS/shuimuli',
+        '/Applications/THUdo App.app/Contents/MacOS/thudo',
       ).toFilePath(),
-      '/Applications/水木里 App.app/Contents/Frameworks/libshuimuli_campus_runtime.dylib',
+      '/Applications/THUdo App.app/Contents/Frameworks/libthudo_campus_runtime.dylib',
     );
   });
 }

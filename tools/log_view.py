@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read Shuimuli's sanitized JSONL only. Never inspect credentials or HTTP dumps."""
+"""Read THUdo's sanitized JSONL only. Never inspect credentials or HTTP dumps."""
 import argparse
 import json
 from pathlib import Path

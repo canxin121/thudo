@@ -100,7 +100,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ShuimuliThemeExtension.of(context);
+    final colors = ThudoThemeExtension.of(context);
     final methods = widget.state.secondFactorMethods;
     final compact = MediaQuery.sizeOf(context).width < 600;
 
@@ -109,22 +109,22 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xxxl,
-            vertical: compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xxl,
+            horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxxl,
+            vertical: compact ? ThudoSpacing.lg : ThudoSpacing.xxl,
           ),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
-              child: ShuimuliSurface(
+              child: ThudoSurface(
                 padding: EdgeInsets.symmetric(
-                  horizontal: compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xxl,
-                  vertical: compact ? ShuimuliSpacing.xl : ShuimuliSpacing.xxl,
+                  horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxl,
+                  vertical: compact ? ThudoSpacing.xl : ThudoSpacing.xxl,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('完成二次验证', style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: ShuimuliSpacing.xs),
+                    const SizedBox(height: ThudoSpacing.xs),
                     Text(
                       widget.state.username == null
                           ? '请选择验证方式继续'
@@ -134,7 +134,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       ),
                     ),
                     if (widget.state.maskedPhone != null) ...[
-                      const SizedBox(height: ShuimuliSpacing.xs),
+                      const SizedBox(height: ThudoSpacing.xs),
                       Text(
                         '绑定手机：${widget.state.maskedPhone}',
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -143,14 +143,14 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       ),
                     ],
                     if (widget.state.error != null) ...[
-                      const SizedBox(height: ShuimuliSpacing.lg),
+                      const SizedBox(height: ThudoSpacing.lg),
                       _SecondFactorMessage(message: widget.state.error!),
                     ],
                     if (_inputError case final message?) ...[
-                      const SizedBox(height: ShuimuliSpacing.md),
+                      const SizedBox(height: ThudoSpacing.md),
                       _SecondFactorMessage(message: message),
                     ],
-                    const SizedBox(height: ShuimuliSpacing.xl),
+                    const SizedBox(height: ThudoSpacing.xl),
                     if (methods.isEmpty)
                       Text('当前没有可用的验证方式', style: theme.textTheme.bodyMedium)
                     else ...[
@@ -175,7 +175,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                                 _inputError = null;
                               }),
                       ),
-                      const SizedBox(height: ShuimuliSpacing.md),
+                      const SizedBox(height: ThudoSpacing.md),
                       if (_method != 'totp')
                         SizedBox(
                           width: double.infinity,
@@ -187,7 +187,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                             child: const Text('发送验证码'),
                           ),
                         ),
-                      const SizedBox(height: ShuimuliSpacing.md),
+                      const SizedBox(height: ThudoSpacing.md),
                       TextField(
                         controller: _codeController,
                         enabled: !_busy,
@@ -205,7 +205,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           prefixIcon: Icon(Icons.password_outlined),
                         ),
                       ),
-                      const SizedBox(height: ShuimuliSpacing.xl),
+                      const SizedBox(height: ThudoSpacing.xl),
                       SizedBox(
                         width: double.infinity,
                         child: FButton(
@@ -227,7 +227,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       ),
                     ],
                     if (methods.isEmpty && widget.onRetry != null) ...[
-                      const SizedBox(height: ShuimuliSpacing.md),
+                      const SizedBox(height: ThudoSpacing.md),
                       SizedBox(
                         width: double.infinity,
                         child: FButton(
@@ -237,7 +237,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: ShuimuliSpacing.md),
+                    const SizedBox(height: ThudoSpacing.md),
                     Center(
                       child: TextButton(
                         onPressed: _busy ? null : widget.onLogout,
@@ -275,16 +275,16 @@ class _SecondFactorMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ShuimuliThemeExtension.of(context);
+    final colors = ThudoThemeExtension.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: ShuimuliSpacing.md,
-        vertical: ShuimuliSpacing.sm,
+        horizontal: ThudoSpacing.md,
+        vertical: ThudoSpacing.sm,
       ),
       decoration: BoxDecoration(
         color: colors.danger.withValues(alpha: 0.08),
-        borderRadius: ShuimuliRadius.medium,
+        borderRadius: ThudoRadius.medium,
         border: Border.all(color: colors.danger.withValues(alpha: 0.2)),
       ),
       child: Text(

@@ -4,7 +4,7 @@
 
 `lib/data/residence_catalog.dart` 内置固定的位置 ID 和来源楼栋 ID 对应关系。
 
-2026-10-04 通过 Shuimuli 正在运行的 App 所持有的 `LaundryReadGateway`，串行读取 SDK 的楼栋目录：
+2026-10-04 通过 THUdo 正在运行的 App 所持有的 `LaundryReadGateway`，串行读取 SDK 的楼栋目录：
 
 - 杰力：`https://api.cleverschool.cn/washapi4/device/tower`。
 - 海乐：`https://yshz-user.haier-ioc.com/position/nearPosition`，查询范围、过滤与解析由 TsinghuaKit 的 `washer_read.rs` 负责。
@@ -26,7 +26,7 @@
 - 洗衣页面直接列出设备，保留设备类型、位置、状态及剩余时间；不再按品牌分组，也不因旧洗衣房偏好隐藏设备。
 - 首页只显示 `OverviewData.courses` 的一份今日课程；独立的下一节课摘要与时间轴不再出现在首页。隐藏课程模块也会隐藏全部课程展示。
 - 洗衣入口放在服务目录；登录页只保留校园账号与网络自助登录。
-- 首页服务、完整服务目录、课程卡片、服务指标和设备列表共享 `ShuimuliCardGrid`，按实际可用宽度排为 1–4 列，保持相同列宽。
+- 首页服务、完整服务目录、课程卡片、服务指标和设备列表共享 `ThudoCardGrid`，按实际可用宽度排为 1–4 列，保持相同列宽。
 
 ## 定向回归
 

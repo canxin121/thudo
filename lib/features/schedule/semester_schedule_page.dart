@@ -2,21 +2,44 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_clock.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/data/registrar_repository.dart';
-import 'package:shuimuli/data/semester_schedule_repository.dart';
-import 'package:shuimuli/features/schedule/schedule_layout.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_clock.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/registrar_repository.dart';
+import 'package:thudo/data/semester_schedule_repository.dart';
+import 'package:thudo/features/schedule/schedule_layout.dart';
 import 'schedule_editor.dart';
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import '../services/widgets/service_feature_frame.dart';
 
 const _weekdays = <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const _desktopAxisWidth = 66.0;
 const _compactAxisWidth = 30.0;
-const _desktopHeaderHeight = 58.0;
-const _compactHeaderHeight = 50.0;
+const _desktopHeaderHeight = 38.0;
+const _compactHeaderHeight = 32.0;
+
+/// Header heights for one board. The grid subtracts the same numbers the
+/// frozen header consumes, so a fitted board is measured against the space the
+/// timeline actually gets. The weekday and its date share one line, so the
+/// header only needs room for the taller of the two.
+({double header, double allDay}) _scheduleHeaderMetrics(
+  BuildContext context, {
+  required bool compact,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  final weekdayLine = scaler.scale(compact ? 11 : 14) * 1.2;
+  final dateLine = scaler.scale(compact ? 10 : 12) * 1.2 + (compact ? 2 : 4);
+  return (
+    header: math.max(
+      compact ? _compactHeaderHeight : _desktopHeaderHeight,
+      math.max(weekdayLine, dateLine) + (compact ? 8 : 16),
+    ),
+    allDay: math.max(
+      compact ? 42.0 : 48.0,
+      scaler.scale(compact ? 9 : 12) * 2.6 + 12,
+    ),
+  );
+}
 
 class SemesterSchedulePage extends StatefulWidget {
   const SemesterSchedulePage({
@@ -24,13 +47,11 @@ class SemesterSchedulePage extends StatefulWidget {
     required this.gateway,
     this.onSessionExpired,
     this.onChanged,
-    this.deadlinesBuilder,
   });
 
   final SemesterScheduleRuntimeGateway gateway;
   final VoidCallback? onSessionExpired;
   final VoidCallback? onChanged;
-  final Widget Function(DateTime firstDay, DateTime lastDay)? deadlinesBuilder;
 
   @override
   State<SemesterSchedulePage> createState() => _SemesterSchedulePageState();
@@ -38,25 +59,40 @@ class SemesterSchedulePage extends StatefulWidget {
 
 class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   late Future<SemesterScheduleReport> _future;
+
+  /// The last verified report this page actually rendered.  A re-read keeps it
+  /// on screen (with an "updating" note) instead of dropping back to the
+  /// skeleton, so a cache-first Rust response never blanks a board the user
+  /// was already reading.
+  SemesterScheduleReport? _report;
   int? _selectedWeek;
   ScheduleWorkspace? _workspace;
 
   Future<SemesterScheduleReport> _load() async {
     final gateway = widget.gateway;
+    final Future<SemesterScheduleReport> request;
     if (gateway is ScheduleEditingRuntimeGateway) {
-      final workspace = await (gateway as ScheduleEditingRuntimeGateway)
-          .loadScheduleWorkspace();
-      _workspace = workspace;
-      return validateSemesterSchedule(workspace.schedule);
+      request = (gateway as ScheduleEditingRuntimeGateway)
+          .loadScheduleWorkspace()
+          .then((workspace) {
+            _workspace = workspace;
+            return validateSemesterSchedule(workspace.schedule);
+          });
+    } else {
+      request = SemesterScheduleRepository(gateway: gateway).load();
     }
-    return SemesterScheduleRepository(gateway: gateway).load();
+    final report = await request;
+    if (mounted) _report = report;
+    return report;
   }
 
   void _changed(ScheduleWorkspace value) {
     if (!mounted) return;
+    final report = validateSemesterSchedule(value.schedule);
     setState(() {
       _workspace = value;
-      _future = Future.value(validateSemesterSchedule(value.schedule));
+      _report = report;
+      _future = Future.value(report);
     });
     widget.onChanged?.call();
   }
@@ -91,6 +127,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     if (oldWidget.gateway != widget.gateway) {
       _selectedWeek = null;
       _workspace = null;
+      _report = null;
       _future = _load();
     }
   }
@@ -106,11 +143,13 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     return FutureBuilder<SemesterScheduleReport>(
       future: _future,
       builder: (context, snapshot) {
+        final waiting = snapshot.connectionState == ConnectionState.waiting;
+        // Keep the last verified report while a re-read is in flight or after
+        // it failed; only a first load without any report shows the skeleton.
+        final report = snapshot.data ?? _report;
         Widget body() {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const _ScheduleLoading();
-          }
-          if (snapshot.hasError || !snapshot.hasData) {
+          if (report == null) {
+            if (waiting) return const _ScheduleLoading();
             return _ScheduleError(
               error: snapshot.error ?? StateError('学期课表响应未确认'),
               onRetry: _retry,
@@ -118,12 +157,15 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
             );
           }
           return _ScheduleReady(
-            report: snapshot.data!,
+            report: report,
+            updating: waiting,
+            updateError: snapshot.hasError
+                ? registrarErrorMessage(snapshot.error!)
+                : null,
             selectedWeek: _selectedWeek,
             onWeekChanged: (value) => setState(() => _selectedWeek = value),
             onRetry: _retry,
             onEventTap: _openEvent,
-            deadlinesBuilder: widget.deadlinesBuilder,
           );
         }
 
@@ -156,12 +198,20 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                 ),
               ),
             ],
-            if (snapshot.hasData &&
-                snapshot.connectionState != ConnectionState.waiting)
+            if (snapshot.hasData || _report != null)
               IconButton(
-                tooltip: '刷新课表',
-                onPressed: _retry,
-                icon: const Icon(Icons.refresh_rounded),
+                tooltip: snapshot.connectionState == ConnectionState.waiting
+                    ? '正在更新课表'
+                    : '刷新课表',
+                onPressed: snapshot.connectionState == ConnectionState.waiting
+                    ? null
+                    : _retry,
+                icon: snapshot.connectionState == ConnectionState.waiting
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded),
               ),
           ],
           child: body(),
@@ -178,13 +228,13 @@ class _ScheduleLoading extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListView(
-      padding: ShuimuliSpacing.screen,
+      padding: ThudoSpacing.screen,
       children: [
         _Skeleton(width: 230, height: 28, color: scheme.surfaceContainerHigh),
         const SizedBox(height: 10),
         _Skeleton(width: 180, height: 18, color: scheme.surfaceContainerHigh),
         const SizedBox(height: 20),
-        ShuimuliSurface(
+        ThudoSurface(
           padding: EdgeInsets.zero,
           child: Column(
             children: [
@@ -219,7 +269,7 @@ class _Skeleton extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         color: color,
-        borderRadius: ShuimuliRadius.small,
+        borderRadius: ThudoRadius.small,
       ),
     );
   }
@@ -247,8 +297,8 @@ class _ScheduleError extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Padding(
-          padding: ShuimuliSpacing.screen,
-          child: ShuimuliSurface(
+          padding: ThudoSpacing.screen,
+          child: ThudoSurface(
             padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -308,7 +358,8 @@ class _ScheduleReady extends StatefulWidget {
     required this.onWeekChanged,
     required this.onRetry,
     required this.onEventTap,
-    this.deadlinesBuilder,
+    this.updating = false,
+    this.updateError,
   });
 
   final SemesterScheduleReport report;
@@ -316,7 +367,10 @@ class _ScheduleReady extends StatefulWidget {
   final ValueChanged<int> onWeekChanged;
   final VoidCallback onRetry;
   final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
-  final Widget Function(DateTime firstDay, DateTime lastDay)? deadlinesBuilder;
+
+  /// True while this board is being re-read; the board itself stays visible.
+  final bool updating;
+  final String? updateError;
 
   @override
   State<_ScheduleReady> createState() => _ScheduleReadyState();
@@ -400,8 +454,14 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
                   label:
                       '${_semesterLabel(widget.report.semester)} · '
                       '${widget.report.stage == 'graduate' ? '研究生' : '本科生'} · '
-                      '${widget.report.source == 'cache' ? '上次课表' : '在线课表'}',
-                  error: widget.report.error,
+                      '${widget.report.source == 'cache' ? '上次课表' : '在线课表'}'
+                      '${widget.updating ? ' · 正在更新' : ''}',
+                  error: widget.updateError ?? widget.report.error,
+                ),
+              if (widget.updating || widget.updateError != null)
+                _ScheduleUpdateNotice(
+                  updating: widget.updating,
+                  error: widget.updateError,
                 ),
               _ScheduleWeekStrip(
                 report: widget.report,
@@ -427,10 +487,6 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
                       pageStart.add(const Duration(days: 6)),
                     );
                     return _ScheduleWeekPage(
-                      deadlines: widget.deadlinesBuilder?.call(
-                        pageStart,
-                        pageEnd,
-                      ),
                       days: [
                         for (var day = 0; day < 7; day++)
                           pageStart.add(Duration(days: day)),
@@ -449,6 +505,52 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One slim line above the board.  It reports a re-read in progress, or a
+/// re-read that failed while the previous verified board stays on screen.
+class _ScheduleUpdateNotice extends StatelessWidget {
+  const _ScheduleUpdateNotice({required this.updating, this.error});
+
+  final bool updating;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final message = updating ? '正在更新课表' : '更新未完成，正在显示上次读取的课表';
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: error == null ? message : '$message。$error',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            if (updating)
+              const SizedBox.square(
+                dimension: 13,
+                child: CircularProgressIndicator(strokeWidth: 1.6),
+              )
+            else
+              Icon(Icons.error_outline, size: 15, color: scheme.error),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: updating ? scheme.onSurfaceVariant : scheme.error,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -709,7 +811,7 @@ class _ScheduleBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: ShuimuliRadius.pillRadius,
+        borderRadius: ThudoRadius.pillRadius,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -735,7 +837,6 @@ class _ScheduleWeekPage extends StatelessWidget {
     required this.lastDay,
     required this.events,
     required this.onEventTap,
-    this.deadlines,
   });
 
   final List<DateTime> days;
@@ -743,7 +844,6 @@ class _ScheduleWeekPage extends StatelessWidget {
   final DateTime lastDay;
   final List<campus_api.CampusScheduleDto> events;
   final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
-  final Widget? deadlines;
 
   @override
   Widget build(BuildContext context) {
@@ -751,7 +851,6 @@ class _ScheduleWeekPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ?deadlines,
         if (events.isEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -759,7 +858,7 @@ class _ScheduleWeekPage extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow,
-                borderRadius: ShuimuliRadius.medium,
+                borderRadius: ThudoRadius.medium,
               ),
               child: Row(
                 children: [
@@ -770,7 +869,7 @@ class _ScheduleWeekPage extends StatelessWidget {
                   ),
                   const SizedBox(width: 9),
                   Text(
-                    deadlines == null ? '本周暂无安排' : '本周暂无课程安排',
+                    '本周暂无课程安排',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -833,12 +932,9 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
           (start.hour < 7 || !DateUtils.isSameDay(start, end));
     });
     final scaler = MediaQuery.textScalerOf(context);
-    final layout = buildScheduleBoardLayout(
-      firstMinute: hasEarly ? 0 : 420,
-      periodHeight: math.max(
-        64,
-        scaler.scale(14) * 1.3 + scaler.scale(11) * 2.4 + 12,
-      ),
+    final periodHeight = math.max(
+      schedulePeriodHeight,
+      scaler.scale(14) * 1.3 + scaler.scale(11) * 2.4 + 12,
     );
     final grouped = <int, List<campus_api.CampusScheduleDto>>{
       for (var i = 0; i < widget.days.length; i++)
@@ -871,25 +967,55 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
         timeLabel.dispose();
         final dayWidth = (constraints.maxWidth - axisWidth) / 7;
         final bodyWidth = dayWidth * widget.days.length;
+        final hasAllDay = allDayEvents.isNotEmpty;
+
+        // A viewport tall enough for the whole day shows it without scrolling;
+        // a shorter one scales every row down until the period rows reach their
+        // readable floor, and only then keeps the vertical scroll.
+        final natural = buildScheduleBoardLayout(
+          firstMinute: hasEarly ? 0 : 420,
+          periodHeight: periodHeight,
+        );
+        final header = _scheduleHeaderMetrics(context, compact: compact);
+        final timelineHeight =
+            constraints.maxHeight -
+            header.header -
+            (hasAllDay ? header.allDay : 0);
+        final scale = fitScheduleBoardScale(
+          natural,
+          timelineHeight,
+          periodHeight: periodHeight,
+          minimumPeriodHeight: scheduleMinimumPeriodHeight(
+            scaler,
+            naturalPeriodHeight: periodHeight,
+          ),
+        );
+        final layout = natural.scaled(scale);
+        final axis = ScheduleAxisType.forPeriodHeight(
+          layout.periodRowHeight,
+          maxNumberSize: compact ? 12 : 14,
+          maxTimeSize: compact ? 8 : 11,
+        );
+        final minimumEventHeight = math.max(18.0, 30 * scale);
         final dayLayouts = <List<PlacedScheduleEvent>>[
           for (var index = 0; index < widget.days.length; index++)
             placeScheduleEvents(
               layout,
               grouped[index]!,
               day: widget.days[index],
+              minimumEventHeight: minimumEventHeight,
             ),
         ];
-        final hasAllDay = allDayEvents.isNotEmpty;
 
         return ClipRRect(
-          borderRadius: ShuimuliRadius.large,
+          borderRadius: ThudoRadius.large,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
               border: Border.all(
                 color: Theme.of(context).colorScheme.outlineVariant,
               ),
-              borderRadius: ShuimuliRadius.large,
+              borderRadius: ThudoRadius.large,
             ),
             child: Column(
               children: [
@@ -908,7 +1034,9 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
                 Expanded(
                   child: Scrollbar(
                     controller: _bodyVerticalController,
-                    thumbVisibility: !compact,
+                    // The fitted board already shows the whole day, so a thumb
+                    // would only claim there is more to scroll.
+                    thumbVisibility: !compact && layout.height > timelineHeight,
                     child: SingleChildScrollView(
                       key: const ValueKey('schedule-grid-vertical-scroll'),
                       controller: _bodyVerticalController,
@@ -921,7 +1049,7 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
                               width: axisWidth,
                               child: _ScheduleTimeAxis(
                                 rows: layout.rows,
-                                compact: compact,
+                                axis: axis,
                               ),
                             ),
                             SizedBox(
@@ -933,6 +1061,7 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
                                 lastDay: widget.lastDay,
                                 dayWidth: dayWidth,
                                 dayLayouts: dayLayouts,
+                                minimumEventHeight: minimumEventHeight,
                                 onEventTap: widget.onEventTap,
                                 compact: compact,
                               ),
@@ -979,17 +1108,9 @@ class _FrozenScheduleHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final headerHeight = math.max(
-      compact ? _compactHeaderHeight : _desktopHeaderHeight,
-      (MediaQuery.textScalerOf(context).scale(compact ? 11 : 14) +
-                  MediaQuery.textScalerOf(context).scale(compact ? 10 : 12)) *
-              1.2 +
-          (compact ? 14 : 26),
-    );
-    final allDayHeight = math.max(
-      compact ? 42.0 : 48.0,
-      MediaQuery.textScalerOf(context).scale(compact ? 9 : 12) * 2.6 + 12,
-    );
+    final header = _scheduleHeaderMetrics(context, compact: compact);
+    final headerHeight = header.header;
+    final allDayHeight = header.allDay;
     return SizedBox(
       height: headerHeight + (hasAllDay ? allDayHeight : 0),
       child: Row(
@@ -1086,7 +1207,9 @@ class _DayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final scaler = MediaQuery.textScalerOf(context);
     final isToday =
         active && DateUtils.isSameDay(campusWallTime(DateTime.now()), day);
     final foreground = !active
@@ -1094,65 +1217,110 @@ class _DayHeader extends StatelessWidget {
         : isToday
         ? scheme.primary
         : scheme.onSurface;
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 3 : 10,
-        vertical: compact ? 4 : 8,
-      ),
-      decoration: BoxDecoration(
-        color: !active
-            ? scheme.surfaceContainerLow.withValues(alpha: 0.65)
-            : isToday
-            ? scheme.primaryContainer.withValues(alpha: 0.55)
-            : scheme.surfaceContainerLow,
-        border: Border(
-          left: BorderSide(color: scheme.outlineVariant),
-          bottom: BorderSide(color: scheme.outlineVariant),
-        ),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _weekdays[day.weekday - 1],
+    final weekdayStyle = theme.textTheme.labelLarge?.copyWith(
+      color: foreground,
+      fontWeight: FontWeight.w700,
+      fontSize: compact ? 11 : 14,
+      height: 1.2,
+    );
+    final dateStyle = theme.textTheme.bodySmall?.copyWith(
+      color: isToday ? scheme.onPrimary : foreground.withValues(alpha: 0.72),
+      fontSize: compact ? 10 : 12,
+      height: 1.2,
+      fontWeight: isToday ? FontWeight.w700 : null,
+    );
+
+    // One line per day: the weekday and its date sit side by side so the
+    // header stays short and leaves the height to the timetable itself. The
+    // fullest date that still fits the column is used, so a narrow column
+    // shows the day of month instead of truncating "10/19" to "1…". When even
+    // that pair needs more than a slight shrink, the date is dropped rather
+    // than rendered illegibly small.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = math.max(
+          0.0,
+          constraints.maxWidth - (compact ? 6 : 12),
+        );
+        double measure(String text, TextStyle? style) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textScaler: scaler,
+            textDirection: Directionality.of(context),
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w700,
-              fontSize: compact ? 11 : 14,
-              height: 1.2,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        }
+
+        final weekdayWidth = measure(_weekdays[day.weekday - 1], weekdayStyle);
+        final gap = compact ? 2.0 : 4.0;
+        String? date;
+        var pillPadding = 0.0;
+        for (final candidate in [
+          if (!compact) '${day.month}/${day.day}',
+          '${day.day}',
+        ]) {
+          final horizontal = candidate.contains('/') ? 6.0 : 3.0;
+          final needed =
+              weekdayWidth +
+              gap +
+              horizontal * 2 +
+              measure(candidate, dateStyle);
+          // A pair that only needs a slight shrink still reads well; past
+          // that, keep the weekday at full size without its date.
+          if (needed <= available || needed * 0.75 <= available) {
+            date = candidate;
+            pillPadding = horizontal;
+            break;
+          }
+        }
+
+        return Container(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 3 : 6),
+          decoration: BoxDecoration(
+            color: !active
+                ? scheme.surfaceContainerLow.withValues(alpha: 0.65)
+                : isToday
+                ? scheme.primaryContainer.withValues(alpha: 0.55)
+                : scheme.surfaceContainerLow,
+            border: Border(
+              left: BorderSide(color: scheme.outlineVariant),
+              bottom: BorderSide(color: scheme.outlineVariant),
             ),
           ),
-          SizedBox(height: compact ? 1 : 2),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: isToday ? scheme.primary : Colors.transparent,
-              borderRadius: ShuimuliRadius.pillRadius,
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 4 : 6,
-                vertical: compact ? 1 : 2,
-              ),
-              child: Text(
-                compact ? '${day.day}' : '${day.month}/${day.day}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: isToday
-                      ? scheme.onPrimary
-                      : foreground.withValues(alpha: 0.72),
-                  fontSize: compact ? 10 : 12,
-                  height: 1.2,
-                  fontWeight: isToday ? FontWeight.w700 : null,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _weekdays[day.weekday - 1],
+                  maxLines: 1,
+                  style: weekdayStyle,
                 ),
-              ),
+                if (date != null) ...[
+                  SizedBox(width: gap),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isToday ? scheme.primary : Colors.transparent,
+                      borderRadius: ThudoRadius.pillRadius,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: pillPadding,
+                        vertical: compact ? 1 : 2,
+                      ),
+                      child: Text(date, maxLines: 1, style: dateStyle),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -1225,10 +1393,10 @@ class _AllDayCell extends StatelessWidget {
 }
 
 class _ScheduleTimeAxis extends StatelessWidget {
-  const _ScheduleTimeAxis({required this.rows, required this.compact});
+  const _ScheduleTimeAxis({required this.rows, required this.axis});
 
   final List<ScheduleTimelineRow> rows;
-  final bool compact;
+  final ScheduleAxisType axis;
 
   @override
   Widget build(BuildContext context) {
@@ -1246,7 +1414,7 @@ class _ScheduleTimeAxis extends StatelessWidget {
               child: _TimeAxisRow(
                 row: row,
                 color: scheme.onSurfaceVariant,
-                compact: compact,
+                axis: axis,
               ),
             ),
         Positioned(
@@ -1276,12 +1444,12 @@ class _TimeAxisRow extends StatelessWidget {
   const _TimeAxisRow({
     required this.row,
     required this.color,
-    required this.compact,
+    required this.axis,
   });
 
   final ScheduleTimelineRow row;
   final Color color;
-  final bool compact;
+  final ScheduleAxisType axis;
 
   @override
   Widget build(BuildContext context) {
@@ -1289,8 +1457,11 @@ class _TimeAxisRow extends StatelessWidget {
     if (row.kind != ScheduleTimelineKind.period) {
       return const SizedBox.shrink();
     }
+    // A fitted board shrinks the rows; drop the times the row can no longer
+    // hold instead of clipping them into the neighbouring period.
+    final scaler = MediaQuery.textScalerOf(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 7),
+      padding: EdgeInsets.only(top: axis.padding),
       child: Column(
         children: [
           Text(
@@ -1298,25 +1469,27 @@ class _TimeAxisRow extends StatelessWidget {
             style: theme.textTheme.labelLarge?.copyWith(
               color: color,
               fontWeight: FontWeight.w700,
-              fontSize: compact ? 12 : 14,
+              fontSize: axis.numberSize,
               height: 1.2,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            _formatMinute(row.beginMinute),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: color.withValues(alpha: 0.72),
-              fontSize: compact ? 8 : 11,
-              height: 1.2,
+          if (axis.showsStart(row.height, scaler)) ...[
+            const SizedBox(height: 2),
+            Text(
+              _formatMinute(row.beginMinute),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: color.withValues(alpha: 0.72),
+                fontSize: axis.timeSize,
+                height: 1.2,
+              ),
             ),
-          ),
-          if (row.height >= 58)
+          ],
+          if (axis.showsEnd(row.height, scaler))
             Text(
               _formatMinute(row.endMinute),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: color.withValues(alpha: 0.55),
-                fontSize: compact ? 8 : 11,
+                fontSize: axis.timeSize,
                 height: 1.2,
               ),
             ),
@@ -1334,6 +1507,7 @@ class _ScheduleGridBody extends StatelessWidget {
     required this.lastDay,
     required this.dayWidth,
     required this.dayLayouts,
+    required this.minimumEventHeight,
     required this.onEventTap,
     required this.compact,
   });
@@ -1344,6 +1518,7 @@ class _ScheduleGridBody extends StatelessWidget {
   final DateTime lastDay;
   final double dayWidth;
   final List<List<PlacedScheduleEvent>> dayLayouts;
+  final double minimumEventHeight;
   final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
   final bool compact;
 
@@ -1417,7 +1592,7 @@ class _ScheduleGridBody extends StatelessWidget {
                   dayWidth / placed.laneCount - (compact ? 2 : 6),
                 ),
                 height: math.max(
-                  27,
+                  math.min(minimumEventHeight, layout.height - placed.top - 3),
                   math.min(placed.height - 6, layout.height - placed.top - 5),
                 ),
                 child: _CourseBlock(
@@ -1450,7 +1625,7 @@ class _ScheduleGridBody extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: scheme.error,
-                          borderRadius: ShuimuliRadius.pillRadius,
+                          borderRadius: ThudoRadius.pillRadius,
                         ),
                         child: const SizedBox(height: 2),
                       ),
@@ -1611,7 +1786,7 @@ class _CourseBlock extends StatelessWidget {
       label: label,
       child: Material(
         color: color.withValues(alpha: compact ? 0.25 : 0.22),
-        borderRadius: ShuimuliRadius.small,
+        borderRadius: ThudoRadius.small,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -1655,7 +1830,7 @@ class _CourseBlock extends StatelessWidget {
               return Container(
                 decoration: BoxDecoration(
                   border: Border.all(color: color.withValues(alpha: 0.58)),
-                  borderRadius: ShuimuliRadius.small,
+                  borderRadius: ThudoRadius.small,
                 ),
                 child: Stack(
                   fit: StackFit.expand,
@@ -1914,7 +2089,7 @@ String _semesterLabel(String semester) {
 
 Color _eventColor(BuildContext context, campus_api.CampusScheduleDto event) {
   final scheme = Theme.of(context).colorScheme;
-  final tokens = ShuimuliThemeExtension.of(context);
+  final tokens = ThudoThemeExtension.of(context);
   return switch (event.kind.trim()) {
     'exam' => scheme.error,
     'deadline' => scheme.tertiary,

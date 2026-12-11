@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/thos/thos_pending.dart';
-import 'package:shuimuli/features/thos/thos_task_lists.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
-import 'package:shuimuli/state/thos_controller.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/thos/thos_pending.dart';
+import 'package:thudo/features/thos/thos_task_lists.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thos_controller.dart';
 
 class _Gateway implements CampusRuntimeGateway, ThosRuntimeGateway {
   final calls = <String>[];
@@ -102,7 +102,7 @@ ThosTaskList _result(String kind) => ThosTaskList(
 Widget _host(_Gateway gateway, Widget child) => ProviderScope(
   overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
   child: MaterialApp(
-    theme: ShuimuliTheme.light(),
+    theme: ThudoTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.desktop,
       platform: .macOS,

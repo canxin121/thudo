@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/data/service_catalog_repository.dart';
-import 'package:shuimuli/features/services/service_catalog_page.dart';
-import 'package:shuimuli/features/services/service_detail_page.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/core/widgets/shuimuli_responsive.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
+import 'package:thudo/features/services/service_catalog_page.dart';
+import 'package:thudo/features/services/service_detail_page.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/core/widgets/thudo_responsive.dart';
 
 import '../../data/experience_preferences.dart';
 import '../../data/residence_preferences.dart';
@@ -37,6 +37,7 @@ class OverviewPage extends StatefulWidget {
     this.recoveryNotice,
     this.sectionErrors,
     this.onRetry,
+    this.onRefreshOverview,
     this.onNotifications,
     this.onSchedule,
     this.onTodos,
@@ -69,6 +70,11 @@ class OverviewPage extends StatefulWidget {
   final Widget? recoveryNotice;
   final OverviewSectionErrors? sectionErrors;
   final VoidCallback? onRetry;
+
+  /// Card-level refresh for the course and todo cards.  Both cards render the
+  /// same Rust overview snapshot, so they share this callback instead of
+  /// opening a second request path.  Falls back to [onRetry].
+  final VoidCallback? onRefreshOverview;
   final VoidCallback? onNotifications;
   final VoidCallback? onSchedule;
   final VoidCallback? onTodos;
@@ -455,7 +461,7 @@ class _OverviewPageState extends State<OverviewPage>
             namesRoute: true,
             label: overviewDestinations[visibleIndex].label,
             child: Scaffold(
-              backgroundColor: ShuimuliColors.of(context).background,
+              backgroundColor: ThudoColors.of(context).background,
               body: Row(
                 children: [
                   if (showSidebar)
@@ -486,6 +492,8 @@ class _OverviewPageState extends State<OverviewPage>
                                     ? _OverviewContent(
                                         data: widget.data,
                                         todosSection: widget.todosSection,
+                                        onRefreshOverview:
+                                            widget.onRefreshOverview,
                                         onLoadServiceGlance:
                                             widget.onLoadServiceGlance,
                                         onOpenLaundry: widget.onOpenLaundry,
@@ -748,6 +756,7 @@ class _OverviewContent extends StatelessWidget {
     required this.todoCompletion,
     required this.onTodoChanged,
     required this.onRetry,
+    this.onRefreshOverview,
     required this.onNotifications,
     required this.onSchedule,
     required this.onTodos,
@@ -775,6 +784,7 @@ class _OverviewContent extends StatelessWidget {
   final List<bool> todoCompletion;
   final void Function(int index, bool value)? onTodoChanged;
   final VoidCallback? onRetry;
+  final VoidCallback? onRefreshOverview;
   final VoidCallback? onNotifications;
   final VoidCallback? onSchedule;
   final VoidCallback? onTodos;
@@ -793,17 +803,31 @@ class _OverviewContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final refreshOverview = onRefreshOverview ?? onRetry;
+    // A historical day is a record, so it keeps every course it had.  Today is
+    // a plan: only the course running now and the ones still ahead are worth
+    // the space, and the finished ones are dropped before the compact limit is
+    // applied so a finished course never uses up a slot.
+    final today = campusDate(DateTime.now());
+    final recordDate = data.date != null && data.date != today
+        ? data.date
+        : null;
+    final dayCourses = recordDate == null
+        ? upcomingCourses(data.courses)
+        : data.courses;
     final schedule = TodayCoursesCard(
-      recordDate: data.date != null && data.date != campusDate(DateTime.now())
-          ? data.date
-          : null,
-      courses: preferences.compact
-          ? data.courses.take(3).toList()
-          : data.courses,
+      recordDate: recordDate,
+      courses: preferences.compact ? dayCourses.take(3).toList() : dayCourses,
+      allFinished:
+          recordDate == null && dayCourses.isEmpty && data.courses.isNotEmpty,
       source: data.source,
+      freshness: data.freshness,
+      generatedAt: data.generatedAt,
       isLoading: data.isLoading,
+      isRefreshing: data.isRefreshing,
       errorMessage: sectionErrors.schedule,
       onRetry: onRetry,
+      onRefresh: refreshOverview,
       onViewAll: onSchedule,
     );
     final todos =
@@ -814,9 +838,13 @@ class _OverviewContent extends StatelessWidget {
               ? todoCompletion.take(4).toList()
               : todoCompletion,
           source: data.source,
+          freshness: data.freshness,
+          generatedAt: data.generatedAt,
           isLoading: data.isLoading,
+          isRefreshing: data.isRefreshing,
           errorMessage: sectionErrors.todos,
           onRetry: onRetry,
+          onRefresh: refreshOverview,
           onChanged: onTodoChanged,
           onViewAll: onTodos,
         );
@@ -865,7 +893,7 @@ class _OverviewContent extends StatelessWidget {
           if (i + 1 < order.length &&
               {id, order[i + 1]}.containsAll({'schedule', 'todos'})) {
             sections.add(
-              ShuimuliCardGrid(
+              ThudoCardGrid(
                 minColumns: 2,
                 maxColumns: 2,
                 gap: spacing,
@@ -886,7 +914,7 @@ class _OverviewContent extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(
-                maxWidth: ShuimuliMetrics.pageMaxWidth,
+                maxWidth: ThudoMetrics.pageMaxWidth,
               ),
               child: SizedBox(
                 width: double.infinity,
@@ -1039,7 +1067,7 @@ class _OverviewHeader extends StatelessWidget {
       ),
       const SizedBox(height: 6),
       if (isLoading)
-        const ShuimuliSkeletonBox(width: 220, height: 16)
+        const ThudoSkeletonBox(width: 220, height: 16)
       else
         Text(
           '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
@@ -1061,9 +1089,9 @@ class _SectionPlaceholder extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
-          child: ShuimuliSurface(
+          child: ThudoSurface(
             padding: const EdgeInsets.fromLTRB(28, 14, 28, 14),
-            child: ShuimuliEmptyState(
+            child: ThudoEmptyState(
               icon: destination.selectedIcon,
               title: '${destination.label}还没有内容',
               message: '稍后再来看看',

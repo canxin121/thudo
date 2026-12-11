@@ -25,15 +25,15 @@ final tsinghuaKitClientProvider = FutureProvider<TsinghuaKitClient>((
     cache: ClientCachePersistence.directory(root: directory('cache')),
     authCredentials: AuthCredentialPersistence.jsonDirectory(
       root: directory('auth-credentials'),
-      namespace: 'com.shuimuli.shuimuli',
+      namespace: 'com.thudo.thudo',
     ),
     identitySession: IdentitySessionPersistence.jsonDirectory(
       root: directory('identity-session'),
-      namespace: 'com.shuimuli.shuimuli',
+      namespace: 'com.thudo.thudo',
     ),
     networkProfiles: NetworkProfilePersistence.jsonDirectory(
       root: directory('network-profiles'),
-      namespace: 'com.shuimuli.shuimuli',
+      namespace: 'com.thudo.thudo',
     ),
   );
   client = created;

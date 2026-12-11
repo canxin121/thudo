@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/campus_clock.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/widgets/overview_glance_strip.dart';
+import 'package:thudo/data/campus_clock.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/widgets/overview_glance_strip.dart';
 
 void main() {
   testWidgets('home course timeline uses verified course times accessibly', (

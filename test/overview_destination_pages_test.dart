@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/overview_page.dart';
-import 'package:shuimuli/features/overview/pages/overview_destination_pages.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/pages/overview_destination_pages.dart';
 
 void main() {
   testWidgets('mobile navigation opens real schedule and settings pages', (
@@ -153,7 +153,7 @@ const _verifiedOverview = OverviewData(
 
 Widget _host(Widget child) {
   return MaterialApp(
-    theme: ShuimuliTheme.light(),
+    theme: ThudoTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.touch,
       platform: .android,

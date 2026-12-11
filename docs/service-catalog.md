@@ -1,4 +1,4 @@
-# Shuimuli 服务目录模型
+# THUdo 服务目录模型
 
 这份文档记录 Rust 服务目录的边界、审计结论和接入约定。模型实现位于 [`rust/src/service_catalog.rs`](../rust/src/service_catalog.rs)，桥接 DTO 位于 [`rust/src/api/service_catalog.rs`](../rust/src/api/service_catalog.rs)，Flutter 入口由 FRB 生成在 [`lib/src/rust/api/service_catalog.dart`](../lib/src/rust/api/service_catalog.dart)。
 
@@ -171,8 +171,8 @@ Flutter 的详情 mapper 会读取 bridge 的 `display_name_key`、`access` 和 
 
 ```bash
 rustfmt --edition 2024 --check rust/src/service_catalog.rs
-rustc --edition 2024 --test rust/src/service_catalog.rs -o /tmp/shuimuli-service-catalog-tests
-/tmp/shuimuli-service-catalog-tests
+rustc --edition 2024 --test rust/src/service_catalog.rs -o /tmp/thudo-service-catalog-tests
+/tmp/thudo-service-catalog-tests
 ```
 
 由于模块已经通过 `lib.rs` 声明，普通的 `cargo test --manifest-path rust/Cargo.toml` 会收集这些测试；bridge DTO 的修改后应重新运行 `flutter_rust_bridge_codegen generate`，再运行 Flutter analyzer 和 tests。

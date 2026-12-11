@@ -1,6 +1,6 @@
 # Flutter 功能页改造与整包交付
 
-项目：`/Volumes/Rc20/Projects/shuimuli`。本次续接此前中断的功能页改造，完成剩余入口、状态边界、测试及完整 macOS App 构建。
+项目：`/Volumes/Rc20/Projects/thudo`。本次续接此前中断的功能页改造，完成剩余入口、状态边界、测试及完整 macOS App 构建。
 
 ## 交付结果
 
@@ -9,7 +9,7 @@
 完整 Flutter App 已更新至：
 
 ```text
-/Volumes/Rc20/Projects/shuimuli/build/macos/Build/Products/Debug/shuimuli.app
+/Volumes/Rc20/Projects/thudo/build/macos/Build/Products/Debug/thudo.app
 ```
 
 这次是重新编译和安装 Flutter 界面包，不是仅替换 Rust framework。已核对新 App 的 `kernel_blob.bin` 与旧版不同，且包含新 `ServiceWorkspacePage`、工作页实现、标签导航及日期选择代码。
@@ -96,10 +96,10 @@
 旧版完整 App 保存在：
 
 ```text
-/Volumes/Rc20/Projects/shuimuli/.local/flutter-functional-pages-20260918/continuation/replaced-shuimuli.app
+/Volumes/Rc20/Projects/thudo/.local/flutter-functional-pages-20260918/continuation/replaced-thudo.app
 ```
 
-前次开始工作时的完整备份也保留在 `app-before/shuimuli.app`。本次没有清理用户应用容器、账号或持久化数据。
+前次开始工作时的完整备份也保留在 `app-before/thudo.app`。本次没有清理用户应用容器、账号或持久化数据。
 
 ## 源码与记录
 

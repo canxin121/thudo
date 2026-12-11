@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
 
 import 'service_models.dart';
 import 'widgets/service_card.dart';
@@ -106,7 +106,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          child: ShuimuliContent(
+          child: ThudoContent(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -116,14 +116,14 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                   onBack: widget.onBack,
                 ),
                 if (categories.isNotEmpty) ...[
-                  const SizedBox(height: ShuimuliSpacing.xl),
+                  const SizedBox(height: ThudoSpacing.xl),
                   ServiceCategoryFilter(
                     categories: categories,
                     selectedCategory: selectedCategory,
                     onChanged: _selectCategory,
                   ),
                 ],
-                const SizedBox(height: ShuimuliSpacing.xl),
+                const SizedBox(height: ThudoSpacing.xl),
                 _CatalogStateContent(
                   state: state,
                   selectedCategory: selectedCategory,
@@ -144,8 +144,8 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                 if (widget.onOpenLaundry != null &&
                     (backendState is! ServiceCatalogReadyState ||
                         backendState.services.isEmpty)) ...[
-                  const SizedBox(height: ShuimuliSpacing.xl),
-                  ShuimuliCardGrid(
+                  const SizedBox(height: ThudoSpacing.xl),
+                  ThudoCardGrid(
                     children: [
                       ServiceCard(
                         service: laundryServiceItem,
@@ -277,7 +277,7 @@ class _CatalogHeader extends StatelessWidget {
             onPress: onBack,
             child: const Icon(Icons.arrow_back),
           ),
-          const SizedBox(width: ShuimuliSpacing.md),
+          const SizedBox(width: ThudoSpacing.md),
         ],
         Expanded(
           child: Column(
@@ -285,7 +285,7 @@ class _CatalogHeader extends StatelessWidget {
             children: [
               Text(title, style: theme.textTheme.headlineMedium),
               if (subtitle case final text? when text.trim().isNotEmpty) ...[
-                const SizedBox(height: ShuimuliSpacing.xs),
+                const SizedBox(height: ThudoSpacing.xs),
                 Text(
                   text,
                   style: theme.textTheme.bodyMedium?.copyWith(
@@ -384,7 +384,7 @@ class _ServiceGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShuimuliCardGrid(
+    return ThudoCardGrid(
       gap: serviceCardGridGap,
       equalHeights: true,
       children: [
@@ -407,6 +407,6 @@ class _StateSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShuimuliSurface(padding: EdgeInsets.zero, child: child);
+    return ThudoSurface(padding: EdgeInsets.zero, child: child);
   }
 }

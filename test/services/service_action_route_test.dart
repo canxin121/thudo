@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/features/services/service_detail_mapping.dart';
-import 'package:shuimuli/features/services/service_models.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/features/services/service_detail_mapping.dart';
+import 'package:thudo/features/services/service_models.dart';
 
 void main() {
   test('routes Learn and INFO announcements to their own real handlers', () {

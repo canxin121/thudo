@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Compact progress without implementation text. The accessible name still
 /// explains what is loading to screen readers.
-class ShuimuliActivityIndicator extends StatelessWidget {
-  const ShuimuliActivityIndicator({
+class ThudoActivityIndicator extends StatelessWidget {
+  const ThudoActivityIndicator({
     super.key,
     this.size = 20,
     this.label = '正在加载',

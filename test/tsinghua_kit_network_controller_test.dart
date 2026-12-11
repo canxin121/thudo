@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/tsinghua_kit_failure.dart';
-import 'package:shuimuli/data/tsinghua_kit_network_gateway.dart';
-import 'package:shuimuli/state/tsinghua_kit_network_controller.dart';
+import 'package:thudo/data/tsinghua_kit_failure.dart';
+import 'package:thudo/data/tsinghua_kit_network_gateway.dart';
+import 'package:thudo/state/tsinghua_kit_network_controller.dart';
 import 'package:tsinghua_kit/network.dart' as sdk;
 
 class _FakeNetworkGateway implements TsinghuaKitNetworkGateway {

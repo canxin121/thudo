@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/campus_clock.dart';
-import 'package:shuimuli/data/overview_repository.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/src/rust/api/campus.dart';
-import 'package:shuimuli/state/overview_controller.dart';
+import 'package:thudo/data/campus_clock.dart';
+import 'package:thudo/data/overview_repository.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/src/rust/api/campus.dart';
+import 'package:thudo/state/overview_controller.dart';
 
 const original = OverviewData(
   source: OverviewSource.live,

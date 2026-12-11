@@ -1,8 +1,8 @@
 # 剩余业务接口：参考行为对齐与验证记录
 
-> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-项目：`/Volumes/Rc20/Projects/shuimuli`。
+项目：`/Volumes/Rc20/Projects/thudo`。
 
 ## 实际运行与证据边界
 
@@ -114,7 +114,7 @@ Flutter/Dart 页面和生成桥接没有修改。此前可信设备、终端指�
 
 ## 当前验收入口
 
-本文原有的 Shuimuli 终端复测命令已退役并删除；此处保留的结果只描述当时的测试范围，不能用于当前源码或线上结论。
+本文原有的 THUdo 终端复测命令已退役并删除；此处保留的结果只描述当时的测试范围，不能用于当前源码或线上结论。
 
 当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
 
@@ -128,6 +128,6 @@ Flutter/Dart 页面和生成桥接没有修改。此前可信设备、终端指�
 
 替换测试曾遇到外层编译等待超时；确认编译进程退出且编译产物已完成后才恢复执行，没有重叠启动另一份编译，也没有把超时计作通过。最终 CLI、all-targets 检查和原生 target 检查均为成功结果。
 
-原生框架已经安装到 `build/macos/Build/Products/Debug/shuimuli.app`，状态 `installed_and_verified`。既有 3,713 个非 Rust 导出保留，Rust/Dart 的 FRB 哈希 `-189388060` 一致，完整 App 的 deep/strict 签名检查通过。Flutter kernel、Dart 动态库和 Flutter 引擎摘要均未变化；旧框架和签名资源保留回滚备份。没有启动 App。
+原生框架已经安装到 `build/macos/Build/Products/Debug/thudo.app`，状态 `installed_and_verified`。既有 3,713 个非 Rust 导出保留，Rust/Dart 的 FRB 哈希 `-189388060` 一致，完整 App 的 deep/strict 签名检查通过。Flutter kernel、Dart 动态库和 Flutter 引擎摘要均未变化；旧框架和签名资源保留回滚备份。没有启动 App。
 
 本机 Xcode/CoreSimulator 已有的版本警告保留在日志；构建使用既定的 macOS 12.0 命令行覆盖，没有修改全局 Xcode 或模拟器组件。源码版本标识包括最终测试契约和全部内嵌策略 JSON，终端与原生构建的最终核验记录指向同一源码快照。

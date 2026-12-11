@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/data/residence_preferences.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/pages/overview_destination_pages.dart';
-import 'package:shuimuli/features/services/widgets/campus_card_balance_trend.dart';
-import 'package:shuimuli/features/services/widgets/electricity_payment_trend.dart';
+import 'package:thudo/data/residence_preferences.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/pages/overview_destination_pages.dart';
+import 'package:thudo/features/services/widgets/campus_card_balance_trend.dart';
+import 'package:thudo/features/services/widgets/electricity_payment_trend.dart';
 
 import '../support/inspection_rendering.dart';
 

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../data/campus_runtime.dart';
 import '../../data/campus_clock.dart';
+import '../overview/overview_data.dart';
+import '../overview/widgets/overview_freshness.dart';
 import '../services/widgets/service_feature_frame.dart';
 
 /// Read-only course homework. Rust owns assignment IDs, CSRF and both detail
@@ -51,9 +53,11 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
 
   Future<void> _loadList() async {
     final generation = ++_generation;
+    // The list itself has no persistent cache behind it, so a reload keeps the
+    // rows that are already on screen and only adds an "updating" note.  An
+    // empty dialog stays empty until the read actually succeeds.
     setState(() {
       _listLoading = true;
-      _list = null;
       _listError = null;
       _selected = null;
       _detail = null;
@@ -142,6 +146,23 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     return learnRuntimeErrorMessage(error) ?? '网络学堂课程作业加载失败，请稍后重试';
   }
 
+  /// The Rust list read is live-only today, but the label is derived from the
+  /// fields the validator actually verified instead of assuming it.
+  OverviewSource get _listSource => switch (_list?.source) {
+    'cache' => OverviewSource.cache,
+    'live' => OverviewSource.live,
+    _ => OverviewSource.unknown,
+  };
+
+  OverviewFreshness get _listFreshness => _list?.status == 'stale'
+      ? OverviewFreshness.stale
+      : OverviewFreshness.ready;
+
+  DateTime? get _listGeneratedAt {
+    final raw = _list?.generatedAt;
+    return raw == null ? null : parseCampusInstant(raw);
+  }
+
   String _stateLabel(String value) => switch (value) {
     'pending' => '待提交',
     'submitted' => '已提交',
@@ -169,13 +190,17 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     title: const Text('网络学堂 · 课程作业'),
     actions: [
       if (_selected == null &&
-          !_listLoading &&
           _listError == null &&
-          _list != null)
+          (_list != null || _listLoading))
         TextButton.icon(
-          onPressed: _loadList,
-          icon: const Icon(Icons.refresh),
-          label: const Text('刷新作业'),
+          onPressed: _listLoading ? null : _loadList,
+          icon: _listLoading
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh),
+          label: Text(_listLoading ? '正在更新' : '刷新作业'),
         ),
     ],
     content: SizedBox(
@@ -211,16 +236,39 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   );
 
   Widget _listBody() {
-    if (_listLoading) return const Center(child: CircularProgressIndicator());
-    if (_listError != null) {
-      return _errorBody(_listError!, _loadList);
-    }
     final list = _list;
-    if (list == null) return const SizedBox.shrink();
+    if (list == null) {
+      if (_listLoading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (_listError != null) {
+        return _errorBody(_listError!, _loadList);
+      }
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('课程作业 ${list.items.length} 项 · 实时读取'),
+        Row(
+          children: [
+            Expanded(child: Text('课程作业 ${list.items.length} 项 · 实时读取')),
+            if (_listLoading)
+              Text('正在更新', style: Theme.of(context).textTheme.bodySmall),
+            OverviewFreshnessBadge(
+              scope: '课程作业',
+              source: _listSource,
+              freshness: _listFreshness,
+              generatedAt: _listGeneratedAt,
+            ),
+          ],
+        ),
+        if (_listError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            '更新未完成，正在显示上次读取的作业：$_listError',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
         const SizedBox(height: 12),
         Expanded(
           child: list.items.isEmpty

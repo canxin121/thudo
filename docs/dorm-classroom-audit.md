@@ -2,7 +2,7 @@
 
 Audit date: 2026-09-11 (Asia/Singapore)
 
-This document records protocol evidence for two later Shuimuli Rust read-only slices:
+This document records protocol evidence for two later THUdo Rust read-only slices:
 
 - dormitory health and electricity;
 - classroom availability.
@@ -32,7 +32,7 @@ The primary protocol source is the pinned [thu-info-app snapshot at commit 65b9d
 
 The local [campus-services-audit.md](campus-services-audit.md) is the immediate route and licensing summary. The local [reference-audit-2026.md](reference-audit-2026.md) fixes the reference commit, records the current repository license boundary, and states that the work has no live proof. The attached reference notes rank thu-info-app as the strongest campus protocol source, mention THUCourseHelper as an older MIT product and empty-classroom reference, and mention thuservices as protocol archaeology with an unconfirmed license. Those notes help select and cross-check sources, but they do not provide a pinned route or response fixture for the two capabilities here; route facts below therefore come from the pinned thu-info-app files and the existing local audit.
 
-The current Shuimuli INFO/WebVPN boundary is documented in [rust/src/info.rs](../rust/src/info.rs), [rust/src/info_client.rs](../rust/src/info_client.rs), and [rust/src/transport.rs](../rust/src/transport.rs). A future adapter should use that Rust-owned transport/session boundary. Cookies, tickets, opaque WebVPN URLs, HTML, hidden form state, and raw chart payloads must stay inside Rust.
+The current THUdo INFO/WebVPN boundary is documented in [rust/src/info.rs](../rust/src/info.rs), [rust/src/info_client.rs](../rust/src/info_client.rs), and [rust/src/transport.rs](../rust/src/transport.rs). A future adapter should use that Rust-owned transport/session boundary. Cookies, tickets, opaque WebVPN URLs, HTML, hidden form state, and raw chart payloads must stay inside Rust.
 
 ## Shared profile facts
 
@@ -434,5 +434,5 @@ The bridge boundary should carry only cleaned, bounded records and stable error 
 - No real account or current campus response was used.
 - GB2312 is explicitly supported for the classroom query parameter. GBK is explicitly used for the observed electricity recharge form serialization, while read-only and payment-form response decoding remains fixture- or response-header-dependent.
 - The referenced source's HTTP 200 response can still be a login, timeout, or stale template page; status code alone is insufficient.
-- The current Shuimuli runtime has no completed dorm/electricity or classroom vertical slice. This document guides later protocol work and does not change that implementation status.
+- The current THUdo runtime has no completed dorm/electricity or classroom vertical slice. This document guides later protocol work and does not change that implementation status.
 

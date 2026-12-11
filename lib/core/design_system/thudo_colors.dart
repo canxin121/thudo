@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-abstract final class ShuimuliPalette {
+abstract final class ThudoPalette {
   static const brand = Color(0xFF176B58);
   static const brandDeep = Color(0xFF105344);
   static const success = Color(0xFF187A55);
@@ -14,8 +14,8 @@ abstract final class ShuimuliPalette {
 }
 
 @immutable
-final class ShuimuliColors {
-  const ShuimuliColors({
+final class ThudoColors {
+  const ThudoColors({
     required this.scheme,
     required this.canvas,
     required this.surfaceSubtle,
@@ -50,12 +50,12 @@ final class ShuimuliColors {
   static final light = _create(Brightness.light);
   static final dark = _create(Brightness.dark);
 
-  static ShuimuliColors _create(Brightness brightness) {
+  static ThudoColors _create(Brightness brightness) {
     final isLight = brightness == Brightness.light;
     final canvas = isLight ? const Color(0xFFF5F7F6) : const Color(0xFF101217);
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: ShuimuliPalette.brand,
+          seedColor: ThudoPalette.brand,
           brightness: brightness,
         ).copyWith(
           surface: canvas,
@@ -80,7 +80,7 @@ final class ShuimuliColors {
               : const Color(0xFF454852),
         );
 
-    return ShuimuliColors(
+    return ThudoColors(
       scheme: scheme,
       canvas: canvas,
       surfaceSubtle: scheme.surfaceContainerLow,
@@ -90,13 +90,13 @@ final class ShuimuliColors {
       surfaceSunken: isLight
           ? scheme.surfaceContainerHighest
           : scheme.surfaceContainerLowest,
-      success: isLight ? ShuimuliPalette.success : ShuimuliPalette.successDark,
+      success: isLight ? ThudoPalette.success : ThudoPalette.successDark,
       onSuccess: isLight ? Colors.white : const Color(0xFF003822),
-      warning: isLight ? ShuimuliPalette.warning : ShuimuliPalette.warningDark,
+      warning: isLight ? ThudoPalette.warning : ThudoPalette.warningDark,
       onWarning: isLight ? Colors.white : const Color(0xFF3B2000),
-      danger: isLight ? ShuimuliPalette.danger : ShuimuliPalette.dangerDark,
+      danger: isLight ? ThudoPalette.danger : ThudoPalette.dangerDark,
       onDanger: isLight ? Colors.white : const Color(0xFF690005),
-      info: isLight ? ShuimuliPalette.info : ShuimuliPalette.infoDark,
+      info: isLight ? ThudoPalette.info : ThudoPalette.infoDark,
       onInfo: isLight ? Colors.white : const Color(0xFF003544),
       focusRing: scheme.primary,
     );

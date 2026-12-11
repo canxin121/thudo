@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/laundry_read.dart';
-import 'package:shuimuli/data/residence_preferences.dart';
-import 'package:shuimuli/features/services/laundry_page.dart';
-import 'package:shuimuli/state/residence_preferences_controller.dart';
-import 'package:shuimuli/state/tsinghua_kit_laundry_controller.dart';
+import 'package:thudo/data/laundry_read.dart';
+import 'package:thudo/data/residence_preferences.dart';
+import 'package:thudo/features/services/laundry_page.dart';
+import 'package:thudo/state/residence_preferences_controller.dart';
+import 'package:thudo/state/tsinghua_kit_laundry_controller.dart';
 import 'package:tsinghua_kit/laundry.dart' as sdk;
 
 import '../support/inspection_rendering.dart';

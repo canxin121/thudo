@@ -87,7 +87,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   int get rustContentHash => -91525207;
 
   static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
-    stem: 'shuimuli_campus_runtime',
+    stem: 'thudo_campus_runtime',
     ioDirectory:
         '../TsinghuaKit/rust/crates/tsinghua-kit-app-bridge/target/release/',
     webPrefix: 'pkg/',

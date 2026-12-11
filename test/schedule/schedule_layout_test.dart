@@ -1,6 +1,7 @@
+import 'package:flutter/widgets.dart' show TextScaler;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/features/schedule/schedule_layout.dart';
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/features/schedule/schedule_layout.dart';
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 
 void main() {
   test('builds the fourteen period rows with visible breaks', () {
@@ -86,7 +87,61 @@ void main() {
 
     expect(placeScheduleEvents(layout, [event]), isEmpty);
   });
+
+  test('a board that already fits keeps its natural rows', () {
+    final layout = buildScheduleBoardLayout();
+
+    expect(
+      fitScheduleBoardScale(
+        layout,
+        layout.height + 10,
+        periodHeight: schedulePeriodHeight,
+        minimumPeriodHeight: _minimumPeriodHeight,
+      ),
+      1,
+    );
+  });
+
+  test('a shorter viewport scales every row down proportionally', () {
+    final layout = buildScheduleBoardLayout();
+    final fitted = layout.scaled(
+      fitScheduleBoardScale(
+        layout,
+        layout.height / 2,
+        periodHeight: schedulePeriodHeight,
+        minimumPeriodHeight: _minimumPeriodHeight,
+      ),
+    );
+
+    expect(fitted.height, closeTo(layout.height / 2, 1e-6));
+    expect(fitted.periodRowHeight, closeTo(layout.periodRowHeight / 2, 1e-6));
+    // The minute mapping shrinks with the rows, so courses stay on their times.
+    expect(
+      fitted.offsetForMinute(480),
+      closeTo(layout.offsetForMinute(480) / 2, 1e-6),
+    );
+    expect(fitted.rows, hasLength(layout.rows.length));
+  });
+
+  test('a viewport below the readable floor keeps the vertical scroll', () {
+    final layout = buildScheduleBoardLayout();
+    final scale = fitScheduleBoardScale(
+      layout,
+      10,
+      periodHeight: schedulePeriodHeight,
+      minimumPeriodHeight: _minimumPeriodHeight,
+    );
+
+    expect(scale, closeTo(_minimumPeriodHeight / schedulePeriodHeight, 1e-9));
+    expect(layout.scaled(scale).height, greaterThan(10));
+  });
 }
+
+/// The readable floor at the default text scale, as the page computes it.
+final _minimumPeriodHeight = scheduleMinimumPeriodHeight(
+  TextScaler.noScaling,
+  naturalPeriodHeight: schedulePeriodHeight,
+);
 
 campus_api.CampusScheduleDto _event({
   required String id,

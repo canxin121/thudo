@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-abstract final class ShuimuliRadius {
+abstract final class ThudoRadius {
   static const double none = 0;
   static const double sm = 8;
   static const double md = 12;

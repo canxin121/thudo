@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-abstract final class ShuimuliSpacing {
+abstract final class ThudoSpacing {
   static const double unit = 4;
   static const double xxs = unit;
   static const double xs = unit * 2;

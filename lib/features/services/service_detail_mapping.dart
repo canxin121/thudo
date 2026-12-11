@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'package:shuimuli/data/registrar_repository.dart';
-import 'package:shuimuli/data/service_catalog_repository.dart';
+import 'package:thudo/data/registrar_repository.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
 
 import 'service_models.dart';
 

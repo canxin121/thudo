@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/school_calendar/school_calendar_page.dart';
-import 'package:shuimuli/features/services/widgets/service_feature_frame.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/school_calendar/school_calendar_page.dart';
+import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 
 class _Read {
   const _Read(this.year, this.semester, this.language);

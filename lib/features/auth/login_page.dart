@@ -205,7 +205,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ShuimuliThemeExtension.of(context);
+    final colors = ThudoThemeExtension.of(context);
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -215,25 +215,25 @@ class _LoginPageState extends State<LoginPage> {
             final compact = constraints.maxWidth < 600;
             return SingleChildScrollView(
               padding: EdgeInsets.symmetric(
-                horizontal: compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xxxl,
-                vertical: compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xxl,
+                horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxxl,
+                vertical: compact ? ThudoSpacing.lg : ThudoSpacing.xxl,
               ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: constraints.maxHeight > 0
                       ? constraints.maxHeight -
-                            (compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xxl) * 2
+                            (compact ? ThudoSpacing.lg : ThudoSpacing.xxl) * 2
                       : 0,
                 ),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 460),
-                    child: ShuimuliSurface(
+                    child: ThudoSurface(
                       padding: EdgeInsets.symmetric(
                         horizontal: compact
-                            ? ShuimuliSpacing.lg
-                            : ShuimuliSpacing.xxl,
-                        vertical: compact ? ShuimuliSpacing.xl : ShuimuliSpacing.xxl,
+                            ? ThudoSpacing.lg
+                            : ThudoSpacing.xxl,
+                        vertical: compact ? ThudoSpacing.xl : ThudoSpacing.xxl,
                       ),
                       child: Form(
                         key: _formKey,
@@ -248,12 +248,12 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: ShuimuliSpacing.xxl),
+                            const SizedBox(height: ThudoSpacing.xxl),
                             Text(
                               '登录校园服务',
                               style: theme.textTheme.headlineMedium,
                             ),
-                            const SizedBox(height: ShuimuliSpacing.xs),
+                            const SizedBox(height: ThudoSpacing.xs),
                             Text(
                               '使用统一身份认证账号继续',
                               style: theme.textTheme.bodyMedium?.copyWith(
@@ -261,7 +261,7 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                             if (widget.isConnecting) ...[
-                              const SizedBox(height: ShuimuliSpacing.md),
+                              const SizedBox(height: ThudoSpacing.md),
                               Row(
                                 children: [
                                   const SizedBox.square(
@@ -270,7 +270,7 @@ class _LoginPageState extends State<LoginPage> {
                                       strokeWidth: 2,
                                     ),
                                   ),
-                                  const SizedBox(width: ShuimuliSpacing.sm),
+                                  const SizedBox(width: ThudoSpacing.sm),
                                   Expanded(
                                     child: Text(
                                       '正在连接校园服务…',
@@ -281,7 +281,7 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ],
                             if (_networkNeedsCampusLogin) ...[
-                              const SizedBox(height: ShuimuliSpacing.md),
+                              const SizedBox(height: ThudoSpacing.md),
                               Text(
                                 '请先登录校园账号，再继续网络自助登录。',
                                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -290,10 +290,10 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ],
                             if (widget.errorMessage != null) ...[
-                              const SizedBox(height: ShuimuliSpacing.lg),
+                              const SizedBox(height: ThudoSpacing.lg),
                               _AuthMessage(message: widget.errorMessage!),
                             ],
-                            const SizedBox(height: ShuimuliSpacing.xl),
+                            const SizedBox(height: ThudoSpacing.xl),
                             TextFormField(
                               controller: _usernameController,
                               focusNode: _usernameFocus,
@@ -312,7 +312,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ? '请输入用户名'
                                   : null,
                             ),
-                            const SizedBox(height: ShuimuliSpacing.md),
+                            const SizedBox(height: ThudoSpacing.md),
                             if (_usernameController.text.trim().isNotEmpty) ...[
                               DropdownButtonFormField<bool>(
                                 initialValue: _selectedGraduate,
@@ -343,7 +343,7 @@ class _LoginPageState extends State<LoginPage> {
                                 validator: (value) =>
                                     value == null ? '请选择学段' : null,
                               ),
-                              const SizedBox(height: ShuimuliSpacing.md),
+                              const SizedBox(height: ThudoSpacing.md),
                             ],
                             TextFormField(
                               controller: _passwordController,
@@ -377,7 +377,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ? '请输入密码'
                                   : null,
                             ),
-                            const SizedBox(height: ShuimuliSpacing.xl),
+                            const SizedBox(height: ThudoSpacing.xl),
                             CheckboxListTile(
                               value: _trustDevice,
                               onChanged: _busy
@@ -389,7 +389,7 @@ class _LoginPageState extends State<LoginPage> {
                               controlAffinity: ListTileControlAffinity.leading,
                               title: const Text('信任此设备'),
                             ),
-                            const SizedBox(height: ShuimuliSpacing.sm),
+                            const SizedBox(height: ThudoSpacing.sm),
                             SizedBox(
                               width: double.infinity,
                               child: FButton(
@@ -416,7 +416,7 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ),
                             if (widget.onOpenNetworkLogin != null) ...[
-                              const SizedBox(height: ShuimuliSpacing.sm),
+                              const SizedBox(height: ThudoSpacing.sm),
                               SizedBox(
                                 width: double.infinity,
                                 child: FButton(
@@ -441,7 +441,7 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                             ],
                             if (widget.onRetry != null) ...[
-                              const SizedBox(height: ShuimuliSpacing.sm),
+                              const SizedBox(height: ThudoSpacing.sm),
                               Center(
                                 child: TextButton(
                                   onPressed: _busy ? null : widget.onRetry,
@@ -472,16 +472,16 @@ class _AuthMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ShuimuliThemeExtension.of(context);
+    final colors = ThudoThemeExtension.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: ShuimuliSpacing.md,
-        vertical: ShuimuliSpacing.sm,
+        horizontal: ThudoSpacing.md,
+        vertical: ThudoSpacing.sm,
       ),
       decoration: BoxDecoration(
         color: colors.danger.withValues(alpha: 0.08),
-        borderRadius: ShuimuliRadius.medium,
+        borderRadius: ThudoRadius.medium,
         border: Border.all(color: colors.danger.withValues(alpha: 0.2)),
       ),
       child: Text(

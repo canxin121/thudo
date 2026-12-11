@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/data/overview_repository.dart';
-import 'package:shuimuli/data/service_catalog_repository.dart';
-import 'package:shuimuli/features/auth/login_page.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
-import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
-import 'package:shuimuli/src/rust/api/service_catalog.dart' as service_catalog_api;
-import 'package:shuimuli/state/campus_auth_controller.dart';
-import 'package:shuimuli/state/overview_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/overview_repository.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
+import 'package:thudo/features/auth/login_page.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/src/rust/api/service_catalog.dart' as service_catalog_api;
+import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/overview_controller.dart';
 
 class _FailThenSucceedRepository extends OverviewRepository {
   _FailThenSucceedRepository(this.success);
@@ -115,7 +115,7 @@ void main() {
           ),
           overviewRepositoryProvider.overrideWithValue(repository),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -153,7 +153,7 @@ void main() {
           ),
           overviewRepositoryProvider.overrideWithValue(repository),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -203,7 +203,7 @@ void main() {
           ),
           serviceCatalogRepositoryProvider.overrideWithValue(repository),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -260,7 +260,7 @@ void main() {
             ),
             serviceCatalogRepositoryProvider.overrideWithValue(repository),
           ],
-          child: const ShuimuliApp(),
+          child: const ThudoApp(),
         ),
       );
       await tester.pumpAndSettle();

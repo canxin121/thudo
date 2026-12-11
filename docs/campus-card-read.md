@@ -210,4 +210,4 @@ server:
 The protocol comparison is behavior-only. The local reference implementation
 was checked for route names, field names, SSO target, envelope shape, and
 integer-cent conversion; its source, fixtures, UI, and encrypted payloads are
-not copied into Shuimuli.
+not copied into THUdo.

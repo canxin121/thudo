@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/thos/thos_pending.dart';
-import 'package:shuimuli/features/thos/thos_services.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
-import 'package:shuimuli/state/thos_controller.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/thos/thos_pending.dart';
+import 'package:thudo/features/thos/thos_services.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thos_controller.dart';
 
 class _Gateway implements CampusRuntimeGateway, ThosRuntimeGateway {
   int reads = 0;
@@ -67,7 +67,7 @@ Widget _host(_Gateway gateway, [Widget child = const ThosServicesPage()]) =>
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
       child: MaterialApp(
-        theme: ShuimuliTheme.light(),
+        theme: ThudoTheme.light(),
         home: FTheme(
           data: FTheme.neutral.light.desktop,
           platform: .macOS,
@@ -77,13 +77,11 @@ Widget _host(_Gateway gateway, [Widget child = const ThosServicesPage()]) =>
     );
 
 void main() {
-  testWidgets('THOS pending card opens the online service catalogue', (
+  testWidgets('THOS pending page opens the online service catalogue', (
     tester,
   ) async {
     final gateway = _Gateway();
-    await tester.pumpWidget(
-      _host(gateway, const Scaffold(body: ThosTodoCard())),
-    );
+    await tester.pumpWidget(_host(gateway, const ThosPendingPage()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('服务目录'));
     await tester.pumpAndSettle();
@@ -101,9 +99,7 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(
-      _host(_Gateway(), const Scaffold(body: ThosTodoCard())),
-    );
+    await tester.pumpWidget(_host(_Gateway(), const ThosPendingPage()));
     await tester.pumpAndSettle();
     expect(find.text('服务目录'), findsOneWidget);
     expect(tester.takeException(), isNull);

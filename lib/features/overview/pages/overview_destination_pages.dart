@@ -36,12 +36,12 @@ class SchedulePage extends StatelessWidget {
     return _DestinationPage(
       title: '课表',
       subtitle: data.semesterLabel,
-      child: ShuimuliSurface(
+      child: ThudoSurface(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ShuimuliSectionHeader(title: '今日课程'),
+            ThudoSectionHeader(title: '今日课程'),
             if (status != null)
               OverviewSectionStateView(
                 status: status,
@@ -94,7 +94,7 @@ class CoursesPage extends StatelessWidget {
       title: '课程',
       subtitle: data.semesterLabel,
       child: status == null
-          ? core.ShuimuliCardGrid(
+          ? core.ThudoCardGrid(
               minCardWidth: 260,
               maxColumns: 3,
               gap: 16,
@@ -103,7 +103,7 @@ class CoursesPage extends StatelessWidget {
                   _CourseSummary(course: course),
               ],
             )
-          : ShuimuliSurface(
+          : ThudoSurface(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: OverviewSectionStateView(
                 status: status,
@@ -158,7 +158,7 @@ class SettingsPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           accountManagement ??
-              ShuimuliSurface(
+              ThudoSurface(
                 padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
                 child: Row(
                   children: [
@@ -220,12 +220,12 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          ShuimuliSurface(
+          ThudoSurface(
             padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ShuimuliSectionHeader(title: '数据状态'),
+                ThudoSectionHeader(title: '数据状态'),
                 const SizedBox(height: 4),
                 _SettingRow(
                   icon: Icons.cloud_done_outlined,
@@ -278,7 +278,7 @@ class _ResidencePreferencesCard extends StatelessWidget {
     final dormitory = value.dormitory;
     final laundry = value.laundryBuilding;
     final scheme = Theme.of(context).colorScheme;
-    return ShuimuliSurface(
+    return ThudoSurface(
       padding: const EdgeInsets.fromLTRB(22, 19, 22, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,7 +397,7 @@ class _HomePreferencesCard extends StatelessWidget {
               .toList(growable: false)
         : const <String>[];
 
-    return ShuimuliSurface(
+    return ThudoSurface(
       padding: const EdgeInsets.fromLTRB(22, 19, 22, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -585,8 +585,8 @@ class _DestinationPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-      child: core.ShuimuliContent(
-        maxWidth: ShuimuliMetrics.pageMaxWidth,
+      child: core.ThudoContent(
+        maxWidth: ThudoMetrics.pageMaxWidth,
         padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -656,7 +656,7 @@ class _ScheduleRow extends StatelessWidget {
                     Icon(
                       Icons.location_on_outlined,
                       size: 16,
-                      color: ShuimuliColors.of(context).muted,
+                      color: ThudoColors.of(context).muted,
                     ),
                     const SizedBox(width: 5),
                     Expanded(
@@ -671,10 +671,10 @@ class _ScheduleRow extends StatelessWidget {
             ),
           ),
           if (course.isCurrent)
-            ShuimuliStatusPill(
+            ThudoStatusPill(
               label: '进行中',
-              backgroundColor: ShuimuliColors.of(context).primarySoft,
-              foregroundColor: ShuimuliColors.of(context).primary,
+              backgroundColor: ThudoColors.of(context).primarySoft,
+              foregroundColor: ThudoColors.of(context).primary,
             ),
         ],
       ),
@@ -689,7 +689,7 @@ class _CourseSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShuimuliSurface(
+    return ThudoSurface(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -741,7 +741,7 @@ class _SettingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: ShuimuliColors.of(context).primary, size: 21),
+        Icon(icon, color: ThudoColors.of(context).primary, size: 21),
         const SizedBox(width: 12),
         Expanded(
           child: Text(title, style: Theme.of(context).textTheme.bodyLarge),

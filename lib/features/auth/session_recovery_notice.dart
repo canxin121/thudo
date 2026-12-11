@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/widgets/shuimuli_activity_indicator.dart';
+import '../../core/widgets/thudo_activity_indicator.dart';
 
 /// Replaces the offline-only login prompt while Rust can still recover the
 /// saved session. Does not promise recovery when native policy has stopped.
@@ -27,7 +27,7 @@ class SessionRecoveryNotice extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (recovering)
-          const ShuimuliActivityIndicator(label: '正在恢复登录连接')
+          const ThudoActivityIndicator(label: '正在恢复登录连接')
         else
           const Icon(Icons.cloud_off_outlined, size: 18),
         if (!recovering) ...[

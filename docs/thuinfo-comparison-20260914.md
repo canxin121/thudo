@@ -1,14 +1,14 @@
-# THUInfo / Shuimuli 后端协议对比与修复（2026-09-14）
+# THUInfo / THUdo 后端协议对比与修复（2026-09-14）
 
 ## 依据与边界
 
 本轮核对的上游仓库是 `thu-info-community/thu-info-app`，通过 GitHub API 固定到提交 `e684cf63bb76835fe6f86b6f81a766fedf038a4c`（提交时间 2026-09-12T11:20:34Z）。核心认证、网络、校园卡、常量和库入口文件与本机已有快照逐字节一致，因此不能把当前故障归因于“参考代码过旧”。本轮源码副本及提交元数据在 `.local/thuinfo-compare-20260914/reference/`。
 
-仅阅读 THUInfo 的公开源码。没有读取 THUInfo App、浏览器或 Shuimuli 的真实凭证；没有读取、解析、复制或导出 `campus-session-v1.json` 原始内容。真实会话只允许 Shuimuli 自己的 Rust Runtime 恢复。
+仅阅读 THUInfo 的公开源码。没有读取 THUInfo App、浏览器或 THUdo 的真实凭证；没有读取、解析、复制或导出 `campus-session-v1.json` 原始内容。真实会话只允许 THUdo 自己的 Rust Runtime 恢复。
 
 ## 核心差异
 
-| 项目 | THUInfo 的实际行为 | Shuimuli 原行为 / 本轮处理 |
+| 项目 | THUInfo 的实际行为 | THUdo 原行为 / 本轮处理 |
 | --- | --- | --- |
 | 分阶段登录 | `core.login` 先 WebVPN OAuth / Identity，再 `roam(id,10000ea...)` 进入 INFO 门户；每段有独立 Cookie 副作用 | 保留分阶段边界；恢复时先验证已保存的门户 Cookie，不先进入目标应用密码页 |
 | 已有会话检查 | `verifyAndReLogin` 用 `getCsrfToken()` 后访问 `USER_DATA_URL`，检查 `object.ryh === helper.userId` | 新增相同路径的账号绑定证明；校验来源、路径、查询参数、HTTP 与 JSON，不将任意 200 页面视为成功 |
@@ -17,14 +17,14 @@
 | 校园卡 | `assureLoginValid` 先 JSON POST `getUserInfoFromToken`，必要时才 `cardLogin`；业务请求使用响应中的 `loginuser` 作为 `idserial` | 恢复后的 Runtime 先验证卡服务 Cookie，并严格绑定当前 Identity 用户。失败不自动重放 POST，也不清空 Identity / INFO / Learn |
 | 图书馆区域列表 | `library.getLibraryList` 使用 `policy=undefined`，直接读取固定映射下 `/api.php/areas/1/tree/1`；预订 access_token 的 Identity 登录是另一条功能链 | 区域树读取不再先进行无关 onlineAppRedirect；保留结构化响应证明，不把区域读取等同于预订授权 |
 | 电费 | `dorm` 的 `0a993.../1` 是 `policy=id` 的目标路径；`roamingWrapper` 先尝试业务读取，失败才漫游 | 不再把包含 `/1` 的 Identity 路径作为 INFO yyfwid。先用现有 Cookie 访问准确的 WebVPN 电费映射，再由 ASP.NET 业务页结构证明结果 |
-| 教室 | `basics` 使用 `policy=default` 和 `40470BB47E0849E9EF717983490BC964`，再读取教室页面 | 当前 Shuimuli 的 INFO additional_roaming 用法与此分类相符，本轮不为确认而发额外请求 |
-| 课表 / 成绩 | THUInfo 用 INFO `default` 漫游及分学段应用选择器；Shuimuli 使用 Learn 的 ALL_ZHJW 路径与 Registrar 专用证明 | 是不同协议路径，不能把选择器直接互换。尚不能据对方页面可用认定 Shuimuli 全部学术读取已通过 |
-| Learn / 待办 | THUInfo 有 Learn 首页/学期相关读取，但不能据此覆盖 Shuimuli 独立 Learn 课程和作业适配器的所有契约 | 保留 Learn 的专用课程首页、CSRF、学期和逐课程作业验证；新批次复用已读取课程，避免重复请求 |
+| 教室 | `basics` 使用 `policy=default` 和 `40470BB47E0849E9EF717983490BC964`，再读取教室页面 | 当前 THUdo 的 INFO additional_roaming 用法与此分类相符，本轮不为确认而发额外请求 |
+| 课表 / 成绩 | THUInfo 用 INFO `default` 漫游及分学段应用选择器；THUdo 使用 Learn 的 ALL_ZHJW 路径与 Registrar 专用证明 | 是不同协议路径，不能把选择器直接互换。尚不能据对方页面可用认定 THUdo 全部学术读取已通过 |
+| Learn / 待办 | THUInfo 有 Learn 首页/学期相关读取，但不能据此覆盖 THUdo 独立 Learn 课程和作业适配器的所有契约 | 保留 Learn 的专用课程首页、CSRF、学期和逐课程作业验证；新批次复用已读取课程，避免重复请求 |
 | Overview | 聚合前各服务必须有真实结果或明确失败 | 不请求已通过输入来制造新的 Overview 通过记录；原有 partial/full 聚合契约保持在 Rust |
 
 ## 为什么不能逐行照搬
 
-THUInfo 的 `InfoHelper` 保留 `userId/password`；`verifyAndReLogin` 和 `roam(id/card/...)` 可以用密码重新加密并提交认证。公开 App 源码的 `redux/store.ts` 还显示 Android/iOS 的 auth reducer 使用系统安全存储。其“无需再次手工输入”不等价于“从不重新使用密码”。Shuimuli 只在用户明确选择后，由 Rust 写入自己的加密私有凭证文件；Flutter 不读取密码，也不把可信设备指纹当成密码或重放一次性 ticket。
+THUInfo 的 `InfoHelper` 保留 `userId/password`；`verifyAndReLogin` 和 `roam(id/card/...)` 可以用密码重新加密并提交认证。公开 App 源码的 `redux/store.ts` 还显示 Android/iOS 的 auth reducer 使用系统安全存储。其“无需再次手工输入”不等价于“从不重新使用密码”。THUdo 只在用户明确选择后，由 Rust 写入自己的加密私有凭证文件；Flutter 不读取密码，也不把可信设备指纹当成密码或重放一次性 ticket。
 
 THUInfo `roamingWrapper` 有捕获错误后重登/再次漫游逻辑，若干业务请求使用 Promise.all，Node 网络分支使用平坦 Cookie 表。本轮不复制这些策略：保留 Rust 的域/路径 CookieStore、跨域跳转白名单、进程级至少 2 秒节流、429/503 Retry-After、串行线上验证和失败 POST 不重放。
 

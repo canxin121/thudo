@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/data/campus_native_bridge.dart';
-import 'package:shuimuli/state/session_error_messages.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/campus_native_bridge.dart';
+import 'package:thudo/state/session_error_messages.dart';
 
 final campusRuntimeProvider = FutureProvider<CampusRuntimeGateway>(
   (ref) async {
@@ -79,7 +79,7 @@ class CampusAuthState {
   final String? maskedPhone;
   final String? trustedDeviceStatus;
 
-  /// Non-sensitive opt-in state from Rust. It says that a matching Shuimuli
+  /// Non-sensitive opt-in state from Rust. It says that a matching THUdo
   /// private-vault credential was explicitly saved; it never contains the
   /// credential.
   final bool automaticRecoveryEnabled;
@@ -696,7 +696,7 @@ String? _safeRuntimeStatusError(String? error) {
     '统一认证会话已过期，请重新登录' => '统一认证会话已过期，请重新登录',
     '统一认证凭证已失效，请重新登录' => '统一认证凭证已失效，请重新登录',
     '服务会话自动续接未完成，请重新建立服务会话' => '服务会话自动续接未完成，请重新建立服务会话',
-    'Shuimuli 私有凭证库暂时不可用，请稍后重试' => '水木里私有凭证库暂时不可用，请稍后重试',
+    'THUdo 私有凭证库暂时不可用，请稍后重试' => 'THUdo 私有凭证库暂时不可用，请稍后重试',
     '请输入用户名' => '请输入用户名',
     '请输入密码' => '请输入密码',
     '请输入验证码' => '请输入验证码',
@@ -774,7 +774,7 @@ String? _safeRuntimeStatusError(String? error) {
     'WebVPN 门户 OAuth 跳转未确认，请稍后重试' => 'WebVPN 门户 OAuth 跳转未确认，请稍后重试',
     'WebVPN 门户 OAuth 跳转被拒绝，请稍后重试' => 'WebVPN 门户 OAuth 跳转被拒绝，请稍后重试',
     'WebVPN 门户配置无效' => 'WebVPN 门户配置无效',
-    'Shuimuli 私有凭证记录不可用，请重新登录确认自动续接' => '水木里私有凭证记录不可用，请重新登录确认自动续接',
+    'THUdo 私有凭证记录不可用，请重新登录确认自动续接' => 'THUdo 私有凭证记录不可用，请重新登录确认自动续接',
     '本地会话缺少账号信息，请重新登录' => '本地会话缺少账号信息，请重新登录',
     '本地会话已过期，请重新登录' => '本地会话已过期，请重新登录',
     '账号恢复元数据无法保存到本地，请检查应用数据目录权限' => '账号恢复元数据无法保存到本地，请检查应用数据目录权限',
@@ -782,13 +782,13 @@ String? _safeRuntimeStatusError(String? error) {
     '登录状态无法完整保存到本地，请检查应用数据目录权限' => '登录状态无法完整保存到本地，请检查应用数据目录权限',
     '校园数据服务暂时不可用，请稍后重试' => '校园数据服务暂时不可用，请稍后重试',
     '校园服务暂时不可用，请稍后重试' => '校园服务暂时不可用，请稍后重试',
-    'Shuimuli 私有凭证库暂时不可用，跨进程自动续接需要重新登录' => '水木里私有凭证库暂时不可用，跨进程自动续接需要重新登录',
-    'Shuimuli 私有凭证库暂时不可用，退出后无法自动续接' => '水木里私有凭证库暂时不可用，退出后无法自动续接',
-    'Shuimuli 私有凭证库暂时不可用，无法确认已取消自动续接' => '水木里私有凭证库暂时不可用，无法确认已取消自动续接',
+    'THUdo 私有凭证库暂时不可用，跨进程自动续接需要重新登录' => 'THUdo 私有凭证库暂时不可用，跨进程自动续接需要重新登录',
+    'THUdo 私有凭证库暂时不可用，退出后无法自动续接' => 'THUdo 私有凭证库暂时不可用，退出后无法自动续接',
+    'THUdo 私有凭证库暂时不可用，无法确认已取消自动续接' => 'THUdo 私有凭证库暂时不可用，无法确认已取消自动续接',
     '自动续接凭证未保留，请重新登录' => '自动续接凭证未保留，请重新登录',
     // Older native runtimes may still return the retired checkbox wording.
     '自动续接凭证未保留，请重新登录并重新选择自动续接' => '自动续接凭证未保留，请重新登录',
-    '自动续接凭证无法保存到 Shuimuli 私有凭证库，退出后需要重新登录' => '自动续接凭证无法保存到水木里私有凭证库，退出后需要重新登录',
+    '自动续接凭证无法保存到 THUdo 私有凭证库，退出后需要重新登录' => '自动续接凭证无法保存到 THUdo 私有凭证库，退出后需要重新登录',
     _ => null,
   };
 }
@@ -809,11 +809,11 @@ String runtimeErrorMessage(Object error) {
     '统一认证会话已过期，请重新登录',
     '统一认证凭证已失效，请重新登录',
     '服务会话自动续接未完成，请重新建立服务会话',
-    'Shuimuli 私有凭证库暂时不可用，请稍后重试',
+    'THUdo 私有凭证库暂时不可用，请稍后重试',
     '网络自助验证码已失效，请手动刷新图片后重试',
     '网络自助登录页面已过期，请重新输入账号密码获取验证码',
   ]) {
-    if (message.contains(safe)) return safe.replaceAll('Shuimuli', '水木里');
+    if (message.contains(safe)) return safe;
   }
   if (message.contains('请输入用户名')) {
     return '请输入用户名';
@@ -992,23 +992,23 @@ String runtimeErrorMessage(Object error) {
   if (message.contains('统一认证自动续接需要交互认证')) {
     return '统一认证自动续接需要交互认证，请完成当前验证';
   }
-  if (message.contains('Shuimuli 私有凭证库暂时不可用，跨进程自动续接')) {
-    return '水木里私有凭证库暂时不可用，跨进程自动续接需要重新登录';
+  if (message.contains('THUdo 私有凭证库暂时不可用，跨进程自动续接')) {
+    return 'THUdo 私有凭证库暂时不可用，跨进程自动续接需要重新登录';
   }
-  if (message.contains('Shuimuli 私有凭证库暂时不可用，退出后无法自动续接')) {
-    return '水木里私有凭证库暂时不可用，退出后无法自动续接';
+  if (message.contains('THUdo 私有凭证库暂时不可用，退出后无法自动续接')) {
+    return 'THUdo 私有凭证库暂时不可用，退出后无法自动续接';
   }
-  if (message.contains('Shuimuli 私有凭证库暂时不可用，无法确认已取消自动续接')) {
-    return '水木里私有凭证库暂时不可用，无法确认已取消自动续接';
+  if (message.contains('THUdo 私有凭证库暂时不可用，无法确认已取消自动续接')) {
+    return 'THUdo 私有凭证库暂时不可用，无法确认已取消自动续接';
   }
   if (message.contains('自动续接凭证未保留')) {
     return '自动续接凭证未保留，请重新登录';
   }
-  if (message.contains('自动续接凭证无法保存到 Shuimuli 私有凭证库')) {
-    return '自动续接凭证无法保存到水木里私有凭证库，退出后需要重新登录';
+  if (message.contains('自动续接凭证无法保存到 THUdo 私有凭证库')) {
+    return '自动续接凭证无法保存到 THUdo 私有凭证库，退出后需要重新登录';
   }
   if (message.contains('terminal_device_metadata_unavailable')) {
-    return '水木里本地设备标识不可用，请重启应用后重试';
+    return 'THUdo 本地设备标识不可用，请重启应用后重试';
   }
   if (message.contains('请先完成统一认证')) {
     return '请先完成统一认证';

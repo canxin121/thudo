@@ -1,8 +1,8 @@
 # 网络学堂课程资料分类（2026-09-24）
 
-> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-对照本地 `../thu_reference/thu-learn-lib/src/index.ts` 的 `getFileCategoryList`、`getFileList`，以及 `src/urls.ts` 的学生/教师固定路由，Shuimuli 在已有的课程资料平铺列表之外加入独立分类读取。分类接口按当前课程角色访问 `/b/wlxt/kj/wlkc_kjflb/{student|teacher}/pageList`，课程 ID 和已证明的 Learn CSRF 由 Rust 附加；请求仍经过当前 Runtime 的 `CampusHttpTransport`。Flutter 不请求接口，也不接收原始分类 ID。
+对照本地 `../thu_reference/thu-learn-lib/src/index.ts` 的 `getFileCategoryList`、`getFileList`，以及 `src/urls.ts` 的学生/教师固定路由，THUdo 在已有的课程资料平铺列表之外加入独立分类读取。分类接口按当前课程角色访问 `/b/wlxt/kj/wlkc_kjflb/{student|teacher}/pageList`，课程 ID 和已证明的 Learn CSRF 由 Rust 附加；请求仍经过当前 Runtime 的 `CampusHttpTransport`。Flutter 不请求接口，也不接收原始分类 ID。
 
 Rust 在请求前要求同账号 Identity/Learn 服务证明、同一 Cookie jar、真实课程列表中的课程 ID 与服务绑定的 CSRF；重定向、登录页、失败封装、异常集合、重复分类和未证明完整性的页数均明确失败。原始 `kjflid` 与课程 ID 一起生成不透明分类选择器，资料列表中对应的选择器也由 Rust 生成；App 仅用这些选择器筛选已读取资料。分类读取按需触发，分类接口失败会单独显示错误及重试，不影响已经成功读取的资料列表。
 

@@ -6,15 +6,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/auth/login_page.dart';
-import 'package:shuimuli/features/services/service_detail_page.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/features/services/service_workspace_page.dart';
-import 'package:shuimuli/features/services/widgets/service_action_views.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/auth/login_page.dart';
+import 'package:thudo/features/services/service_detail_page.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/service_workspace_page.dart';
+import 'package:thudo/features/services/widgets/service_action_views.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 
 import 'functional_pages_test.dart' show FixtureGateway;
 
@@ -94,12 +94,12 @@ Future<ProviderContainer> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
-      child: RepaintBoundary(key: screenshot, child: const ShuimuliApp()),
+      child: RepaintBoundary(key: screenshot, child: const ThudoApp()),
     ),
   );
   await tester.pumpAndSettle();
   final container = ProviderScope.containerOf(
-    tester.element(find.byType(ShuimuliApp)),
+    tester.element(find.byType(ThudoApp)),
   );
   // The home page shows only the user's pinned services, so a fixture for an
   // unpinned service is reached through the complete service catalog.

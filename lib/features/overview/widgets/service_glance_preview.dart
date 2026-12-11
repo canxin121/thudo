@@ -314,6 +314,28 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                       ),
                     ),
                   ),
+                // A per-card refresh for a summary that is already on screen.
+                // It reuses this preview's own read, which stays inside the
+                // runtime's bounded dispatch.
+                if (widget.enabled)
+                  IconButton(
+                    tooltip: '刷新概况',
+                    onPressed: !_visible || _loading
+                        ? null
+                        : () => _load(interactive: true),
+                    icon: _loading
+                        ? const SizedBox.square(
+                            dimension: 13,
+                            child: CircularProgressIndicator(strokeWidth: 1.6),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 15),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 26,
+                      height: 26,
+                    ),
+                  ),
               ],
             ),
             if (value.detail.trim().isNotEmpty) ...[

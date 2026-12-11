@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/features/services/service_detail_page.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/features/services/widgets/service_state_views.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/features/services/service_detail_page.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/widgets/service_state_views.dart';
 
 void main() {
   testWidgets(
@@ -366,7 +366,7 @@ void main() {
 
 Widget _host(Widget child) {
   return MaterialApp(
-    theme: ShuimuliTheme.light(),
+    theme: ThudoTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.desktop,
       platform: FPlatformVariant.macOS,

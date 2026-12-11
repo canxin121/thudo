@@ -1,57 +1,77 @@
 import 'package:flutter/material.dart';
 
-import 'package:shuimuli/core/widgets/shuimuli_surface.dart' as core_surface;
+import 'package:thudo/core/widgets/thudo_surface.dart' as core_surface;
 
 import '../overview_theme.dart';
 
-enum ShuimuliSurfaceTone { canvas, subtle, raised }
+enum ThudoSurfaceTone { canvas, subtle, raised }
 
-class ShuimuliSurface extends StatelessWidget {
-  const ShuimuliSurface({
+class ThudoSurface extends StatelessWidget {
+  const ThudoSurface({
     super.key,
     required this.child,
     this.padding = EdgeInsets.zero,
-    this.tone = ShuimuliSurfaceTone.raised,
+    this.tone = ThudoSurfaceTone.raised,
     this.borderColor,
-    this.radius = ShuimuliMetrics.cardRadius,
+    this.radius = ThudoMetrics.cardRadius,
     this.onTap,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final ShuimuliSurfaceTone tone;
+  final ThudoSurfaceTone tone;
   final Color? borderColor;
   final double radius;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return core_surface.ShuimuliSurface(
+    return core_surface.ThudoSurface(
       tone: switch (tone) {
-        ShuimuliSurfaceTone.canvas => core_surface.ShuimuliSurfaceTone.canvas,
-        ShuimuliSurfaceTone.subtle => core_surface.ShuimuliSurfaceTone.subtle,
-        ShuimuliSurfaceTone.raised => core_surface.ShuimuliSurfaceTone.raised,
+        ThudoSurfaceTone.canvas => core_surface.ThudoSurfaceTone.canvas,
+        ThudoSurfaceTone.subtle => core_surface.ThudoSurfaceTone.subtle,
+        ThudoSurfaceTone.raised => core_surface.ThudoSurfaceTone.raised,
       },
       padding: padding,
       borderRadius: BorderRadius.circular(radius),
-      border: BorderSide(color: borderColor ?? ShuimuliColors.of(context).border),
+      border: BorderSide(
+        color: borderColor ?? ThudoColors.of(context).border,
+      ),
       onTap: onTap,
       child: child,
     );
   }
 }
 
-class ShuimuliSectionHeader extends StatelessWidget {
-  const ShuimuliSectionHeader({
+class ThudoSectionHeader extends StatelessWidget {
+  const ThudoSectionHeader({
     super.key,
     required this.title,
     this.actionLabel,
     this.onAction,
+    this.statusBuilder,
+    this.onRefresh,
+    this.refreshing = false,
+    this.refreshTooltip = '刷新',
   });
 
   final String title;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// Source/freshness marker for the data this card shows.  It receives the
+  /// header's own compact flag so a 320px-wide card can drop its short tag
+  /// instead of squeezing the title.
+  final Widget Function(bool compact)? statusBuilder;
+
+  /// Card-level refresh.  It must reuse the controller that already owns this
+  /// card's data; a card never opens its own request path.
+  final VoidCallback? onRefresh;
+
+  /// True while this card's controller is already re-reading its data.  The
+  /// button stays in place but cannot queue a second read.
+  final bool refreshing;
+  final String refreshTooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +90,19 @@ class ShuimuliSectionHeader extends StatelessWidget {
                     : Theme.of(context).textTheme.titleLarge,
               ),
             ),
+            if (statusBuilder != null) statusBuilder!(compact),
+            if (onRefresh != null)
+              IconButton(
+                tooltip: refreshTooltip,
+                onPressed: refreshing ? null : onRefresh,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 26,
+                  height: 32,
+                ),
+              ),
             if (actionLabel != null && onAction != null)
               if (compact)
                 IconButton(
@@ -92,8 +125,8 @@ class ShuimuliSectionHeader extends StatelessWidget {
   }
 }
 
-class ShuimuliStatusPill extends StatelessWidget {
-  const ShuimuliStatusPill({
+class ThudoStatusPill extends StatelessWidget {
+  const ThudoStatusPill({
     super.key,
     required this.label,
     required this.backgroundColor,

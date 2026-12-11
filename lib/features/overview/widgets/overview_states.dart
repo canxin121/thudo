@@ -21,7 +21,7 @@ class OverviewInlineEmptyState extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: ShuimuliColors.of(context).muted),
+        Icon(icon, size: 18, color: ThudoColors.of(context).muted),
         const SizedBox(width: 6),
         Expanded(
           child: Text(message, style: Theme.of(context).textTheme.bodySmall),
@@ -48,8 +48,8 @@ OverviewSectionStatus? resolveOverviewSectionStatus({
   return null;
 }
 
-class ShuimuliEmptyState extends StatelessWidget {
-  const ShuimuliEmptyState({
+class ThudoEmptyState extends StatelessWidget {
+  const ThudoEmptyState({
     super.key,
     required this.icon,
     required this.title,
@@ -73,14 +73,14 @@ class ShuimuliEmptyState extends StatelessWidget {
             width: compact ? 42 : 50,
             height: compact ? 42 : 50,
             decoration: BoxDecoration(
-              color: ShuimuliColors.of(context).background,
+              color: ThudoColors.of(context).background,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Icon(
               icon,
               size: compact ? 20 : 24,
-              color: ShuimuliColors.of(context).faint,
+              color: ThudoColors.of(context).faint,
             ),
           ),
           const SizedBox(height: 12),
@@ -97,12 +97,12 @@ class ShuimuliEmptyState extends StatelessWidget {
   }
 }
 
-class ShuimuliSkeletonBox extends StatelessWidget {
-  const ShuimuliSkeletonBox({
+class ThudoSkeletonBox extends StatelessWidget {
+  const ThudoSkeletonBox({
     super.key,
     this.width,
     required this.height,
-    this.radius = ShuimuliMetrics.smallRadius,
+    this.radius = ThudoMetrics.smallRadius,
   });
 
   final double? width;
@@ -115,7 +115,7 @@ class ShuimuliSkeletonBox extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: ShuimuliColors.of(context).skeleton,
+        color: ThudoColors.of(context).skeleton,
         borderRadius: BorderRadius.circular(radius),
       ),
     );
@@ -158,7 +158,7 @@ class OverviewSectionStateView extends StatelessWidget {
       OverviewSectionStatus.empty => Semantics(
         container: true,
         label: '$emptyTitle。$emptyMessage',
-        child: ShuimuliEmptyState(
+        child: ThudoEmptyState(
           icon: emptyIcon,
           title: emptyTitle,
           message: emptyMessage,
@@ -214,9 +214,9 @@ class _OverviewLoadingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Row(
       children: [
-        ShuimuliSkeletonBox(width: 48, height: 16),
+        ThudoSkeletonBox(width: 48, height: 16),
         SizedBox(width: 14),
-        Expanded(child: ShuimuliSkeletonBox(height: 44)),
+        Expanded(child: ThudoSkeletonBox(height: 44)),
       ],
     );
   }
@@ -246,14 +246,14 @@ class _OverviewSectionError extends StatelessWidget {
             width: compact ? 42 : 50,
             height: compact ? 42 : 50,
             decoration: BoxDecoration(
-              color: ShuimuliColors.of(context).danger.withValues(alpha: 0.1),
+              color: ThudoColors.of(context).danger.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Icon(
               Icons.refresh_rounded,
               size: compact ? 20 : 24,
-              color: ShuimuliColors.of(context).danger,
+              color: ThudoColors.of(context).danger,
             ),
           ),
           const SizedBox(height: 12),
@@ -298,16 +298,16 @@ class OverviewLoadingView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ShuimuliSkeletonBox(width: 112, height: 36),
+                      ThudoSkeletonBox(width: 112, height: 36),
                       SizedBox(height: 12),
-                      ShuimuliSkeletonBox(width: 220, height: 16),
+                      ThudoSkeletonBox(width: 220, height: 16),
                     ],
                   ),
                 ),
                 if (!narrow) ...[
-                  const ShuimuliSkeletonBox(width: 42, height: 42, radius: 14),
+                  const ThudoSkeletonBox(width: 42, height: 42, radius: 14),
                   const SizedBox(width: 10),
-                  const ShuimuliSkeletonBox(width: 42, height: 42, radius: 14),
+                  const ThudoSkeletonBox(width: 42, height: 42, radius: 14),
                 ],
               ],
             ),
@@ -330,7 +330,7 @@ class OverviewLoadingView extends StatelessWidget {
                 ],
               ),
             const SizedBox(height: 28),
-            const ShuimuliSkeletonBox(width: 116, height: 24),
+            const ThudoSkeletonBox(width: 116, height: 24),
             const SizedBox(height: 14),
             const Wrap(
               spacing: 14,
@@ -358,20 +358,20 @@ class _LoadingPanel extends StatelessWidget {
       height: 230,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: ShuimuliColors.of(context).surface,
-        borderRadius: BorderRadius.circular(ShuimuliMetrics.cardRadius),
-        border: Border.all(color: ShuimuliColors.of(context).border),
+        color: ThudoColors.of(context).surface,
+        borderRadius: BorderRadius.circular(ThudoMetrics.cardRadius),
+        border: Border.all(color: ThudoColors.of(context).border),
       ),
       child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ShuimuliSkeletonBox(width: 112, height: 22),
+          ThudoSkeletonBox(width: 112, height: 22),
           SizedBox(height: 25),
-          ShuimuliSkeletonBox(height: 48),
+          ThudoSkeletonBox(height: 48),
           SizedBox(height: 12),
-          ShuimuliSkeletonBox(height: 48),
+          ThudoSkeletonBox(height: 48),
           SizedBox(height: 12),
-          ShuimuliSkeletonBox(width: 180, height: 48),
+          ThudoSkeletonBox(width: 180, height: 48),
         ],
       ),
     );
@@ -389,16 +389,16 @@ class _LoadingServiceCard extends StatelessWidget {
         height: 116,
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: ShuimuliColors.of(context).surface,
-          borderRadius: BorderRadius.circular(ShuimuliMetrics.cardRadius),
-          border: Border.all(color: ShuimuliColors.of(context).border),
+          color: ThudoColors.of(context).surface,
+          borderRadius: BorderRadius.circular(ThudoMetrics.cardRadius),
+          border: Border.all(color: ThudoColors.of(context).border),
         ),
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            ShuimuliSkeletonBox(width: 34, height: 34, radius: 11),
-            ShuimuliSkeletonBox(width: 112, height: 14),
+            ThudoSkeletonBox(width: 34, height: 34, radius: 11),
+            ThudoSkeletonBox(width: 112, height: 14),
           ],
         ),
       ),

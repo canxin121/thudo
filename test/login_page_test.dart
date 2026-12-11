@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/features/auth/login_page.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/features/auth/login_page.dart';
 
 Widget _host(Widget child) {
   return MaterialApp(
-    theme: ShuimuliTheme.light(),
+    theme: ThudoTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.desktop,
       platform: .macOS,

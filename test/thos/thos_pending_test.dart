@@ -4,14 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/data/experience_preferences.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/overview_page.dart';
-import 'package:shuimuli/features/thos/thos_pending.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
-import 'package:shuimuli/state/thos_controller.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/experience_preferences.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/widgets/campus_todos.dart';
+import 'package:thudo/features/thos/thos_pending.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thos_controller.dart';
 
 ThosPending result({int count = 7, bool complete = true, String? error}) =>
     ThosPending(
@@ -58,7 +59,7 @@ class Gateway implements CampusRuntimeGateway, ThosRuntimeGateway {
 Widget host(Gateway gateway, Widget child) => ProviderScope(
   overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
   child: MaterialApp(
-    theme: ShuimuliTheme.light(),
+    theme: ThudoTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.desktop,
       platform: .macOS,
@@ -87,7 +88,7 @@ void main() {
   );
 
   testWidgets(
-    'homepage THOS card remains usable when academic overview fails',
+    'merged todos card keeps hall tasks usable when academic overview fails',
     (tester) async {
       final gateway = Gateway();
       await tester.pumpWidget(
@@ -107,16 +108,21 @@ void main() {
               autoRefresh: false,
               preload: false,
             ),
-            todosSection: ThosTodoCard(),
+            todosSection: CampusTodoCard(),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('待我处理'), findsOneWidget);
-      expect(find.text('网上服务大厅'), findsOneWidget);
+      expect(find.text('待办事项'), findsOneWidget);
+      // The academic source fails; the hall source still renders its own rows
+      // and the merged card never reports a confirmed empty result.
       expect(find.text('大厅事项 0'), findsOneWidget);
       expect(find.text('大厅事项 5'), findsNothing);
+      expect(find.byIcon(Icons.pending_actions_outlined), findsNWidgets(4));
+      expect(find.byIcon(Icons.assignment_return_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.assignment_outlined), findsNothing);
       expect(find.text('不应当显示的课程作业'), findsNothing);
+      expect(find.text('暂无待办'), findsNothing);
       expect(gateway.calls, 1);
       expect(tester.takeException(), isNull);
     },
@@ -220,7 +226,7 @@ void main() {
       final oldRefresh = container.read(thosPendingProvider.notifier).refresh();
       await Future<void>.delayed(Duration.zero);
 
-      // ShuimuliApp invalidates presentation state at the account boundary,
+      // ThudoApp invalidates presentation state at the account boundary,
       // while its Rust Runtime remains the same object.
       gateway.pending = null;
       gateway.value = result(count: 1);

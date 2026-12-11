@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
-import 'package:shuimuli/data/overview_repository.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/data/overview_repository.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 
 void main() {
   test(

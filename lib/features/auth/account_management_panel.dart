@@ -68,7 +68,7 @@ class _AccountManagementPanelState
     final sessions = ref.watch(campusAccountSessionsProvider);
     final busy = _busy || ref.watch(campusAuthProvider).value?.isBusy == true;
     final scheme = Theme.of(context).colorScheme;
-    return ShuimuliSurface(
+    return ThudoSurface(
       padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

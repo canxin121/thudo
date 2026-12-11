@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/core/core.dart';
+import 'package:thudo/core/core.dart';
 
 void main() {
   testWidgets('design system builds inside a material tree', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: ShuimuliTheme.light(),
-        darkTheme: ShuimuliTheme.dark(),
+        theme: ThudoTheme.light(),
+        darkTheme: ThudoTheme.dark(),
         home: const Scaffold(
-          body: ShuimuliContent(
-            child: ShuimuliSurface(child: ShuimuliSectionHeader(title: 'Overview')),
+          body: ThudoContent(
+            child: ThudoSurface(child: ThudoSectionHeader(title: 'Overview')),
           ),
         ),
       ),
@@ -18,10 +18,10 @@ void main() {
 
     expect(find.text('Overview'), findsOneWidget);
     expect(
-      ShuimuliThemeExtension.of(tester.element(find.text('Overview'))).success,
-      ShuimuliColors.light.success,
+      ThudoThemeExtension.of(tester.element(find.text('Overview'))).success,
+      ThudoColors.light.success,
     );
-    expect(ShuimuliBreakpoints.fromWidth(390), ShuimuliWindowSize.compact);
-    expect(ShuimuliBreakpoints.fromWidth(1024), ShuimuliWindowSize.expanded);
+    expect(ThudoBreakpoints.fromWidth(390), ThudoWindowSize.compact);
+    expect(ThudoBreakpoints.fromWidth(1024), ThudoWindowSize.expanded);
   });
 }

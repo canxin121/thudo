@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'package:shuimuli/core/core.dart';
+import 'package:thudo/core/core.dart';
 
 import '../service_models.dart';
 
-const double serviceCardGridGap = ShuimuliSpacing.lg;
+const double serviceCardGridGap = ThudoSpacing.lg;
 
 const laundryServiceItem = ServiceItem(
   id: 'laundry',
@@ -31,7 +31,7 @@ int serviceGridColumnCount(double width) {
 
 Color serviceCategoryAccent(BuildContext context, ServiceCategory category) {
   final theme = Theme.of(context);
-  final tokens = ShuimuliThemeExtension.of(context);
+  final tokens = ThudoThemeExtension.of(context);
   return switch (category) {
     ServiceCategory.academics => theme.colorScheme.primary,
     ServiceCategory.campus => tokens.info,
@@ -65,7 +65,7 @@ class ServiceCard extends StatelessWidget {
       container: true,
       button: onTap != null,
       label: service.title,
-      child: ShuimuliSurface(
+      child: ThudoSurface(
         onTap: onTap,
         padding: EdgeInsets.all(compact ? 12 : 16),
         child: Column(

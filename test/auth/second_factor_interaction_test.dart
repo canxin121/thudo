@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/features/auth/second_factor_page.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/features/auth/second_factor_page.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 
 Future<void> _mount(
   WidgetTester tester, {
@@ -20,7 +20,7 @@ Future<void> _mount(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
-      theme: ShuimuliTheme.light(),
+      theme: ThudoTheme.light(),
       home: FTheme(
         data: FTheme.neutral.light.desktop,
         platform: .macOS,

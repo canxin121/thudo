@@ -2,21 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/data/overview_repository.dart';
-import 'package:shuimuli/data/registrar_repository.dart';
-import 'package:shuimuli/data/service_catalog_repository.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/src/rust/api/academic.dart' as academic_api;
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
-import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
-import 'package:shuimuli/src/rust/api/service_catalog.dart' as service_catalog_api;
-import 'package:shuimuli/src/rust/campus_card_read.dart' as card_api;
-import 'package:shuimuli/src/rust/library_read.dart' as library_api;
-import 'package:shuimuli/state/campus_auth_controller.dart';
-import 'package:shuimuli/state/overview_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/overview_repository.dart';
+import 'package:thudo/data/registrar_repository.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/src/rust/api/academic.dart' as academic_api;
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/src/rust/api/service_catalog.dart' as service_catalog_api;
+import 'package:thudo/src/rust/campus_card_read.dart' as card_api;
+import 'package:thudo/src/rust/library_read.dart' as library_api;
+import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/overview_controller.dart';
 
 void main() {
   test('rejects unknown or incomplete runtime status envelopes', () {
@@ -493,7 +493,7 @@ void main() {
           ),
           serviceCatalogRepositoryProvider.overrideWithValue(catalog),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -538,7 +538,7 @@ void main() {
           ),
           serviceCatalogRepositoryProvider.overrideWithValue(catalog),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -582,7 +582,7 @@ void main() {
           campusRuntimeProvider.overrideWith((ref) async => runtime),
           serviceCatalogRepositoryProvider.overrideWithValue(catalog),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();
@@ -636,7 +636,7 @@ void main() {
             );
           }),
         ],
-        child: const ShuimuliApp(),
+        child: const ThudoApp(),
       ),
     );
     await tester.pumpAndSettle();

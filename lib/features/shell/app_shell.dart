@@ -8,11 +8,12 @@ import '../overview/overview_data.dart';
 import '../overview/overview_page.dart';
 import '../services/service_models.dart';
 
-class ShuimuliAppShell extends StatelessWidget {
-  const ShuimuliAppShell({
+class ThudoAppShell extends StatelessWidget {
+  const ThudoAppShell({
     super.key,
     required this.overview,
     required this.onRetry,
+    this.onRefreshOverview,
     this.accountLabel,
     this.accountManagement,
     this.cacheOnly = false,
@@ -42,6 +43,10 @@ class ShuimuliAppShell extends StatelessWidget {
 
   final AsyncValue<OverviewData> overview;
   final VoidCallback onRetry;
+
+  /// Re-reads only the Rust overview snapshot, for the per-card refresh
+  /// buttons.  Defaults to [onRetry] when the host does not provide it.
+  final VoidCallback? onRefreshOverview;
   final String? accountLabel;
   final Widget? accountManagement;
 
@@ -96,6 +101,7 @@ class ShuimuliAppShell extends StatelessWidget {
             )
           : null,
       onRetry: onRetry,
+      onRefreshOverview: onRefreshOverview,
       accountLabel: accountLabel,
       accountManagement: accountManagement,
       cacheOnly: cacheOnly,

@@ -1,8 +1,8 @@
 # 统一认证通过后的门户、校园卡与网络状态修复
 
-> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-项目：`/Volumes/Rc20/Projects/shuimuli`。
+项目：`/Volumes/Rc20/Projects/thudo`。
 
 ## 真实运行的证据与限制
 
@@ -86,7 +86,7 @@
 
 工作目录 `.local/service-handoff-repair-20260918/` 保存修改前源码、原真实日志/报告摘要、本轮补丁、新用例历史、终端构建和原生构建/安装证据。最终 App 集成状态以 `native-integration.json` 和 `verification-summary.json` 为准。
 
-实际安装状态为 `installed_and_verified`。修复后的 framework 已接入 `build/macos/Build/Products/Debug/shuimuli.app`；3,713 个既有非 Rust 导出保留，Rust/Dart 桥接哈希 `-189388060` 一致，完整 App 的 deep/strict 签名校验通过。原 Flutter kernel、Dart 动态库和 Flutter 引擎摘要均保持不变，旧 framework 和签名资源有回滚备份。
+实际安装状态为 `installed_and_verified`。修复后的 framework 已接入 `build/macos/Build/Products/Debug/thudo.app`；3,713 个既有非 Rust 导出保留，Rust/Dart 桥接哈希 `-189388060` 一致，完整 App 的 deep/strict 签名校验通过。原 Flutter kernel、Dart 动态库和 Flutter 引擎摘要均保持不变，旧 framework 和签名资源有回滚备份。
 
 初次原生构建的外层调用超时；确认子编译进程自然退出、静态库已完成后，才继续 framework 链接，没有启动重叠编译。最终原生构建退出码 0；初次超时记录和本机既有模拟器组件警告均保留。
 
@@ -94,6 +94,6 @@
 
 ## 历史验收边界与当前入口
 
-本文原有的 Shuimuli 终端复验命令已退役并移除，本报告不再提供登录或请求步骤。该轮记录仍是历史证据，不能证明后续源码或当前线上业务状态。
+本文原有的 THUdo 终端复验命令已退役并移除，本报告不再提供登录或请求步骤。该轮记录仍是历史证据，不能证明后续源码或当前线上业务状态。
 
 当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。

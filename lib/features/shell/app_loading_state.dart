@@ -2,24 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../../core/core.dart';
 
-class ShuimuliLoadingState extends StatelessWidget {
-  const ShuimuliLoadingState({super.key});
+class ThudoLoadingState extends StatelessWidget {
+  const ThudoLoadingState({super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ShuimuliThemeExtension.of(context);
+    final colors = ThudoThemeExtension.of(context);
 
     return Scaffold(
       backgroundColor: colors.canvas,
       body: SafeArea(
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.all(ShuimuliSpacing.lg),
+            padding: const EdgeInsets.all(ThudoSpacing.lg),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: ShuimuliSurface(
-                padding: const EdgeInsets.all(ShuimuliSpacing.xxl),
+              child: ThudoSurface(
+                padding: const EdgeInsets.all(ThudoSpacing.xxl),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -31,7 +31,7 @@ class ShuimuliLoadingState extends StatelessWidget {
                         color: theme.colorScheme.primary,
                       ),
                     ),
-                    const SizedBox(height: ShuimuliSpacing.lg),
+                    const SizedBox(height: ThudoSpacing.lg),
                     Text('正在加载', style: theme.textTheme.titleMedium),
                   ],
                 ),

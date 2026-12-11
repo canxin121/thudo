@@ -31,7 +31,6 @@ import 'features/learn_discussions/learn_course_discussions_dialog.dart';
 import 'features/learn_homework/learn_course_homework_dialog.dart';
 import 'features/registrar/registrar_read_pages.dart';
 import 'features/schedule/semester_schedule_page.dart';
-import 'features/schedule/homework_week_deadlines.dart';
 import 'features/overview/widgets/campus_todos.dart';
 import 'features/services/service_models.dart';
 import 'features/services/service_workspace_page.dart';
@@ -392,8 +391,8 @@ void _rememberCampusDestination(
   );
 }
 
-class ShuimuliApp extends ConsumerWidget {
-  const ShuimuliApp({super.key});
+class ThudoApp extends ConsumerWidget {
+  const ThudoApp({super.key});
 
   // `_homeForAuthentication` is evaluated while building the MaterialApp, so
   // its BuildContext is above the Navigator and root ScaffoldMessenger.  Keep
@@ -493,8 +492,8 @@ class ShuimuliApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _scaffoldMessengerKey,
-      theme: ShuimuliTheme.light(),
-      darkTheme: ShuimuliTheme.dark(),
+      theme: ThudoTheme.light(),
+      darkTheme: ThudoTheme.dark(),
       locale: const Locale('zh', 'CN'),
       localizationsDelegates: [
         ...GlobalMaterialLocalizations.delegates,
@@ -526,7 +525,7 @@ class ShuimuliApp extends ConsumerWidget {
         ? FTheme.neutral.dark
         : FTheme.neutral.light;
     final base = desktop ? family.desktop : family.touch;
-    final tokens = ShuimuliThemeExtension.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     return FThemeData(
       touch: !desktop,
       typography: base.typography,
@@ -639,7 +638,7 @@ class ShuimuliApp extends ConsumerWidget {
               : const DashboardPreferences());
       final residencePreferences = ref.watch(residencePreferencesProvider);
       final gateway = ref.watch(campusRuntimeProvider).value;
-      return ShuimuliAppShell(
+      return ThudoAppShell(
         accountManagement: AccountManagementPanel(
           onSessionsChanged: () =>
               ref.invalidate(serviceCatalogRepositoryProvider),
@@ -725,6 +724,8 @@ class ShuimuliApp extends ConsumerWidget {
           unawaited(ref.read(overviewProvider.notifier).refresh());
           unawaited(ref.read(thosPendingProvider.notifier).refresh());
         },
+        onRefreshOverview: () =>
+            unawaited(ref.read(overviewProvider.notifier).refresh()),
         onLogout: () => ref.read(campusAuthProvider.notifier).logout(),
         onRequestLogin: () =>
             ref.read(campusAuthProvider.notifier).requestLogin(),
@@ -2338,7 +2339,7 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
                     label: '在线设备',
                     value: '${devices.length}',
                     icon: Icons.devices_outlined,
-                    accent: ShuimuliThemeExtension.of(context).success,
+                    accent: ThudoThemeExtension.of(context).success,
                   ),
                   _WorkspaceMetricData(
                     label: '可断开设备',
@@ -3450,7 +3451,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                         '来源：${rule.sources.join('、')}',
                       if (rule.keyword.trim().isNotEmpty) '关键词：${rule.keyword}',
                     ];
-                    return ShuimuliSurface(
+                    return ThudoSurface(
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3545,8 +3546,8 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ShuimuliSurface(
-                      tone: ShuimuliSurfaceTone.subtle,
+                    ThudoSurface(
+                      tone: ThudoSurfaceTone.subtle,
                       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                       child: Wrap(
                         spacing: 8,
@@ -3596,8 +3597,8 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                       for (final attachment in attachments)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
-                          child: ShuimuliSurface(
-                            tone: ShuimuliSurfaceTone.subtle,
+                          child: ThudoSurface(
+                            tone: ThudoSurfaceTone.subtle,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 13,
                               vertical: 12,
@@ -4262,7 +4263,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
               label: '可用教室',
               value: '$availableCount',
               icon: Icons.check_circle_outline,
-              accent: ShuimuliThemeExtension.of(context).success,
+              accent: ThudoThemeExtension.of(context).success,
             ),
             _WorkspaceMetricData(
               label: '查询周次',
@@ -4290,7 +4291,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
                 subtitle: statuses,
                 trailing: _classroomStateLabel(classroom.statuses),
                 trailingColor: available
-                    ? ShuimuliThemeExtension.of(context).success
+                    ? ThudoThemeExtension.of(context).success
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 badge: _WorkspaceStatusPill(
                   label: available

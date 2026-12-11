@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/money_format.dart';
+import 'package:thudo/data/money_format.dart';
 
 void main() {
   test('formats positive and negative cents without decimal rounding', () {

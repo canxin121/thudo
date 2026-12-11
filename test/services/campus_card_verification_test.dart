@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/auth/campus_card_verification.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/auth/campus_card_verification.dart';
 
 class _CardVerificationFixture implements CampusCardPasswordRuntimeGateway {
   int reads = 0, submissions = 0, cancellations = 0;

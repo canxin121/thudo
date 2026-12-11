@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/learn_files/learn_course_files_dialog.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/learn_files/learn_course_files_dialog.dart';
 
 class _Gateway implements LearnFilesRuntimeGateway {
   final calls = <String>[];
@@ -127,7 +127,7 @@ Widget _host(
   void Function(Object error)? onRequestError,
   Future<String?> Function(String suggestedName)? savePathPicker,
 }) => MaterialApp(
-  theme: ShuimuliTheme.light(),
+  theme: ThudoTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,

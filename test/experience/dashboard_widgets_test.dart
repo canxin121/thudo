@@ -2,18 +2,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/experience_preferences.dart';
-import 'package:shuimuli/data/residence_preferences.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/overview_page.dart';
-import 'package:shuimuli/features/overview/widgets/overview_cards.dart';
-import 'package:shuimuli/features/overview/widgets/overview_customization_dialog.dart';
-import 'package:shuimuli/features/overview/widgets/overview_navigation.dart';
-import 'package:shuimuli/features/overview/widgets/service_glance_preview.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/features/services/widgets/service_action_views.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/experience_preferences.dart';
+import 'package:thudo/data/residence_preferences.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/widgets/overview_cards.dart';
+import 'package:thudo/features/overview/widgets/overview_customization_dialog.dart';
+import 'package:thudo/features/overview/widgets/overview_navigation.dart';
+import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/widgets/service_action_views.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
 
 const value = OverviewData(
   source: OverviewSource.live,
@@ -28,7 +28,7 @@ const value = OverviewData(
 );
 
 Widget host(Widget child, {double textScale = 1}) => MaterialApp(
-  theme: ShuimuliTheme.light(),
+  theme: ThudoTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,

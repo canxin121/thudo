@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/shuimuli_activity_indicator.dart';
+import '../../../core/widgets/thudo_activity_indicator.dart';
 import '../../../data/runtime_lifecycle.dart';
 
 import '../../../state/service_action_state.dart';
@@ -235,7 +235,7 @@ class ServiceActionLoadingView extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      child: Center(child: ShuimuliActivityIndicator(size: 30, label: message)),
+      child: Center(child: ThudoActivityIndicator(size: 30, label: message)),
     );
   }
 }

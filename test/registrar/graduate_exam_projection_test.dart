@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/registrar_repository.dart';
-import 'package:shuimuli/features/registrar/registrar_read_pages.dart';
-import 'package:shuimuli/src/rust/api/runtime.dart';
+import 'package:thudo/data/registrar_repository.dart';
+import 'package:thudo/features/registrar/registrar_read_pages.dart';
+import 'package:thudo/src/rust/api/runtime.dart';
 
 const _graduate = CampusExamReportDto(
   stage: 'graduate',

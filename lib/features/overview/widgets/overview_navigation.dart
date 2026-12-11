@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/app_brand.dart';
+import 'package:thudo/core/app_brand.dart';
 
 import '../overview_theme.dart';
 import 'overview_components.dart';
@@ -61,9 +61,9 @@ class OverviewSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: ShuimuliColors.of(context).surface,
+        color: ThudoColors.of(context).surface,
         border: Border(
-          right: BorderSide(color: ShuimuliColors.of(context).border),
+          right: BorderSide(color: ThudoColors.of(context).border),
         ),
       ),
       child: SizedBox(
@@ -200,8 +200,8 @@ class _SidebarDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foreground = selected
-        ? ShuimuliColors.of(context).primary
-        : ShuimuliColors.of(context).muted;
+        ? ThudoColors.of(context).primary
+        : ThudoColors.of(context).muted;
 
     return Semantics(
       container: true,
@@ -223,7 +223,7 @@ class _SidebarDestination extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
               decoration: BoxDecoration(
                 color: selected
-                    ? ShuimuliColors.of(context).primarySoft
+                    ? ThudoColors.of(context).primarySoft
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -258,9 +258,9 @@ class _ProfileTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShuimuliSurface(
-      tone: ShuimuliSurfaceTone.subtle,
-      radius: ShuimuliMetrics.controlRadius,
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      radius: ThudoMetrics.controlRadius,
       padding: const EdgeInsets.all(11),
       child: Row(
         children: [
@@ -292,7 +292,7 @@ class _ProfileTile extends StatelessWidget {
           ),
           Icon(
             Icons.more_horiz,
-            color: ShuimuliColors.of(context).muted,
+            color: ThudoColors.of(context).muted,
             size: 19,
           ),
         ],

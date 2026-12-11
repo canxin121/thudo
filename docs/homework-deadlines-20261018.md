@@ -15,3 +15,7 @@ Flutter 通过现有 `overviewProvider` 显示同一份 Rust 数据，只做可�
 后端仅按 TsinghuaKit 的 `docs/backend-check.md` 运行 `./backend-check.command --build-only`，当前源码构建通过，没有登录或发起真实校园请求。`flutter build macos --debug --no-pub` 构建成功，打包脚本验证了当前 TsinghuaKit 源码与 Dart/Rust 桥接摘要。
 
 真实线上验收仍未验证：本轮没有取得 App 已登录的同一 Rust Runtime 作为验证入口，不能以离线测试或构建成功代替真实账号结果。
+
+## 2026-10-19 调整
+
+首页不再分成“课程作业”和“待我处理”两张卡片，而是合并为一张“待办事项”卡片：作业行使用作业图标，服务大厅事项使用待处理/退回图标，两者都只读取原有 account-bound provider。任一数据源加载中、失败或未确认时仍显示各自的明确状态，只有作业与服务大厅都返回已验证的空列表时才显示“暂无待办”。课表页移除“本周作业截止”卡片及其 `deadlinesBuilder` 管线，作业截止日期统一在待办卡片和“全部”页面查看。合并卡片不新增请求、不改变 Rust 侧排序或缓存语义。

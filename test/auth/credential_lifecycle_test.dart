@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/auth/second_factor_page.dart';
-import 'package:shuimuli/features/auth/login_page.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/auth/second_factor_page.dart';
+import 'package:thudo/features/auth/login_page.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 import '../functional_pages/functional_pages_test.dart' as fixtures;
 
 class LifecycleAuditGateway extends fixtures.FixtureGateway {
@@ -50,12 +50,12 @@ Future<ProviderContainer> mountAndOpen(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
-      child: const ShuimuliApp(),
+      child: const ThudoApp(),
     ),
   );
   await tester.pumpAndSettle();
   final container = ProviderScope.containerOf(
-    tester.element(find.byType(ShuimuliApp)),
+    tester.element(find.byType(ThudoApp)),
     listen: false,
   );
   final card = find.byType(ServiceCard).first;

@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../design_system/shuimuli_spacing.dart';
+import '../design_system/thudo_spacing.dart';
 
-class ShuimuliSectionHeader extends StatelessWidget {
-  const ShuimuliSectionHeader({
+class ThudoSectionHeader extends StatelessWidget {
+  const ThudoSectionHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.trailing,
-    this.padding = const EdgeInsets.symmetric(vertical: ShuimuliSpacing.sm),
+    this.padding = const EdgeInsets.symmetric(vertical: ThudoSpacing.sm),
   });
 
   final String title;
@@ -24,7 +24,7 @@ class ShuimuliSectionHeader extends StatelessWidget {
       children: <Widget>[
         Text(title, style: textTheme.titleLarge),
         if (subtitle != null) ...[
-          const SizedBox(height: ShuimuliSpacing.xs),
+          const SizedBox(height: ThudoSpacing.xs),
           Text(
             subtitle!,
             style: textTheme.bodyMedium?.copyWith(
@@ -43,7 +43,7 @@ class ShuimuliSectionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Expanded(child: titleBlock),
-                const SizedBox(width: ShuimuliSpacing.md),
+                const SizedBox(width: ThudoSpacing.md),
                 trailing!,
               ],
             ),

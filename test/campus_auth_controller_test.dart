@@ -2,11 +2,11 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
-import 'package:shuimuli/src/rust/api/runtime.dart' as runtime_api;
-import 'package:shuimuli/src/rust/api/service_catalog.dart' as service_catalog_api;
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/src/rust/api/service_catalog.dart' as service_catalog_api;
+import 'package:thudo/state/campus_auth_controller.dart';
 
 class _SecondFactorRuntime implements CampusRuntimeGateway {
   var _state = 'signed_out';
@@ -346,7 +346,7 @@ void main() {
     );
     expect(
       runtimeErrorMessage(Exception('terminal_device_metadata_unavailable')),
-      'Shuimuli 本地设备标识不可用，请重启应用后重试',
+      'THUdo 本地设备标识不可用，请重启应用后重试',
     );
     expect(
       runtimeErrorMessage(Exception('统一认证成功页未找到服务票据，请稍后重试')),
@@ -357,8 +357,8 @@ void main() {
       '校园数据服务暂时不可用，请稍后重试',
     );
     expect(
-      runtimeErrorMessage(Exception('Shuimuli 私有凭证库暂时不可用，无法确认已取消自动续接')),
-      'Shuimuli 私有凭证库暂时不可用，无法确认已取消自动续接',
+      runtimeErrorMessage(Exception('THUdo 私有凭证库暂时不可用，无法确认已取消自动续接')),
+      'THUdo 私有凭证库暂时不可用，无法确认已取消自动续接',
     );
   });
 
@@ -458,7 +458,7 @@ void main() {
     for (final message in [
       '登录状态已恢复，但门户续接未通过验证',
       'WebVPN 门户需要交互认证，已保留其他会话',
-      'Shuimuli 私有凭证记录不可用，请重新登录确认自动续接',
+      'THUdo 私有凭证记录不可用，请重新登录确认自动续接',
       '本地会话已过期，请重新登录',
     ]) {
       final state = CampusAuthState.fromStatus(

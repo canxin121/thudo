@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'package:shuimuli/features/services/service_models.dart';
+import 'package:thudo/features/services/service_models.dart';
 
 /// The generated FRB function is injected at the application boundary.
 ///

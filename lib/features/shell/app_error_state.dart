@@ -3,15 +3,15 @@ import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
 
-class ShuimuliErrorState extends StatelessWidget {
-  const ShuimuliErrorState({super.key, required this.onRetry});
+class ThudoErrorState extends StatelessWidget {
+  const ThudoErrorState({super.key, required this.onRetry});
 
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ShuimuliThemeExtension.of(context);
+    final colors = ThudoThemeExtension.of(context);
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -20,11 +20,11 @@ class ShuimuliErrorState extends StatelessWidget {
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 600;
             final horizontalPadding = compact
-                ? ShuimuliSpacing.lg
-                : ShuimuliSpacing.xxxl;
+                ? ThudoSpacing.lg
+                : ThudoSpacing.xxxl;
             final verticalPadding = compact
-                ? ShuimuliSpacing.lg
-                : ShuimuliSpacing.xxl;
+                ? ThudoSpacing.lg
+                : ThudoSpacing.xxl;
             final availableHeight = constraints.hasBoundedHeight
                 ? constraints.maxHeight - verticalPadding * 2
                 : 0.0;
@@ -41,10 +41,10 @@ class ShuimuliErrorState extends StatelessWidget {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 500),
-                    child: ShuimuliSurface(
+                    child: ThudoSurface(
                       padding: EdgeInsets.symmetric(
-                        horizontal: compact ? ShuimuliSpacing.lg : ShuimuliSpacing.xl,
-                        vertical: compact ? ShuimuliSpacing.xl : ShuimuliSpacing.xxl,
+                        horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xl,
+                        vertical: compact ? ThudoSpacing.xl : ThudoSpacing.xxl,
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -63,13 +63,13 @@ class ShuimuliErrorState extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(height: ShuimuliSpacing.lg),
+                          const SizedBox(height: ThudoSpacing.lg),
                           Text(
                             '加载失败',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.headlineSmall,
                           ),
-                          const SizedBox(height: ShuimuliSpacing.xs),
+                          const SizedBox(height: ThudoSpacing.xs),
                           Text(
                             '暂时无法加载概览',
                             textAlign: TextAlign.center,
@@ -77,7 +77,7 @@ class ShuimuliErrorState extends StatelessWidget {
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: ShuimuliSpacing.xl),
+                          const SizedBox(height: ThudoSpacing.xl),
                           FButton(
                             onPress: onRetry,
                             size: .lg,

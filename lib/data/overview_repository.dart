@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'campus_clock.dart';
 
 typedef CampusOverviewLoader =
@@ -380,6 +380,7 @@ class OverviewRepository implements OverviewReader {
       location: item.location ?? '待确认地点',
       accent: _courseAccent(item.title),
       isCurrent: end != null && _isCurrent(start, end),
+      endsAt: end,
     );
   }
 

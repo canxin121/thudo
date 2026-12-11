@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/auth/usereg_login_page.dart';
-import 'package:shuimuli/features/auth/second_factor_page.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/auth/usereg_login_page.dart';
+import 'package:thudo/features/auth/second_factor_page.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 
 import '../functional_pages/functional_pages_test.dart' show FixtureGateway;
 
@@ -127,7 +127,7 @@ Future<ProviderContainer> _mount(
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(
-    UncontrolledProviderScope(container: container, child: const ShuimuliApp()),
+    UncontrolledProviderScope(container: container, child: const ThudoApp()),
   );
   await tester.pumpAndSettle();
   return container;

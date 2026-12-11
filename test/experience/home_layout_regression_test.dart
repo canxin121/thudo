@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_clock.dart';
-import 'package:shuimuli/data/experience_preferences.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/overview_page.dart';
-import 'package:shuimuli/features/services/service_catalog_page.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_clock.dart';
+import 'package:thudo/data/experience_preferences.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/services/service_catalog_page.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
 
 Widget _host(Widget child) => MaterialApp(
-  theme: ShuimuliTheme.light(),
+  theme: ThudoTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: FPlatformVariant.macOS,
@@ -28,7 +28,7 @@ void main() {
         await tester.pumpWidget(
           _host(
             Scaffold(
-              body: ShuimuliCardGrid(
+              body: ThudoCardGrid(
                 children: [
                   for (var i = 0; i < 6; i++)
                     SizedBox(
@@ -67,7 +67,7 @@ void main() {
       await tester.pumpWidget(
         _host(
           Scaffold(
-            body: ShuimuliCardGrid(
+            body: ThudoCardGrid(
               children: [
                 for (var i = 0; i < 6; i++)
                   _CardStateProbe(key: ValueKey(i), onInit: () => starts++),

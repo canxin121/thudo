@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../core/design_system/shuimuli_theme_extension.dart';
+import '../../core/design_system/thudo_theme_extension.dart';
 
-abstract final class ShuimuliColors {
+abstract final class ThudoColors {
   static OverviewColors of(BuildContext context) => OverviewColors(
     Theme.of(context).colorScheme,
-    ShuimuliThemeExtension.of(context),
+    ThudoThemeExtension.of(context),
   );
   static const background = Color(0xFFF5F7F6);
   static const surface = Color(0xFFFFFFFF);
@@ -31,7 +31,7 @@ abstract final class ShuimuliColors {
 class OverviewColors {
   const OverviewColors(this.scheme, this.tokens);
   final ColorScheme scheme;
-  final ShuimuliThemeExtension tokens;
+  final ThudoThemeExtension tokens;
 
   Color get background => tokens.canvas;
   Color get surface => tokens.surfaceRaised;
@@ -54,7 +54,7 @@ class OverviewColors {
   Color get skeleton => scheme.surfaceContainerHighest;
 }
 
-abstract final class ShuimuliMetrics {
+abstract final class ThudoMetrics {
   static const cardRadius = 22.0;
   static const smallRadius = 12.0;
   static const controlRadius = 14.0;

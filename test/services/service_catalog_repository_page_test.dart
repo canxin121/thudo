@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/service_catalog_repository.dart';
-import 'package:shuimuli/features/services/service_catalog_page.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
-import 'package:shuimuli/features/services/widgets/service_state_views.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
+import 'package:thudo/features/services/service_catalog_page.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
+import 'package:thudo/features/services/widgets/service_state_views.dart';
 
 class _Entry {
   const _Entry({
@@ -130,7 +130,7 @@ void main() {
 
 Widget _host(Widget child) {
   return MaterialApp(
-    theme: ShuimuliTheme.light(),
+    theme: ThudoTheme.light(),
     home: FTheme(
       data: FTheme.neutral.light.desktop,
       platform: FPlatformVariant.macOS,

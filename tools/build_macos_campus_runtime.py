@@ -14,7 +14,7 @@ import subprocess
 from urllib.parse import unquote, urljoin, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
-LIBRARY_NAME = "libshuimuli_campus_runtime.dylib"
+LIBRARY_NAME = "libthudo_campus_runtime.dylib"
 
 
 def output(*args):
@@ -27,7 +27,7 @@ def source_configuration():
                    if item["name"] == "tsinghua_kit")
     sdk = Path(unquote(urlparse(urljoin(config.as_uri(), package["rootUri"])).path)).resolve()
     if sdk != (ROOT.parent / "TsinghuaKit").resolve():
-        raise RuntimeError("Shuimuli must resolve TsinghuaKit to the shared local workspace, not an old pub-cache revision")
+        raise RuntimeError("THUdo must resolve TsinghuaKit to the shared local workspace, not an old pub-cache revision")
     bridge = sdk / "rust/crates/tsinghua-kit-app-bridge"
     engine = sdk / "rust/crates/tsinghua-kit-engine"
     manifest = (bridge / "Cargo.toml").read_text()
@@ -93,6 +93,8 @@ def main():
         "libthyou_legacy_runtime.dylib",
         "libthyou_campus_runtime.dylib",
         "libshuimuli_legacy_runtime.dylib",
+        "libshuimuli_campus_runtime.dylib",
+        "libthudo_legacy_runtime.dylib",
     ):
         obsolete = frameworks / obsolete_name
         if obsolete.exists():

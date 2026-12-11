@@ -2,7 +2,7 @@
 
 ## 范围
 
-在 `/Volumes/Rc20/Projects/shuimuli` 修复 Rust 会话恢复、凭证撤销、服务证明和 Flutter 身份状态/导航；不改变公开 Rust bridge DTO，不手工编辑生成文件。本轮没有发起真实校园登录、发送验证码或读取真实密码/Cookie。真实服务器的闲置过期、验证码策略及账号权限不能由 loopback 测试替代。
+在 `/Volumes/Rc20/Projects/thudo` 修复 Rust 会话恢复、凭证撤销、服务证明和 Flutter 身份状态/导航；不改变公开 Rust bridge DTO，不手工编辑生成文件。本轮没有发起真实校园登录、发送验证码或读取真实密码/Cookie。真实服务器的闲置过期、验证码策略及账号权限不能由 loopback 测试替代。
 
 原审计保存在 `.local/credential-lifecycle-audit-20260921/`；本次源代码备份、编译日志与执行摘要保存在 `.local/credential-lifecycle-repair-20260921/`。原始基线提交为 `d637333`。
 
@@ -71,7 +71,7 @@ Identity、INFO、Library、Learn、Registrar、CampusCard 的读取共享恢复
 
 ## 专项测试入口
 
-Shuimuli 保留的入口只运行 Flutter 生命周期契约，不访问校园服务、不读取真实凭证，也不执行 Rust 测试：
+THUdo 保留的入口只运行 Flutter 生命周期契约，不访问校园服务、不读取真实凭证，也不执行 Rust 测试：
 
 ```bash
 # 查看 Flutter 本地生命周期计划
@@ -109,7 +109,7 @@ Flutter 覆盖业务过期同步、二次认证路由、状态事件订阅、sta
 
 ## 应用交付边界
 
-正常 macOS Debug 构建产物路径为 `build/macos/Build/Products/Debug/shuimuli.app`。本轮不启动 App、不终止当前用户实例，不通过构建步骤发起认证；已经运行的进程不会热切换为新 Rust/Dart 实现。使用新构建需结束旧实例并重新打开该产物。
+正常 macOS Debug 构建产物路径为 `build/macos/Build/Products/Debug/thudo.app`。本轮不启动 App、不终止当前用户实例，不通过构建步骤发起认证；已经运行的进程不会热切换为新 Rust/Dart 实现。使用新构建需结束旧实例并重新打开该产物。
 
 ## 2026-10-04 追加：整个 App 返回登录页
 

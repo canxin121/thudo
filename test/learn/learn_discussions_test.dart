@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/learn_discussions/learn_course_discussions_dialog.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/learn_discussions/learn_course_discussions_dialog.dart';
 
 class _Gateway implements LearnDiscussionsRuntimeGateway {
   final calls = <String>[];
@@ -50,7 +50,7 @@ const _course = LearnCourse(
 );
 
 Widget _host(_Gateway gateway, {VoidCallback? onSessionExpired}) => MaterialApp(
-  theme: ShuimuliTheme.light(),
+  theme: ThudoTheme.light(),
   home: FTheme(
     data: FTheme.neutral.light.desktop,
     platform: .macOS,

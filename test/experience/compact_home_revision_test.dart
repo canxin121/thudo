@@ -2,18 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/data/experience_preferences.dart';
-import 'package:shuimuli/data/service_catalog_repository.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/overview_page.dart';
-import 'package:shuimuli/features/overview/widgets/overview_cards.dart';
-import 'package:shuimuli/features/overview/widgets/service_glance_preview.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
-import 'package:shuimuli/features/thos/thos_pending.dart';
-import 'package:shuimuli/state/thos_controller.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/experience_preferences.dart';
+import 'package:thudo/data/overview_repository.dart';
+import 'package:thudo/data/service_catalog_repository.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/widgets/campus_todos.dart';
+import 'package:thudo/features/overview/widgets/overview_cards.dart';
+import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
+import 'package:thudo/state/overview_controller.dart';
+import 'package:thudo/state/thos_controller.dart';
 
 import '../support/inspection_rendering.dart';
 
@@ -79,6 +81,26 @@ class _EmptyTodos extends ThosPendingController {
   );
 }
 
+/// The merged todos card reads the account-bound overview as well; the layout
+/// test only needs its verified, source-confirmed state.
+class _EmptyOverview implements OverviewReader {
+  const _EmptyOverview();
+
+  @override
+  Future<OverviewData?> loadCached() async => null;
+
+  @override
+  Future<OverviewData> load() async =>
+      const OverviewData(source: OverviewSource.live);
+
+  @override
+  Future<OverviewData> refresh() async => load();
+}
+
+final _overviewOverride = overviewRepositoryProvider.overrideWithValue(
+  const _EmptyOverview(),
+);
+
 void main() {
   testWidgets('empty home keeps compact equal columns at narrow widths', (
     tester,
@@ -91,10 +113,13 @@ void main() {
       for (final dark in [false, true]) {
         for (final scale in [1.0, 1.8]) {
           await tester.binding.setSurfaceSize(Size(width, 1000));
-          final theme = dark ? ShuimuliTheme.dark() : ShuimuliTheme.light();
+          final theme = dark ? ThudoTheme.dark() : ThudoTheme.light();
           await tester.pumpWidget(
             ProviderScope(
-              overrides: [thosPendingProvider.overrideWith(_EmptyTodos.new)],
+              overrides: [
+                thosPendingProvider.overrideWith(_EmptyTodos.new),
+                _overviewOverride,
+              ],
               child: MaterialApp(
                 theme: theme.copyWith(
                   textTheme: theme.textTheme.apply(
@@ -112,7 +137,7 @@ void main() {
                       key: capture,
                       child: OverviewPage(
                         data: const OverviewData(source: OverviewSource.live),
-                        todosSection: ThosTodoCard(onViewAll: () {}),
+                        todosSection: CampusTodoCard(onViewAll: () {}),
                         preferences: const DashboardPreferences(
                           autoRefresh: false,
                           preload: false,
@@ -127,7 +152,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           final courses = tester.getRect(find.byType(TodayCoursesCard));
-          final todos = tester.getRect(find.byType(ThosTodoCard));
+          final todos = tester.getRect(find.byType(CampusTodoCard));
           expect(courses.top, todos.top);
           expect(courses.width, closeTo(todos.width, 0.1));
           expect(courses.height, lessThan(scale == 1 ? 130 : 180));
@@ -151,7 +176,7 @@ void main() {
     }
     await tester.pumpWidget(
       MaterialApp(
-        theme: ShuimuliTheme.light(),
+        theme: ThudoTheme.light(),
         home: const Scaffold(
           body: SizedBox(
             width: 145,
@@ -181,10 +206,13 @@ void main() {
         for (final dark in [false, true]) {
           for (final scale in [1.0, 1.8]) {
             await tester.binding.setSurfaceSize(Size(width, 1000));
-            final theme = dark ? ShuimuliTheme.dark() : ShuimuliTheme.light();
+            final theme = dark ? ThudoTheme.dark() : ThudoTheme.light();
             await tester.pumpWidget(
               ProviderScope(
-                overrides: [thosPendingProvider.overrideWith(_Todos.new)],
+                overrides: [
+                  thosPendingProvider.overrideWith(_Todos.new),
+                  _overviewOverride,
+                ],
                 child: MaterialApp(
                   theme: theme.copyWith(
                     textTheme: theme.textTheme.apply(
@@ -215,7 +243,7 @@ void main() {
                               ),
                             ],
                           ),
-                          todosSection: ThosTodoCard(onViewAll: () {}),
+                          todosSection: CampusTodoCard(onViewAll: () {}),
                           preferences: const DashboardPreferences(
                             autoRefresh: false,
                             preload: true,
@@ -245,7 +273,7 @@ void main() {
             );
             await tester.pumpAndSettle();
             final course = tester.getRect(find.byType(TodayCoursesCard));
-            final todo = tester.getRect(find.byType(ThosTodoCard));
+            final todo = tester.getRect(find.byType(CampusTodoCard));
             expect(course.top, todo.top);
             expect(course.width, closeTo(todo.width, 0.1));
             final cards = find.byType(ServiceCard);

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/app.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/learn_files/learn_course_files_dialog.dart';
-import 'package:shuimuli/features/learn_homework/learn_course_homework_dialog.dart';
-import 'package:shuimuli/features/learn_discussions/learn_course_discussions_dialog.dart';
-import 'package:shuimuli/features/services/widgets/service_card.dart';
-import 'package:shuimuli/state/campus_auth_controller.dart';
+import 'package:thudo/app.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/learn_files/learn_course_files_dialog.dart';
+import 'package:thudo/features/learn_homework/learn_course_homework_dialog.dart';
+import 'package:thudo/features/learn_discussions/learn_course_discussions_dialog.dart';
+import 'package:thudo/features/services/widgets/service_card.dart';
+import 'package:thudo/state/campus_auth_controller.dart';
 
 import '../functional_pages/functional_pages_test.dart' show FixtureGateway;
 import '../support/inspection_rendering.dart';
@@ -103,7 +103,7 @@ Future<void> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
-      child: RepaintBoundary(key: capture, child: const ShuimuliApp()),
+      child: RepaintBoundary(key: capture, child: const ThudoApp()),
     ),
   );
   await tester.pumpAndSettle();

@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 
-import 'shuimuli_colors.dart';
-import 'shuimuli_radius.dart';
-import 'shuimuli_spacing.dart';
-import 'shuimuli_theme_extension.dart';
-import 'shuimuli_typography.dart';
+import 'thudo_colors.dart';
+import 'thudo_radius.dart';
+import 'thudo_spacing.dart';
+import 'thudo_theme_extension.dart';
+import 'thudo_typography.dart';
 
-abstract final class ShuimuliTheme {
-  static ThemeData light() => _build(ShuimuliColors.light);
+abstract final class ThudoTheme {
+  static ThemeData light() => _build(ThudoColors.light);
 
-  static ThemeData dark() => _build(ShuimuliColors.dark);
+  static ThemeData dark() => _build(ThudoColors.dark);
 
-  static ThemeData _build(ShuimuliColors colors) {
+  static ThemeData _build(ThudoColors colors) {
     final scheme = colors.scheme;
-    final textTheme = ShuimuliTypography.forScheme(scheme);
+    final textTheme = ThudoTypography.forScheme(scheme);
     final outline = scheme.outlineVariant;
-    final cardShape = RoundedRectangleBorder(borderRadius: ShuimuliRadius.large);
+    final cardShape = RoundedRectangleBorder(borderRadius: ThudoRadius.large);
     final buttonShape = RoundedRectangleBorder(
-      borderRadius: ShuimuliRadius.medium,
+      borderRadius: ThudoRadius.medium,
     );
 
     return ThemeData(
@@ -27,7 +27,7 @@ abstract final class ShuimuliTheme {
       scaffoldBackgroundColor: colors.canvas,
       canvasColor: colors.canvas,
       shadowColor: scheme.shadow.withValues(alpha: 0.16),
-      fontFamilyFallback: ShuimuliTypography.fontFamilyFallback,
+      fontFamilyFallback: ThudoTypography.fontFamilyFallback,
       textTheme: textTheme,
       primaryTextTheme: textTheme,
       appBarTheme: AppBarThemeData(
@@ -53,7 +53,7 @@ abstract final class ShuimuliTheme {
         filled: true,
         fillColor: colors.surfaceSubtle,
         isDense: true,
-        contentPadding: ShuimuliSpacing.input,
+        contentPadding: ThudoSpacing.input,
         hintStyle: textTheme.bodyMedium?.copyWith(
           color: scheme.onSurfaceVariant,
         ),
@@ -72,7 +72,7 @@ abstract final class ShuimuliTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
+          padding: const WidgetStatePropertyAll(ThudoSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           elevation: const WidgetStatePropertyAll(0),
           backgroundColor: WidgetStateProperty.resolveWith(
@@ -90,7 +90,7 @@ abstract final class ShuimuliTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
+          padding: const WidgetStatePropertyAll(ThudoSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           elevation: const WidgetStatePropertyAll(0),
           backgroundColor: WidgetStatePropertyAll(scheme.primaryContainer),
@@ -100,7 +100,7 @@ abstract final class ShuimuliTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
-          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
+          padding: const WidgetStatePropertyAll(ThudoSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           foregroundColor: WidgetStatePropertyAll(scheme.primary),
           side: WidgetStateProperty.resolveWith(
@@ -116,7 +116,7 @@ abstract final class ShuimuliTheme {
       textButtonTheme: TextButtonThemeData(
         style: ButtonStyle(
           minimumSize: const WidgetStatePropertyAll(Size(64, 44)),
-          padding: const WidgetStatePropertyAll(ShuimuliSpacing.button),
+          padding: const WidgetStatePropertyAll(ThudoSpacing.button),
           shape: WidgetStatePropertyAll(buttonShape),
           foregroundColor: WidgetStatePropertyAll(scheme.primary),
         ),
@@ -135,7 +135,7 @@ abstract final class ShuimuliTheme {
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.secondaryContainer,
         indicatorShape: RoundedRectangleBorder(
-          borderRadius: ShuimuliRadius.medium,
+          borderRadius: ThudoRadius.medium,
         ),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStatePropertyAll(textTheme.labelMedium),
@@ -144,19 +144,19 @@ abstract final class ShuimuliTheme {
         backgroundColor: colors.surfaceRaised,
         modalBackgroundColor: colors.surfaceRaised,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(borderRadius: ShuimuliRadius.topSheet),
+        shape: const RoundedRectangleBorder(borderRadius: ThudoRadius.topSheet),
         clipBehavior: Clip.antiAlias,
         showDragHandle: true,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surfaceRaised,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: ShuimuliRadius.extraLarge),
+        shape: RoundedRectangleBorder(borderRadius: ThudoRadius.extraLarge),
         titleTextStyle: textTheme.headlineSmall,
         contentTextStyle: textTheme.bodyLarge,
         insetPadding: const EdgeInsets.symmetric(
-          horizontal: ShuimuliSpacing.lg,
-          vertical: ShuimuliSpacing.xl,
+          horizontal: ThudoSpacing.lg,
+          vertical: ThudoSpacing.xl,
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -176,31 +176,31 @@ abstract final class ShuimuliTheme {
           color: scheme.onInverseSurface,
         ),
         actionTextColor: scheme.inversePrimary,
-        shape: RoundedRectangleBorder(borderRadius: ShuimuliRadius.medium),
-        insetPadding: const EdgeInsets.all(ShuimuliSpacing.lg),
+        shape: RoundedRectangleBorder(borderRadius: ThudoRadius.medium),
+        insetPadding: const EdgeInsets.all(ThudoSpacing.lg),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: scheme.inverseSurface,
-          borderRadius: ShuimuliRadius.small,
+          borderRadius: ThudoRadius.small,
         ),
         textStyle: textTheme.bodySmall?.copyWith(
           color: scheme.onInverseSurface,
         ),
         padding: const EdgeInsets.symmetric(
-          horizontal: ShuimuliSpacing.sm,
-          vertical: ShuimuliSpacing.xs,
+          horizontal: ThudoSpacing.sm,
+          vertical: ThudoSpacing.xs,
         ),
       ),
       extensions: <ThemeExtension<dynamic>>[
-        ShuimuliThemeExtension.fromColors(colors),
+        ThudoThemeExtension.fromColors(colors),
       ],
     );
   }
 
   static OutlineInputBorder _inputBorder(Color color, {double width = 1}) {
     return OutlineInputBorder(
-      borderRadius: ShuimuliRadius.medium,
+      borderRadius: ThudoRadius.medium,
       borderSide: BorderSide(color: color, width: width),
     );
   }

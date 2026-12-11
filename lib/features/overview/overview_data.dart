@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../data/campus_clock.dart';
+
 /// The only sources that may be rendered as data are live Rust responses and
 /// Rust-owned stale cache responses.  `unknown` is reserved for an unavailable
 /// shell state and must never be treated as an empty successful overview.
@@ -31,6 +33,7 @@ class Course {
     required this.location,
     required this.accent,
     this.isCurrent = false,
+    this.endsAt,
   });
 
   final String startTime;
@@ -39,6 +42,23 @@ class Course {
   final String location;
   final Color accent;
   final bool isCurrent;
+
+  /// Campus wall-clock end taken from the same payload that produced
+  /// [endTime].  It stays `null` when the runtime did not confirm the end, so
+  /// the UI never guesses that a course is over.
+  final DateTime? endsAt;
+}
+
+/// The courses a "today" card may still show: the one running now and the ones
+/// that have not started yet.  A course whose end the payload never confirmed
+/// stays visible instead of being silently dropped, and the payload order is
+/// preserved.
+List<Course> upcomingCourses(List<Course> courses, {DateTime? now}) {
+  final reference = campusWallTime(now ?? DateTime.now());
+  return [
+    for (final course in courses)
+      if (course.endsAt == null || course.endsAt!.isAfter(reference)) course,
+  ];
 }
 
 class TodoItem {

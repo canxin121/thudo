@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/data/runtime_lifecycle.dart';
-import 'package:shuimuli/data/experience_preferences.dart';
-import 'package:shuimuli/features/overview/overview_data.dart';
-import 'package:shuimuli/features/overview/overview_page.dart';
-import 'package:shuimuli/features/overview/widgets/overview_navigation.dart';
-import 'package:shuimuli/features/overview/widgets/service_glance_preview.dart';
-import 'package:shuimuli/features/services/service_models.dart';
-import 'package:shuimuli/features/services/service_workspace_page.dart';
-import 'package:shuimuli/features/services/widgets/service_action_views.dart';
+import 'package:thudo/data/runtime_lifecycle.dart';
+import 'package:thudo/data/experience_preferences.dart';
+import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/widgets/overview_navigation.dart';
+import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/service_workspace_page.dart';
+import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'request_audit_regressions_test.dart' as fixtures;
 
 void main() {

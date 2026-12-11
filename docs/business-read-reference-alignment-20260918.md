@@ -1,8 +1,8 @@
 # 门户通过后的业务读取：参考库对照与修复
 
-> 历史工具说明：本文提及的 Shuimuli 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
 
-项目：`/Volumes/Rc20/Projects/shuimuli`。
+项目：`/Volumes/Rc20/Projects/thudo`。
 
 ## 本轮真实证据
 
@@ -131,12 +131,12 @@
 
 审计目录：`.local/business-read-alignment-20260918/`。其中 `source-verification.json`、`source-changes.patch`、各测试日志和 `reference-contracts.json` 记录精确变更与证据。原生构建/安装结果以 `native-build-result.json`、`native-integration.json`、`verification-summary.json` 为准。
 
-修复后的原生框架已经安装到 `build/macos/Build/Products/Debug/shuimuli.app`，状态为 `installed_and_verified`。原有 3,713 个非 Rust 导出保留，FRB 哈希 `-189388060` 一致，整个 App 的 deep/strict 签名校验通过。Flutter kernel、Dart 动态库和 Flutter 引擎摘要均不变，旧 framework、主可执行文件和签名资源保留备份。
+修复后的原生框架已经安装到 `build/macos/Build/Products/Debug/thudo.app`，状态为 `installed_and_verified`。原有 3,713 个非 Rust 导出保留，FRB 哈希 `-189388060` 一致，整个 App 的 deep/strict 签名校验通过。Flutter kernel、Dart 动态库和 Flutter 引擎摘要均不变，旧 framework、主可执行文件和签名资源保留备份。
 
 本机原生构建沿用 macOS 12.0 的命令行覆盖参数，没有修改全局 Xcode。此次用一个受监控的构建进程完成，最终退出码为 0，没有重叠启动第二个编译。既有 Xcode/CoreSimulator 组件警告保留在构建日志，不作为校园业务成功或失败的证据。
 
 ## 当前验收入口
 
-本文原有的 Shuimuli 终端执行步骤已退役并删除。该历史计划共 15 项，未测试 TUNet，也排除了已通过的搜索/插座等项目；这不构成当前执行指引。
+本文原有的 THUdo 终端执行步骤已退役并删除。该历史计划共 15 项，未测试 TUNet，也排除了已通过的搜索/插座等项目；这不构成当前执行指引。
 
 当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。

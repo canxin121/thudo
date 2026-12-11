@@ -1,5 +1,5 @@
-name: shuimuli
-description: "Shuimuli (水木里): your Tsinghua campus day, powered by Flutter and Rust."
+name: thudo
+description: "THUdo: your Tsinghua campus day, powered by Flutter and Rust."
 publish_to: 'none'
 version: 0.1.0+1
 

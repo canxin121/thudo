@@ -1,8 +1,8 @@
-# 水木里 · Shuimuli
+# THUdo
 
-水木里（Shuimuli）是面向清华校园生活的跨平台工作台。Flutter 负责界面与交互，Rust 负责协议请求、数据清洗、聚合和本地业务规则；两层之间通过 `flutter_rust_bridge` 的生成绑定连接。
+THUdo 是面向清华校园生活的跨平台工作台。Flutter 负责界面与交互，Rust 负责协议请求、数据清洗、聚合和本地业务规则；两层之间通过 `flutter_rust_bridge` 的生成绑定连接。
 
-应用显示名为「水木里」，英文名为 `Shuimuli`，Dart 包与项目目录为 `shuimuli`，各平台应用标识统一为 `com.shuimuli.shuimuli`。仓库地址为 [canxin121/shuimuli](https://github.com/canxin121/shuimuli)。命名、旧版数据边界和验证记录见 [项目改名说明](docs/shuimuli-rename-20261018.md)。
+应用显示名与品牌名为 `THUdo`，Dart 包与项目目录为 `thudo`，各平台应用标识统一为 `com.thudo.thudo`。仓库地址为 [canxin121/thudo](https://github.com/canxin121/thudo)。命名、旧版数据边界和验证记录见 [项目改名说明](docs/thudo-rename-20261212.md)。
 
 当前仓库包含第一条可运行的概览垂直切片：统一认证登录、可继续的二次认证、响应式概览页、课程/待办/校园服务卡片、加载与空状态，以及由 Rust runtime 持有的 live 数据源边界。真实校园服务的协议细节不会泄漏到 Flutter 页面。
 
@@ -33,19 +33,19 @@ cargo fmt --manifest-path ../TsinghuaKit/rust/Cargo.toml --all -- --check
 flutter run -d macos
 ```
 
-`../TsinghuaKit` 是 Shuimuli 同级目录下的独立 Git checkout，不在本仓库内部。App 的 SDK 依赖和校园桥接现在都使用这个工作区，包含工作区中尚未提交的后端修复。校园页面仍通过 `CampusRuntimeGateway` 使用一个校园 Runtime；无需校园账号的洗衣页面使用 SDK 的 `Client`。校园桥接 crate `tsinghua-kit-app-bridge` 直接编译 `tsinghua-kit-engine/src/lib.rs`，与 backend check 使用同一份后端源文件。详情见 [桥接与构建说明](docs/tsinghua-kit-extraction.md)。
+`../TsinghuaKit` 是 THUdo 同级目录下的独立 Git checkout，不在本仓库内部。App 的 SDK 依赖和校园桥接现在都使用这个工作区，包含工作区中尚未提交的后端修复。校园页面仍通过 `CampusRuntimeGateway` 使用一个校园 Runtime；无需校园账号的洗衣页面使用 SDK 的 `Client`。校园桥接 crate `tsinghua-kit-app-bridge` 直接编译 `tsinghua-kit-engine/src/lib.rs`，与 backend check 使用同一份后端源文件。详情见 [桥接与构建说明](docs/tsinghua-kit-extraction.md)。
 
 修改对外 FFI 契约后，使用 2.13.0 生成器在对应目录重新生成，不手改生成文件：
 
 ```bash
-# Shuimuli 的 CampusRuntime 页面桥接，在 Shuimuli 根目录执行
+# THUdo 的 CampusRuntime 页面桥接，在 THUdo 根目录执行
 flutter_rust_bridge_codegen generate
 # SDK 的 Client 桥接，在 SDK 根目录执行
 cd ../TsinghuaKit
 flutter_rust_bridge_codegen generate
 ```
 
-macOS 构建自动运行 `tools/build_macos_campus_runtime.py`，校验本地 SDK 路径及 Dart/Rust 桥接摘要，编译当前 engine 并打包独立的 `libshuimuli_campus_runtime.dylib`。构建来源（Git revision、包含未提交修改的源码 SHA-256、桥接 hash）写入 App 内 `Contents/Resources/campus-runtime-build.json`，防止新 Dart 页面误加载旧本地库。旧 `.local` checkout 和兼容补丁不再参与构建。
+macOS 构建自动运行 `tools/build_macos_campus_runtime.py`，校验本地 SDK 路径及 Dart/Rust 桥接摘要，编译当前 engine 并打包独立的 `libthudo_campus_runtime.dylib`。构建来源（Git revision、包含未提交修改的源码 SHA-256、桥接 hash）写入 App 内 `Contents/Resources/campus-runtime-build.json`，防止新 Dart 页面误加载旧本地库。旧 `.local` checkout 和兼容补丁不再参与构建。
 
 App 先显示界面，再连接校园组件；连接失败在登录表单内提供重试，洗衣入口仍可使用。登录默认由 Rust 在本机保存凭据，页面不提供保存开关。一次主动登录会在同一个 Runtime 中顺序连接校园卡、校园服务通道、信息门户、网络学堂、教务、图书馆、教室查询和电费，然后准备网络自助验证码；需要二次认证时就地继续，完成后只推进未执行的步骤。网络自助优先使用已保存的独立账号；没有独立账号时使用本次校园账号，页面直接显示验证码，允许稍后完成。启动恢复不重复这次主动登录流程。
 
@@ -75,7 +75,7 @@ facade 同时返回 `source`、`status` 和可选的 `sectionErrors`：`live`、
 
 概览异步生命周期由 `OverviewController` 管理，repository 通过 Riverpod provider 注入。桌面和移动端页面只接收 `OverviewData`，不会直接创建 Rust bridge 或 HTTP client。
 
-首页待办同时包含课程作业与网上服务大厅事项。课程作业显示课程名称和北京时间截止日期，“全部”可查看完整清单；课表的“本周作业截止”随选中周显示相同 Rust 数据中的截止日期，切周不额外请求后端。完整列表、缓存版本与验证范围见 [课程作业截止日期](docs/homework-deadlines-20261018.md)。
+首页把课程作业与网上服务大厅事项合并为一张“待办事项”卡片：课程作业使用作业图标并显示课程名称和北京时间截止日期，服务大厅事项使用各自状态图标，“全部”可查看完整清单。课表不再重复显示“本周作业截止”，作业统一在待办中查看。两个数据源各自保留加载、错误和来源状态，任一方不可用都不会被当作已验证的空结果。完整列表、缓存版本与验证范围见 [课程作业截止日期](docs/homework-deadlines-20261018.md)。
 
 Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cookie jar 和严格 JSONP 解码。统一认证 bootstrap 会沿 WebVPN → OAuth → 动态 identity 登录页链路建立 Cookie session，并只读取一次带签名上下文的登录页；它把页面提供的 SM2 公钥直接交给 `IdentitySessionOrchestrator`，避免重复消费动态登录 URL。编排器把明文密码转换成 `04` 开头的未压缩 C1、C1C3C2 wire value，并且只有在 allowlist handoff 被页面、重定向、隐藏表单、受控脚本或 meta refresh 证实后才推进 Identity session；ticketless handoff 必须在同一 Cookie session 中实际 GET，不能从成功文案或普通 HTTP 200 伪造 ticket。`IdentityExecutionClient` 只接受短生命周期 wire password，避免把密码学和 transport 混在一起。二次认证支持 `FIND_APPROACHES`、`SEND_CODE`、`VERITY_CODE`、`VERITY_TOTP_CODE`，验证成功后还会跟随服务端 redirect 页面并再次检查 handoff；配置可选信任设备时，saveFinger 仍在同一个 Rust-owned Cookie session 中执行并只返回脱敏状态。
 
@@ -96,7 +96,7 @@ Rust 后端 checker、回归测试和真实只读验收统一由 [TsinghuaKit �
 
 ## Flutter 本地凭证生命周期回归
 
-该回归仅运行 Shuimuli 的 Flutter 生命周期契约，不调用校园接口、不读取真实应用凭证，也不执行 Rust 测试。
+该回归仅运行 THUdo 的 Flutter 生命周期契约，不调用校园接口、不读取真实应用凭证，也不执行 Rust 测试。
 
 ```bash
 # 只查看计划
@@ -117,7 +117,7 @@ python3 tools/flutter_lifecycle_check.py --current
 
 ## 即用体验与首页定制
 
-水木里首页默认展示网络学堂、教务、宿舍电费、校园卡、资讯和图书馆，已支持的摘要会自动显示在入口卡片中。首页与服务目录共用目录状态，卡片可直接进入对应功能；自动更新、预加载、模块排序和紧凑布局可在设置中调整。
+THUdo 首页默认展示网络学堂、教务、宿舍电费、校园卡、资讯和图书馆，已支持的摘要会自动显示在入口卡片中。首页与服务目录共用目录状态，卡片可直接进入对应功能；自动更新、预加载、模块排序和紧凑布局可在设置中调整。
 
 “宿舍与洗衣位置”支持保存宿舍楼、楼层和房间。洗衣楼栋从服务商目录选择，设备页还能记住具体洗衣房；首页空闲设备数与设备页使用同一个默认位置。校园卡流水提供余额走势图，电费历史提供成功缴费金额走势图。尚未通过验收的七项能力暂时隐藏。
 
@@ -126,6 +126,8 @@ python3 tools/flutter_lifecycle_check.py --current
 新增体验回归：`python3 tools/experience_regression.py`，只运行新增或尚未通过的用例。
 
 自动读取入口、课程时区修复和工作台精简的本轮说明与验收记录见 [自动加载与课表修复](docs/autoload-time-cleanup-20260922.md)。
+
+课表按窗口高度等比适配、日期表头改为单行的说明见 [课表铺满窗口与单行日期表头](docs/schedule-board-fitting-20261019.md)。
 
 本地凭据与 Cookie 的自动恢复、前台重试和退出隔离说明见 [参考项目登录恢复对齐](docs/reference-session-recovery-20260922.md)。
 

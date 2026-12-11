@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shuimuli/core/core.dart';
-import 'package:shuimuli/data/campus_runtime.dart';
-import 'package:shuimuli/features/schedule/schedule_layout.dart';
-import 'package:shuimuli/features/schedule/semester_schedule_page.dart';
-import 'package:shuimuli/src/rust/api/campus.dart';
+import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/schedule/schedule_layout.dart';
+import 'package:thudo/features/schedule/semester_schedule_page.dart';
+import 'package:thudo/src/rust/api/campus.dart';
 
 CampusScheduleDto value(String start, String end) => CampusScheduleDto(
   id: 'utc-fixture-event',
@@ -90,7 +90,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         MaterialApp(
-          theme: ShuimuliTheme.light(),
+          theme: ThudoTheme.light(),
           home: Scaffold(body: SemesterSchedulePage(gateway: Gateway())),
         ),
       );

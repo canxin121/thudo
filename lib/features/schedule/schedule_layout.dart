@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:shuimuli/src/rust/api/campus.dart' as campus_api;
+import 'package:flutter/widgets.dart' show TextScaler;
+import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import '../../data/campus_clock.dart';
 
 /// The Registrar period boundaries used by the reference schedule view.
@@ -40,6 +41,87 @@ const schedulePeriods = <SchedulePeriodDefinition>[
 
 enum ScheduleTimelineKind { early, period, gap, late }
 
+/// Natural height of one period row, used when the viewport can fit the whole
+/// day. A shorter viewport scales every row down together instead of showing
+/// the same oversized rows behind a vertical scroll.
+const schedulePeriodHeight = 64.0;
+
+/// A fitted board never shrinks a period row below this fraction of its
+/// natural height, so the day still reads as a timetable rather than a
+/// compressed list of numbers. A shorter viewport keeps the vertical scroll.
+const scheduleMinimumPeriodRatio = 0.42;
+
+/// The type of the time axis, derived from the fitted period-row height so a
+/// shortened row keeps its labels inside it. Sizes are unscaled font sizes;
+/// the ambient text scale applies on top through [Text], so line heights are
+/// measured with the same [TextScaler].
+class ScheduleAxisType {
+  const ScheduleAxisType({
+    required this.numberSize,
+    required this.timeSize,
+    required this.padding,
+  });
+
+  factory ScheduleAxisType.forPeriodHeight(
+    double periodHeight, {
+    required double maxNumberSize,
+    required double maxTimeSize,
+  }) => ScheduleAxisType(
+    numberSize: (periodHeight * 0.22).clamp(9.0, maxNumberSize),
+    timeSize: (periodHeight * 0.17).clamp(7.0, maxTimeSize),
+    padding: (periodHeight * 0.1).clamp(3.0, 7.0),
+  );
+
+  /// The period number.
+  final double numberSize;
+
+  /// A time in the axis; the end time reuses it at a lower opacity.
+  final double timeSize;
+
+  /// Space above the period number inside its row.
+  final double padding;
+
+  /// Whether a period row of [rowHeight] still has room for the start time.
+  bool showsStart(double rowHeight, TextScaler scaler) =>
+      rowHeight >= scheduleAxisRowHeight(this, scaler, timeLines: 1);
+
+  /// Whether it still has room for the end time as well.
+  bool showsEnd(double rowHeight, TextScaler scaler) =>
+      rowHeight >= scheduleAxisRowHeight(this, scaler, timeLines: 2);
+}
+
+/// The height a period row needs for its number plus [timeLines] time lines.
+/// This is the same sum the axis layout uses, so a fitted row that passes it
+/// keeps its labels inside the row.
+double scheduleAxisRowHeight(
+  ScheduleAxisType axis,
+  TextScaler scaler, {
+  int timeLines = 0,
+}) =>
+    axis.padding +
+    scaler.scale(axis.numberSize) * 1.2 +
+    (timeLines == 0 ? 0 : 2 + scaler.scale(axis.timeSize) * 1.2 * timeLines);
+
+/// The shortest period row a fitted board may use: the taller of
+/// [scheduleMinimumPeriodRatio] of the natural row and the height the period
+/// number needs at the smallest type. Start and end times are not part of the
+/// floor, because [ScheduleAxisType.showsStart] already drops them from a row
+/// that cannot hold them.
+double scheduleMinimumPeriodHeight(
+  TextScaler scaler, {
+  required double naturalPeriodHeight,
+}) {
+  final smallestAxis = ScheduleAxisType.forPeriodHeight(
+    naturalPeriodHeight,
+    maxNumberSize: 9,
+    maxTimeSize: 7,
+  );
+  return math.max(
+    naturalPeriodHeight * scheduleMinimumPeriodRatio,
+    scheduleAxisRowHeight(smallestAxis, scaler),
+  );
+}
+
 class ScheduleTimelineRow {
   const ScheduleTimelineRow({
     required this.kind,
@@ -66,6 +148,15 @@ class ScheduleBoardLayout {
   final List<ScheduleTimelineRow> rows;
   final double height;
 
+  /// The height of one period row, after any fitting. Zero when the board has
+  /// no period rows, which only an empty or malformed layout produces.
+  double get periodRowHeight {
+    for (final row in rows) {
+      if (row.kind == ScheduleTimelineKind.period) return row.height;
+    }
+    return 0;
+  }
+
   /// Converts a campus wall-clock minute into the vertical coordinate used by
   /// both the time axis and course cards.
   double offsetForMinute(int minute) {
@@ -85,6 +176,55 @@ class ScheduleBoardLayout {
     final last = rows.last;
     return last.top + last.height;
   }
+
+  /// The same rows and minute mapping at a different vertical scale. Every row
+  /// shrinks by the same factor, so positions stay proportional and the fitted
+  /// board height is exactly [height] times the factor.
+  ScheduleBoardLayout scaled(double factor) {
+    if (factor == 1) return this;
+    final scaledRows = <ScheduleTimelineRow>[];
+    var top = 0.0;
+    for (final row in rows) {
+      final height = row.height * factor;
+      scaledRows.add(
+        ScheduleTimelineRow(
+          kind: row.kind,
+          beginMinute: row.beginMinute,
+          endMinute: row.endMinute,
+          top: top,
+          height: height,
+          period: row.period,
+          label: row.label,
+        ),
+      );
+      top += height;
+    }
+    return ScheduleBoardLayout(
+      rows: List.unmodifiable(scaledRows),
+      height: top,
+    );
+  }
+}
+
+/// Chooses how far a board must shrink to fit [availableHeight].
+///
+/// A board that already fits keeps its natural size. A shorter viewport scales
+/// every row equally but never below [minimumPeriodHeight], so the time axis
+/// still labels every period; past that point the caller keeps the vertical
+/// scroll instead of collapsing the timeline.
+double fitScheduleBoardScale(
+  ScheduleBoardLayout layout,
+  double availableHeight, {
+  required double periodHeight,
+  required double minimumPeriodHeight,
+}) {
+  if (layout.height <= 0 || !availableHeight.isFinite) return 1;
+  if (layout.height <= availableHeight) return 1;
+  final minimumScale = periodHeight <= 0
+      ? 1.0
+      : (minimumPeriodHeight / periodHeight).clamp(0.0, 1.0);
+  if (availableHeight <= 0) return minimumScale;
+  return math.max(minimumScale, availableHeight / layout.height);
 }
 
 class PlacedScheduleEvent {
