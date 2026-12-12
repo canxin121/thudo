@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 
+import 'extra_campus_services_page.dart';
 import 'service_models.dart';
 import 'widgets/service_card.dart';
 import 'widgets/service_category_filter.dart';
@@ -140,6 +141,22 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                   emptyMessage: widget.emptyMessage,
                   filteredEmptyTitle: widget.filteredEmptyTitle,
                   filteredEmptyMessage: widget.filteredEmptyMessage,
+                ),
+                const SizedBox(height: ThudoSpacing.lg),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.explore_outlined),
+                    title: const Text('更多校园服务'),
+                    subtitle: const Text('新清华学堂 · 宣讲会 · 图书馆馆情 · 水木搜索 · 校园班车 · 云盘'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ExtraCampusServicesPage(),
+                        ),
+                      );
+                    },
+                  ),
                 ),
                 if (widget.onOpenLaundry != null &&
                     (backendState is! ServiceCatalogReadyState ||

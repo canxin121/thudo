@@ -9,6 +9,7 @@
 import 'api/academic.dart';
 import 'api/campus.dart';
 import 'api/experience.dart';
+import 'api/extra_services.dart';
 import 'api/runtime.dart';
 import 'api/schedule.dart';
 import 'api/service_catalog.dart';
@@ -370,6 +371,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CampusAccountSessionsDto dco_decode_campus_account_sessions_dto(dynamic raw);
 
   @protected
+  CampusBusInfoDto dco_decode_campus_bus_info_dto(dynamic raw);
+
+  @protected
+  CampusBusRouteDto dco_decode_campus_bus_route_dto(dynamic raw);
+
+  @protected
   CampusCardAccountDto dco_decode_campus_card_account_dto(dynamic raw);
 
   @protected
@@ -432,6 +439,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CampusTodoDto dco_decode_campus_todo_dto(dynamic raw);
 
   @protected
+  CareerTalkDto dco_decode_career_talk_dto(dynamic raw);
+
+  @protected
   ClassroomBuildingDto dco_decode_classroom_building_dto(dynamic raw);
 
   @protected
@@ -446,6 +456,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClassroomStateResultDto dco_decode_classroom_state_result_dto(dynamic raw);
 
   @protected
+  CloudServerInfoDto dco_decode_cloud_server_info_dto(dynamic raw);
+
+  @protected
   CourseCompletion dco_decode_course_completion(dynamic raw);
 
   @protected
@@ -456,6 +469,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CourseState dco_decode_course_state(dynamic raw);
+
+  @protected
+  DiscoverScopeDto dco_decode_discover_scope_dto(dynamic raw);
+
+  @protected
+  DiscoverSearchHitDto dco_decode_discover_search_hit_dto(dynamic raw);
 
   @protected
   DormitoryLocationPreferenceDto dco_decode_dormitory_location_preference_dto(
@@ -495,6 +514,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GraduateIncomeResultDto dco_decode_graduate_income_result_dto(dynamic raw);
+
+  @protected
+  HallEventDto dco_decode_hall_event_dto(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -591,6 +613,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LearnHomeworkListDto dco_decode_learn_homework_list_dto(dynamic raw);
 
   @protected
+  LearnIcsEventInputDto dco_decode_learn_ics_event_input_dto(dynamic raw);
+
+  @protected
   LearnTermCalendarDto dco_decode_learn_term_calendar_dto(dynamic raw);
 
   @protected
@@ -674,6 +699,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LibrarySocketStatusesDto dco_decode_library_socket_statuses_dto(dynamic raw);
 
   @protected
+  LibraryTrafficDto dco_decode_library_traffic_dto(dynamic raw);
+
+  @protected
   List<AssessmentListItemDto>
   dco_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
     dynamic raw,
@@ -709,6 +737,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BankReceiptMonthDto> dco_decode_list_bank_receipt_month_dto(dynamic raw);
 
   @protected
+  List<CampusBusRouteDto> dco_decode_list_campus_bus_route_dto(dynamic raw);
+
+  @protected
   List<CampusCardTransactionDto> dco_decode_list_campus_card_transaction_dto(
     dynamic raw,
   );
@@ -726,6 +757,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CampusTodoDto> dco_decode_list_campus_todo_dto(dynamic raw);
 
   @protected
+  List<CareerTalkDto> dco_decode_list_career_talk_dto(dynamic raw);
+
+  @protected
   List<ClassroomBuildingDto> dco_decode_list_classroom_building_dto(
     dynamic raw,
   );
@@ -740,6 +774,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CourseSetCompletion> dco_decode_list_course_set_completion(dynamic raw);
 
   @protected
+  List<DiscoverScopeDto> dco_decode_list_discover_scope_dto(dynamic raw);
+
+  @protected
+  List<DiscoverSearchHitDto> dco_decode_list_discover_search_hit_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<ElectricityPaymentRecordDto>
   dco_decode_list_electricity_payment_record_dto(dynamic raw);
 
@@ -747,6 +789,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<GraduateIncomeRecordDto> dco_decode_list_graduate_income_record_dto(
     dynamic raw,
   );
+
+  @protected
+  List<HallEventDto> dco_decode_list_hall_event_dto(dynamic raw);
 
   @protected
   List<InfoNewsAttachmentDto> dco_decode_list_info_news_attachment_dto(
@@ -789,6 +834,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LearnHomeworkDto> dco_decode_list_learn_homework_dto(dynamic raw);
+
+  @protected
+  List<LearnIcsEventInputDto> dco_decode_list_learn_ics_event_input_dto(
+    dynamic raw,
+  );
 
   @protected
   List<LearnTermDto> dco_decode_list_learn_term_dto(dynamic raw);
@@ -1399,6 +1449,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CampusBusInfoDto sse_decode_campus_bus_info_dto(SseDeserializer deserializer);
+
+  @protected
+  CampusBusRouteDto sse_decode_campus_bus_route_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusCardAccountDto sse_decode_campus_card_account_dto(
     SseDeserializer deserializer,
   );
@@ -1477,6 +1535,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CampusTodoDto sse_decode_campus_todo_dto(SseDeserializer deserializer);
 
   @protected
+  CareerTalkDto sse_decode_career_talk_dto(SseDeserializer deserializer);
+
+  @protected
   ClassroomBuildingDto sse_decode_classroom_building_dto(
     SseDeserializer deserializer,
   );
@@ -1497,6 +1558,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudServerInfoDto sse_decode_cloud_server_info_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CourseCompletion sse_decode_course_completion(SseDeserializer deserializer);
 
   @protected
@@ -1509,6 +1575,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CourseState sse_decode_course_state(SseDeserializer deserializer);
+
+  @protected
+  DiscoverScopeDto sse_decode_discover_scope_dto(SseDeserializer deserializer);
+
+  @protected
+  DiscoverSearchHitDto sse_decode_discover_search_hit_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DormitoryLocationPreferenceDto sse_decode_dormitory_location_preference_dto(
@@ -1558,6 +1632,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GraduateIncomeResultDto sse_decode_graduate_income_result_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  HallEventDto sse_decode_hall_event_dto(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -1694,6 +1771,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LearnIcsEventInputDto sse_decode_learn_ics_event_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LearnTermCalendarDto sse_decode_learn_term_calendar_dto(
     SseDeserializer deserializer,
   );
@@ -1801,6 +1883,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LibraryTrafficDto sse_decode_library_traffic_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<AssessmentListItemDto>
   sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
     SseDeserializer deserializer,
@@ -1842,6 +1929,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CampusBusRouteDto> sse_decode_list_campus_bus_route_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CampusCardTransactionDto> sse_decode_list_campus_card_transaction_dto(
     SseDeserializer deserializer,
   );
@@ -1867,6 +1959,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CareerTalkDto> sse_decode_list_career_talk_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ClassroomBuildingDto> sse_decode_list_classroom_building_dto(
     SseDeserializer deserializer,
   );
@@ -1887,11 +1984,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DiscoverScopeDto> sse_decode_list_discover_scope_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DiscoverSearchHitDto> sse_decode_list_discover_search_hit_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ElectricityPaymentRecordDto>
   sse_decode_list_electricity_payment_record_dto(SseDeserializer deserializer);
 
   @protected
   List<GraduateIncomeRecordDto> sse_decode_list_graduate_income_record_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<HallEventDto> sse_decode_list_hall_event_dto(
     SseDeserializer deserializer,
   );
 
@@ -1946,6 +2058,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LearnHomeworkDto> sse_decode_list_learn_homework_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LearnIcsEventInputDto> sse_decode_list_learn_ics_event_input_dto(
     SseDeserializer deserializer,
   );
 
@@ -2688,6 +2805,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_campus_bus_info_dto(
+    CampusBusInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_campus_bus_route_dto(
+    CampusBusRouteDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_campus_card_account_dto(
     CampusCardAccountDto self,
     SseSerializer serializer,
@@ -2784,6 +2913,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_campus_todo_dto(CampusTodoDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_career_talk_dto(CareerTalkDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_classroom_building_dto(
     ClassroomBuildingDto self,
     SseSerializer serializer,
@@ -2808,6 +2940,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_cloud_server_info_dto(
+    CloudServerInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_course_completion(
     CourseCompletion self,
     SseSerializer serializer,
@@ -2824,6 +2962,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_course_state(CourseState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_discover_scope_dto(
+    DiscoverScopeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_discover_search_hit_dto(
+    DiscoverSearchHitDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_dormitory_location_preference_dto(
@@ -2881,6 +3031,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     GraduateIncomeResultDto self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_hall_event_dto(HallEventDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -3054,6 +3207,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_learn_ics_event_input_dto(
+    LearnIcsEventInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_learn_term_calendar_dto(
     LearnTermCalendarDto self,
     SseSerializer serializer,
@@ -3189,6 +3348,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_library_traffic_dto(
+    LibraryTrafficDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void
   sse_encode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentListItemDto(
     List<AssessmentListItemDto> self,
@@ -3237,6 +3402,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_campus_bus_route_dto(
+    List<CampusBusRouteDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_campus_card_transaction_dto(
     List<CampusCardTransactionDto> self,
     SseSerializer serializer,
@@ -3267,6 +3438,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_career_talk_dto(
+    List<CareerTalkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_classroom_building_dto(
     List<ClassroomBuildingDto> self,
     SseSerializer serializer,
@@ -3291,6 +3468,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_discover_scope_dto(
+    List<DiscoverScopeDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_discover_search_hit_dto(
+    List<DiscoverSearchHitDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_electricity_payment_record_dto(
     List<ElectricityPaymentRecordDto> self,
     SseSerializer serializer,
@@ -3299,6 +3488,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_graduate_income_record_dto(
     List<GraduateIncomeRecordDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_hall_event_dto(
+    List<HallEventDto> self,
     SseSerializer serializer,
   );
 
@@ -3365,6 +3560,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_learn_homework_dto(
     List<LearnHomeworkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_ics_event_input_dto(
+    List<LearnIcsEventInputDto> self,
     SseSerializer serializer,
   );
 

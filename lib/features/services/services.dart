@@ -1,4 +1,5 @@
 export 'package:thudo/data/service_catalog_repository.dart';
+export 'extra_campus_services_page.dart';
 export 'service_catalog_page.dart';
 export 'service_detail_mapping.dart';
 export 'service_detail_page.dart';
