@@ -77,3 +77,9 @@ class ServiceGlanceData {
 abstract interface class HomepageGlanceRuntimeGateway {
   Future<ServiceGlanceData> loadServiceGlance(String serviceId);
 }
+
+abstract interface class SwrGlanceRuntimeGateway
+    implements HomepageGlanceRuntimeGateway {
+  Future<ServiceGlanceData?> peekServiceGlance(String serviceId);
+  Future<ServiceGlanceData> refreshServiceGlance(String serviceId);
+}

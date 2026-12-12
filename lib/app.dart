@@ -699,6 +699,42 @@ class ThudoApp extends ConsumerWidget {
           }
           throw StateError('当前运行时不支持该服务摘要');
         },
+        onPeekServiceGlance: (serviceId) async {
+          if (serviceId == 'laundry') return null;
+          final current = gateway;
+          if (current is SwrGlanceRuntimeGateway) {
+            return (current as SwrGlanceRuntimeGateway).peekServiceGlance(
+              serviceId,
+            );
+          }
+          return null;
+        },
+        onRefreshServiceGlance: (serviceId) async {
+          if (serviceId == 'laundry') {
+            ref.invalidate(preferredLaundryRoomsProvider);
+            final (:location, :report) = await loadLaundryForHome(ref);
+            return ServiceGlanceData(
+              headline: laundryMachineHeadline(report),
+              detail:
+                  '${location.buildingName} · ${laundryMachineSummary(report)}',
+              source: 'live',
+              status: report.failedCategories.isEmpty ? 'complete' : 'partial',
+              generatedAt: report.fetchedAt?.toIso8601String() ?? '',
+            );
+          }
+          final current = gateway;
+          if (current is SwrGlanceRuntimeGateway) {
+            return (current as SwrGlanceRuntimeGateway).refreshServiceGlance(
+              serviceId,
+            );
+          }
+          if (current is HomepageGlanceRuntimeGateway) {
+            return (current as HomepageGlanceRuntimeGateway).loadServiceGlance(
+              serviceId,
+            );
+          }
+          throw StateError('当前运行时不支持该服务摘要');
+        },
         onOpenLaundry: () {
           _navigatorKey.currentState?.push<void>(
             MaterialPageRoute<void>(builder: (_) => const LaundryPage()),

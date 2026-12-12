@@ -61,6 +61,8 @@ class OverviewPage extends StatefulWidget {
     this.onPrefetch,
     this.onCancelPrefetch,
     this.onLoadServiceGlance,
+    this.onPeekServiceGlance,
+    this.onRefreshServiceGlance,
     this.onOpenLaundry,
   });
 
@@ -104,6 +106,8 @@ class OverviewPage extends StatefulWidget {
   final Future<void> Function()? onPrefetch;
   final VoidCallback? onCancelPrefetch;
   final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
+  final Future<ServiceGlanceData?> Function(String)? onPeekServiceGlance;
+  final Future<ServiceGlanceData> Function(String)? onRefreshServiceGlance;
   final VoidCallback? onOpenLaundry;
 
   @override
@@ -501,6 +505,10 @@ class _OverviewPageState extends State<OverviewPage>
                                         onPullToRefresh: widget.onPullToRefresh,
                                         onLoadServiceGlance:
                                             widget.onLoadServiceGlance,
+                                        onPeekServiceGlance:
+                                            widget.onPeekServiceGlance,
+                                        onRefreshServiceGlance:
+                                            widget.onRefreshServiceGlance,
                                         onOpenLaundry: widget.onOpenLaundry,
                                         preferences: widget.preferences,
                                         residencePreferences:
@@ -677,6 +685,8 @@ class _OverviewPageState extends State<OverviewPage>
         )),
         serviceId: 'laundry',
         load: load,
+        peek: widget.onPeekServiceGlance,
+        refresh: widget.onRefreshServiceGlance,
         enabled: true,
         accent: serviceCategoryAccent(context, service.category),
         autoRefresh: widget.preferences.autoRefresh,
@@ -694,6 +704,8 @@ class _OverviewPageState extends State<OverviewPage>
       key: ValueKey('catalog-preview-${service.id}'),
       serviceId: service.id,
       load: load,
+      peek: widget.onPeekServiceGlance,
+      refresh: widget.onRefreshServiceGlance,
       enabled: !widget.cacheOnly,
       accent: serviceCategoryAccent(context, service.category),
       autoRefresh: widget.preferences.autoRefresh,
@@ -756,6 +768,8 @@ class _OverviewContent extends StatelessWidget {
     this.recoveryNotice,
     this.onLogin,
     this.onLoadServiceGlance,
+    this.onPeekServiceGlance,
+    this.onRefreshServiceGlance,
     this.onOpenLaundry,
     required this.sectionErrors,
     required this.todoCompletion,
@@ -785,6 +799,8 @@ class _OverviewContent extends StatelessWidget {
   final Widget? recoveryNotice;
   final VoidCallback? onLogin;
   final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
+  final Future<ServiceGlanceData?> Function(String)? onPeekServiceGlance;
+  final Future<ServiceGlanceData> Function(String)? onRefreshServiceGlance;
   final VoidCallback? onOpenLaundry;
   final OverviewSectionErrors sectionErrors;
   final List<bool> todoCompletion;
@@ -877,6 +893,8 @@ class _OverviewContent extends StatelessWidget {
             hasServiceCatalogRepository &&
             catalog is ServiceCatalogLoadingState,
         previewLoader: onLoadServiceGlance,
+        peekPreviewLoader: onPeekServiceGlance,
+        refreshPreviewLoader: onRefreshServiceGlance,
         previewsEnabled: !cacheOnly && preferences.preload,
         previewsAutoRefresh: preferences.autoRefresh,
         previewDisabledMessage: cacheOnly ? '登录后更新概况' : '点开查看最新概况',

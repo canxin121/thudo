@@ -347,6 +347,8 @@ class CampusServicesSection extends StatelessWidget {
     this.onCatalogServiceTap,
     this.onViewAll,
     this.previewLoader,
+    this.peekPreviewLoader,
+    this.refreshPreviewLoader,
     this.pinnedServiceIds = const [],
     this.showLaundry = true,
     this.hasLaundryLocation = false,
@@ -366,6 +368,8 @@ class CampusServicesSection extends StatelessWidget {
   final ValueChanged<ServiceItem>? onCatalogServiceTap;
   final VoidCallback? onViewAll;
   final Future<ServiceGlanceData> Function(String)? previewLoader;
+  final Future<ServiceGlanceData?> Function(String)? peekPreviewLoader;
+  final Future<ServiceGlanceData> Function(String)? refreshPreviewLoader;
   final List<String> pinnedServiceIds;
   final bool showLaundry;
   final bool hasLaundryLocation;
@@ -462,6 +466,8 @@ class CampusServicesSection extends StatelessWidget {
                             )),
                             serviceId: 'laundry',
                             load: previewLoader!,
+                            peek: peekPreviewLoader,
+                            refresh: refreshPreviewLoader,
                             enabled: laundryPreviewEnabled,
                             autoRefresh: previewsAutoRefresh,
                             disabledMessage: previewDisabledMessage,
@@ -487,6 +493,8 @@ class CampusServicesSection extends StatelessWidget {
                             key: ValueKey('preview-${service.id}'),
                             serviceId: service.id,
                             load: previewLoader!,
+                            peek: peekPreviewLoader,
+                            refresh: refreshPreviewLoader,
                             enabled: previewsEnabled,
                             accent: serviceCategoryAccent(
                               context,

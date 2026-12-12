@@ -39,6 +39,8 @@ class ThudoAppShell extends StatelessWidget {
     this.onPrefetch,
     this.onCancelPrefetch,
     this.onLoadServiceGlance,
+    this.onPeekServiceGlance,
+    this.onRefreshServiceGlance,
     this.onOpenLaundry,
   });
 
@@ -80,6 +82,8 @@ class ThudoAppShell extends StatelessWidget {
   final Future<void> Function()? onPrefetch;
   final VoidCallback? onCancelPrefetch;
   final Future<ServiceGlanceData> Function(String)? onLoadServiceGlance;
+  final Future<ServiceGlanceData?> Function(String)? onPeekServiceGlance;
+  final Future<ServiceGlanceData> Function(String)? onRefreshServiceGlance;
   final VoidCallback? onOpenLaundry;
 
   @override
@@ -129,6 +133,8 @@ class ThudoAppShell extends StatelessWidget {
       onPrefetch: onPrefetch,
       onCancelPrefetch: onCancelPrefetch,
       onLoadServiceGlance: onLoadServiceGlance,
+      onPeekServiceGlance: onPeekServiceGlance,
+      onRefreshServiceGlance: onRefreshServiceGlance,
       onOpenLaundry: onOpenLaundry,
     );
   }

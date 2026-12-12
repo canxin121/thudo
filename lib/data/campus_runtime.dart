@@ -1688,6 +1688,7 @@ class FrbCampusRuntimeGateway
         ExperienceRuntimeGateway,
         WorkspacePrefetchRuntimeGateway,
         HomepageGlanceRuntimeGateway,
+        SwrGlanceRuntimeGateway,
         SemesterScheduleRuntimeGateway,
         ScheduleEditingRuntimeGateway,
         AcademicStageInferenceRuntimeGateway,
@@ -1893,14 +1894,58 @@ class FrbCampusRuntimeGateway
 
   @override
   Future<ServiceGlanceData> loadServiceGlance(String serviceId) async {
+    final result = await _loadServiceGlanceWithPolicy(
+      serviceId,
+      RuntimeReadPolicy.preferFreshCache,
+    );
+    if (result == null) {
+      throw StateError('此服务没有已验证的首页摘要');
+    }
+    return result;
+  }
+
+  @override
+  Future<ServiceGlanceData?> peekServiceGlance(String serviceId) async {
+    try {
+      return await _loadServiceGlanceWithPolicy(
+        serviceId,
+        RuntimeReadPolicy.cacheOnly,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<ServiceGlanceData> refreshServiceGlance(String serviceId) async {
+    final result = await _loadServiceGlanceWithPolicy(
+      serviceId,
+      RuntimeReadPolicy.refresh,
+    );
+    if (result == null) {
+      throw StateError('此服务没有已验证的首页摘要');
+    }
+    return result;
+  }
+
+  Future<ServiceGlanceData?> _loadServiceGlanceWithPolicy(
+    String serviceId,
+    RuntimeReadPolicy policy,
+  ) async {
+    final priority = policy == RuntimeReadPolicy.refresh
+        ? RuntimeOperationPriority.foreground
+        : RuntimeOperationPriority.prefetch;
     switch (serviceId) {
       case 'usereg':
       case 'tunet':
+        if (policy == RuntimeReadPolicy.cacheOnly) {
+          return null;
+        }
         final value = await _lifecycle.run(
           () => _runtime.loadNetworkGlance(service: serviceId),
           accountBound: serviceId == 'usereg',
-          coalesceKey: 'network-glance:$serviceId',
-          priority: RuntimeOperationPriority.prefetch,
+          coalesceKey: 'network-glance:$serviceId:${policy.name}',
+          priority: priority,
         );
         return ServiceGlanceData(
           headline: value.headline,
@@ -1909,17 +1954,50 @@ class FrbCampusRuntimeGateway
           status: value.status,
           generatedAt: value.generatedAt,
         );
+      case 'thos':
+        if (policy == RuntimeReadPolicy.cacheOnly) {
+          return null;
+        }
+        final pending = await _lifecycle.run(
+          () => _runtime.loadThosPending(
+            forceRefresh: policy == RuntimeReadPolicy.refresh,
+          ),
+          accountBound: true,
+          coalesceKey: 'thos-pending:${policy.name}',
+          priority: priority,
+        );
+        return ServiceGlanceData(
+          headline: pending.items.isEmpty
+              ? '暂无待办'
+              : '${pending.items.length} 项待办',
+          detail: pending.items.isEmpty ? '办事大厅' : pending.items.first.title,
+          source: pending.source,
+          status: pending.status,
+          generatedAt: pending.generatedAt,
+        );
       case 'library':
         final value = validateLibraryAreaTreeResult(
           await _lifecycle.run(
-            () => _runtime.loadLibraryAreaTreeResult(),
+            () => _runtime.loadLibraryAreaTreeResultWithPolicy(policy: policy),
             accountBound: true,
-            coalesceKey: 'library-areas',
-            priority: RuntimeOperationPriority.prefetch,
+            coalesceKey: 'library-areas:${policy.name}',
+            priority: priority,
           ),
         );
+        int? totalIn;
+        try {
+          final traffic = await extra_services_api
+              .fetchLibraryTrafficWithPolicy(
+                policy: extra_services_api.ExtraReadPolicy.cacheOnly,
+              );
+          totalIn = traffic?.data.inLibraryCount;
+        } catch (_) {
+          // Non-fatal 0ms cache peek for real-time library traffic.
+        }
         return ServiceGlanceData(
-          headline: '${value.areas.length} 个场馆',
+          headline: totalIn != null
+              ? '在馆 $totalIn 人 · ${value.areas.length} 个场馆'
+              : '${value.areas.length} 个场馆',
           detail: value.areas.isEmpty
               ? '暂无开放场馆'
               : value.areas.take(2).map((area) => area.name).join(' · '),
@@ -1930,17 +2008,19 @@ class FrbCampusRuntimeGateway
       case 'classroom':
         final value = validateClassroomBuildingsResult(
           await _lifecycle.run(
-            () => _runtime.loadClassroomBuildingsResult(),
+            () => _runtime.loadClassroomBuildingsResultWithPolicy(
+              policy: policy,
+            ),
             accountBound: true,
-            coalesceKey: 'classroom-buildings',
-            priority: RuntimeOperationPriority.prefetch,
+            coalesceKey: 'classroom-buildings:${policy.name}',
+            priority: priority,
           ),
         );
         return ServiceGlanceData(
           headline: '${value.buildings.length} 栋教学楼',
           detail: value.buildings.isEmpty
               ? '暂无可查询楼栋'
-              : value.buildings.take(2).map((item) => item.name).join(' · '),
+              : value.buildings.take(3).map((item) => item.name).join(' · '),
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
@@ -1948,10 +2028,14 @@ class FrbCampusRuntimeGateway
       case 'info':
         final value = validateInfoNewsPage(
           await _lifecycle.run(
-            () => _runtime.loadInfoNews(page: 1, pageSize: 20),
+            () => _runtime.loadInfoNewsWithPolicyApi(
+              page: 1,
+              pageSize: 20,
+              policy: policy,
+            ),
             accountBound: true,
-            coalesceKey: 'info-news:1:20',
-            priority: RuntimeOperationPriority.prefetch,
+            coalesceKey: 'info-news:1:20:${policy.name}',
+            priority: priority,
           ),
         );
         if (value.source == null ||
@@ -1969,10 +2053,10 @@ class FrbCampusRuntimeGateway
       case 'registrar':
         final value = registrar.validateRegistrarGradeReport(
           await _lifecycle.run(
-            () => _runtime.loadGrades(),
+            () => _runtime.loadGradesWithPolicy(policy: policy),
             accountBound: true,
-            coalesceKey: 'registrar-grades',
-            priority: RuntimeOperationPriority.prefetch,
+            coalesceKey: 'registrar-grades:${policy.name}',
+            priority: priority,
           ),
         );
         if (value.source == null ||
@@ -1989,16 +2073,32 @@ class FrbCampusRuntimeGateway
                       .map((course) => course.gradePoint!)
                       .reduce((left, right) => left + right) /
                   graded.length;
+        var examSuffix = '';
+        try {
+          final examReport = await _lifecycle.run(
+            () => _runtime.loadExamsWithPolicy(
+              startDate: '',
+              endDate: '',
+              policy: RuntimeReadPolicy.cacheOnly,
+            ),
+            accountBound: true,
+            coalesceKey: 'registrar-exams:::cacheOnly',
+            priority: RuntimeOperationPriority.prefetch,
+          );
+          if (examReport.exams.isNotEmpty) {
+            examSuffix = ' · ${examReport.exams.length} 场考试';
+          }
+        } catch (_) {
+          // Non-fatal 0ms cache peek for upcoming exams.
+        }
         final stage = value.stage == 'graduate' ? '研究生' : '本科';
         return ServiceGlanceData(
           headline: value.courses.isEmpty
               ? '暂无成绩记录'
+              : averageGradePoint != null
+              ? 'GPA ${averageGradePoint.toStringAsFixed(2)} · ${value.courses.length} 门'
               : '${value.courses.length} 门课程成绩',
-          detail: value.courses.isEmpty
-              ? '$stage成绩'
-              : averageGradePoint == null
-              ? '$stage · 暂无可计算绩点'
-              : '$stage · 平均绩点 ${averageGradePoint.toStringAsFixed(2)}',
+          detail: '$stage成绩$examSuffix',
           source: value.source!,
           status: value.status!,
           generatedAt: value.generatedAt!,
@@ -2006,15 +2106,19 @@ class FrbCampusRuntimeGateway
       case 'campus_card':
         final value = validateCampusCardAccountResult(
           await _lifecycle.run(
-            () => _runtime.loadCampusCardAccountResult(),
+            () => _runtime.loadCampusCardAccountResultWithPolicy(
+              policy: policy,
+            ),
             accountBound: true,
-            coalesceKey: 'card-account',
-            priority: RuntimeOperationPriority.prefetch,
+            coalesceKey: 'card-account:${policy.name}',
+            priority: priority,
           ),
         );
         return ServiceGlanceData(
           headline: formatCents(value.account.balanceCents),
-          detail: '校园卡余额',
+          detail: value.account.balanceCents < 2000
+              ? '余额偏低 · 校园卡'
+              : '校园卡余额',
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
@@ -2022,15 +2126,19 @@ class FrbCampusRuntimeGateway
       case 'electricity':
         final value = validateElectricityRemainderResult(
           await _lifecycle.run(
-            () => _runtime.loadElectricityRemainderResult(),
+            () => _runtime.loadElectricityRemainderResultWithPolicy(
+              policy: policy,
+            ),
             accountBound: true,
-            coalesceKey: 'electricity-remainder',
-            priority: RuntimeOperationPriority.prefetch,
+            coalesceKey: 'electricity-remainder:${policy.name}',
+            priority: priority,
           ),
         );
         return ServiceGlanceData(
           headline: formatYuanAmount(value.remainder),
-          detail: '宿舍电费余额 · ${value.updateTime}',
+          detail: value.remainder < 20
+              ? '电费偏低 · ${value.updateTime}'
+              : '宿舍电费 · ${value.updateTime}',
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
@@ -2038,14 +2146,14 @@ class FrbCampusRuntimeGateway
       case 'learn':
         final value = validateLearnCourseList(
           await _lifecycle.run(
-            () => _runtime.loadLearnCourses(),
+            () => _runtime.loadLearnCoursesWithPolicy(policy: policy),
             accountBound: true,
-            coalesceKey: 'learn-course-list',
-            priority: RuntimeOperationPriority.prefetch,
+            coalesceKey: 'learn-course-list:${policy.name}',
+            priority: priority,
           ),
         );
         return ServiceGlanceData(
-          headline: '${value.courses.length} 门课程',
+          headline: '${value.courses.length} 门在修课程',
           detail: value.courses.isEmpty
               ? '本学期暂无课程'
               : value.courses.take(2).map((course) => course.title).join(' · '),

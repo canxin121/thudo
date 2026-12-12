@@ -22,6 +22,7 @@ bool serviceSupportsGlance(ServiceItem service) =>
         'info': 'read_announcements',
         'usereg': 'read_network_balance',
         'tunet': 'read_network_status',
+        'thos': 'read_pending',
       }[service.id],
     );
 
@@ -30,6 +31,8 @@ class ServiceGlancePreview extends StatefulWidget {
     super.key,
     required this.serviceId,
     required this.load,
+    this.peek,
+    this.refresh,
     required this.enabled,
     this.accent,
     this.autoRefresh = true,
@@ -39,6 +42,8 @@ class ServiceGlancePreview extends StatefulWidget {
   });
   final String serviceId;
   final Future<ServiceGlanceData> Function(String) load;
+  final Future<ServiceGlanceData?> Function(String serviceId)? peek;
+  final Future<ServiceGlanceData> Function(String serviceId)? refresh;
   final bool enabled;
   final Color? accent;
   final bool autoRefresh;
@@ -56,6 +61,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   bool _failed = false;
   String? _errorMessage;
   bool _needsLoad = true;
+  bool _pendingForceRefresh = false;
+  bool _peekAttempted = false;
+  bool _liveRefreshAttempted = false;
   bool _scheduled = false;
   bool _foreground = true;
   bool _tickerEnabled = false;
@@ -83,6 +91,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       AppLifecycleState.hidden,
       AppLifecycleState.detached,
     }.contains(WidgetsBinding.instance.lifecycleState);
+    _triggerPeek();
   }
 
   @override
@@ -103,15 +112,27 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _value = null;
       _loading = false;
       _failed = false;
+      _errorMessage = null;
       _needsLoad = true;
+      _pendingForceRefresh = false;
+      _peekAttempted = false;
+      _liveRefreshAttempted = false;
       _nextRefresh = null;
+      _triggerPeek();
     } else if (oldWidget.refreshKey != widget.refreshKey &&
         (_failed || _value != null)) {
       // A new completed overview refresh asks for one independent, cache-aware
-      // summary read. It also gives an initial failure another chance without
-      // retrying on ordinary rebuilds or lifecycle notifications.
+      // summary read while keeping the currently displayed value on screen.
+      // It also gives an initial failure another chance without retrying on
+      // ordinary rebuilds or lifecycle notifications.
       _needsLoad = true;
+      _pendingForceRefresh = false;
       _failed = false;
+    } else if (oldWidget.peek == null &&
+        widget.peek != null &&
+        _value == null) {
+      _peekAttempted = false;
+      _triggerPeek();
     }
     _visibilityChanged();
   }
@@ -132,20 +153,60 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _visibilityChanged();
   }
 
+  void _triggerPeek() {
+    final peek = widget.peek;
+    if (_peekAttempted || peek == null || _value != null) return;
+    _peekAttempted = true;
+    final generation = _generation;
+    unawaited(_runPeek(peek, generation));
+  }
+
+  Future<void> _runPeek(
+    Future<ServiceGlanceData?> Function(String) peek,
+    int generation,
+  ) async {
+    try {
+      final cached = await peek(widget.serviceId);
+      if (!mounted || generation != _generation || cached == null) return;
+      if (_value == null) {
+        setState(() {
+          _value = cached;
+        });
+        if (_visible && !_loading && !_failed && !_liveRefreshAttempted) {
+          _needsLoad = true;
+          _pendingForceRefresh = true;
+          _prepare();
+        }
+      }
+    } on Object {
+      // Cache peek is strictly best-effort and never marks the card as failed.
+    }
+  }
+
   void _visibilityChanged() {
     final visible = _visible;
-    if (visible && !_wasVisible) _visibilityEpoch++;
+    if (visible && !_wasVisible) {
+      _visibilityEpoch++;
+      _triggerPeek();
+    }
     _wasVisible = visible;
     if (!visible) {
       _timer?.cancel();
       _readScope?.dispose(); // Only queued reads with no other consumer.
       return;
     }
-    if (widget.autoRefresh &&
+    if (_value?.source == 'cache' &&
+        !_liveRefreshAttempted &&
+        !_failed &&
+        !_loading) {
+      _needsLoad = true;
+      _pendingForceRefresh = true;
+    } else if (widget.autoRefresh &&
         !_failed &&
         _nextRefresh != null &&
         !DateTime.now().isBefore(_nextRefresh!)) {
       _needsLoad = true;
+      _pendingForceRefresh = false;
     }
     _prepare();
   }
@@ -161,7 +222,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _scheduled = false;
       // Visibility must be checked at actual dispatch, not only at scheduling.
       if (!_visible || _loading || !_needsLoad || _failed) return;
-      unawaited(_load());
+      final forceRefresh = _pendingForceRefresh;
+      _pendingForceRefresh = false;
+      unawaited(_load(forceRefresh: forceRefresh));
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -178,11 +241,15 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     final delay = _nextRefresh!.difference(DateTime.now());
     _timer = Timer(delay.isNegative ? Duration.zero : delay, () {
       _needsLoad = true;
+      _pendingForceRefresh = false;
       _prepare();
     });
   }
 
-  Future<void> _load({bool interactive = false}) async {
+  Future<void> _load({
+    bool interactive = false,
+    bool forceRefresh = false,
+  }) async {
     if (!_visible || _loading) return;
     final generation = _generation;
     final visibilityEpoch = _visibilityEpoch;
@@ -191,25 +258,38 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     );
     _readScope = scope;
     _timer?.cancel();
+    if (forceRefresh) {
+      _liveRefreshAttempted = true;
+    }
     var cancelled = false;
     setState(() {
       _loading = true;
       _failed = false;
       _needsLoad = false;
     });
+    final loader = forceRefresh ? (widget.refresh ?? widget.load) : widget.load;
     try {
-      final result = await scope.run(() => widget.load(widget.serviceId));
+      final result = await scope.run(() => loader(widget.serviceId));
       if (mounted && generation == _generation) {
         setState(() {
           _value = result;
           _nextRefresh = DateTime.now().add(widget.refreshInterval);
         });
+        if (!forceRefresh &&
+            result.source == 'cache' &&
+            widget.refresh != null &&
+            !_liveRefreshAttempted) {
+          _liveRefreshAttempted = true;
+          _needsLoad = true;
+          _pendingForceRefresh = true;
+        }
       }
     } on RuntimeOperationCancelled catch (error) {
       cancelled = error.mayResumeWhenVisible;
       if (mounted && generation == _generation) {
         setState(() {
           _needsLoad = cancelled;
+          _pendingForceRefresh = cancelled && forceRefresh;
           _failed = !cancelled;
         });
       }
@@ -241,6 +321,24 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _readScope?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  String _inlineStatusText(ServiceGlanceData value, DateTime? date) {
+    if (_loading) return '同步中…';
+    if (_failed) return '更新失败';
+    final shortSource = switch (value.source) {
+      'live' => '在线',
+      'cache' => '缓存',
+      _ => '',
+    };
+    final clock = date == null
+        ? ''
+        : DateFormat('HH:mm').format(campusWallTime(date));
+    if (shortSource.isNotEmpty && clock.isNotEmpty) {
+      return '$shortSource · $clock';
+    }
+    if (shortSource.isNotEmpty) return shortSource;
+    return clock;
   }
 
   @override
@@ -278,6 +376,27 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         ),
       );
     }
+    final isLowBalance =
+        value != null &&
+        (value.headline.contains('余额偏低') ||
+            value.headline.contains('电费偏低') ||
+            value.detail.contains('余额偏低') ||
+            value.detail.contains('电费偏低'));
+    final inlineStatus = value == null ? '' : _inlineStatusText(value, date);
+    final inlineStatusColor = _failed
+        ? scheme.error.withValues(alpha: 0.85)
+        : _loading
+        ? accent
+        : value?.source == 'live'
+        ? scheme.onSurfaceVariant
+        : scheme.onSurfaceVariant.withValues(alpha: 0.78);
+    final inlineDotColor = _failed
+        ? scheme.error
+        : _loading
+        ? accent
+        : value?.source == 'live'
+        ? accent
+        : scheme.onSurfaceVariant.withValues(alpha: 0.45);
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
@@ -285,15 +404,18 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         children: [
           if (value != null) ...[
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Text(
                     value.headline,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      height: 1.2,
+                      height: 1.25,
+                      color: isLowBalance ? scheme.error : null,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -310,19 +432,23 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                             ? Icons.history
                             : Icons.info_outline,
                         size: 14,
-                        color: _failed ? scheme.error : accent,
+                        color: _failed
+                            ? scheme.error
+                            : isLowBalance
+                            ? scheme.error
+                            : accent,
                       ),
                     ),
                   ),
                 // A per-card refresh for a summary that is already on screen.
-                // It reuses this preview's own read, which stays inside the
-                // runtime's bounded dispatch.
+                // It bypasses cache via [widget.refresh] when available while
+                // staying inside the runtime's bounded dispatch.
                 if (widget.enabled)
                   IconButton(
                     tooltip: '刷新概况',
                     onPressed: !_visible || _loading
                         ? null
-                        : () => _load(interactive: true),
+                        : () => _load(interactive: true, forceRefresh: true),
                     icon: _loading
                         ? const SizedBox.square(
                             dimension: 13,
@@ -344,9 +470,40 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                 value.detail,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: isLowBalance
+                      ? scheme.error.withValues(alpha: 0.85)
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (inlineStatus.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: inlineDotColor,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      inlineStatus,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        height: 1.2,
+                        color: inlineStatusColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
@@ -381,7 +538,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                     tooltip: '重试',
                     onPressed: !_visible || _loading
                         ? null
-                        : () => _load(interactive: true),
+                        : () => _load(interactive: true, forceRefresh: true),
                     icon: const Icon(Icons.refresh, size: 18),
                     visualDensity: VisualDensity.compact,
                   ),
