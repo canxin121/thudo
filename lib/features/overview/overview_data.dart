@@ -77,6 +77,67 @@ class TodoItem {
   final bool isCompleted;
 }
 
+/// Whether an incomplete [TodoItem] has a confirmed UTC deadline strictly before
+/// [now].  Completed items and items without a confirmed deadline are never
+/// considered overdue.
+bool isTodoOverdue(TodoItem item, {DateTime? now}) {
+  if (item.isCompleted || item.dueAtUtc == null) {
+    return false;
+  }
+  final referenceUtc = (now ?? DateTime.now()).toUtc();
+  return item.dueAtUtc!.isBefore(referenceUtc);
+}
+
+/// Partitions incomplete [todos] into `upcoming` (unexpired or undated) and
+/// `overdue` buckets.
+///
+/// - `upcoming`: incomplete items whose deadline is null or at/after [now],
+///   sorted with dated items first (`dueAtUtc` ascending, soonest deadline
+///   first), followed by undated items preserving relative order.
+/// - `overdue`: incomplete items whose deadline is strictly before [now],
+///   sorted by `dueAtUtc` descending (most recently expired first).
+({List<TodoItem> upcoming, List<TodoItem> overdue}) partitionTodos(
+  List<TodoItem> todos, {
+  DateTime? now,
+}) {
+  final referenceUtc = (now ?? DateTime.now()).toUtc();
+  final datedUpcoming = <({int index, TodoItem item})>[];
+  final undatedUpcoming = <TodoItem>[];
+  final overdueIndexed = <({int index, TodoItem item})>[];
+
+  for (var i = 0; i < todos.length; i++) {
+    final item = todos[i];
+    if (item.isCompleted) {
+      continue;
+    }
+    final due = item.dueAtUtc;
+    if (due == null) {
+      undatedUpcoming.add(item);
+    } else if (due.isBefore(referenceUtc)) {
+      overdueIndexed.add((index: i, item: item));
+    } else {
+      datedUpcoming.add((index: i, item: item));
+    }
+  }
+
+  datedUpcoming.sort((a, b) {
+    final cmp = a.item.dueAtUtc!.compareTo(b.item.dueAtUtc!);
+    return cmp != 0 ? cmp : a.index.compareTo(b.index);
+  });
+  overdueIndexed.sort((a, b) {
+    final cmp = b.item.dueAtUtc!.compareTo(a.item.dueAtUtc!);
+    return cmp != 0 ? cmp : a.index.compareTo(b.index);
+  });
+
+  return (
+    upcoming: [
+      for (final entry in datedUpcoming) entry.item,
+      ...undatedUpcoming,
+    ],
+    overdue: [for (final entry in overdueIndexed) entry.item],
+  );
+}
+
 class OverviewData {
   const OverviewData({
     this.isLoading = false,

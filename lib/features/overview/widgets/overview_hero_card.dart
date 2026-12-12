@@ -15,6 +15,7 @@ class OverviewHeroCard extends StatelessWidget {
     required this.todoCompletion,
     this.onOpenSchedule,
     this.onOpenTodos,
+    this.now,
   });
 
   static const double wideBreakpoint = 600;
@@ -22,11 +23,13 @@ class OverviewHeroCard extends StatelessWidget {
   static const Key scheduleSlotKey = Key('overview_hero_schedule_slot');
   static const Key todoSlotKey = Key('overview_hero_todo_slot');
   static const Key loadingPlaceholderKey = Key('overview_hero_loading');
+  static const Key overdueBadgeKey = Key('overview_hero_overdue_badge');
 
   final OverviewData data;
   final List<bool> todoCompletion;
   final VoidCallback? onOpenSchedule;
   final VoidCallback? onOpenTodos;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +108,7 @@ class OverviewHeroCard extends StatelessWidget {
   }
 
   Widget _buildScheduleSlot(BuildContext context) {
-    final upcoming = upcomingCourses(data.courses);
+    final upcoming = upcomingCourses(data.courses, now: now);
     final Course? nextCourse = upcoming.isNotEmpty ? upcoming.first : null;
 
     final String statusLabel;
@@ -143,30 +146,52 @@ class OverviewHeroCard extends StatelessWidget {
   }
 
   Widget _buildTodoSlot(BuildContext context) {
-    TodoItem? focusTodo;
-    var remainingCount = 0;
+    final effectiveTodos = <TodoItem>[
+      for (var i = 0; i < data.todos.length; i++)
+        if (!_isTodoCompleted(i))
+          data.todos[i].isCompleted
+              ? TodoItem(
+                  title: data.todos[i].title,
+                  dueLabel: data.todos[i].dueLabel,
+                  dueAtUtc: data.todos[i].dueAtUtc,
+                  description: data.todos[i].description,
+                  isCompleted: false,
+                )
+              : data.todos[i],
+    ];
+    final (:upcoming, :overdue) = partitionTodos(effectiveTodos, now: now);
+    final TodoItem? focusTodo = upcoming.isNotEmpty ? upcoming.first : null;
+    final overdueCount = overdue.length;
 
-    for (var i = 0; i < data.todos.length; i++) {
-      final completed = _isTodoCompleted(i);
-      if (!completed) {
-        remainingCount++;
-        focusTodo ??= data.todos[i];
-      }
+    final String? badgeLabel;
+    final bool badgeActive;
+    final String title;
+    final String subtitle;
+
+    if (focusTodo != null) {
+      badgeLabel = '剩余 ${upcoming.length} 项';
+      badgeActive = true;
+      title = focusTodo.title;
+      subtitle = _formatTodoMeta(focusTodo);
+    } else if (overdueCount > 0) {
+      badgeLabel = null;
+      badgeActive = false;
+      title = '暂无未过期待办';
+      subtitle = '点击查看全部待办事项';
+    } else {
+      badgeLabel = '0 项待办';
+      badgeActive = false;
+      title = '待办已全部完成';
+      subtitle = data.todos.isEmpty ? '当前没有待办事项' : '做得不错，点击查看全部待办';
     }
-
-    final hasRemaining = focusTodo != null;
-    final badgeLabel = hasRemaining ? '剩余 $remainingCount 项' : '0 项待办';
-    final title = hasRemaining ? focusTodo.title : '待办已全部完成';
-    final subtitle = hasRemaining
-        ? _formatTodoMeta(focusTodo)
-        : (data.todos.isEmpty ? '当前没有待办事项' : '做得不错，点击查看全部待办');
 
     return _HeroFocusSlot(
       key: todoSlotKey,
       icon: Icons.task_alt_rounded,
       sectionLabel: '近期焦点待办',
       badgeLabel: badgeLabel,
-      badgeActive: hasRemaining,
+      badgeActive: badgeActive,
+      overdueCount: overdueCount,
       useTabularFigures: true,
       title: title,
       subtitle: subtitle,
@@ -218,14 +243,16 @@ class _HeroFocusSlot extends StatelessWidget {
     required this.badgeActive,
     required this.title,
     required this.subtitle,
+    this.overdueCount = 0,
     this.useTabularFigures = false,
     this.onTap,
   });
 
   final IconData icon;
   final String sectionLabel;
-  final String badgeLabel;
+  final String? badgeLabel;
   final bool badgeActive;
+  final int overdueCount;
   final String title;
   final String subtitle;
   final bool useTabularFigures;
@@ -236,6 +263,7 @@ class _HeroFocusSlot extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final danger = ThudoColors.of(context).danger;
 
     final tileSurface = isDark
         ? scheme.surface.withValues(alpha: 0.52)
@@ -249,6 +277,48 @@ class _HeroFocusSlot extends StatelessWidget {
     final badgeForeground = badgeActive
         ? scheme.onPrimaryContainer
         : scheme.onSurfaceVariant;
+
+    final primaryBadge = badgeLabel == null
+        ? null
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: badgeBackground,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              badgeLabel!,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: badgeForeground,
+                fontWeight: FontWeight.w600,
+                fontFeatures: useTabularFigures
+                    ? const [FontFeature.tabularFigures()]
+                    : null,
+              ),
+            ),
+          );
+
+    final overdueBadge = overdueCount > 0
+        ? Container(
+            key: OverviewHeroCard.overdueBadgeKey,
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: danger.withValues(alpha: isDark ? 0.22 : 0.12),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: danger.withValues(alpha: isDark ? 0.45 : 0.28),
+              ),
+            ),
+            child: Text(
+              '已过期 $overdueCount',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: danger,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          )
+        : null;
 
     return Material(
       color: tileSurface,
@@ -265,53 +335,53 @@ class _HeroFocusSlot extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withValues(
-                        alpha: isDark ? 0.22 : 0.11,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(
+                              alpha: isDark ? 0.22 : 0.11,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(icon, size: 15, color: scheme.primary),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            sectionLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Icon(icon, size: 15, color: scheme.primary),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      sectionLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ?primaryBadge,
+                        ?overdueBadge,
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: badgeBackground,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      badgeLabel,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: badgeForeground,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: useTabularFigures
-                            ? const [FontFeature.tabularFigures()]
-                            : null,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
               Text(

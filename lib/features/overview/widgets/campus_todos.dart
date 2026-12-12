@@ -22,14 +22,15 @@ import 'overview_states.dart';
 /// tasks. Each source keeps its own loading, error and provenance state, so an
 /// unavailable source is never rendered as a verified empty list.
 class CampusTodosSection extends StatelessWidget {
-  const CampusTodosSection({super.key, this.onViewAll, this.onLogin});
+  const CampusTodosSection({super.key, this.onViewAll, this.onLogin, this.now});
 
   final VoidCallback? onViewAll;
   final VoidCallback? onLogin;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) =>
-      CampusTodoCard(onViewAll: onViewAll, onLogin: onLogin);
+      CampusTodoCard(onViewAll: onViewAll, onLogin: onLogin, now: now);
 }
 
 class CampusTodoCard extends ConsumerWidget {
@@ -40,10 +41,15 @@ class CampusTodoCard extends ConsumerWidget {
     this.onViewAll,
     this.onHallTap,
     this.onLogin,
+    this.now,
   });
 
   static const _homeworkPreviewLimit = 5;
   static const _hallPreviewLimit = 5;
+
+  static const Key overdueCountBadgeKey = Key('campus_todos_overdue_badge');
+  static const Key overdueSectionToggleKey = Key('campus_todos_overdue_toggle');
+  static const Key overdueSectionCountKey = Key('campus_todos_overdue_count');
 
   final bool preview;
 
@@ -53,6 +59,7 @@ class CampusTodoCard extends ConsumerWidget {
   final VoidCallback? onViewAll;
   final VoidCallback? onHallTap;
   final VoidCallback? onLogin;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,6 +70,9 @@ class CampusTodoCard extends ConsumerWidget {
 
     final homework = data?.todos ?? const <TodoItem>[];
     final hall = thosData?.items ?? const <ThosTask>[];
+    final (:upcoming, :overdue) = partitionTodos(homework, now: now);
+    final upcomingHomework = upcoming;
+    final overdueHomework = overdue;
 
     final homeworkLoading = overview.isLoading && data == null;
     final hallLoading = thos.isLoading && thosData == null;
@@ -93,7 +103,8 @@ class CampusTodoCard extends ConsumerWidget {
         homeworkError == null &&
         data != null &&
         data.source != OverviewSource.unknown &&
-        homework.isEmpty &&
+        upcomingHomework.isEmpty &&
+        overdueHomework.isEmpty &&
         !hallLoading &&
         hallError == null &&
         thosData != null &&
@@ -102,8 +113,13 @@ class CampusTodoCard extends ConsumerWidget {
 
     final homeworkRows = homeworkError == null
         ? (preview
-              ? homework.take(_homeworkPreviewLimit).toList(growable: false)
-              : homework)
+              ? upcomingHomework
+                    .take(_homeworkPreviewLimit)
+                    .toList(growable: false)
+              : upcomingHomework)
+        : const <TodoItem>[];
+    final visibleOverdueHomework = homeworkError == null
+        ? overdueHomework
         : const <TodoItem>[];
     final hallRows = hallError == null
         ? (preview
@@ -112,6 +128,17 @@ class CampusTodoCard extends ConsumerWidget {
         : const <ThosTask>[];
     final hallTap = onHallTap ?? onViewAll;
     final refreshing = (data?.isRefreshing ?? false) || thos.isLoading;
+
+    final allHomeworkOverdueOnly =
+        preview &&
+        !homeworkLoading &&
+        homeworkError == null &&
+        data != null &&
+        upcomingHomework.isEmpty &&
+        visibleOverdueHomework.isNotEmpty &&
+        !hallLoading &&
+        hallError == null &&
+        hall.isEmpty;
 
     /// Both halves of this card are re-read through the controllers that
     /// already own them.  The service-hall half is only re-read when the card
@@ -125,13 +152,39 @@ class CampusTodoCard extends ConsumerWidget {
     }
 
     final countParts = <String>[
-      if (!verifiedEmpty && data != null && homeworkError == null)
-        '作业 ${homework.length} 项',
-      if (!verifiedEmpty && thosData != null && hallError == null)
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
+          data != null &&
+          homeworkError == null)
+        '作业 ${upcomingHomework.length} 项',
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
+          thosData != null &&
+          hallError == null)
         thosData.complete
             ? '服务大厅 ${hall.length} 项待处理'
             : '服务大厅已读取 ${hall.length} 项',
     ];
+    final showSummaryOverdueChip =
+        !verifiedEmpty &&
+        !allHomeworkOverdueOnly &&
+        data != null &&
+        homeworkError == null &&
+        visibleOverdueHomework.isNotEmpty;
+
+    Widget buildHallTooltip(ThosPending pending) => Tooltip(
+      message:
+          '服务大厅 · '
+          '${pending.source == 'cache' ? '上次读取' : '更新于'} '
+          '${DateFormat('M月d日 HH:mm').format(campusWallTime(DateTime.parse(pending.generatedAt)))}'
+          '${pending.error == null ? '' : '\n${pending.error}'}',
+      triggerMode: TooltipTriggerMode.tap,
+      child: Icon(
+        pending.error == null ? Icons.info_outline : Icons.error_outline,
+        size: 16,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
 
     return ThudoSurface(
       padding: const EdgeInsets.all(12),
@@ -161,16 +214,75 @@ class CampusTodoCard extends ConsumerWidget {
               message: '暂无待办',
             )
           else ...[
-            if (countParts.isNotEmpty)
+            if (allHomeworkOverdueOnly)
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 260;
+                  final theme = Theme.of(context);
+                  final colors = ThudoColors.of(context);
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Icon(Icons.task_alt, size: 18, color: colors.muted),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '暂无未过期作业',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                              _OverdueCountBadge(
+                                key: overdueCountBadgeKey,
+                                count: visibleOverdueHomework.length,
+                                onTap: onViewAll,
+                              ),
+                            ],
+                          ),
+                        ),
+                        OverviewFreshnessBadge(
+                          scope: '作业',
+                          source: data.source,
+                          freshness: data.freshness,
+                          generatedAt: data.generatedAt,
+                          showTag: !compact,
+                        ),
+                        if (thosData != null) buildHallTooltip(thosData),
+                      ],
+                    ),
+                  );
+                },
+              )
+            else if (countParts.isNotEmpty || showSummaryOverdueChip)
               LayoutBuilder(
                 builder: (context, constraints) {
                   final compact = constraints.maxWidth < 260;
                   return Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          countParts.join(' · '),
-                          style: Theme.of(context).textTheme.bodyMedium,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (countParts.isNotEmpty)
+                              Text(
+                                countParts.join(' · '),
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            if (showSummaryOverdueChip)
+                              _OverdueCountBadge(
+                                key: overdueCountBadgeKey,
+                                count: visibleOverdueHomework.length,
+                                onTap: preview ? onViewAll : null,
+                              ),
+                          ],
                         ),
                       ),
                       if (data != null && homeworkError == null)
@@ -181,29 +293,26 @@ class CampusTodoCard extends ConsumerWidget {
                           generatedAt: data.generatedAt,
                           showTag: !compact,
                         ),
-                      if (thosData != null)
-                        Tooltip(
-                          message:
-                              '服务大厅 · '
-                              '${thosData.source == 'cache' ? '上次读取' : '更新于'} '
-                              '${DateFormat('M月d日 HH:mm').format(campusWallTime(DateTime.parse(thosData.generatedAt)))}'
-                              '${thosData.error == null ? '' : '\n${thosData.error}'}',
-                          triggerMode: TooltipTriggerMode.tap,
-                          child: Icon(
-                            thosData.error == null
-                                ? Icons.info_outline
-                                : Icons.error_outline,
-                            size: 16,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+                      if (thosData != null) buildHallTooltip(thosData),
                     ],
                   );
                 },
               ),
             for (final item in homeworkRows) _HomeworkTodoRow(item: item),
+            if (!preview &&
+                homeworkError == null &&
+                data != null &&
+                upcomingHomework.isEmpty &&
+                visibleOverdueHomework.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  '暂无未过期作业',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: ThudoColors.of(context).muted,
+                  ),
+                ),
+              ),
             if (homeworkError != null)
               _TodoSourceMessage(
                 message: homeworkError,
@@ -224,13 +333,19 @@ class CampusTodoCard extends ConsumerWidget {
                 !thosData.complete &&
                 thosData.error != null)
               _TodoSourceMessage(message: thosData.error!, warning: true),
+            if (!preview && visibleOverdueHomework.isNotEmpty)
+              _OverdueHomeworkSection(items: visibleOverdueHomework),
             if (data != null) ...[
               const SizedBox(height: 8),
               Text(
                 [
-                  if (preview && homework.length > _homeworkPreviewLimit)
-                    '作业显示前 $_homeworkPreviewLimit 项，共 ${homework.length} 项',
-                  if (preview && hall.length > _hallPreviewLimit)
+                  if (preview &&
+                      homeworkError == null &&
+                      upcomingHomework.length > _homeworkPreviewLimit)
+                    '作业显示前 $_homeworkPreviewLimit 项，共 ${upcomingHomework.length} 项',
+                  if (preview &&
+                      hallError == null &&
+                      hall.length > _hallPreviewLimit)
                     '服务大厅显示前 $_hallPreviewLimit 项，共 ${hall.length} 项',
                   overviewProvenance(data),
                   if (data.isRefreshing) '正在更新',
@@ -249,24 +364,180 @@ class CampusTodoCard extends ConsumerWidget {
   }
 }
 
-class _HomeworkTodoRow extends StatelessWidget {
-  const _HomeworkTodoRow({required this.item});
+class _OverdueCountBadge extends StatelessWidget {
+  const _OverdueCountBadge({
+    super.key,
+    required this.count,
+    this.labelPrefix = '已过期 ',
+    this.onTap,
+  });
 
-  final TodoItem item;
+  final int count;
+  final String labelPrefix;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final danger = ThudoColors.of(context).danger;
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: danger.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: danger.withValues(alpha: isDark ? 0.45 : 0.28),
+        ),
+      ),
+      child: Text(
+        '$labelPrefix$count',
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: danger,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+    if (onTap == null) {
+      return badge;
+    }
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: badge,
+      ),
+    );
+  }
+}
+
+class _OverdueHomeworkSection extends StatefulWidget {
+  const _OverdueHomeworkSection({required this.items});
+
+  final List<TodoItem> items;
+
+  @override
+  State<_OverdueHomeworkSection> createState() =>
+      _OverdueHomeworkSectionState();
+}
+
+class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    final danger = colors.danger;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: danger.withValues(alpha: isDark ? 0.08 : 0.04),
+          borderRadius: BorderRadius.circular(ThudoMetrics.smallRadius),
+          border: Border.all(
+            color: danger.withValues(alpha: isDark ? 0.28 : 0.20),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: CampusTodoCard.overdueSectionToggleKey,
+                onTap: () => setState(() => _expanded = !_expanded),
+                borderRadius: BorderRadius.circular(ThudoMetrics.smallRadius),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.history_toggle_off_rounded,
+                        size: 18,
+                        color: danger,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '已过期作业',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      _OverdueCountBadge(
+                        key: CampusTodoCard.overdueSectionCountKey,
+                        count: widget.items.length,
+                        labelPrefix: '',
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        _expanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 20,
+                        color: colors.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_expanded)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Divider(
+                      height: 1,
+                      color: danger.withValues(alpha: isDark ? 0.24 : 0.16),
+                    ),
+                    for (final item in widget.items)
+                      _HomeworkTodoRow(item: item, overdue: true),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeworkTodoRow extends StatelessWidget {
+  const _HomeworkTodoRow({required this.item, this.overdue = false});
+
+  final TodoItem item;
+  final bool overdue;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    final deadlineText = item.dueAtUtc == null
+        ? item.dueLabel
+        : (overdue ? '已过期 · 截止 ${item.dueLabel}' : '截止 ${item.dueLabel}');
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.assignment_outlined,
+            overdue
+                ? Icons.assignment_late_outlined
+                : Icons.assignment_outlined,
             size: 18,
-            color: theme.colorScheme.primary,
-            semanticLabel: '课程作业',
+            color: overdue ? colors.danger : theme.colorScheme.primary,
+            semanticLabel: overdue ? '已过期作业' : '课程作业',
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -285,9 +556,10 @@ class _HomeworkTodoRow extends StatelessWidget {
                 ],
                 const SizedBox(height: 3),
                 Text(
-                  item.dueAtUtc == null ? item.dueLabel : '截止 ${item.dueLabel}',
+                  deadlineText,
                   style: theme.textTheme.labelMedium?.copyWith(
-                    color: ThudoColors.of(context).muted,
+                    color: overdue ? colors.danger : colors.muted,
+                    fontWeight: overdue ? FontWeight.w600 : null,
                   ),
                 ),
               ],
@@ -430,9 +702,10 @@ class _TodoSourceMessage extends StatelessWidget {
 }
 
 class CampusTodosPage extends ConsumerWidget {
-  const CampusTodosPage({super.key, this.onLogin});
+  const CampusTodosPage({super.key, this.onLogin, this.now});
 
   final VoidCallback? onLogin;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -474,6 +747,7 @@ class CampusTodosPage extends ConsumerWidget {
                 title: null,
                 onLogin: onLogin,
                 onHallTap: openHall,
+                now: now,
               ),
             ),
           ),

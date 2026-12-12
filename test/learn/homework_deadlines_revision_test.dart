@@ -8,6 +8,7 @@ import 'package:thudo/data/experience_preferences.dart';
 import 'package:thudo/data/overview_repository.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/overview_theme.dart' as overview_theme;
 import 'package:thudo/features/overview/widgets/campus_todos.dart';
 import 'package:thudo/features/schedule/semester_schedule_page.dart';
 import 'package:thudo/src/rust/api/campus.dart' as bridge;
@@ -15,6 +16,8 @@ import 'package:thudo/state/overview_controller.dart';
 import 'package:thudo/state/thos_controller.dart';
 
 import '../support/inspection_rendering.dart';
+
+final _fixtureNow = DateTime.utc(2026, 10, 12);
 
 void main() {
   testWidgets(
@@ -36,7 +39,10 @@ void main() {
                   autoRefresh: false,
                   preload: false,
                 ),
-                todosSection: CampusTodosSection(onViewAll: () {}),
+                todosSection: CampusTodosSection(
+                  onViewAll: () {},
+                  now: _fixtureNow,
+                ),
               ),
             ),
             fonts: fonts,
@@ -99,7 +105,12 @@ void main() {
         _host(
           Scaffold(
             body: ListView(
-              children: [CampusTodosSection(onViewAll: () => opened++)],
+              children: [
+                CampusTodosSection(
+                  onViewAll: () => opened++,
+                  now: _fixtureNow,
+                ),
+              ],
             ),
           ),
         ),
@@ -176,7 +187,7 @@ void main() {
   testWidgets(
     'all todos page includes later deadlines and keeps hall navigation',
     (tester) async {
-      await tester.pumpWidget(_host(const CampusTodosPage()));
+      await tester.pumpWidget(_host(CampusTodosPage(now: _fixtureNow)));
       await tester.pumpAndSettle();
       expect(find.text('待办事项'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('下周实验报告'), 240);
@@ -223,7 +234,9 @@ void main() {
           Scaffold(
             body: RepaintBoundary(
               key: boundary,
-              child: ListView(children: const [CampusTodosSection()]),
+              child: ListView(
+                children: [CampusTodosSection(now: _fixtureNow)],
+              ),
             ),
           ),
           fonts: fonts,
@@ -244,7 +257,9 @@ void main() {
         Scaffold(
           body: MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
-            child: ListView(children: const [CampusTodosSection()]),
+            child: ListView(
+              children: [CampusTodosSection(now: _fixtureNow)],
+            ),
           ),
         ),
         fonts: fonts,
@@ -253,6 +268,317 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'preview lists only upcoming todos ordered soonest first and shows red expired count chip',
+    (tester) async {
+      var openedAll = 0;
+      final mixedData = OverviewData(
+        source: OverviewSource.live,
+        generatedAt: _fixtureNow,
+        todos: [
+          for (var i = 0; i < 6; i++)
+            TodoItem(
+              title: '已过期历史作业 ${i + 1}',
+              dueLabel: '9月${10 + i}日 23:59',
+              dueAtUtc: DateTime.utc(2026, 9, 10 + i, 15, 59),
+              description: '课程：旧课程',
+            ),
+          TodoItem(
+            title: '较晚未过期作业',
+            dueLabel: '10月18日 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 18, 15, 59),
+            description: '课程：操作系统',
+          ),
+          const TodoItem(
+            title: '无截止日期阅读',
+            dueLabel: '未设置截止时间',
+            description: '课程：学术写作',
+          ),
+          TodoItem(
+            title: '最近未过期作业',
+            dueLabel: '今天 18:00',
+            dueAtUtc: DateTime.utc(2026, 10, 12, 10, 0),
+            description: '课程：编译原理',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          Scaffold(
+            body: ListView(
+              children: [
+                CampusTodoCard(
+                  preview: true,
+                  now: _fixtureNow,
+                  onViewAll: () => openedAll++,
+                ),
+              ],
+            ),
+          ),
+          reader: _reader(mixedData),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Upcoming homework rows appear ordered by earliest deadline, then undated.
+      expect(find.text('最近未过期作业'), findsOneWidget);
+      expect(find.text('较晚未过期作业'), findsOneWidget);
+      expect(find.text('无截止日期阅读'), findsOneWidget);
+      final soonestY = tester.getTopLeft(find.text('最近未过期作业')).dy;
+      final laterY = tester.getTopLeft(find.text('较晚未过期作业')).dy;
+      final undatedY = tester.getTopLeft(find.text('无截止日期阅读')).dy;
+      expect(soonestY, lessThan(laterY));
+      expect(laterY, lessThan(undatedY));
+
+      // Expired rows are NEVER listed in preview mode.
+      for (var i = 0; i < 6; i++) {
+        expect(find.text('已过期历史作业 ${i + 1}'), findsNothing);
+      }
+      expect(find.byIcon(Icons.assignment_outlined), findsNWidgets(3));
+      expect(find.text('作业 3 项 · 服务大厅 1 项待处理'), findsOneWidget);
+      // Only 3 upcoming items (<= 5 preview limit), so no slicing notice.
+      expect(find.textContaining('作业显示前'), findsNothing);
+
+      // Red expired count chip is visible, styled with danger color, and tappable.
+      final overdueFinder = find.text('已过期 6');
+      expect(overdueFinder, findsOneWidget);
+      final overdueText = tester.widget<Text>(overdueFinder);
+      final context = tester.element(overdueFinder);
+      expect(
+        overdueText.style?.color,
+        overview_theme.ThudoColors.of(context).danger,
+      );
+      expect(overdueText.style?.fontWeight, FontWeight.w700);
+      expect(
+        overdueText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+
+      await tester.tap(overdueFinder);
+      await tester.pump();
+      expect(openedAll, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'preview with all homework expired hides expired rows and shows compact red expired chip',
+    (tester) async {
+      var openedAll = 0;
+      final allExpiredData = OverviewData(
+        source: OverviewSource.live,
+        generatedAt: _fixtureNow,
+        todos: [
+          TodoItem(
+            title: '过期作业甲',
+            dueLabel: '10月1日 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 1, 15, 59),
+          ),
+          TodoItem(
+            title: '过期作业乙',
+            dueLabel: '10月5日 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 5, 15, 59),
+          ),
+          TodoItem(
+            title: '过期作业丙',
+            dueLabel: '10月10日 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 10, 15, 59),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          Scaffold(
+            body: ListView(
+              children: [
+                CampusTodoCard(
+                  preview: true,
+                  now: _fixtureNow,
+                  onViewAll: () => openedAll++,
+                ),
+              ],
+            ),
+          ),
+          reader: _reader(allExpiredData),
+          hall: _EmptyHallTasks.new,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('暂无待办'), findsNothing);
+      expect(find.text('暂无未过期作业'), findsOneWidget);
+      expect(find.text('过期作业甲'), findsNothing);
+      expect(find.text('过期作业乙'), findsNothing);
+      expect(find.text('过期作业丙'), findsNothing);
+      expect(find.byIcon(Icons.assignment_outlined), findsNothing);
+
+      final chipFinder = find.text('已过期 3');
+      expect(chipFinder, findsOneWidget);
+      final chipText = tester.widget<Text>(chipFinder);
+      final context = tester.element(chipFinder);
+      expect(
+        chipText.style?.color,
+        overview_theme.ThudoColors.of(context).danger,
+      );
+      expect(chipText.style?.fontWeight, FontWeight.w700);
+      expect(
+        chipText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+
+      await tester.tap(chipFinder);
+      await tester.pump();
+      expect(openedAll, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'full CampusTodosPage shows upcoming first and collapses expired items behind red count badge',
+    (tester) async {
+      final mixedData = OverviewData(
+        source: OverviewSource.live,
+        generatedAt: _fixtureNow,
+        todos: [
+          TodoItem(
+            title: '较早过期作业',
+            dueLabel: '9月15日 23:59',
+            dueAtUtc: DateTime.utc(2026, 9, 15, 15, 59),
+            description: '课程：高等微积分',
+          ),
+          TodoItem(
+            title: '最近过期作业',
+            dueLabel: '昨天 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 11, 15, 59),
+            description: '课程：线性代数',
+          ),
+          TodoItem(
+            title: '本周待交作业',
+            dueLabel: '10月15日 18:00',
+            dueAtUtc: DateTime.utc(2026, 10, 15, 10, 0),
+            description: '课程：数据结构',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          CampusTodosPage(now: _fixtureNow),
+          reader: _reader(mixedData),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Upcoming homework and hall task are shown immediately.
+      expect(find.text('本周待交作业'), findsOneWidget);
+      expect(find.text('在读证明申请'), findsOneWidget);
+
+      // Expired section starts collapsed with red count badge.
+      expect(find.text('已过期作业'), findsOneWidget);
+      expect(find.text('最近过期作业'), findsNothing);
+      expect(find.text('较早过期作业'), findsNothing);
+
+      final sectionCountFinder = find.descendant(
+        of: find.byKey(CampusTodoCard.overdueSectionCountKey),
+        matching: find.text('2'),
+      );
+      expect(sectionCountFinder, findsOneWidget);
+      final countText = tester.widget<Text>(sectionCountFinder);
+      final countContext = tester.element(sectionCountFinder);
+      expect(
+        countText.style?.color,
+        overview_theme.ThudoColors.of(countContext).danger,
+      );
+      expect(countText.style?.fontWeight, FontWeight.w700);
+      expect(
+        countText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+
+      // Expanding reveals expired items ordered most recently expired first
+      // with red overdue deadline labels.
+      await tester.tap(find.byKey(CampusTodoCard.overdueSectionToggleKey));
+      await tester.pumpAndSettle();
+
+      expect(find.text('最近过期作业'), findsOneWidget);
+      expect(find.text('较早过期作业'), findsOneWidget);
+      final recentY = tester.getTopLeft(find.text('最近过期作业')).dy;
+      final olderY = tester.getTopLeft(find.text('较早过期作业')).dy;
+      expect(recentY, lessThan(olderY));
+
+      final overdueDeadlineFinder = find.text('已过期 · 截止 昨天 23:59');
+      expect(overdueDeadlineFinder, findsOneWidget);
+      final deadlineText = tester.widget<Text>(overdueDeadlineFinder);
+      final deadlineContext = tester.element(overdueDeadlineFinder);
+      expect(
+        deadlineText.style?.color,
+        overview_theme.ThudoColors.of(deadlineContext).danger,
+      );
+
+      // Tapping again collapses the expired section.
+      await tester.tap(find.byKey(CampusTodoCard.overdueSectionToggleKey));
+      await tester.pumpAndSettle();
+      expect(find.text('最近过期作业'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'preview slicing footer counts only upcoming items and avoids overflow at 320px 1.8x scale',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(320, 844));
+      final data = OverviewData(
+        source: OverviewSource.live,
+        generatedAt: _fixtureNow,
+        todos: [
+          for (var i = 0; i < 4; i++)
+            TodoItem(
+              title: '过期项 ${i + 1}',
+              dueLabel: '9月${i + 1}日 23:59',
+              dueAtUtc: DateTime.utc(2026, 9, i + 1, 15, 59),
+            ),
+          for (var i = 0; i < 6; i++)
+            TodoItem(
+              title: '未过期项 ${i + 1}',
+              dueLabel: '10月${13 + i}日 18:00',
+              dueAtUtc: DateTime.utc(2026, 10, 13 + i, 10, 0),
+            ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+              child: ListView(
+                children: [
+                  CampusTodoCard(
+                    preview: true,
+                    now: _fixtureNow,
+                    onViewAll: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+          reader: _reader(data),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('作业 6 项 · 服务大厅 1 项待处理'), findsOneWidget);
+      expect(find.text('已过期 4'), findsOneWidget);
+      expect(find.textContaining('作业显示前 5 项，共 6 项'), findsOneWidget);
+      expect(find.text('未过期项 6'), findsNothing);
+      expect(find.text('过期项 1'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 OverviewRepository _repository({

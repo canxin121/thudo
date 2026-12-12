@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/features/overview/overview_data.dart';
+import 'package:thudo/features/overview/overview_theme.dart';
 import 'package:thudo/features/overview/widgets/overview_hero_card.dart';
 
 Widget _host(
@@ -255,4 +256,263 @@ void main() {
     expect(scheduleTapped, 1);
     expect(todosTapped, 1);
   });
+
+  group('todo partitioning helpers', () {
+    final now = DateTime.utc(2026, 10, 12, 12, 0);
+
+    test(
+      'isTodoOverdue flags strictly past incomplete items with confirmed deadlines',
+      () {
+        expect(
+          isTodoOverdue(
+            TodoItem(
+              title: '已过期作业',
+              dueLabel: '昨天',
+              dueAtUtc: DateTime.utc(2026, 10, 12, 11, 59),
+            ),
+            now: now,
+          ),
+          isTrue,
+        );
+        expect(
+          isTodoOverdue(
+            TodoItem(
+              title: '恰好此刻截止',
+              dueLabel: '今天 20:00',
+              dueAtUtc: now,
+            ),
+            now: now,
+          ),
+          isFalse,
+        );
+        expect(
+          isTodoOverdue(
+            TodoItem(
+              title: '已完成但过期',
+              dueLabel: '上周',
+              dueAtUtc: DateTime.utc(2026, 10, 1),
+              isCompleted: true,
+            ),
+            now: now,
+          ),
+          isFalse,
+        );
+        expect(
+          isTodoOverdue(
+            const TodoItem(title: '无截止时间', dueLabel: '未设置截止时间'),
+            now: now,
+          ),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'partitionTodos sorts upcoming dated ASC then undated, overdue DESC, excluding completed',
+      () {
+        final items = [
+          TodoItem(
+            title: '很久以前过期',
+            dueLabel: '9月1日',
+            dueAtUtc: DateTime.utc(2026, 9, 1),
+          ),
+          const TodoItem(title: '无截止 1', dueLabel: '未设置截止时间'),
+          TodoItem(
+            title: '已完成项',
+            dueLabel: '昨天',
+            dueAtUtc: DateTime.utc(2026, 10, 11),
+            isCompleted: true,
+          ),
+          TodoItem(
+            title: '后天截止',
+            dueLabel: '10月14日',
+            dueAtUtc: DateTime.utc(2026, 10, 14),
+          ),
+          TodoItem(
+            title: '刚刚过期',
+            dueLabel: '昨天',
+            dueAtUtc: DateTime.utc(2026, 10, 11, 23, 0),
+          ),
+          TodoItem(
+            title: '今天稍晚截止',
+            dueLabel: '今天 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 12, 15, 59),
+          ),
+          const TodoItem(title: '无截止 2', dueLabel: '未设置截止时间'),
+        ];
+
+        final (:upcoming, :overdue) = partitionTodos(items, now: now);
+
+        expect(
+          upcoming.map((e) => e.title).toList(),
+          ['今天稍晚截止', '后天截止', '无截止 1', '无截止 2'],
+        );
+        expect(
+          overdue.map((e) => e.title).toList(),
+          ['刚刚过期', '很久以前过期'],
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    'hero prioritizes earliest upcoming todo over expired ones and shows red overdue badge',
+    (tester) async {
+      final now = DateTime.utc(2026, 10, 12, 10, 0);
+      final data = OverviewData(
+        source: OverviewSource.live,
+        courses: const [],
+        todos: [
+          TodoItem(
+            title: '三个月前过期实验',
+            dueLabel: '7月10日 23:59',
+            dueAtUtc: DateTime.utc(2026, 7, 10, 15, 59),
+          ),
+          TodoItem(
+            title: '昨天过期习题',
+            dueLabel: '昨天 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 11, 15, 59),
+          ),
+          TodoItem(
+            title: '下周论文汇报',
+            dueLabel: '10月19日 18:00',
+            dueAtUtc: DateTime.utc(2026, 10, 19, 10, 0),
+          ),
+          TodoItem(
+            title: '今晚网络学堂作业',
+            dueLabel: '今晚 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 12, 15, 59),
+            description: '课程：操作系统',
+          ),
+          const TodoItem(title: '长期阅读清单', dueLabel: '未设置截止时间'),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          OverviewHeroCard(
+            data: data,
+            todoCompletion: const [false, false, false, false, false],
+            now: now,
+          ),
+        ),
+      );
+
+      expect(find.text('今晚网络学堂作业'), findsOneWidget);
+      expect(find.text('今晚 23:59 · 课程：操作系统'), findsOneWidget);
+      expect(find.text('三个月前过期实验'), findsNothing);
+      expect(find.text('昨天过期习题'), findsNothing);
+      expect(find.text('剩余 3 项'), findsOneWidget);
+      expect(find.byKey(OverviewHeroCard.overdueBadgeKey), findsOneWidget);
+      expect(find.text('已过期 2'), findsOneWidget);
+
+      final overdueText = tester.widget<Text>(find.text('已过期 2'));
+      final context = tester.element(find.text('已过期 2'));
+      expect(overdueText.style?.color, ThudoColors.of(context).danger);
+      expect(overdueText.style?.fontWeight, FontWeight.w700);
+      expect(
+        overdueText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'hero shows no-upcoming copy and prominent red overdue count when all todos are expired',
+    (tester) async {
+      final now = DateTime.utc(2026, 10, 12, 10, 0);
+      final data = OverviewData(
+        source: OverviewSource.live,
+        courses: const [],
+        todos: [
+          TodoItem(
+            title: '早已过期的作业 A',
+            dueLabel: '9月1日 23:59',
+            dueAtUtc: DateTime.utc(2026, 9, 1, 15, 59),
+          ),
+          TodoItem(
+            title: '昨天过期的作业 B',
+            dueLabel: '昨天 18:00',
+            dueAtUtc: DateTime.utc(2026, 10, 11, 10, 0),
+          ),
+          TodoItem(
+            title: '已完成的历史作业',
+            dueLabel: '8月1日 18:00',
+            dueAtUtc: DateTime.utc(2026, 8, 1, 10, 0),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          OverviewHeroCard(
+            data: data,
+            todoCompletion: const [false, false, true],
+            now: now,
+          ),
+        ),
+      );
+
+      expect(find.text('暂无未过期待办'), findsOneWidget);
+      expect(find.text('点击查看全部待办事项'), findsOneWidget);
+      expect(find.text('早已过期的作业 A'), findsNothing);
+      expect(find.text('昨天过期的作业 B'), findsNothing);
+      expect(find.text('0 项待办'), findsNothing);
+      expect(find.text('已过期 2'), findsOneWidget);
+
+      final overdueText = tester.widget<Text>(find.text('已过期 2'));
+      final context = tester.element(find.text('已过期 2'));
+      expect(overdueText.style?.color, ThudoColors.of(context).danger);
+      expect(overdueText.style?.fontWeight, FontWeight.w700);
+      expect(
+        overdueText.style?.fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'hero with upcoming and overdue badges avoids overflow at narrow width and 1.8x text scale',
+    (tester) async {
+      final now = DateTime.utc(2026, 10, 12, 10, 0);
+      final data = OverviewData(
+        source: OverviewSource.live,
+        courses: const [],
+        todos: [
+          TodoItem(
+            title: '过期作业',
+            dueLabel: '昨天',
+            dueAtUtc: DateTime.utc(2026, 10, 11, 10, 0),
+          ),
+          TodoItem(
+            title: '即将截止作业',
+            dueLabel: '明天 23:59',
+            dueAtUtc: DateTime.utc(2026, 10, 13, 15, 59),
+          ),
+        ],
+      );
+
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+            child: _host(
+              OverviewHeroCard(
+                data: data,
+                todoCompletion: const [false, false],
+                now: now,
+              ),
+              width: 300,
+              brightness: brightness,
+            ),
+          ),
+        );
+        expect(find.text('剩余 1 项'), findsOneWidget);
+        expect(find.text('已过期 1'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
