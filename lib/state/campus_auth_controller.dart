@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/campus_native_bridge.dart';
+import 'package:thudo/state/residence_preferences_controller.dart';
 import 'package:thudo/state/session_error_messages.dart';
 
 final campusRuntimeProvider = FutureProvider<CampusRuntimeGateway>(
@@ -39,6 +40,7 @@ class CampusAuthState {
     this.isRecoveringSession = false,
     this.sessionRecoveryScheduled = false,
     this.loginContinuation,
+    this.needsDormitorySetup = false,
   });
 
   const CampusAuthState.signedOut({
@@ -88,6 +90,7 @@ class CampusAuthState {
   final bool isRecoveringSession;
   final bool sessionRecoveryScheduled;
   final CampusLoginContinuation? loginContinuation;
+  final bool needsDormitorySetup;
   bool get needsNetworkLogin => loginContinuation?.needsNetworkLogin == true;
 
   bool get isAuthenticated => phase == CampusAuthPhase.authenticated;
@@ -111,6 +114,7 @@ class CampusAuthState {
     bool? sessionRecoveryScheduled,
     CampusLoginContinuation? loginContinuation,
     bool clearLoginContinuation = false,
+    bool? needsDormitorySetup,
   }) {
     return CampusAuthState(
       phase: phase ?? this.phase,
@@ -132,6 +136,7 @@ class CampusAuthState {
       loginContinuation: clearLoginContinuation
           ? null
           : (loginContinuation ?? this.loginContinuation),
+      needsDormitorySetup: needsDormitorySetup ?? this.needsDormitorySetup,
     );
   }
 }
@@ -172,6 +177,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         _presentationLoginRequested ||
         next.phase == CampusAuthPhase.signedOut ||
         next.requiresSecondFactor ||
+        next.needsDormitorySetup ||
         next.isBusy) {
       return;
     }
@@ -195,6 +201,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         _currentState().isBusy ||
         _currentState().requiresSecondFactor ||
         _currentState().needsNetworkLogin ||
+        _currentState().needsDormitorySetup ||
         _currentState().phase == CampusAuthPhase.signedOut) {
       return Future.value();
     }
@@ -276,13 +283,13 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       return;
     }
     final old = _currentState();
+    final sameAuthenticated =
+        status.username == old.username && status.state == 'authenticated';
     final next = CampusAuthState.fromStatus(status).copyWith(
       isRecoveringSession: old.isRecoveringSession,
       sessionRecoveryScheduled: old.sessionRecoveryScheduled,
-      loginContinuation:
-          status.username == old.username && status.state == 'authenticated'
-          ? old.loginContinuation
-          : null,
+      loginContinuation: sameAuthenticated ? old.loginContinuation : null,
+      needsDormitorySetup: sameAuthenticated ? old.needsDormitorySetup : false,
     );
     if (old.phase == next.phase &&
         old.username == next.username &&
@@ -291,7 +298,8 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
             next.secondFactorMethods.join('|') &&
         old.maskedPhone == next.maskedPhone &&
         old.error == next.error &&
-        old.trustedDeviceStatus == next.trustedDeviceStatus) {
+        old.trustedDeviceStatus == next.trustedDeviceStatus &&
+        old.needsDormitorySetup == next.needsDormitorySetup) {
       return;
     }
     if (next.phase == CampusAuthPhase.signedOut ||
@@ -437,26 +445,50 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     CampusRuntimeGateway runtime,
     CampusRuntimeStatus status,
   ) async {
-    final next = CampusAuthState.fromStatus(status);
-    if (!next.isAuthenticated || runtime is! LoginContinuationRuntimeGateway) {
+    var next = CampusAuthState.fromStatus(status);
+    if (!next.isAuthenticated) {
       return next;
     }
-    return next.copyWith(
-      loginContinuation: await (runtime as LoginContinuationRuntimeGateway)
-          .takeLoginContinuation(),
-    );
+    if (runtime is LoginContinuationRuntimeGateway) {
+      next = next.copyWith(
+        loginContinuation: await (runtime as LoginContinuationRuntimeGateway)
+            .takeLoginContinuation(),
+      );
+    }
+    var needsDormitorySetup = false;
+    try {
+      final prefs = await ref
+          .read(residencePreferencesStoreProvider)
+          .load(next.username);
+      needsDormitorySetup =
+          prefs.dormitory == null && !prefs.dormitoryPromptSkipped;
+    } on Object {
+      needsDormitorySetup = false;
+    }
+    return next.copyWith(needsDormitorySetup: needsDormitorySetup);
+  }
+
+  void finishDormitorySetup() {
+    final current = _currentState();
+    if (!current.needsDormitorySetup) return;
+    state = AsyncData(current.copyWith(needsDormitorySetup: false));
   }
 
   void finishNetworkLoginFlow(CampusRuntimeStatus? status) {
     final current = _currentState();
     final issues = current.loginContinuation?.issues ?? const <String>[];
     final next = status == null ? current : CampusAuthState.fromStatus(status);
+    final preserveDormitorySetup =
+        next.isAuthenticated &&
+        next.username == current.username &&
+        current.needsDormitorySetup;
     state = AsyncData(
       next.copyWith(
         clearLoginContinuation: issues.isEmpty,
         loginContinuation: issues.isEmpty
             ? null
             : CampusLoginContinuation(issues: issues),
+        needsDormitorySetup: preserveDormitorySetup,
       ),
     );
   }
@@ -641,7 +673,13 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
     // local status read from a disposed feature cannot resurrect the session.
     _presentationLoginRequested = true;
     final current = _currentState();
-    state = AsyncData(current.copyWith(isBusy: true, clearError: true));
+    state = AsyncData(
+      current.copyWith(
+        isBusy: true,
+        clearError: true,
+        needsDormitorySetup: false,
+      ),
+    );
     try {
       final runtime = await ref.read(campusRuntimeProvider.future);
       final status = runtime is CampusAccountManagementRuntimeGateway
@@ -651,7 +689,10 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(CampusAuthState.fromStatus(status));
     } on Object catch (error) {
-      final recovered = await _stateAfterError(error, fallback: current);
+      final recovered = await _stateAfterError(
+        error,
+        fallback: current.copyWith(needsDormitorySetup: false),
+      );
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(recovered);
     }
@@ -693,6 +734,7 @@ String? _safeRuntimeStatusError(String? error) {
     '登录会话已改变，请重新打开页面' => '登录会话已改变，请重新打开页面',
     '登录恢复权限暂时不可读，已暂停在线请求，请稍后重试' => '登录恢复权限暂时不可读，已暂停在线请求，请稍后重试',
     '登录恢复权限暂时无法更新，请检查应用数据目录权限' => '登录恢复权限暂时无法更新，请检查应用数据目录权限',
+    '应用私有数据目录不可用' => 'THUdo 应用私有数据目录不可用，请检查应用数据目录权限后重试',
     '统一认证会话已过期，请重新登录' => '统一认证会话已过期，请重新登录',
     '统一认证凭证已失效，请重新登录' => '统一认证凭证已失效，请重新登录',
     '服务会话自动续接未完成，请重新建立服务会话' => '服务会话自动续接未完成，请重新建立服务会话',
@@ -1006,6 +1048,9 @@ String runtimeErrorMessage(Object error) {
   }
   if (message.contains('自动续接凭证无法保存到 THUdo 私有凭证库')) {
     return '自动续接凭证无法保存到 THUdo 私有凭证库，退出后需要重新登录';
+  }
+  if (message.contains('应用私有数据目录不可用')) {
+    return 'THUdo 应用私有数据目录不可用，请检查应用数据目录权限后重试';
   }
   if (message.contains('terminal_device_metadata_unavailable')) {
     return 'THUdo 本地设备标识不可用，请重启应用后重试';

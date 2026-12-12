@@ -52,4 +52,35 @@ class ResidencePreferencesController
       );
     }
   }
+
+  Future<void> dismissDormitoryPrompt() async {
+    try {
+      await future;
+    } on Object {
+      // Allow dismissing the prompt even if initial preference read failed.
+    }
+    if (!ref.mounted) return;
+    final generation = _generation;
+    final auth = ref.read(campusAuthProvider).value;
+    if (auth?.isAuthenticated != true) return;
+    final account = auth?.username?.trim();
+    if (account == null || account.isEmpty) return;
+    final store = ref.read(residencePreferencesStoreProvider);
+    if (store case final DormitoryPromptPreferencesStore promptStore) {
+      await promptStore.saveDormitoryPromptSkipped(account, true);
+      final reloaded = await store.load(account);
+      if (ref.mounted && generation == _generation) {
+        state = AsyncData(reloaded);
+      }
+      return;
+    }
+    final current = state.value ?? await store.load(account);
+    final saved = await store.save(
+      account,
+      current.copyWith(dormitoryPromptSkipped: true),
+    );
+    if (ref.mounted && generation == _generation) {
+      state = AsyncData(saved);
+    }
+  }
 }

@@ -156,4 +156,92 @@ void main() {
       );
     },
   );
+
+  test(
+    'dormitoryPromptSkipped is isolated per account and preserves device laundryBuilding',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'thudo-dorm-skip-',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final store = FileResidencePreferencesStore(
+        supportDirectoryProvider: () async => directory,
+      );
+      const laundry = LaundryBuildingPreference(
+        provider: 'jieli',
+        buildingId: 'building-29',
+        buildingName: '紫荆公寓 5 号楼',
+      );
+      await store.save(
+        null,
+        const ResidencePreferences(laundryBuilding: laundry),
+      );
+
+      await store.saveDormitoryPromptSkipped('student-alpha', true);
+
+      final alpha = await store.load('student-alpha');
+      expect(alpha.dormitory, isNull);
+      expect(alpha.dormitoryPromptSkipped, isTrue);
+      expect(alpha.laundryBuilding?.buildingId, 'building-29');
+
+      final beta = await store.load('student-beta');
+      expect(beta.dormitory, isNull);
+      expect(beta.dormitoryPromptSkipped, isFalse);
+      expect(beta.laundryBuilding?.buildingId, 'building-29');
+
+      final signedOut = await store.load(null);
+      expect(signedOut.dormitoryPromptSkipped, isFalse);
+      expect(signedOut.laundryBuilding?.buildingId, 'building-29');
+
+      final files = await directory.list().toList();
+      expect(files, hasLength(2));
+      expect(
+        files.every((file) => !file.path.contains('student-alpha')),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'dormitoryPromptSkipped clears when saving a real dormitory and supports equality/serialization',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'thudo-dorm-skip-clear-',
+      );
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+      final store = FileResidencePreferencesStore(
+        supportDirectoryProvider: () async => directory,
+      );
+      await store.saveDormitoryPromptSkipped('student-alpha', true);
+      expect((await store.load('student-alpha')).dormitoryPromptSkipped, isTrue);
+
+      const prefsWithDorm = ResidencePreferences(
+        dormitory: DormitoryLocationPreference(
+          buildingId: 'zijing-1',
+          building: '紫荆1号楼',
+        ),
+        dormitoryPromptSkipped: true,
+      );
+      final saved = await store.save('student-alpha', prefsWithDorm);
+      expect(saved.dormitory?.buildingId, 'zijing-1');
+      expect(saved.dormitoryPromptSkipped, isFalse);
+
+      final reloaded = await store.load('student-alpha');
+      expect(reloaded.dormitory?.buildingId, 'zijing-1');
+      expect(reloaded.dormitoryPromptSkipped, isFalse);
+
+      const skipped = ResidencePreferences(dormitoryPromptSkipped: true);
+      final roundTrip = ResidencePreferences.fromJson(skipped.toJson());
+      expect(roundTrip, skipped);
+      expect(roundTrip.hashCode, skipped.hashCode);
+      expect(
+        skipped.copyWith(dormitoryPromptSkipped: false).dormitoryPromptSkipped,
+        isFalse,
+      );
+    },
+  );
 }

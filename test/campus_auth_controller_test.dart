@@ -426,6 +426,13 @@ void main() {
     expect(message, isNot(contains('secret-ticket')));
   });
 
+  test('maps private app data directory failure to actionable message', () {
+    expect(
+      runtimeErrorMessage(StateError('应用私有数据目录不可用')),
+      'THUdo 应用私有数据目录不可用，请检查应用数据目录权限后重试',
+    );
+  });
+
   test('filters unsafe errors from an initial status snapshot', () {
     final state = CampusAuthState.fromStatus(
       const runtime_api.CampusRuntimeStatusDto(

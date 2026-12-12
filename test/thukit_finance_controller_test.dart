@@ -2,10 +2,16 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64, PlatformInt64Util;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
+import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/features/finance/finance_page.dart';
+import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thudo/state/thukit_finance_controller.dart';
 import 'package:thukit/bank.dart' as bank_sdk;
 import 'package:thukit/invoice.dart' as invoice_sdk;
@@ -539,4 +545,295 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('RuntimeFinanceGateway single-runtime binding', () {
+    test(
+      'uses campusRuntimeProvider without touching thuKitClientProvider and adapts finance DTOs',
+      () async {
+        final fakeRuntime = _FakeFinanceCampusRuntime();
+        var clientProviderRead = false;
+        final container = ProviderContainer(
+          overrides: [
+            campusRuntimeProvider.overrideWith((ref) async => fakeRuntime),
+            thuKitClientProvider.overrideWith((ref) async {
+              clientProviderRead = true;
+              throw StateError('thuKitClientProvider must not be read');
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final gateway = await container.read(
+          thuKitFinanceGatewayProvider.future,
+        );
+        expect(gateway, isA<RuntimeFinanceGateway>());
+        expect(clientProviderRead, isFalse);
+
+        final income = await gateway.graduateIncome(
+          begin: '20260101',
+          end: '20261231',
+        );
+        expect(income.data.total, BigInt.one);
+        expect(income.data.records.single.afterTaxCents, BigInt.from(320000));
+
+        final mainLedger = await gateway.bankPaymentLedger(
+          ledger: bank_sdk.BankLedger.main,
+        );
+        expect(mainLedger.data.receiptCount, BigInt.one);
+        expect(fakeRuntime.lastLedger, BankLedger.main);
+
+        await gateway.bankPaymentLedger(
+          ledger: bank_sdk.BankLedger.foundation,
+        );
+        expect(fakeRuntime.lastLedger, BankLedger.foundation);
+
+        final invoices = await gateway.invoiceList(page: 1);
+        expect(invoices.data.records, hasLength(1));
+        final refId = invoices.data.records.single.referenceId!;
+        expect(invoices.data.records.single.invoiceAmountCents, BigInt.from(90000));
+
+        final doc = await gateway.invoiceDocument(referenceId: refId);
+        expect(doc.data.length, 4);
+        expect(fakeRuntime.lastInvoiceRef, same(fakeRuntime.invoiceRef));
+
+        await expectLater(
+          gateway.invoiceDocument(referenceId: 'stale-invoice'),
+          throwsA(
+            isA<ThuKitFailure>()
+                .having((e) => e.service, 'service', 'invoice')
+                .having((e) => e.code, 'code', 'context_mismatch'),
+          ),
+        );
+        expect(clientProviderRead, isFalse);
+      },
+    );
+
+    test('maps CampusRuntime errors into structured ThuKitFailure messages', () async {
+      final fakeRuntime = _FakeFinanceCampusRuntime();
+      final container = ProviderContainer(
+        overrides: [
+          campusRuntimeProvider.overrideWith((ref) async => fakeRuntime),
+          thuKitClientProvider.overrideWith(
+            (ref) async => throw StateError('must not be read'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final gateway = await container.read(thuKitFinanceGatewayProvider.future);
+
+      fakeRuntime.errorToThrow = StateError('请先完成统一认证');
+      await expectLater(
+        gateway.graduateIncome(begin: '20260101', end: '20261231'),
+        throwsA(
+          isA<ThuKitFailure>()
+              .having((e) => e.service, 'service', 'bank')
+              .having((e) => e.code, 'code', 'session_required')
+              .having(financeFailureMessage, 'message', '请先完成统一认证'),
+        ),
+      );
+
+      fakeRuntime.errorToThrow = StateError(
+        '服务读取未确认（bank_auth_required），详情见脱敏日志',
+      );
+      await expectLater(
+        gateway.bankPaymentLedger(ledger: bank_sdk.BankLedger.main),
+        throwsA(
+          isA<ThuKitFailure>()
+              .having((e) => e.service, 'service', 'bank')
+              .having((e) => e.code, 'code', 'session_expired')
+              .having(financeFailureMessage, 'message', '登录会话已过期，请重新登录'),
+        ),
+      );
+
+      fakeRuntime.errorToThrow = StateError(
+        '服务读取未确认（invoice_network），详情见脱敏日志',
+      );
+      await expectLater(
+        gateway.invoiceList(page: 1),
+        throwsA(
+          isA<ThuKitFailure>()
+              .having((e) => e.service, 'service', 'invoice')
+              .having((e) => e.code, 'code', 'network_unavailable'),
+        ),
+      );
+    });
+  });
+}
+
+class _FakeInvoiceRef implements InvoiceRef {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeInvoiceListItemDto implements runtime_api.InvoiceListItemDto {
+  _FakeInvoiceListItemDto({
+    required this.businessNo,
+    required this.title,
+    required this.issuerDepartment,
+    required this.paymentItem,
+    required this.invoiceNo,
+    required this.issuedOn,
+    required this.note,
+    required this.kind,
+    required this.reimbursable,
+    required this.redLetter,
+    required this.billAmountCents,
+    required this.invoiceAmountCents,
+    required this.taxAmountCents,
+    required this.reference,
+  });
+
+  @override
+  String businessNo;
+  @override
+  String title;
+  @override
+  String issuerDepartment;
+  @override
+  String paymentItem;
+  @override
+  String invoiceNo;
+  @override
+  String issuedOn;
+  @override
+  String note;
+  @override
+  String kind;
+  @override
+  bool reimbursable;
+  @override
+  bool redLetter;
+  @override
+  PlatformInt64 billAmountCents;
+  @override
+  PlatformInt64 invoiceAmountCents;
+  @override
+  PlatformInt64 taxAmountCents;
+  @override
+  InvoiceRef reference;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeFinanceCampusRuntime
+    implements CampusRuntimeGateway, ExtraCampusModulesRuntimeGateway {
+  final InvoiceRef invoiceRef = _FakeInvoiceRef();
+  BankLedger? lastLedger;
+  InvoiceRef? lastInvoiceRef;
+  Object? errorToThrow;
+
+  void _checkError() {
+    if (errorToThrow != null) throw errorToThrow!;
+  }
+
+  @override
+  Future<GraduateIncomeResultDto> loadGraduateIncomeResult({
+    required String begin,
+    required String end,
+  }) async {
+    _checkError();
+    return GraduateIncomeResultDto(
+      total: BigInt.one,
+      records: [
+        runtime_api.GraduateIncomeRecordDto(
+          id: 'gi-rt-1',
+          year: '2026',
+          month: '12',
+          date: '2026-12-10',
+          yearMonth: '2026年12月',
+          name: '助研津贴',
+          department: '计算机系',
+          beforeTaxCents: PlatformInt64Util.from(330000),
+          afterTaxCents: PlatformInt64Util.from(320000),
+          taxCents: PlatformInt64Util.from(10000),
+        ),
+      ],
+      generatedAt: '2026-12-12T08:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<BankPaymentLedgerResultDto> loadBankPaymentLedgerResult({
+    required BankLedger ledger,
+  }) async {
+    _checkError();
+    lastLedger = ledger;
+    return BankPaymentLedgerResultDto(
+      receiptCount: 1,
+      months: [
+        runtime_api.BankReceiptMonthDto(
+          month: '2026年12月',
+          receipts: [
+            runtime_api.BankReceiptDto(
+              department: '财务处',
+              project: '助研项目',
+              usage: '科研津贴',
+              description: '月度津贴',
+              bank: '中国工商银行',
+              time: '2026-12-05',
+              totalCents: PlatformInt64Util.from(200000),
+              deductionCents: PlatformInt64Util.from(0),
+              actualCents: PlatformInt64Util.from(200000),
+              depositCents: PlatformInt64Util.from(200000),
+              cashCents: null,
+            ),
+          ],
+        ),
+      ],
+      generatedAt: '2026-12-12T08:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<InvoiceListResultDto> loadInvoiceListResult({required int page}) async {
+    _checkError();
+    return InvoiceListResultDto(
+      total: BigInt.one,
+      page: page,
+      records: [
+        _FakeInvoiceListItemDto(
+          businessNo: 'BIZ-1',
+          title: '住宿费',
+          issuerDepartment: '财务处',
+          paymentItem: '住宿费',
+          invoiceNo: 'INV-1',
+          issuedOn: '2026-09-01',
+          note: '',
+          kind: '电子票据',
+          reimbursable: true,
+          redLetter: false,
+          billAmountCents: PlatformInt64Util.from(90000),
+          invoiceAmountCents: PlatformInt64Util.from(90000),
+          taxAmountCents: PlatformInt64Util.from(0),
+          reference: invoiceRef,
+        ),
+      ],
+      generatedAt: '2026-12-12T08:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<InvoiceDocumentResultDto> loadInvoiceDocumentResult({
+    required InvoiceRef reference,
+  }) async {
+    _checkError();
+    lastInvoiceRef = reference;
+    return InvoiceDocumentResultDto(
+      bytes: Uint8List.fromList(const [0x25, 0x50, 0x44, 0x46]),
+      generatedAt: '2026-12-12T08:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

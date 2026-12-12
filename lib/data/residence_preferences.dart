@@ -44,6 +44,18 @@ class DormitoryLocationPreference {
         floor: _boundedText(json['floor'], 16),
         room: _boundedText(json['room'], 32),
       );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DormitoryLocationPreference &&
+          other.building == building &&
+          other.buildingId == buildingId &&
+          other.floor == floor &&
+          other.room == room;
+
+  @override
+  int get hashCode => Object.hash(building, buildingId, floor, room);
 }
 
 @immutable
@@ -91,14 +103,33 @@ class LaundryBuildingPreference {
         catalogId: _optionalText(json['catalogId'], 128),
         roomName: _optionalText(json['roomName'], 128),
       );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LaundryBuildingPreference &&
+          other.provider == provider &&
+          other.buildingId == buildingId &&
+          other.buildingName == buildingName &&
+          other.catalogId == catalogId &&
+          other.roomName == roomName;
+
+  @override
+  int get hashCode =>
+      Object.hash(provider, buildingId, buildingName, catalogId, roomName);
 }
 
 @immutable
 class ResidencePreferences {
-  const ResidencePreferences({this.dormitory, this.laundryBuilding});
+  const ResidencePreferences({
+    this.dormitory,
+    this.laundryBuilding,
+    this.dormitoryPromptSkipped = false,
+  });
 
   final DormitoryLocationPreference? dormitory;
   final LaundryBuildingPreference? laundryBuilding;
+  final bool dormitoryPromptSkipped;
 
   bool get hasLaundryBuilding =>
       laundryBuilding?.provider.trim().isNotEmpty == true &&
@@ -109,21 +140,29 @@ class ResidencePreferences {
     bool clearDormitory = false,
     LaundryBuildingPreference? laundryBuilding,
     bool clearLaundryBuilding = false,
+    bool? dormitoryPromptSkipped,
   }) => ResidencePreferences(
     dormitory: clearDormitory ? null : (dormitory ?? this.dormitory),
     laundryBuilding: clearLaundryBuilding
         ? null
         : (laundryBuilding ?? this.laundryBuilding),
+    dormitoryPromptSkipped:
+        dormitoryPromptSkipped ?? this.dormitoryPromptSkipped,
   );
 
   Map<String, Object?> toJson() => {
     if (dormitory != null) 'dormitory': dormitory!.toJson(),
     if (laundryBuilding != null) 'laundryBuilding': laundryBuilding!.toJson(),
+    if (dormitoryPromptSkipped) 'dormitoryPromptSkipped': true,
   };
 
   factory ResidencePreferences.fromJson(Map<Object?, Object?> json) {
     final rawDormitory = json['dormitory'];
     final rawLaundry = json['laundryBuilding'];
+    final rawSkipped = json['dormitoryPromptSkipped'];
+    if (rawSkipped != null && rawSkipped is! bool) {
+      throw const FormatException('宿舍提示偏好设置无效');
+    }
     final dormitory = rawDormitory is Map
         ? DormitoryLocationPreference.fromJson(rawDormitory)
         : null;
@@ -137,8 +176,21 @@ class ResidencePreferences {
     return ResidencePreferences(
       dormitory: dormitory?.building.isEmpty == true ? null : dormitory,
       laundryBuilding: laundry,
+      dormitoryPromptSkipped: rawSkipped == true,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ResidencePreferences &&
+          other.dormitory == dormitory &&
+          other.laundryBuilding == laundryBuilding &&
+          other.dormitoryPromptSkipped == dormitoryPromptSkipped;
+
+  @override
+  int get hashCode =>
+      Object.hash(dormitory, laundryBuilding, dormitoryPromptSkipped);
 }
 
 abstract interface class ResidencePreferencesStore {
@@ -149,11 +201,16 @@ abstract interface class ResidencePreferencesStore {
   );
 }
 
+abstract interface class DormitoryPromptPreferencesStore {
+  Future<void> saveDormitoryPromptSkipped(String account, bool skipped);
+}
+
 /// Stores user-selected location hints inside the app's private support folder.
 /// Room-level details are account-scoped. The default laundry building is a
 /// device preference because the laundry service itself has no campus account.
 /// Usernames are never written to disk by this store.
-class FileResidencePreferencesStore implements ResidencePreferencesStore {
+class FileResidencePreferencesStore
+    implements ResidencePreferencesStore, DormitoryPromptPreferencesStore {
   const FileResidencePreferencesStore({this.supportDirectoryProvider});
 
   final Future<Directory> Function()? supportDirectoryProvider;
@@ -172,6 +229,8 @@ class FileResidencePreferencesStore implements ResidencePreferencesStore {
         if (accountData?['dormitory'] != null)
           'dormitory': accountData!['dormitory'],
         'laundryBuilding': ?rawLaundry,
+        if (accountData?['dormitoryPromptSkipped'] == true)
+          'dormitoryPromptSkipped': true,
       }),
     );
   }
@@ -184,16 +243,18 @@ class FileResidencePreferencesStore implements ResidencePreferencesStore {
     final normalized = _normalizePreferences(value);
     final accountId = account?.trim();
     if ((accountId == null || accountId.isEmpty) &&
-        normalized.dormitory != null) {
+        (normalized.dormitory != null || normalized.dormitoryPromptSkipped)) {
       throw const FormatException('登录后才能保存楼层和房间信息');
     }
     if (accountId != null && accountId.isNotEmpty) {
       final profileFile = await _accountFileFor(accountId);
-      if (normalized.dormitory == null) {
+      if (normalized.dormitory == null && !normalized.dormitoryPromptSkipped) {
         if (await profileFile.exists()) await profileFile.delete();
       } else {
         await _writeEnvelope(profileFile, {
-          'dormitory': normalized.dormitory!.toJson(),
+          if (normalized.dormitory != null)
+            'dormitory': normalized.dormitory!.toJson(),
+          if (normalized.dormitoryPromptSkipped) 'dormitoryPromptSkipped': true,
         });
       }
     }
@@ -206,6 +267,31 @@ class FileResidencePreferencesStore implements ResidencePreferencesStore {
       });
     }
     return normalized;
+  }
+
+  @override
+  Future<void> saveDormitoryPromptSkipped(String account, bool skipped) async {
+    final accountId = account.trim();
+    if (accountId.isEmpty) {
+      throw const FormatException('登录后才能保存宿舍提示偏好');
+    }
+    final profileFile = await _accountFileFor(accountId);
+    final existing = await _readEnvelope(profileFile);
+    final nextData = <String, Object?>{
+      if (existing != null)
+        for (final entry in existing.entries)
+          if (entry.key is String) entry.key as String: entry.value,
+    };
+    if (skipped) {
+      nextData['dormitoryPromptSkipped'] = true;
+    } else {
+      nextData.remove('dormitoryPromptSkipped');
+    }
+    if (nextData.isEmpty) {
+      if (await profileFile.exists()) await profileFile.delete();
+    } else {
+      await _writeEnvelope(profileFile, nextData);
+    }
   }
 
   Future<Map<Object?, Object?>?> _readEnvelope(File file) async {
@@ -331,11 +417,14 @@ ResidencePreferences _normalizePreferences(ResidencePreferences value) {
       throw const FormatException('填写楼层或房间前，请先填写宿舍楼');
     }
   }
+  final finalDormitory = normalizedDormitory?.building.isEmpty == true
+      ? null
+      : normalizedDormitory;
   return ResidencePreferences(
-    dormitory: normalizedDormitory?.building.isEmpty == true
-        ? null
-        : normalizedDormitory,
+    dormitory: finalDormitory,
     laundryBuilding: normalizedLaundry,
+    dormitoryPromptSkipped:
+        finalDormitory == null && value.dormitoryPromptSkipped,
   );
 }
 

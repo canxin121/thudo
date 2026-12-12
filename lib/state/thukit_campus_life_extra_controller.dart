@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thukit/core.dart' show ThuKitClient;
+import 'package:thukit/core.dart' show ThuKitClient, ThuKitException;
 import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
+import '../data/campus_native_bridge.dart';
+import '../data/campus_runtime.dart';
 import '../data/thukit_failure.dart';
+import 'campus_auth_controller.dart';
 import 'thukit_client_provider.dart';
 
 /// Gateway for the Campus Study & Life Extra feature (教参检索、研讨间与宿舍订水).
@@ -30,56 +33,140 @@ abstract class CampusLifeExtraGateway {
   Future<List<water.WaterBrandOption>> loadWaterBrands();
 }
 
-/// SDK-backed implementation wrapping [ThuKitClient.reserves],
-/// [ThuKitClient.libraryRoom], and [ThuKitClient.water].
-class ClientCampusLifeExtraGateway implements CampusLifeExtraGateway {
-  ClientCampusLifeExtraGateway(this._client);
+/// Runtime-backed implementation routing authenticated reserves and study-room
+/// reads through the single shared `CampusRuntime` session, while keeping only
+/// account-independent bottled-water lookups lazily backed by [ThuKitClient].
+class RuntimeCampusLifeExtraGateway implements CampusLifeExtraGateway {
+  RuntimeCampusLifeExtraGateway(
+    this._runtime, {
+    required this.loadWaterClient,
+  });
 
-  final ThuKitClient _client;
+  final ExtraCampusModulesRuntimeGateway _runtime;
+  final Future<ThuKitClient> Function() loadWaterClient;
+  int _reservesGeneration = 0;
+  final Map<String, ReservesRef> _reservesRefs = {};
 
   @override
   Future<reserves.ReservesSearch> searchReserves({
     required String bookName,
     int page = 1,
-  }) async {
-    final result = await ThuKitFailure.guard(
-      () => _client.reserves.search(bookName: bookName, page: page),
+  }) => _guardCampusLifeRuntime('reserves', () async {
+    final dto = await _runtime.loadReservesSearchItemsResult(
+      bookName: bookName,
+      page: page,
     );
-    return result.data;
-  }
+    final generation = ++_reservesGeneration;
+    _reservesRefs.clear();
+    final books = <reserves.ReservesBook>[];
+    for (var i = 0; i < dto.books.length; i++) {
+      final item = dto.books[i];
+      final refId = 'reserves:$generation:$i';
+      _reservesRefs[refId] = item.reference;
+      books.add(
+        reserves.ReservesBook(
+          title: item.title,
+          imageUrl: item.imageUrl,
+          isbn: item.isbn,
+          author: item.author,
+          publisher: item.publisher,
+          referenceId: refId,
+        ),
+      );
+    }
+    return reserves.ReservesSearch(
+      books: books,
+      total: dto.total,
+      pageCount: dto.pageCount,
+      page: dto.page,
+    );
+  });
 
   @override
   Future<reserves.ReservesBookDetail> loadReserveBookDetail({
     required String referenceId,
-  }) async {
-    final result = await ThuKitFailure.guard(
-      () => _client.reserves.detail(referenceId: referenceId),
+  }) => _guardCampusLifeRuntime('reserves', () async {
+    final reference = _reservesRefs[referenceId];
+    if (reference == null) {
+      throw const ThuKitFailure(service: 'reserves', code: 'context_mismatch');
+    }
+    final dto = await _runtime.loadReservesDetailResult(reference: reference);
+    final book = dto.book;
+    return reserves.ReservesBookDetail(
+      title: book.title,
+      imageUrl: book.imageUrl,
+      author: book.author,
+      publisher: book.publisher,
+      isbn: book.isbn,
+      version: book.version,
+      volume: book.volume,
+      chapters: book.chapters
+          .map(
+            (chapter) =>
+                reserves.ReservesChapter(title: chapter.title, url: chapter.url),
+          )
+          .toList(growable: false),
     );
-    return result.data;
-  }
+  });
 
   @override
-  Future<library_room.LibraryRoomCatalog> loadLibraryRoomCatalog() async {
-    final result = await ThuKitFailure.guard(
-      () => _client.libraryRoom.catalog(),
-    );
-    return result.data;
-  }
+  Future<library_room.LibraryRoomCatalog> loadLibraryRoomCatalog() =>
+      _guardCampusLifeRuntime('library_room', () async {
+        final dto = await _runtime.loadLibraryRoomCatalogResult();
+        return library_room.LibraryRoomCatalog(
+          roomCount: dto.roomCount,
+          kinds: dto.kinds
+              .map(
+                (kind) => library_room.LibraryRoomKind(
+                  kindId: kind.kindId,
+                  kindName: kind.kindName,
+                  rooms: kind.rooms
+                      .map(
+                        (room) => library_room.LibraryRoom(
+                          deviceId: room.deviceId,
+                          name: room.name,
+                          minReserveMinutes: room.minReserveMinutes,
+                        ),
+                      )
+                      .toList(growable: false),
+                ),
+              )
+              .toList(growable: false),
+        );
+      });
 
   @override
   Future<List<library_room.LibraryRoomRecord>> loadLibraryRoomRecords({
     required String begin,
     required String end,
-  }) async {
-    final result = await ThuKitFailure.guard(
-      () => _client.libraryRoom.records(begin: begin, end: end),
+  }) => _guardCampusLifeRuntime('library_room', () async {
+    final dto = await _runtime.loadLibraryRoomRecordsResult(
+      begin: begin,
+      end: end,
     );
-    return result.data;
-  }
+    return dto.records
+        .map(
+          (record) => library_room.LibraryRoomRecord(
+            name: record.name,
+            deviceName: record.deviceName,
+            kindName: record.kindName,
+            date: record.date,
+            beginTime: record.beginTime,
+            endTime: record.endTime,
+            members: record.members
+                .map((member) => library_room.LibraryRoomMember(name: member.name))
+                .toList(growable: false),
+          ),
+        )
+        .toList(growable: false);
+  });
 
   @override
   Future<water.WaterUser> lookupWaterUser({required String deliveryId}) =>
-      ThuKitFailure.guard(() => _client.water.user(deliveryId: deliveryId));
+      ThuKitFailure.guard(() async {
+        final client = await loadWaterClient();
+        return client.water.user(deliveryId: deliveryId);
+      });
 
   @override
   Future<List<water.WaterBrandOption>> loadWaterBrands() =>
@@ -104,8 +191,14 @@ class ClientCampusLifeExtraGateway implements CampusLifeExtraGateway {
 
 final thuKitCampusLifeExtraGatewayProvider =
     FutureProvider<CampusLifeExtraGateway>((ref) async {
-      final client = await ref.watch(thuKitClientProvider.future);
-      return ClientCampusLifeExtraGateway(client);
+      final runtime = await ref.watch(campusRuntimeProvider.future);
+      if (runtime case final ExtraCampusModulesRuntimeGateway extra) {
+        return RuntimeCampusLifeExtraGateway(
+          extra,
+          loadWaterClient: () => ref.read(thuKitClientProvider.future),
+        );
+      }
+      throw const ThuKitFailure(service: 'reserves', code: 'unsupported');
     });
 
 final libraryRoomCatalogProvider =
@@ -245,8 +338,16 @@ class WaterUserLookupController extends AsyncNotifier<water.WaterUser?> {
 /// Maps structured SDK failures from reserves, library_room, and water into
 /// concise Chinese user-facing messages.
 String campusLifeExtraErrorMessage(Object error) {
-  if (error is ThuKitFailure) {
-    final specific = switch ((error.service, error.code)) {
+  if (error is CampusNativeBridgeException) {
+    return CampusNativeBridgeException.message;
+  }
+  final failure = switch (error) {
+    ThuKitFailure() => error,
+    ThuKitException() => ThuKitFailure.fromSdk(error),
+    _ => null,
+  };
+  if (failure != null) {
+    final specific = switch ((failure.service, failure.code)) {
       ('reserves', 'session_required') => '请先完成统一认证后再检索馆藏教参',
       ('reserves', 'session_expired') => '教参检索会话已过期，请重新登录',
       ('reserves', 'invalid_input') => '请输入有效的教参书名关键字',
@@ -260,6 +361,79 @@ String campusLifeExtraErrorMessage(Object error) {
       _ => null,
     };
     if (specific != null) return specific;
+    return thuKitErrorMessage(failure);
+  }
+  final runtimeMsg = runtimeErrorMessage(error);
+  if (runtimeMsg != '请求未完成，原因尚未确认，请重试') {
+    return runtimeMsg;
   }
   return thuKitErrorMessage(error);
+}
+
+Future<T> _guardCampusLifeRuntime<T>(
+  String service,
+  Future<T> Function() operation,
+) async {
+  try {
+    return await operation();
+  } on ThuKitFailure {
+    rethrow;
+  } on ThuKitException catch (error) {
+    throw ThuKitFailure.fromSdk(error);
+  } on CampusNativeBridgeException {
+    rethrow;
+  } on Object catch (error) {
+    throw _mapCampusLifeRuntimeError(service, error);
+  }
+}
+
+ThuKitFailure _mapCampusLifeRuntimeError(String service, Object error) {
+  final message = error.toString();
+  final diagnostic = RegExp(r'（([a-z0-9_]+)）').firstMatch(message)?.group(1);
+  if (diagnostic != null) {
+    final mapped = switch (diagnostic) {
+      'reserves_auth_required' ||
+      'library_room_auth_required' => 'session_expired',
+      'reserves_config' ||
+      'reserves_input' ||
+      'library_room_config' ||
+      'library_room_window' => 'invalid_input',
+      'reserves_network' || 'library_room_network' => 'network_unavailable',
+      'reserves_origin' ||
+      'reserves_path' ||
+      'library_room_origin' ||
+      'library_room_path' ||
+      'library_room_mapping_rejected' => 'redirect_refused',
+      'reserves_http' ||
+      'library_room_http' ||
+      'library_room_deployment' => 'service_unavailable',
+      'reserves_reference' => 'context_mismatch',
+      'library_room_rejected' => 'not_available',
+      'reserves_size' || 'library_room_size' => 'incomplete_result',
+      _ => 'invalid_response',
+    };
+    return ThuKitFailure(service: service, code: mapped);
+  }
+  if (message.contains('请先完成统一认证') ||
+      message.contains('服务会话未建立') ||
+      message.contains('服务会话尚未建立')) {
+    return ThuKitFailure(service: service, code: 'session_required');
+  }
+  if (message.contains('需要交互认证') || message.contains('需要二次认证')) {
+    return ThuKitFailure(service: service, code: 'interaction_required');
+  }
+  if (message.contains('会话已过期') ||
+      message.contains('会话已失效') ||
+      message.contains('凭证已失效') ||
+      message.contains('需要重新完成统一认证') ||
+      message.contains('已过期')) {
+    return ThuKitFailure(service: service, code: 'session_expired');
+  }
+  if (message.contains('请求过于频繁') || message.contains('429')) {
+    return ThuKitFailure(service: service, code: 'rate_limited');
+  }
+  if (message.contains('网络连接失败') || message.contains('连接暂时不可用')) {
+    return ThuKitFailure(service: service, code: 'network_unavailable');
+  }
+  return ThuKitFailure(service: service, code: 'service_unavailable');
 }

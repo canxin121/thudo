@@ -138,7 +138,7 @@ class _ResidenceSettingsDialogState
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _BuildingPicker(
+                    ResidenceBuildingPicker(
                       label: canEditDormitory ? '宿舍' : '洗衣',
                       buildings: directory.buildings
                           .where(
@@ -224,8 +224,9 @@ class _ResidenceSettingsDialogState
   }
 }
 
-class _BuildingPicker extends StatefulWidget {
-  const _BuildingPicker({
+class ResidenceBuildingPicker extends StatefulWidget {
+  const ResidenceBuildingPicker({
+    super.key,
     required this.label,
     required this.buildings,
     required this.selectedId,
@@ -236,10 +237,11 @@ class _BuildingPicker extends StatefulWidget {
   final String? selectedId;
   final ValueChanged<String?> onChanged;
   @override
-  State<_BuildingPicker> createState() => _BuildingPickerState();
+  State<ResidenceBuildingPicker> createState() =>
+      _ResidenceBuildingPickerState();
 }
 
-class _BuildingPickerState extends State<_BuildingPicker> {
+class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
   ResidenceArea? _area;
 
   @override
