@@ -242,6 +242,17 @@ class _LoginPageState extends State<LoginPage> {
                           children: [
                             Row(
                               children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(9),
+                                  child: Image.asset(
+                                    AppBrand.iconAsset,
+                                    width: 32,
+                                    height: 32,
+                                    fit: BoxFit.cover,
+                                    filterQuality: FilterQuality.medium,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
                                 Text(
                                   AppBrand.name,
                                   style: theme.textTheme.headlineSmall,

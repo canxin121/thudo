@@ -4,4 +4,5 @@ abstract final class AppBrand {
   static const englishName = 'THUdo';
   static const monogram = 'T';
   static const tagline = '你的校园日常';
+  static const iconAsset = 'assets/icon/app_icon.png';
 }
