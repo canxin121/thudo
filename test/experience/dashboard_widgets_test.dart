@@ -11,6 +11,7 @@ import 'package:thudo/features/overview/widgets/overview_cards.dart';
 import 'package:thudo/features/overview/widgets/overview_customization_dialog.dart';
 import 'package:thudo/features/overview/widgets/overview_navigation.dart';
 import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
+import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_models.dart';
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
@@ -262,7 +263,7 @@ void main() {
       expect(find.textContaining('下一节课程 · 14:00'), findsNothing);
       expect(find.text('今日课程'), findsOneWidget);
       expect(find.text('2 项待完成'), findsNothing);
-      expect(find.textContaining('在线数据'), findsOneWidget);
+      expect(find.byTooltip('课程 · 在线数据'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -547,7 +548,7 @@ void main() {
       await tester.pumpWidget(page(false));
       await tester.pump();
       expect(calls, 0);
-      expect(find.text('离线缓存中，登录后可更新服务摘要'), findsNothing);
+      expect(find.text('离线缓存中，登录后可更新服务摘要'), findsOneWidget);
       await tester.pumpWidget(page(true));
       await tester.pump();
       expect(calls, 1);
@@ -694,6 +695,222 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'customization dialog supports adding any peer cards beyond 6, reordering, and removing',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      DashboardPreferences? saved;
+      await openCustomization(tester, (draft) async {
+        saved = draft;
+      });
+
+      expect(find.text('校园服务卡片 · 已选 6 项'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('add-service-card-button')),
+      );
+      await tester.tap(find.byKey(const ValueKey('add-service-card-button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('添加服务卡片'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('service-picker-search')),
+        '体育场馆',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('picker-option-sports_availability')),
+      );
+      await tester.pump();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('service-picker-search')),
+        '班车',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('picker-option-extra_bus')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const ValueKey('confirm-add-services')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('校园服务卡片 · 已选 8 项'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('上移校园班车'));
+      await tester.tap(find.byTooltip('上移校园班车'));
+      await tester.pump();
+
+      await tester.ensureVisible(find.byTooltip('移除校园资讯'));
+      await tester.tap(find.byTooltip('移除校园资讯'));
+      await tester.pump();
+
+      expect(find.text('校园服务卡片 · 已选 7 项'), findsOneWidget);
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.pinnedServices, [
+        'learn',
+        'registrar',
+        'electricity',
+        'campus_card',
+        'library',
+        'extra_bus',
+        'sports_availability',
+      ]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'CampusServicesSection renders pinned peer cards with glance and supports inline editing',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final coreServices = const [
+        ServiceItem(
+          id: 'learn',
+          title: '网络学堂',
+          category: ServiceCategory.academics,
+          status: ServiceStatus.available,
+          capabilities: ['read_courses'],
+        ),
+      ];
+      final peerItems = buildPeerServiceItems();
+      var pinned = <String>['learn', 'sports_availability', 'extra_bus'];
+      final tappedPeers = <String>[];
+      final savedHistory = <List<String>>[];
+
+      await tester.pumpWidget(
+        host(
+          StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: CampusServicesSection(
+                  catalogServices: coreServices,
+                  peerServices: peerItems,
+                  pinnedServiceIds: pinned,
+                  previewsEnabled: true,
+                  previewsAutoRefresh: false,
+                  previewLoader: (id) async => ServiceGlanceData(
+                    headline: id == 'extra_bus' ? '4 条线路运行中' : '3 门课程',
+                    detail: id == 'extra_bus' ? '校园班车' : '本学期',
+                    source: 'live',
+                    status: 'ready',
+                    generatedAt: '2026-10-03T05:00:00Z',
+                  ),
+                  onCatalogServiceTap: (_) {},
+                  onPeerServiceTap: (service) => tappedPeers.add(service.id),
+                  onUpdatePinnedServices: (next) async {
+                    savedHistory.add(next);
+                    setState(() => pinned = next);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ServiceCard), findsNWidgets(3));
+      expect(find.text('3 门课程'), findsOneWidget);
+      expect(find.text('4 条线路运行中'), findsOneWidget);
+      expect(find.text('查询场馆空闲时段与快速预约'), findsOneWidget);
+
+      await tester.tap(find.text('体育场馆余量'));
+      await tester.pump();
+      expect(tappedPeers, ['sports_availability']);
+
+      await tester.tap(find.byKey(const ValueKey('edit-services-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('inline-add-service-card')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('后移网络学堂'));
+      await tester.pumpAndSettle();
+      expect(pinned, ['sports_availability', 'learn', 'extra_bus']);
+
+      await tester.tap(find.byTooltip('移除体育场馆余量'));
+      await tester.pumpAndSettle();
+      expect(pinned, ['learn', 'extra_bus']);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('inline-add-service-card')),
+      );
+      await tester.tap(find.byKey(const ValueKey('inline-add-service-card')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('service-picker-search')),
+        '发票',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('picker-option-finance_invoices')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('confirm-add-services')));
+      await tester.pumpAndSettle();
+
+      expect(pinned, ['learn', 'extra_bus', 'finance_invoices']);
+      expect(find.text('电子发票'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('done-edit-services-button')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('inline-add-service-card')),
+        findsNothing,
+      );
+      expect(savedHistory, hasLength(3));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'overview header exposes edit button and settings shows peer service labels',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        host(
+          OverviewPage(
+            data: value,
+            peerServices: buildPeerServiceItems(),
+            preferences: const DashboardPreferences(
+              pinnedServices: ['learn', 'sports_availability', 'extra_bus'],
+              autoRefresh: false,
+              preload: false,
+            ),
+            onSavePreferences: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('edit-overview-button')), findsOneWidget);
+      expect(find.text('编辑概览'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('edit-overview-button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(OverviewCustomizationDialog), findsOneWidget);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('设置').first);
+      await tester.pumpAndSettle();
+      expect(find.text('网络学堂'), findsOneWidget);
+      expect(find.text('体育场馆余量'), findsOneWidget);
+      expect(find.text('校园班车'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

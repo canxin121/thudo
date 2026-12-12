@@ -8,6 +8,115 @@ import '../../core/widgets/thudo_surface.dart';
 import '../../state/thukit_academic_extra_controller.dart';
 import '../overview/overview_theme.dart';
 
+class ProgramCompletionPage extends ConsumerWidget {
+  const ProgramCompletionPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLoading = ref.watch(
+      programCompletionProvider.select((state) => state.isLoading),
+    );
+    return _AcademicStandaloneScaffold(
+      title: '培养方案',
+      showRefresh: true,
+      onRefresh: isLoading
+          ? null
+          : () => ref.invalidate(programCompletionProvider),
+      child: const _ProgramCompletionTab(),
+    );
+  }
+}
+
+class PhysicalExamPage extends ConsumerWidget {
+  const PhysicalExamPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLoading = ref.watch(
+      physicalExamProvider.select((state) => state.isLoading),
+    );
+    return _AcademicStandaloneScaffold(
+      title: '体测成绩',
+      showRefresh: true,
+      onRefresh: isLoading ? null : () => ref.invalidate(physicalExamProvider),
+      child: const _PhysicalExamTab(),
+    );
+  }
+}
+
+class AssessmentPage extends ConsumerWidget {
+  const AssessmentPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLoading = ref.watch(
+      assessmentListProvider.select((state) => state.isLoading),
+    );
+    return _AcademicStandaloneScaffold(
+      title: '课程评教',
+      showRefresh: true,
+      onRefresh: isLoading
+          ? null
+          : () => ref.invalidate(assessmentListProvider),
+      child: const _AssessmentTab(),
+    );
+  }
+}
+
+class CourseScoreLookupPage extends StatelessWidget {
+  const CourseScoreLookupPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const _AcademicStandaloneScaffold(
+      title: '单科成绩速查',
+      child: _CourseScoreTab(),
+    );
+  }
+}
+
+class _AcademicStandaloneScaffold extends StatelessWidget {
+  const _AcademicStandaloneScaffold({
+    required this.title,
+    required this.child,
+    this.showRefresh = false,
+    this.onRefresh,
+  });
+
+  final String title;
+  final Widget child;
+  final bool showRefresh;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: Text(title),
+        actions: showRefresh
+            ? [
+                IconButton(
+                  tooltip: '刷新',
+                  onPressed: onRefresh,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ]
+            : null,
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class AcademicExtraPage extends ConsumerStatefulWidget {
   const AcademicExtraPage({super.key, this.initialTabIndex = 0});
 

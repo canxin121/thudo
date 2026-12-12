@@ -8,6 +8,114 @@ import '../../core/widgets/thudo_surface.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
 import '../overview/overview_theme.dart';
 
+class ReservesPage extends ConsumerStatefulWidget {
+  const ReservesPage({super.key});
+
+  @override
+  ConsumerState<ReservesPage> createState() => _ReservesPageState();
+}
+
+class _ReservesPageState extends ConsumerState<ReservesPage> {
+  final TextEditingController _queryController = TextEditingController();
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    final controller = ref.read(reservesSearchProvider.notifier);
+    final query = _queryController.text.trim();
+    if (query.isNotEmpty) {
+      final page = query == controller.lastQuery ? controller.lastPage : 1;
+      controller.search(query, page: page);
+    } else if (controller.lastQuery.isNotEmpty) {
+      controller.retry();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final searchState = ref.watch(reservesSearchProvider);
+    final controller = ref.read(reservesSearchProvider.notifier);
+    final canRefresh =
+        !searchState.isLoading && controller.lastQuery.isNotEmpty;
+
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: const Text('教参检索'),
+        actions: [
+          IconButton(
+            tooltip: '刷新',
+            onPressed: canRefresh ? _refresh : null,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: _ReservesTab(
+        queryController: _queryController,
+        onOpenDetail: (book) => _openReserveDetailSheet(context, book),
+      ),
+    );
+  }
+}
+
+class LibraryRoomsPage extends ConsumerWidget {
+  const LibraryRoomsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ThudoColors.of(context);
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: const Text('图书馆研讨间'),
+        actions: [
+          IconButton(
+            tooltip: '刷新',
+            onPressed: () {
+              ref.invalidate(libraryRoomCatalogProvider);
+              ref.invalidate(libraryRoomRecordsProvider);
+            },
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: const _LibraryRoomTab(),
+    );
+  }
+}
+
+class DormWaterPage extends ConsumerStatefulWidget {
+  const DormWaterPage({super.key});
+
+  @override
+  ConsumerState<DormWaterPage> createState() => _DormWaterPageState();
+}
+
+class _DormWaterPageState extends ConsumerState<DormWaterPage> {
+  final TextEditingController _deliveryController = TextEditingController();
+
+  @override
+  void dispose() {
+    _deliveryController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(title: const Text('宿舍订水')),
+      body: _WaterTab(deliveryController: _deliveryController),
+    );
+  }
+}
+
 class CampusLifeExtraPage extends ConsumerStatefulWidget {
   const CampusLifeExtraPage({super.key, this.initialTabIndex = 0});
 
@@ -69,7 +177,7 @@ class _CampusLifeExtraPageState extends ConsumerState<CampusLifeExtraPage>
         children: [
           _ReservesTab(
             queryController: _reservesQueryController,
-            onOpenDetail: _openReserveDetailSheet,
+            onOpenDetail: (book) => _openReserveDetailSheet(context, book),
           ),
           const _LibraryRoomTab(),
           _WaterTab(deliveryController: _waterDeliveryController),
@@ -77,20 +185,23 @@ class _CampusLifeExtraPageState extends ConsumerState<CampusLifeExtraPage>
       ),
     );
   }
+}
 
-  Future<void> _openReserveDetailSheet(reserves.ReservesBook book) async {
-    final referenceId = book.referenceId;
-    if (referenceId == null || referenceId.isEmpty) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => _ReserveBookDetailSheet(
-        bookTitle: book.title,
-        referenceId: referenceId,
-      ),
-    );
-  }
+Future<void> _openReserveDetailSheet(
+  BuildContext context,
+  reserves.ReservesBook book,
+) async {
+  final referenceId = book.referenceId;
+  if (referenceId == null || referenceId.isEmpty) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => _ReserveBookDetailSheet(
+      bookTitle: book.title,
+      referenceId: referenceId,
+    ),
+  );
 }
 
 class _ReservesTab extends ConsumerWidget {

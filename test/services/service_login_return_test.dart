@@ -3,12 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/app.dart';
 import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/residence_preferences.dart';
 import 'package:thudo/features/auth/login_page.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/residence_preferences_controller.dart';
 import 'package:thudo/state/thos_controller.dart';
 
 import '../functional_pages/functional_pages_test.dart' show FixtureGateway;
+
+class _FixtureResidenceStore implements ResidencePreferencesStore {
+  @override
+  Future<ResidencePreferences> load(String? account) async =>
+      const ResidencePreferences(dormitoryPromptSkipped: true);
+
+  @override
+  Future<ResidencePreferences> save(
+    String? account,
+    ResidencePreferences value,
+  ) async => value;
+}
 
 class _ExpiringCard extends FixtureGateway {
   _ExpiringCard({this.expireDuringRead = true}) : super('campus_card');
@@ -80,7 +94,12 @@ Future<void> _openCard(WidgetTester tester, _ExpiringCard gateway) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
+      overrides: [
+        campusRuntimeProvider.overrideWith((ref) async => gateway),
+        residencePreferencesStoreProvider.overrideWithValue(
+          _FixtureResidenceStore(),
+        ),
+      ],
       child: const ThudoApp(),
     ),
   );
@@ -119,6 +138,9 @@ void main() {
       ProviderScope(
         overrides: [
           campusRuntimeProvider.overrideWith((ref) async => gateway),
+          residencePreferencesStoreProvider.overrideWithValue(
+            _FixtureResidenceStore(),
+          ),
           thosPendingProvider.overrideWith(_ExpiredTodos.new),
         ],
         child: const ThudoApp(),
@@ -178,15 +200,15 @@ void main() {
   );
 
   testWidgets(
-    'login restores the selected transactions feature without replaying auth',
+    'login restores the unified campus card workspace without replaying auth',
     (tester) async {
       final gateway = _ExpiringCard(expireDuringRead: false)
         ..availability = 'requires_service_session';
       await _openCard(tester, gateway);
-      await tester.tap(
+      expect(
         find.byKey(const ValueKey('workspace-tab-read_card_transactions')),
+        findsNothing,
       );
-      await tester.pumpAndSettle();
       gateway.expired = true;
       await tester.tap(find.byKey(const ValueKey('workspace-connect')));
       await tester.pumpAndSettle();
@@ -194,8 +216,9 @@ void main() {
       expect(gateway.calls['connect'], isNull);
       await _login(tester);
       expect(gateway.calls['login'], 1);
+      expect(gateway.calls['card'], 1);
       expect(gateway.calls['transactions'], 1);
-      expect(gateway.calls['card'], isNull);
+      expect(find.text('账户余额'), findsOneWidget);
       expect(find.byKey(const ValueKey('card-date-range')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

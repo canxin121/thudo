@@ -11,6 +11,82 @@ import '../overview/overview_theme.dart';
 
 const _tabularFigures = <FontFeature>[FontFeature.tabularFigures()];
 
+/// Standalone page for graduate income statements (`研究生补助`) with no
+/// bundled category wrapper or [TabBar].
+class GraduateIncomePage extends ConsumerWidget {
+  const GraduateIncomePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ThudoColors.of(context);
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: const Text('研究生补助'),
+        actions: [
+          IconButton(
+            tooltip: '刷新研究生补助',
+            onPressed: () => ref.read(graduateIncomeProvider.notifier).refresh(),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: const _GraduateIncomeTab(),
+    );
+  }
+}
+
+/// Standalone page for bank payroll and payment ledgers (`银行缴费流水`) with no
+/// bundled category wrapper or [TabBar].
+class BankLedgerPage extends ConsumerWidget {
+  const BankLedgerPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ThudoColors.of(context);
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: const Text('银行缴费流水'),
+        actions: [
+          IconButton(
+            tooltip: '刷新银行缴费流水',
+            onPressed: () =>
+                ref.read(bankPaymentLedgerProvider.notifier).refresh(),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: const _BankLedgerTab(),
+    );
+  }
+}
+
+/// Standalone page for issued electronic invoices (`电子发票`) with no bundled
+/// category wrapper or [TabBar].
+class InvoicesPage extends ConsumerWidget {
+  const InvoicesPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ThudoColors.of(context);
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        title: const Text('电子发票'),
+        actions: [
+          IconButton(
+            tooltip: '刷新电子发票',
+            onPressed: () => ref.read(invoiceListProvider.notifier).refresh(),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: const _InvoiceListTab(),
+    );
+  }
+}
+
 class FinancePage extends ConsumerStatefulWidget {
   const FinancePage({super.key, this.initialTabIndex = 0});
 

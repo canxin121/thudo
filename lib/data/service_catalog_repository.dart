@@ -755,7 +755,10 @@ class ServiceCatalogMapper {
       'tunet' ||
       'usereg' => ServiceCategory.connectivity,
       'library' => ServiceCategory.library,
-      'campus' || 'campus_card' => ServiceCategory.campus,
+      'campus' ||
+      'campus_card' ||
+      'information' ||
+      'info' => ServiceCategory.campus,
       'life' => ServiceCategory.life,
       'other' => ServiceCategory.other,
       _ => ServiceCategory.other,

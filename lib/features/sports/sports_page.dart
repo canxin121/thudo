@@ -21,24 +21,18 @@ class SportsPage extends ConsumerStatefulWidget {
   ConsumerState<SportsPage> createState() => _SportsPageState();
 }
 
-class _SportsPageState extends ConsumerState<SportsPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _SportsPageState extends ConsumerState<SportsPage> {
   late DateTime _selectedDate;
   late String _gymId;
   late String _itemId;
   bool _showCustomIds = false;
+  bool _recordsExpanded = true;
   late final TextEditingController _gymIdController;
   late final TextEditingController _itemIdController;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: 2,
-      initialIndex: widget.initialTabIndex.clamp(0, 1).toInt(),
-      vsync: this,
-    );
     final now = widget.initialDate ?? DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
     final initialPreset = defaultSportsVenuePresets.first;
@@ -50,7 +44,6 @@ class _SportsPageState extends ConsumerState<SportsPage>
 
   @override
   void dispose() {
-    _tabController.dispose();
     _gymIdController.dispose();
     _itemIdController.dispose();
     super.dispose();
@@ -105,18 +98,19 @@ class _SportsPageState extends ConsumerState<SportsPage>
     });
   }
 
-  Future<void> _refreshCurrentTab() async {
-    if (_tabController.index == 0) {
-      final query = _currentQuery;
-      ref.invalidate(sportsResourcesProvider(query));
-      try {
-        await ref.read(sportsResourcesProvider(query).future);
-      } on Object {
-        // Error state is rendered by the provider watcher.
-      }
-    } else {
-      await ref.read(sportsRecordsProvider.notifier).refresh();
-    }
+  Future<void> _refreshAll() async {
+    final query = _currentQuery;
+    ref.invalidate(sportsResourcesProvider(query));
+    await Future.wait<void>([
+      ref.read(sportsRecordsProvider.notifier).refresh(),
+      () async {
+        try {
+          await ref.read(sportsResourcesProvider(query).future);
+        } on Object {
+          // Error state is rendered by the provider watcher.
+        }
+      }(),
+    ]);
   }
 
   Future<void> _openBookingDialog(sdk.SportsResource slot) async {
@@ -181,6 +175,11 @@ class _SportsPageState extends ConsumerState<SportsPage>
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final query = _currentQuery;
+    final resourcesAsync = ref.watch(sportsResourcesProvider(query));
+    final recordsAsync = ref.watch(sportsRecordsProvider);
+    final theme = Theme.of(context);
+
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
@@ -188,158 +187,118 @@ class _SportsPageState extends ConsumerState<SportsPage>
         actions: [
           IconButton(
             tooltip: '刷新',
-            onPressed: _refreshCurrentTab,
+            onPressed: _refreshAll,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          dividerColor: Colors.transparent,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-          tabs: const [
-            Tab(text: '场馆余量'),
-            Tab(text: '我的预约'),
-          ],
-        ),
       ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 920),
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _ResourcesTab(
-                  query: _currentQuery,
-                  baseDay: _baseDay,
-                  selectedDate: _selectedDate,
-                  showCustomIds: _showCustomIds,
-                  gymIdController: _gymIdController,
-                  itemIdController: _itemIdController,
-                  onSelectPreset: _selectPreset,
-                  onToggleCustomIds: () =>
-                      setState(() => _showCustomIds = !_showCustomIds),
-                  onApplyCustomIds: _applyCustomIds,
-                  onSelectDate: (date) => setState(() => _selectedDate = date),
-                  onPickDate: _pickDate,
-                  onBookSlot: _openBookingDialog,
-                ),
-                _RecordsTab(onCancelRecord: _confirmCancel),
-              ],
+            child: RefreshIndicator(
+              onRefresh: _refreshAll,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+                children: [
+                  _RecordsSection(
+                    recordsAsync: recordsAsync,
+                    expanded: _recordsExpanded,
+                    onToggleExpanded: () => setState(
+                      () => _recordsExpanded = !_recordsExpanded,
+                    ),
+                    onRetry: () =>
+                        ref.read(sportsRecordsProvider.notifier).refresh(),
+                    onCancelRecord: _confirmCancel,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.sports_tennis_outlined,
+                        size: 18,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        '场馆余量',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _QueryControlsCard(
+                    query: query,
+                    baseDay: _baseDay,
+                    selectedDate: _selectedDate,
+                    showCustomIds: _showCustomIds,
+                    gymIdController: _gymIdController,
+                    itemIdController: _itemIdController,
+                    onSelectPreset: _selectPreset,
+                    onToggleCustomIds: () =>
+                        setState(() => _showCustomIds = !_showCustomIds),
+                    onApplyCustomIds: _applyCustomIds,
+                    onSelectDate: (date) =>
+                        setState(() => _selectedDate = date),
+                    onPickDate: _pickDate,
+                  ),
+                  const SizedBox(height: 12),
+                  resourcesAsync.when(
+                    loading: () => const _StatusCard(
+                      loading: true,
+                      title: '正在查询场馆余量…',
+                      subtitle: '正在从体育场馆预约系统读取实时场地时段。',
+                    ),
+                    error: (error, _) => _StatusCard(
+                      icon: Icons.error_outline_rounded,
+                      title: '场馆余量读取失败',
+                      subtitle: sportsFailureMessage(error),
+                      actionLabel: '重试',
+                      onAction: () =>
+                          ref.invalidate(sportsResourcesProvider(query)),
+                    ),
+                    data: (result) {
+                      final resources = result.data;
+                      if (resources.data.isEmpty) {
+                        return const _StatusCard(
+                          icon: Icons.event_busy_outlined,
+                          title: '当日暂无可显示的场地时段',
+                          subtitle: '可以切换日期或选择其他场馆项目后再试。',
+                        );
+                      }
+                      final bookableCount = resources.data
+                          .where((slot) => slot.bookable != null)
+                          .length;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _VenueSummaryCard(
+                            resources: resources,
+                            bookableCount: bookableCount,
+                          ),
+                          const SizedBox(height: 10),
+                          for (final slot in resources.data) ...[
+                            _SlotCard(
+                              slot: slot,
+                              onBook: slot.bookable == null
+                                  ? null
+                                  : () => _openBookingDialog(slot),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ResourcesTab extends ConsumerWidget {
-  const _ResourcesTab({
-    required this.query,
-    required this.baseDay,
-    required this.selectedDate,
-    required this.showCustomIds,
-    required this.gymIdController,
-    required this.itemIdController,
-    required this.onSelectPreset,
-    required this.onToggleCustomIds,
-    required this.onApplyCustomIds,
-    required this.onSelectDate,
-    required this.onPickDate,
-    required this.onBookSlot,
-  });
-
-  final SportsResourcesQuery query;
-  final DateTime baseDay;
-  final DateTime selectedDate;
-  final bool showCustomIds;
-  final TextEditingController gymIdController;
-  final TextEditingController itemIdController;
-  final ValueChanged<SportsVenuePreset> onSelectPreset;
-  final VoidCallback onToggleCustomIds;
-  final VoidCallback onApplyCustomIds;
-  final ValueChanged<DateTime> onSelectDate;
-  final VoidCallback onPickDate;
-  final ValueChanged<sdk.SportsResource> onBookSlot;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final resourcesAsync = ref.watch(sportsResourcesProvider(query));
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(sportsResourcesProvider(query));
-        try {
-          await ref.read(sportsResourcesProvider(query).future);
-        } on Object {
-          // Error state is rendered by the provider watcher.
-        }
-      },
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        children: [
-          _QueryControlsCard(
-            query: query,
-            baseDay: baseDay,
-            selectedDate: selectedDate,
-            showCustomIds: showCustomIds,
-            gymIdController: gymIdController,
-            itemIdController: itemIdController,
-            onSelectPreset: onSelectPreset,
-            onToggleCustomIds: onToggleCustomIds,
-            onApplyCustomIds: onApplyCustomIds,
-            onSelectDate: onSelectDate,
-            onPickDate: onPickDate,
-          ),
-          const SizedBox(height: 14),
-          resourcesAsync.when(
-            loading: () => const _StatusCard(
-              loading: true,
-              title: '正在查询场馆余量…',
-              subtitle: '正在从体育场馆预约系统读取实时场地时段。',
-            ),
-            error: (error, _) => _StatusCard(
-              icon: Icons.error_outline_rounded,
-              title: '场馆余量读取失败',
-              subtitle: sportsFailureMessage(error),
-              actionLabel: '重试',
-              onAction: () => ref.invalidate(sportsResourcesProvider(query)),
-            ),
-            data: (result) {
-              final resources = result.data;
-              if (resources.data.isEmpty) {
-                return const _StatusCard(
-                  icon: Icons.event_busy_outlined,
-                  title: '当日暂无可显示的场地时段',
-                  subtitle: '可以切换日期或选择其他场馆项目后再试。',
-                );
-              }
-              final bookableCount = resources.data
-                  .where((slot) => slot.bookable != null)
-                  .length;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _VenueSummaryCard(
-                    resources: resources,
-                    bookableCount: bookableCount,
-                  ),
-                  const SizedBox(height: 12),
-                  for (final slot in resources.data) ...[
-                    _SlotCard(
-                      slot: slot,
-                      onBook: slot.bookable == null
-                          ? null
-                          : () => onBookSlot(slot),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                ],
-              );
-            },
-          ),
-        ],
       ),
     );
   }
@@ -627,61 +586,164 @@ class _SlotCard extends StatelessWidget {
   }
 }
 
-class _RecordsTab extends ConsumerWidget {
-  const _RecordsTab({required this.onCancelRecord});
+class _RecordsSection extends StatelessWidget {
+  const _RecordsSection({
+    required this.recordsAsync,
+    required this.expanded,
+    required this.onToggleExpanded,
+    required this.onRetry,
+    required this.onCancelRecord,
+  });
 
+  final AsyncValue<sdk.ReadResult<List<sdk.SportsReservationRecord>>>
+  recordsAsync;
+  final bool expanded;
+  final VoidCallback onToggleExpanded;
+  final VoidCallback onRetry;
   final ValueChanged<sdk.SportsReservationRecord> onCancelRecord;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final recordsAsync = ref.watch(sportsRecordsProvider);
-    return RefreshIndicator(
-      onRefresh: () => ref.read(sportsRecordsProvider.notifier).refresh(),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        children: [
-          recordsAsync.when(
-            loading: () => const _StatusCard(
-              loading: true,
-              title: '正在读取我的预约…',
-              subtitle: '正在同步当前账号的待支付与已支付场馆预约。',
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    return recordsAsync.when(
+      loading: () => ThudoSurface(
+        tone: ThudoSurfaceTone.subtle,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 15,
+              height: 15,
+              child: CircularProgressIndicator(strokeWidth: 2),
             ),
-            error: (error, _) => _StatusCard(
-              icon: Icons.error_outline_rounded,
-              title: '预约记录读取失败',
-              subtitle: sportsFailureMessage(error),
-              actionLabel: '重试',
-              onAction: () =>
-                  ref.read(sportsRecordsProvider.notifier).refresh(),
+            const SizedBox(width: 10),
+            Text(
+              '正在读取我的预约…',
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
             ),
-            data: (result) {
-              final records = result.data;
-              if (records.isEmpty) {
-                return const _StatusCard(
-                  icon: Icons.sports_tennis_outlined,
-                  title: '暂无场馆预约记录',
-                  subtitle: '在「场馆余量」中选择可预约时段后，预约记录会显示在这里。',
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final record in records) ...[
-                    _ReservationRecordCard(
-                      record: record,
-                      onCancel: record.withdrawable == null
-                          ? null
-                          : () => onCancelRecord(record),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                ],
-              );
-            },
-          ),
-        ],
+          ],
+        ),
       ),
+      error: (error, _) => ThudoSurface(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline_rounded, size: 20, color: colors.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '预约记录读取失败',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    sportsFailureMessage(error),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(onPressed: onRetry, child: const Text('重试')),
+          ],
+        ),
+      ),
+      data: (result) {
+        final records = result.data;
+        if (records.isEmpty) {
+          return ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.event_available_outlined,
+                  size: 18,
+                  color: colors.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '我的预约',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '暂无场馆预约记录',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.event_available_outlined,
+                  size: 18,
+                  color: colors.primary,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  '我的预约',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _StatusBadge(
+                  label: '${records.length} 条',
+                  foreground: colors.primary,
+                  background: colors.primarySoft,
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: onToggleExpanded,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                  ),
+                  label: Text(expanded ? '收起' : '展开'),
+                ),
+              ],
+            ),
+            if (expanded) ...[
+              const SizedBox(height: 8),
+              for (var i = 0; i < records.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _ReservationRecordCard(
+                  record: records[i],
+                  onCancel: records[i].withdrawable == null
+                      ? null
+                      : () => onCancelRecord(records[i]),
+                ),
+              ],
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -699,58 +761,82 @@ class _ReservationRecordCard extends StatelessWidget {
     final badge = _recordBadge(context, record.method);
 
     return ThudoSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${record.name} · ${record.field}',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colors.ink,
-                  ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '${record.name} · ${record.field}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: colors.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _StatusBadge(
+                      label: badge.label,
+                      foreground: badge.foreground,
+                      background: badge.background,
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              _StatusBadge(
-                label: badge.label,
-                foreground: badge.foreground,
-                background: badge.background,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Icon(Icons.schedule_rounded, size: 15, color: colors.muted),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  record.time,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.muted,
-                  ),
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 14,
+                          color: colors.muted,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          record.time,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (record.price.isNotEmpty)
+                      Text(
+                        '费用 ${record.price}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.ink,
+                        ),
+                      ),
+                  ],
                 ),
-              ),
-              if (record.price.isNotEmpty)
-                Text(
-                  '费用 ${record.price}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.ink,
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
           if (onCancel != null) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: onCancel,
-                icon: const Icon(Icons.cancel_outlined, size: 18),
-                label: const Text('退订'),
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              onPressed: onCancel,
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
               ),
+              icon: const Icon(Icons.cancel_outlined, size: 16),
+              label: const Text('退订'),
             ),
           ],
         ],

@@ -24,6 +24,12 @@ bool serviceSupportsGlance(ServiceItem service) =>
         'usereg': 'read_network_balance',
         'tunet': 'read_network_status',
         'thos': 'read_pending',
+        'laundry': 'read_laundry',
+        'extra_library_traffic': 'read_library_traffic',
+        'extra_cloud': 'read_cloud_info',
+        'extra_hall': 'read_hall_events',
+        'extra_career': 'read_career_talks',
+        'extra_bus': 'read_campus_bus',
       }[service.id],
     );
 

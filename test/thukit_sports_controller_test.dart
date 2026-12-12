@@ -322,6 +322,7 @@ void main() {
       await tester.pumpWidget(_pumpHost(gateway));
       await tester.pumpAndSettle();
 
+      expect(find.byType(TabBar), findsNothing);
       expect(find.text('1号场地'), findsOneWidget);
       expect(find.text('18:00-19:00'), findsOneWidget);
       expect(find.text('2号场地'), findsOneWidget);
@@ -331,7 +332,10 @@ void main() {
       expect(find.textContaining('opaque-secret-hash'), findsNothing);
       expect(find.textContaining('13800000000'), findsNothing);
 
-      await tester.tap(find.widgetWithText(FilledButton, '预约'));
+      final bookButton = find.widgetWithText(FilledButton, '预约');
+      await tester.scrollUntilVisible(bookButton, 200);
+      await tester.pumpAndSettle();
+      await tester.tap(bookButton);
       await tester.pumpAndSettle();
 
       expect(find.text('预约场地'), findsOneWidget);
@@ -376,14 +380,17 @@ void main() {
       expect(find.text('登录会话已过期，请重新登录'), findsOneWidget);
 
       fail = false;
-      await tester.tap(find.widgetWithText(FilledButton, '重试'));
+      final retry = find.widgetWithText(FilledButton, '重试');
+      await tester.scrollUntilVisible(retry, 200);
+      await tester.pumpAndSettle();
+      await tester.tap(retry);
       await tester.pumpAndSettle();
 
       expect(find.text('1号场地'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('renders my reservations tab and completes cancel flow', (
+    testWidgets('renders my reservations section and completes cancel flow', (
       tester,
     ) async {
       final gateway = _FakeSportsGateway();
@@ -391,9 +398,7 @@ void main() {
       await tester.pumpWidget(_pumpHost(gateway));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('我的预约'));
-      await tester.pumpAndSettle();
-
+      expect(find.byType(TabBar), findsNothing);
       expect(find.text('气膜馆 · 1号场地'), findsOneWidget);
       expect(find.text('网上支付'), findsOneWidget);
       expect(find.text('综合体育馆 · 3号场地'), findsOneWidget);
@@ -416,7 +421,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('renders empty and error states on my reservations tab', (
+    testWidgets('renders empty and error states on my reservations section', (
       tester,
     ) async {
       final gateway = _FakeSportsGateway()..reservationList = const [];
@@ -424,10 +429,9 @@ void main() {
       await tester.pumpWidget(_pumpHost(gateway));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('我的预约'));
-      await tester.pumpAndSettle();
-
+      expect(find.byType(TabBar), findsNothing);
       expect(find.text('暂无场馆预约记录'), findsOneWidget);
+      expect(find.text('1号场地'), findsOneWidget);
 
       gateway.failureFor = (op) => op == 'records'
           ? const ThuKitFailure(service: 'sports', code: 'network_unavailable')
@@ -436,6 +440,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('预约记录读取失败'), findsOneWidget);
+      // Venue availability stays independently visible even when records fail.
+      expect(find.text('1号场地'), findsOneWidget);
+      expect(gateway.resourcesReads, 2);
+      expect(gateway.recordsReads, 2);
       expect(tester.takeException(), isNull);
     });
   });

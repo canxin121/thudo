@@ -6,12 +6,37 @@ import 'service_models.dart';
 import 'widgets/service_action_views.dart';
 import 'widgets/service_feature_frame.dart';
 
+export '../../data/runtime_lifecycle.dart'
+    show RuntimeOperationPriority, RuntimeReadScope;
+
 @immutable
 class ServiceFeature {
-  const ServiceFeature(this.key, this.title, this.icon);
+  const ServiceFeature(
+    this.key,
+    this.title,
+    this.icon, {
+    this.requiredAnyCapabilities,
+  });
   final String key;
   final String title;
   final IconData icon;
+
+  /// When set, this consolidated workspace mounts if ANY of these capability
+  /// keys is advertised in the Rust service catalog. Inner sections remain
+  /// individually gated on their exact capability keys.
+  final List<String>? requiredAnyCapabilities;
+
+  List<String> get capabilityKeys =>
+      requiredAnyCapabilities == null || requiredAnyCapabilities!.isEmpty
+      ? [key]
+      : requiredAnyCapabilities!;
+
+  bool isAuthorizedBy(Iterable<String> advertisedCapabilities) {
+    final set = advertisedCapabilities is Set<String>
+        ? advertisedCapabilities
+        : advertisedCapabilities.toSet();
+    return capabilityKeys.any(set.contains);
+  }
 }
 
 /// UI destinations are not permissions. A page mounts its reader only after
@@ -29,8 +54,12 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
     ServiceFeature('read_schedule', '课表', Icons.calendar_month_outlined),
   ],
   'registrar': [
-    ServiceFeature('read_grades', '成绩查询', Icons.school_outlined),
-    ServiceFeature('read_exams', '考试安排', Icons.event_note_outlined),
+    ServiceFeature(
+      'read_grades',
+      '教务系统',
+      Icons.school_outlined,
+      requiredAnyCapabilities: ['read_grades', 'read_exams'],
+    ),
   ],
   'info': [
     ServiceFeature('read_announcements', '校园资讯', Icons.newspaper_outlined),
@@ -39,11 +68,11 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
     ServiceFeature('read_library_seats', '座位查询', Icons.event_seat_outlined),
   ],
   'campus_card': [
-    ServiceFeature('read_card_balance', '我的校园卡', Icons.credit_card_outlined),
     ServiceFeature(
-      'read_card_transactions',
-      '交易明细',
-      Icons.receipt_long_outlined,
+      'read_card_balance',
+      '我的校园卡',
+      Icons.credit_card_outlined,
+      requiredAnyCapabilities: ['read_card_balance', 'read_card_transactions'],
     ),
   ],
   'classroom': [
@@ -54,16 +83,26 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
     ),
   ],
   'electricity': [
-    ServiceFeature('read_electricity_remainder', '电费余额', Icons.bolt_outlined),
-    ServiceFeature('read_electricity_history', '缴费记录', Icons.history_outlined),
+    ServiceFeature(
+      'read_electricity_remainder',
+      '宿舍电费',
+      Icons.bolt_outlined,
+      requiredAnyCapabilities: [
+        'read_electricity_remainder',
+        'read_electricity_history',
+      ],
+    ),
   ],
   'usereg': [
-    ServiceFeature('manage_online_devices', '在线设备', Icons.devices_outlined),
-    ServiceFeature('read_network_balance', '用量与余额', Icons.data_usage_outlined),
     ServiceFeature(
-      'read_network_account',
-      '网络账户',
-      Icons.manage_accounts_outlined,
+      'manage_online_devices',
+      '网络自助',
+      Icons.devices_outlined,
+      requiredAnyCapabilities: [
+        'manage_online_devices',
+        'read_network_balance',
+        'read_network_account',
+      ],
     ),
   ],
   'tunet': [
@@ -71,12 +110,18 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
   ],
 };
 
-/// Old shortcuts still open the complete, capability-checked seat browser.
-/// Directory and socket reads are supporting data, not separate destinations.
+/// Old shortcuts still open the complete, capability-checked workspace.
+/// Supporting views are consolidated into single scrollable pages.
 String? serviceWorkspaceFeatureKey(String serviceId, String? feature) =>
     switch ((serviceId, feature)) {
       ('library', 'read_library_areas' || 'read_library_socket_status') =>
         'read_library_seats',
+      ('electricity', 'read_electricity_history') =>
+        'read_electricity_remainder',
+      ('campus_card', 'read_card_transactions') => 'read_card_balance',
+      ('usereg', 'read_network_balance' || 'read_network_account') =>
+        'manage_online_devices',
+      ('registrar', 'read_exams') => 'read_grades',
       _ => feature,
     };
 
@@ -210,9 +255,20 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           .toList();
       if (matches.length != 1) throw StateError('服务目录未确认此功能');
       final latest = matches.single;
+      final selectedFeature = _features
+          .where((item) => item.key == _selected)
+          .firstOrNull;
+      final capabilitiesChanged = _authorizedCapabilitiesChanged(
+        _service,
+        latest,
+        selectedFeature,
+      );
       final readerRevoked =
           _service?.canRead == true &&
-          (!latest.canRead || !latest.capabilities.contains(_selected));
+          (!latest.canRead ||
+              selectedFeature == null ||
+              !selectedFeature.isAuthorizedBy(latest.capabilities) ||
+              capabilitiesChanged);
       setState(() {
         _service = latest;
         _loading = false;
@@ -229,14 +285,19 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           // Opening a service should land on an operation the current
           // account can actually use. An explicitly requested operation is
           // never silently replaced by a different feature.
-          if (!explicit && !latest.capabilities.contains(_selected)) {
+          if (!explicit &&
+              (selectedFeature == null ||
+                  !selectedFeature.isAuthorizedBy(latest.capabilities))) {
             final firstAllowed = _features
-                .where((feature) => latest.capabilities.contains(feature.key))
+                .where((feature) => feature.isAuthorizedBy(latest.capabilities))
                 .firstOrNull;
             if (firstAllowed != null) _selected = firstAllowed.key;
           }
           _initialFeatureChosen = true;
         }
+        final activeFeature = _features
+            .where((item) => item.key == _selected)
+            .firstOrNull;
         // A lazy reader establishing its service must not remount itself and
         // issue the same request a second time after the catalog changes.
         if (resetContent || readerRevoked) {
@@ -244,8 +305,12 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
           _contentRevision++;
         } else if (refreshSelected &&
             latest.canRead &&
-            _selected.startsWith('read_') &&
-            latest.capabilities.contains(_selected)) {
+            activeFeature != null &&
+            activeFeature.isAuthorizedBy(latest.capabilities) &&
+            activeFeature.capabilityKeys.any(
+              (cap) =>
+                  cap.startsWith('read_') && latest.capabilities.contains(cap),
+            )) {
           // The retained reader refreshes in place. Do not destroy its state
           // and do not send this signal to auth, connection or write actions.
           _readerRefreshRevision++;
@@ -261,6 +326,24 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         _error = '无法确认服务状态，请点击重试。';
       });
     }
+  }
+
+  bool _authorizedCapabilitiesChanged(
+    ServiceItem? previous,
+    ServiceItem latest,
+    ServiceFeature? feature,
+  ) {
+    if (previous == null || !previous.canRead || feature == null) {
+      return false;
+    }
+    final prevAllowed = feature.capabilityKeys
+        .where(previous.capabilities.contains)
+        .toSet();
+    final nextAllowed = feature.capabilityKeys
+        .where(latest.capabilities.contains)
+        .toSet();
+    return prevAllowed.length != nextAllowed.length ||
+        !prevAllowed.containsAll(nextAllowed);
   }
 
   Future<void> _connect() async {
@@ -342,7 +425,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         secondFactor: secondFactor,
         onConnect: () => unawaited(_connect()),
       );
-    } else if (!service.capabilities.contains(selected.key)) {
+    } else if (!selected.isAuthorizedBy(service.capabilities)) {
       body = ServiceActionEmptyView(
         title: '当前账户未开放${selected.title}',
         message: '当前账户暂时无法使用这项功能。',

@@ -4,10 +4,10 @@ import 'package:forui/forui.dart';
 import '../../../core/core.dart' as core;
 import '../../../data/experience_preferences.dart';
 import '../../../data/residence_preferences.dart';
+import '../../services/peer_service_registry.dart';
 import '../overview_data.dart';
 import '../overview_theme.dart';
 import '../widgets/overview_components.dart';
-import '../widgets/overview_customization_dialog.dart';
 import '../widgets/residence_settings_dialog.dart';
 import '../widgets/overview_states.dart';
 
@@ -392,7 +392,7 @@ class _HomePreferencesCard extends StatelessWidget {
         : const <String>[];
     final visibleServices = hasSavedPreferences
         ? value.pinnedServices
-              .map((id) => dashboardServiceLabels[id])
+              .map((id) => allDashboardServiceLabels[id])
               .whereType<String>()
               .toList(growable: false)
         : const <String>[];

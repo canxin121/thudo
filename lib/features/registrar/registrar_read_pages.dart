@@ -388,96 +388,97 @@ class RegistrarExamReportView extends StatelessWidget {
           child: ListView.separated(
             itemCount: report.exams.length,
             separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (_, index) {
-              final exam = report.exams[index];
-              final date =
-                  '${exam.examMonth.toString().padLeft(2, '0')}.${exam.examDay.toString().padLeft(2, '0')}';
-              final details = <String>[
-                exam.examWeekday,
-                exam.examSession,
-                exam.location.trim().isEmpty ? '地点未提供' : exam.location,
-                if (exam.instructor case final value?
-                    when value.trim().isNotEmpty)
-                  '教师 $value',
-                if (exam.headcount case final value?) '人数 $value',
-              ].join(' · ');
-              final rawSchedule = exam.scheduleRaw.trim();
-              final scheduleTail = rawSchedule.startsWith(date)
-                  ? rawSchedule.substring(date.length).trim()
-                  : rawSchedule;
-              return ThudoSurface(
-                padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: ThudoRadius.medium,
-                      ),
-                      child: SizedBox(
-                        width: 60,
-                        height: 58,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              date,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onPrimaryContainer,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            exam.courseName,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            scheduleTail.isEmpty
-                                ? details
-                                : '$details\n$scheduleTail',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (exam.courseCode.isNotEmpty ||
-                        exam.courseSequence.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        [
-                          exam.courseCode,
-                          exam.courseSequence,
-                        ].where((value) => value.isNotEmpty).join('-'),
-                        style: Theme.of(context).textTheme.labelMedium,
-                        textAlign: TextAlign.end,
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            },
+            itemBuilder: (_, index) =>
+                RegistrarExamCard(exam: report.exams[index]),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Reusable exam item card shared between the standalone dialog view and the
+/// consolidated Registrar workspace page.
+class RegistrarExamCard extends StatelessWidget {
+  const RegistrarExamCard({super.key, required this.exam});
+
+  final RegistrarExam exam;
+
+  @override
+  Widget build(BuildContext context) {
+    final date =
+        '${exam.examMonth.toString().padLeft(2, '0')}.${exam.examDay.toString().padLeft(2, '0')}';
+    final details = <String>[
+      exam.examWeekday,
+      exam.examSession,
+      exam.location.trim().isEmpty ? '地点未提供' : exam.location,
+      if (exam.instructor case final value? when value.trim().isNotEmpty)
+        '教师 $value',
+      if (exam.headcount case final value?) '人数 $value',
+    ].join(' · ');
+    final rawSchedule = exam.scheduleRaw.trim();
+    final scheduleTail = rawSchedule.startsWith(date)
+        ? rawSchedule.substring(date.length).trim()
+        : rawSchedule;
+    return ThudoSurface(
+      padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: ThudoRadius.medium,
+            ),
+            child: SizedBox(
+              width: 60,
+              height: 58,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    date,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  exam.courseName,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  scheduleTail.isEmpty ? details : '$details\n$scheduleTail',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (exam.courseCode.isNotEmpty || exam.courseSequence.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Text(
+              [
+                exam.courseCode,
+                exam.courseSequence,
+              ].where((value) => value.isNotEmpty).join('-'),
+              style: Theme.of(context).textTheme.labelMedium,
+              textAlign: TextAlign.end,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

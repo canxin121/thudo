@@ -15,6 +15,8 @@ import 'data/money_format.dart';
 import 'data/residence_preferences.dart';
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
+import 'data/thukit_extra_services.dart';
+import 'features/auth/dormitory_onboarding_page.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/second_factor_page.dart';
 import 'features/auth/session_lifecycle_observer.dart';
@@ -32,6 +34,7 @@ import 'features/learn_homework/learn_course_homework_dialog.dart';
 import 'features/registrar/registrar_read_pages.dart';
 import 'features/schedule/semester_schedule_page.dart';
 import 'features/overview/widgets/campus_todos.dart';
+import 'features/services/peer_service_registry.dart';
 import 'features/services/service_models.dart';
 import 'features/services/service_workspace_page.dart';
 import 'features/services/laundry_page.dart';
@@ -45,12 +48,119 @@ import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
 import 'state/thos_controller.dart';
 import 'state/experience_controller.dart';
+import 'state/thukit_academic_extra_controller.dart';
+import 'state/thukit_campus_life_extra_controller.dart';
+import 'state/thukit_finance_controller.dart';
 import 'state/thukit_laundry_controller.dart';
+import 'state/thukit_sports_controller.dart';
 import 'state/residence_preferences_controller.dart';
 import 'state/service_action_state.dart';
 
 part 'features/services/service_workspace_content.dart';
 part 'features/services/service_visual_components.dart';
+
+const _publicExtraGlanceIds = <String>{
+  'extra_library_traffic',
+  'extra_cloud',
+  'extra_hall',
+  'extra_career',
+  'extra_bus',
+};
+
+const _extraServicesRepository = ThukitExtraServicesRepository();
+
+bool _isPublicExtraGlanceId(String serviceId) =>
+    _publicExtraGlanceIds.contains(serviceId);
+
+ServiceGlanceData _publicExtraGlance({
+  required String headline,
+  required String detail,
+  required SwrMetadata metadata,
+}) {
+  final source = metadata.source == SwrDataSource.live ? 'live' : 'cache';
+  final status = metadata.isStale ? 'stale' : 'ready';
+  final generatedAt =
+      (metadata.observedAt ?? DateTime.now()).toUtc().toIso8601String();
+  return ServiceGlanceData(
+    headline: headline,
+    detail: detail,
+    source: source,
+    status: status,
+    generatedAt: generatedAt,
+  );
+}
+
+Future<ServiceGlanceData?> _loadPublicExtraGlance(
+  String serviceId, {
+  required ExtraReadPolicy policy,
+}) async {
+  switch (serviceId) {
+    case 'extra_library_traffic':
+      final payload = await _extraServicesRepository
+          .fetchLibraryTrafficWithPolicy(policy: policy);
+      if (payload == null) return null;
+      final d = payload.data;
+      return _publicExtraGlance(
+        headline: '当前在馆 ${d.inLibraryCount} 人',
+        detail: '剩余座位 ${d.availableSeats} / ${d.totalSeats}',
+        metadata: payload.metadata,
+      );
+    case 'extra_cloud':
+      final payload = await _extraServicesRepository
+          .fetchCloudServerInfoWithPolicy(policy: policy);
+      if (payload == null) return null;
+      final d = payload.data;
+      return _publicExtraGlance(
+        headline: 'Seafile ${d.version}',
+        detail: d.features.isEmpty
+            ? '清华云盘服务正常'
+            : '${d.features.length} 项服务特性',
+        metadata: payload.metadata,
+      );
+    case 'extra_hall':
+      final payload = await _extraServicesRepository.fetchHallEventsWithPolicy(
+        policy: policy,
+      );
+      if (payload == null) return null;
+      final items = payload.data;
+      return _publicExtraGlance(
+        headline: '${items.length} 场近期演出',
+        detail: items.isEmpty ? '近期暂无演出安排' : items.first.title,
+        metadata: payload.metadata,
+      );
+    case 'extra_career':
+      final now = campusWallTime(DateTime.now());
+      final yyyymmdd =
+          '${now.year.toString().padLeft(4, '0')}'
+          '${now.month.toString().padLeft(2, '0')}'
+          '${now.day.toString().padLeft(2, '0')}';
+      final payload = await _extraServicesRepository.fetchCareerTalksWithPolicy(
+        dateYyyymmdd: yyyymmdd,
+        policy: policy,
+      );
+      if (payload == null) return null;
+      final items = payload.data;
+      return _publicExtraGlance(
+        headline: '今日 ${items.length} 场宣讲会',
+        detail: items.isEmpty ? '今日暂无宣讲安排' : items.first.title,
+        metadata: payload.metadata,
+      );
+    case 'extra_bus':
+      final payload = await _extraServicesRepository
+          .fetchCampusBusInfoWithPolicy(policy: policy);
+      if (payload == null) return null;
+      final d = payload.data;
+      return _publicExtraGlance(
+        headline: '${d.routes.length} 条班车线路',
+        detail: d.weekdayHours.isNotEmpty
+            ? '工作日 ${d.weekdayHours}'
+            : '校内班车时刻表',
+        metadata: payload.metadata,
+      );
+    default:
+      return null;
+  }
+}
 
 final serviceCatalogRepositoryProvider = Provider<ServiceCatalogRepository>((
   ref,
@@ -419,10 +529,17 @@ class ThudoApp extends ConsumerWidget {
           !current.requiresSecondFactor;
       final enteredVerification =
           !old.requiresSecondFactor && current.requiresSecondFactor;
+      final continuation = ref.read(_campusLoginContinuationProvider);
+      final oldAwaitingOnboarding =
+          old.needsNetworkLogin ||
+          (old.needsDormitorySetup && continuation.pending == null);
+      final currentAwaitingOnboarding =
+          current.needsNetworkLogin ||
+          (current.needsDormitorySetup && continuation.pending == null);
       final beganAuthenticatedSession =
-          (!old.isAuthenticated || old.needsNetworkLogin) &&
+          (!old.isAuthenticated || oldAwaitingOnboarding) &&
           current.isAuthenticated &&
-          !current.needsNetworkLogin;
+          !currentAwaitingOnboarding;
       if (beganAuthenticatedSession &&
           current.loginContinuation?.issues.isNotEmpty == true) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -434,7 +551,6 @@ class ThudoApp extends ConsumerWidget {
           );
         });
       }
-      final continuation = ref.read(_campusLoginContinuationProvider);
       if (changedAccount &&
           continuation.pending?.username != null &&
           continuation.pending!.username != current.username) {
@@ -471,6 +587,10 @@ class ThudoApp extends ConsumerWidget {
         ref.invalidate(overviewProvider);
         ref.invalidate(thosPendingProvider);
         ref.invalidate(serviceCatalogRepositoryProvider);
+        ref.invalidate(thuKitAcademicExtraGatewayProvider);
+        ref.invalidate(thuKitFinanceGatewayProvider);
+        ref.invalidate(thuKitSportsGatewayProvider);
+        ref.invalidate(thuKitCampusLifeExtraGatewayProvider);
       }
       if (changedAccount || endedSession || enteredVerification) {
         // Rebuilding MaterialApp.home alone leaves pushed feature pages
@@ -628,6 +748,29 @@ class ThudoApp extends ConsumerWidget {
         ),
       );
     }
+    if (session.isAuthenticated &&
+        session.needsDormitorySetup &&
+        ref.read(_campusLoginContinuationProvider).pending == null) {
+      return DormitoryOnboardingPage(
+        username: session.username,
+        onSave: (preferences) async {
+          await ref
+              .read(residencePreferencesProvider.notifier)
+              .save(preferences);
+          ref.read(campusAuthProvider.notifier).finishDormitorySetup();
+        },
+        onSkip: () async {
+          try {
+            await ref
+                .read(residencePreferencesProvider.notifier)
+                .dismissDormitoryPrompt();
+          } on Object {
+            // Skipping must never block entering the app.
+          }
+          ref.read(campusAuthProvider.notifier).finishDormitorySetup();
+        },
+      );
+    }
     if (session.isAuthenticated || cacheOnly) {
       final overview = ref.watch(overviewProvider);
       final preferences = ref.watch(experiencePreferencesProvider);
@@ -691,6 +834,14 @@ class ThudoApp extends ConsumerWidget {
               generatedAt: report.fetchedAt?.toIso8601String() ?? '',
             );
           }
+          if (_isPublicExtraGlanceId(serviceId)) {
+            final extra = await _loadPublicExtraGlance(
+              serviceId,
+              policy: ExtraReadPolicy.preferFreshCache,
+            );
+            if (extra != null) return extra;
+            throw StateError('暂未获取到公开校园服务摘要');
+          }
           final current = gateway;
           if (current is HomepageGlanceRuntimeGateway) {
             return (current as HomepageGlanceRuntimeGateway).loadServiceGlance(
@@ -701,6 +852,12 @@ class ThudoApp extends ConsumerWidget {
         },
         onPeekServiceGlance: (serviceId) async {
           if (serviceId == 'laundry') return null;
+          if (_isPublicExtraGlanceId(serviceId)) {
+            return _loadPublicExtraGlance(
+              serviceId,
+              policy: ExtraReadPolicy.cacheOnly,
+            );
+          }
           final current = gateway;
           if (current is SwrGlanceRuntimeGateway) {
             return (current as SwrGlanceRuntimeGateway).peekServiceGlance(
@@ -722,6 +879,14 @@ class ThudoApp extends ConsumerWidget {
               generatedAt: report.fetchedAt?.toIso8601String() ?? '',
             );
           }
+          if (_isPublicExtraGlanceId(serviceId)) {
+            final extra = await _loadPublicExtraGlance(
+              serviceId,
+              policy: ExtraReadPolicy.refresh,
+            );
+            if (extra != null) return extra;
+            throw StateError('暂未获取到公开校园服务摘要');
+          }
           final current = gateway;
           if (current is SwrGlanceRuntimeGateway) {
             return (current as SwrGlanceRuntimeGateway).refreshServiceGlance(
@@ -738,6 +903,21 @@ class ThudoApp extends ConsumerWidget {
         onOpenLaundry: () {
           _navigatorKey.currentState?.push<void>(
             MaterialPageRoute<void>(builder: (_) => const LaundryPage()),
+          );
+        },
+        peerServices: buildPeerServiceItems(),
+        onPeerServiceTap: (service) {
+          final navContext = _navigatorKey.currentContext;
+          if (navContext == null) return;
+          openPeerService(
+            navContext,
+            service.id,
+            onOpenLaundry: () {
+              _navigatorKey.currentState?.push<void>(
+                MaterialPageRoute<void>(builder: (_) => const LaundryPage()),
+              );
+            },
+            onOpenThos: () => unawaited(_openTodosWorkspace(ref)),
           );
         },
         serviceCatalogRepository: ref.watch(serviceCatalogRepositoryProvider),

@@ -42,6 +42,8 @@ class ThudoAppShell extends StatelessWidget {
     this.onPeekServiceGlance,
     this.onRefreshServiceGlance,
     this.onOpenLaundry,
+    this.peerServices = const [],
+    this.onPeerServiceTap,
   });
 
   final AsyncValue<OverviewData> overview;
@@ -85,6 +87,8 @@ class ThudoAppShell extends StatelessWidget {
   final Future<ServiceGlanceData?> Function(String)? onPeekServiceGlance;
   final Future<ServiceGlanceData> Function(String)? onRefreshServiceGlance;
   final VoidCallback? onOpenLaundry;
+  final List<ServiceItem> peerServices;
+  final ValueChanged<ServiceItem>? onPeerServiceTap;
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +140,8 @@ class ThudoAppShell extends StatelessWidget {
       onPeekServiceGlance: onPeekServiceGlance,
       onRefreshServiceGlance: onRefreshServiceGlance,
       onOpenLaundry: onOpenLaundry,
+      peerServices: peerServices,
+      onPeerServiceTap: onPeerServiceTap,
     );
   }
 }

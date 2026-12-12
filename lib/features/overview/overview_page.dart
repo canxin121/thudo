@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:forui/forui.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
+import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_catalog_page.dart';
 import 'package:thudo/features/services/service_detail_page.dart';
 import 'package:thudo/features/services/service_models.dart';
@@ -66,6 +67,8 @@ class OverviewPage extends StatefulWidget {
     this.onPeekServiceGlance,
     this.onRefreshServiceGlance,
     this.onOpenLaundry,
+    this.peerServices,
+    this.onPeerServiceTap,
   });
 
   final OverviewData data;
@@ -111,6 +114,8 @@ class OverviewPage extends StatefulWidget {
   final Future<ServiceGlanceData?> Function(String)? onPeekServiceGlance;
   final Future<ServiceGlanceData> Function(String)? onRefreshServiceGlance;
   final VoidCallback? onOpenLaundry;
+  final List<ServiceItem>? peerServices;
+  final ValueChanged<ServiceItem>? onPeerServiceTap;
 
   @override
   State<OverviewPage> createState() => _OverviewPageState();
@@ -420,14 +425,31 @@ class _OverviewPageState extends State<OverviewPage>
     });
   }
 
+  List<ServiceItem> get _peerServices =>
+      widget.peerServices ?? const <ServiceItem>[];
+
   Future<void> _customize() async {
     final save = widget.onSavePreferences;
     if (save == null || !widget.preferencesReady) return;
+    final catalog = _homepageServiceState;
+    final catalogServices = catalog is ServiceCatalogReadyState
+        ? catalog.services
+        : const <ServiceItem>[];
     await showDialog<void>(
       context: context,
-      builder: (_) =>
-          OverviewCustomizationDialog(value: widget.preferences, onSave: save),
+      builder: (_) => OverviewCustomizationDialog(
+        value: widget.preferences,
+        catalogServices: catalogServices,
+        peerServices: _peerServices,
+        onSave: save,
+      ),
     );
+  }
+
+  Future<void> _updatePinnedServices(List<String> pinnedServices) async {
+    final save = widget.onSavePreferences;
+    if (save == null || !widget.preferencesReady) return;
+    await save(widget.preferences.copyWith(pinnedServices: pinnedServices));
   }
 
   void _retryHomepageServices() {
@@ -526,6 +548,9 @@ class _OverviewPageState extends State<OverviewPage>
                                         onRefreshServiceGlance:
                                             widget.onRefreshServiceGlance,
                                         onOpenLaundry: widget.onOpenLaundry,
+                                        peerServices: _peerServices,
+                                        onPeerServiceTap:
+                                            widget.onPeerServiceTap,
                                         preferences: widget.preferences,
                                         residencePreferences:
                                             widget.residencePreferences,
@@ -533,6 +558,11 @@ class _OverviewPageState extends State<OverviewPage>
                                             widget.onSavePreferences != null &&
                                                 widget.preferencesReady
                                             ? _customize
+                                            : null,
+                                        onUpdatePinnedServices:
+                                            widget.onSavePreferences != null &&
+                                                widget.preferencesReady
+                                            ? _updatePinnedServices
                                             : null,
                                         preferencesError:
                                             widget.preferencesError,
@@ -635,6 +665,14 @@ class _OverviewPageState extends State<OverviewPage>
             ),
       3 => ServiceCatalogPage(
         state: _serviceCatalogState(sectionErrors),
+        peerServices: _peerServices,
+        onPeerServiceTap:
+            widget.onPeerServiceTap ??
+            (service) => openPeerService(
+              context,
+              service.id,
+              onOpenLaundry: widget.onOpenLaundry,
+            ),
         onOpenLaundry: widget.onOpenLaundry,
         onRetry: widget.serviceCatalogRepository == null
             ? widget.onRetry
@@ -778,6 +816,7 @@ class _OverviewContent extends StatelessWidget {
     required this.preferences,
     this.residencePreferences = const ResidencePreferences(),
     this.onCustomize,
+    this.onUpdatePinnedServices,
     this.preferencesError,
     this.preparationStatus,
     this.cacheOnly = false,
@@ -787,6 +826,8 @@ class _OverviewContent extends StatelessWidget {
     this.onPeekServiceGlance,
     this.onRefreshServiceGlance,
     this.onOpenLaundry,
+    this.peerServices = const [],
+    this.onPeerServiceTap,
     required this.sectionErrors,
     required this.todoCompletion,
     required this.onTodoChanged,
@@ -809,6 +850,7 @@ class _OverviewContent extends StatelessWidget {
   final DashboardPreferences preferences;
   final ResidencePreferences residencePreferences;
   final VoidCallback? onCustomize;
+  final Future<void> Function(List<String>)? onUpdatePinnedServices;
   final String? preferencesError;
   final String? preparationStatus;
   final bool cacheOnly;
@@ -818,6 +860,8 @@ class _OverviewContent extends StatelessWidget {
   final Future<ServiceGlanceData?> Function(String)? onPeekServiceGlance;
   final Future<ServiceGlanceData> Function(String)? onRefreshServiceGlance;
   final VoidCallback? onOpenLaundry;
+  final List<ServiceItem> peerServices;
+  final ValueChanged<ServiceItem>? onPeerServiceTap;
   final OverviewSectionErrors sectionErrors;
   final List<bool> todoCompletion;
   final void Function(int index, bool value)? onTodoChanged;
@@ -896,6 +940,7 @@ class _OverviewContent extends StatelessWidget {
       'todos': todos,
       'services': CampusServicesSection(
         catalogServices: available,
+        peerServices: peerServices,
         pinnedServiceIds: preferences.pinnedServices,
         hasLaundryLocation: residencePreferences.hasLaundryBuilding,
         laundryLocationKey: (
@@ -905,6 +950,9 @@ class _OverviewContent extends StatelessWidget {
           residencePreferences.laundryBuilding?.roomName,
         ),
         onLaundryTap: onOpenLaundry,
+        onPeerServiceTap: onPeerServiceTap,
+        onEditOverview: onCustomize,
+        onUpdatePinnedServices: onUpdatePinnedServices,
         isLoading:
             hasServiceCatalogRepository &&
             catalog is ServiceCatalogLoadingState,
@@ -1043,100 +1091,139 @@ class _OverviewHeader extends StatelessWidget {
   final VoidCallback? onNotifications, onLogout, onRefresh, onCustomize;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final showEditLabel = constraints.maxWidth >= 460;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text('概览', style: Theme.of(context).textTheme.displaySmall),
-          ),
-          IconButton(
-            tooltip: '概览数据状态',
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('概览数据状态'),
-                content: Text(
-                  [
-                    data.semesterLabel,
-                    overviewProvenance(data),
-                    if (data.date != null) '课程记录日期：${data.date}',
-                    if (data.refreshError != null)
-                      data.refreshError!
-                    else if (data.freshness == OverviewFreshness.stale)
-                      '正在显示上次记录，内容可能已有变化',
-                  ].join('\n'),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '概览',
+                  style: Theme.of(context).textTheme.displaySmall,
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('关闭'),
-                  ),
-                ],
               ),
-            ),
-            icon: Icon(
-              data.refreshError != null
-                  ? Icons.error_outline
-                  : Icons.info_outline,
-              size: 20,
-              color:
-                  data.refreshError != null ||
-                      data.freshness == OverviewFreshness.stale
-                  ? Theme.of(context).colorScheme.tertiary
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          IconButton(
-            tooltip: '更新概览',
-            onPressed: isLoading || data.isRefreshing ? null : onRefresh,
-            icon: data.isRefreshing
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh_rounded),
-          ),
-          if (onCustomize != null ||
-              onNotifications != null ||
-              onLogout != null)
-            PopupMenuButton<String>(
-              tooltip: '概览操作',
-              icon: const Icon(Icons.more_horiz),
-              onSelected: (value) {
-                switch (value) {
-                  case 'customize':
-                    onCustomize?.call();
-                  case 'notifications':
-                    onNotifications?.call();
-                  case 'logout':
-                    onLogout?.call();
-                }
-              },
-              itemBuilder: (_) => [
-                if (onCustomize != null)
-                  const PopupMenuItem(value: 'customize', child: Text('定制首页')),
-                if (onNotifications != null)
-                  const PopupMenuItem(
-                    value: 'notifications',
-                    child: Text('通知'),
+              IconButton(
+                tooltip: '概览数据状态',
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('概览数据状态'),
+                    content: Text(
+                      [
+                        data.semesterLabel,
+                        overviewProvenance(data),
+                        if (data.date != null) '课程记录日期：${data.date}',
+                        if (data.refreshError != null)
+                          data.refreshError!
+                        else if (data.freshness == OverviewFreshness.stale)
+                          '正在显示上次记录，内容可能已有变化',
+                      ].join('\n'),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('关闭'),
+                      ),
+                    ],
                   ),
-                if (onLogout != null)
-                  const PopupMenuItem(value: 'logout', child: Text('退出校园账号')),
-              ],
+                ),
+                icon: Icon(
+                  data.refreshError != null
+                      ? Icons.error_outline
+                      : Icons.info_outline,
+                  size: 20,
+                  color:
+                      data.refreshError != null ||
+                          data.freshness == OverviewFreshness.stale
+                      ? Theme.of(context).colorScheme.tertiary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              IconButton(
+                tooltip: '更新概览',
+                onPressed: isLoading || data.isRefreshing ? null : onRefresh,
+                icon: data.isRefreshing
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded),
+              ),
+              if (onCustomize != null)
+                if (showEditLabel)
+                  TextButton.icon(
+                    key: const ValueKey('edit-overview-button'),
+                    onPressed: onCustomize,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: const Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 18,
+                    ),
+                    label: const Text('编辑概览'),
+                  )
+                else
+                  IconButton(
+                    key: const ValueKey('edit-overview-button'),
+                    tooltip: '编辑概览',
+                    onPressed: onCustomize,
+                    icon: const Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 20,
+                    ),
+                  ),
+              if (onCustomize != null ||
+                  onNotifications != null ||
+                  onLogout != null)
+                PopupMenuButton<String>(
+                  tooltip: '概览操作',
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'customize':
+                        onCustomize?.call();
+                      case 'notifications':
+                        onNotifications?.call();
+                      case 'logout':
+                        onLogout?.call();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (onCustomize != null)
+                      const PopupMenuItem(
+                        value: 'customize',
+                        child: Text('定制首页'),
+                      ),
+                    if (onNotifications != null)
+                      const PopupMenuItem(
+                        value: 'notifications',
+                        child: Text('通知'),
+                      ),
+                    if (onLogout != null)
+                      const PopupMenuItem(
+                        value: 'logout',
+                        child: Text('退出校园账号'),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (isLoading)
+            const ThudoSkeletonBox(width: 220, height: 16)
+          else
+            Text(
+              '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
         ],
-      ),
-      const SizedBox(height: 6),
-      if (isLoading)
-        const ThudoSkeletonBox(width: 220, height: 16)
-      else
-        Text(
-          '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-    ],
+      );
+    },
   );
 }
 

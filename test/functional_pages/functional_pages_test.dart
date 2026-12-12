@@ -54,6 +54,7 @@ class FixtureGateway extends Fake
   final String service;
   final calls = <String, int>{};
   String availability = 'available';
+  List<String>? advertisedCapabilities;
   bool failCard = false;
   bool populatedLibrary = false;
   bool richData = false;
@@ -102,16 +103,20 @@ class FixtureGateway extends Fake
         visibleByDefault: true,
         capabilities: availability == 'available'
             ? [
-                for (final feature in serviceWorkspaceFeatures[service]!)
+                for (final capabilityKey
+                    in advertisedCapabilities ??
+                        [
+                          for (final feature
+                              in serviceWorkspaceFeatures[service]!)
+                            ...feature.capabilityKeys,
+                        ])
                   catalog.ServiceCapabilityMetadataDto(
-                    key: feature.key,
-                    displayNameKey: feature.key,
+                    key: capabilityKey,
+                    displayNameKey: capabilityKey,
                     access:
-                        serviceCatalogCapabilityPresentationMatrix[service]![feature
-                            .key]![0],
+                        serviceCatalogCapabilityPresentationMatrix[service]![capabilityKey]![0],
                     authentication:
-                        serviceCatalogCapabilityPresentationMatrix[service]![feature
-                            .key]![1],
+                        serviceCatalogCapabilityPresentationMatrix[service]![capabilityKey]![1],
                   ),
               ]
             : [],
@@ -1081,9 +1086,21 @@ void main() {
           size: const Size(320, 844),
           screenshot: boundary,
         );
-        final tab = find.byKey(ValueKey('workspace-tab-${target.$2}'));
-        await tester.ensureVisible(tab);
-        await tester.tap(tab);
+        expect(
+          find.byKey(ValueKey('workspace-tab-${target.$2}')),
+          findsNothing,
+        );
+        final listScrollable = find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.text(target.$3),
+          160,
+          scrollable: listScrollable,
+        );
         await tester.pumpAndSettle();
         expect(find.text(target.$3), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -1096,10 +1113,7 @@ void main() {
           await tester.scrollUntilVisible(
             find.text('校园卡充值'),
             160,
-            scrollable: find.descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            ),
+            scrollable: listScrollable,
           );
           await tester.pumpAndSettle();
           expect(find.text('校园卡充值').hitTestable(), findsOneWidget);
@@ -1330,21 +1344,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets(
-    'functional card tabs load lazily and offer an actual date-range picker',
+    'functional unified card page loads both sections and date range only reloads transactions',
     (tester) async {
       final gateway = FixtureGateway('campus_card');
       await _app(tester, gateway);
-      expect(gateway.calls['transactions'], isNull);
-      await tester.tap(
+      expect(
         find.byKey(const ValueKey('workspace-tab-read_card_transactions')),
+        findsNothing,
       );
-      await tester.pumpAndSettle();
+      expect(gateway.calls['card'], 1);
       expect(gateway.calls['transactions'], 1);
       expect(find.byKey(const ValueKey('card-date-range')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('card-date-range')));
       await tester.pumpAndSettle();
       expect(find.byType(DateRangePickerDialog), findsOneWidget);
       expect(gateway.calls['transactions'], 1);
+      await tester.tap(find.byTooltip('关闭').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('最近30天'));
+      await tester.pumpAndSettle();
+      expect(gateway.calls['transactions'], 2);
+      expect(gateway.calls['card'], 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'functional partial capability gating only invokes advertised readers on consolidated pages',
+    (tester) async {
+      final gateway = FixtureGateway('campus_card')
+        ..advertisedCapabilities = ['read_card_transactions'];
+      await _app(tester, gateway);
+      expect(gateway.calls['card'], isNull);
+      expect(gateway.calls['transactions'], 1);
+      expect(find.text('账户余额'), findsNothing);
+      expect(find.byKey(const ValueKey('card-date-range')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1378,20 +1411,17 @@ void main() {
     (tester) async {
       final gateway = _SourceAwareLibraryFixtureGateway();
       await _app(tester, gateway, size: const Size(390, 844));
-      final legacyAreaCallsBefore = gateway.calls['areas'] ?? 0;
-      await tester.tap(
+      expect(
         find.byKey(const ValueKey('workspace-tab-read_library_areas')),
+        findsNothing,
       );
-      await tester.pumpAndSettle();
 
-      // The workspace initially opens the seat reader, which needs the
-      // source-aware area selector.  Switching to the standalone area
-      // directory then performs that reader's own bounded read.  Both reads
-      // stay on the source-aware gateway and the legacy route remains unused.
-      expect(gateway.calls['areas-result'], 2);
-      expect(gateway.calls['areas'] ?? 0, legacyAreaCallsBefore);
+      // The consolidated seat browser loads the source-aware area directory
+      // directly and keeps legacy routes unused.
+      expect(gateway.calls['areas-result'], 1);
+      expect(gateway.calls['areas'], isNull);
       expect(find.textContaining('缓存 · 可能已变化'), findsNothing);
-      expect(find.text('北馆三层中文阅览区'), findsOneWidget);
+      expect(find.text('北馆三层中文阅览区'), findsWidgets);
       expect(find.text('实时数据'), findsNothing);
       await tester.tap(find.byTooltip('数据状态'));
       await tester.pumpAndSettle();
@@ -1400,7 +1430,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('实时图书馆区域服务暂不可用，当前显示已验证缓存'), findsOneWidget);
-      expect(gateway.calls['areas-result'], 2);
+      expect(gateway.calls['areas-result'], 1);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1416,6 +1446,8 @@ void main() {
       expect(gateway.calls['seats'], 1);
       expect(gateway.queriedArea, BigInt.from(353));
       expect(gateway.queriedSegment, BigInt.from(9001));
+      await tester.tap(find.byKey(const ValueKey('library-filter-toggle')));
+      await tester.pumpAndSettle();
       expect(find.text('测试图书馆'), findsOneWidget);
       expect(find.text('测试楼层'), findsOneWidget);
       expect(find.text('测试座位分区'), findsOneWidget);
@@ -1456,13 +1488,17 @@ void main() {
     (tester) async {
       final gateway = FixtureGateway('registrar');
       await _app(tester, gateway);
+      expect(
+        find.byKey(const ValueKey('workspace-tab-read_exams')),
+        findsNothing,
+      );
+      expect(find.text('近期暂无考试安排'), findsOneWidget);
+      expect(gateway.calls['exams'], 1);
       await tester.enterText(find.byKey(const ValueKey('grade-search')), '线性');
       await tester.pumpAndSettle();
       expect(find.text('95'), findsOneWidget);
       expect(find.text('90'), findsNothing);
       expect(gateway.calls['grades'], 1);
-      await tester.tap(find.byKey(const ValueKey('workspace-tab-read_exams')));
-      await tester.pumpAndSettle();
       expect(gateway.calls['exams'], 1);
       expect(tester.takeException(), isNull);
     },
@@ -1503,9 +1539,16 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ServiceWorkspacePage(
-          serviceId: 'campus_card',
+          serviceId: 'learn',
           loadCatalog: () async => [
-            _service(capabilities: ['read_card_balance']),
+            const ServiceItem(
+              id: 'learn',
+              title: '网络学堂',
+              category: ServiceCategory.academics,
+              status: ServiceStatus.available,
+              availability: 'available',
+              capabilities: ['read_courses'],
+            ),
           ],
           connect: (_) async {},
           buildFeature: (_, _, _, _, _) => ServiceActionDialog<int>(
@@ -1521,28 +1564,39 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(loads, 1);
+    await tester.tap(find.byTooltip('更多课程功能'));
+    await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey('workspace-tab-read_card_transactions')),
+      find.byKey(const ValueKey('workspace-menu-read_announcements')),
     );
     await tester.pumpAndSettle();
     expect(loads, 1);
-    expect(find.text('当前账户未开放交易明细'), findsOneWidget);
+    expect(find.text('当前账户未开放课程公告'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
-    'functional late completion cannot overwrite a different selected tab',
+    'functional late completion cannot overwrite a different selected destination',
     (tester) async {
       final first = Completer<int>();
       await _size(tester, const Size(800, 700));
       await tester.pumpWidget(
         MaterialApp(
           home: ServiceWorkspacePage(
-            serviceId: 'campus_card',
-            loadCatalog: () async => [_service()],
+            serviceId: 'learn',
+            loadCatalog: () async => const [
+              ServiceItem(
+                id: 'learn',
+                title: '网络学堂',
+                category: ServiceCategory.academics,
+                status: ServiceStatus.available,
+                availability: 'available',
+                capabilities: ['read_courses', 'read_announcements'],
+              ),
+            ],
             connect: (_) async {},
             buildFeature: (_, _, feature, _, _) => ServiceActionDialog<int>(
               title: feature.title,
-              load: () => feature.key == 'read_card_balance'
+              load: () => feature.key == 'read_courses'
                   ? first.future
                   : Future.value(2),
               contentBuilder: (_, value) => Text('visible-$value'),
@@ -1552,8 +1606,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+      await tester.tap(find.byTooltip('更多课程功能'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(
-        find.byKey(const ValueKey('workspace-tab-read_card_transactions')),
+        find.byKey(const ValueKey('workspace-menu-read_announcements')),
       );
       await tester.pumpAndSettle();
       first.complete(1);
@@ -1636,10 +1693,10 @@ void main() {
       expect(gateway.queriedArea, BigInt.from(351));
       expect(gateway.queriedSegment, BigInt.from(9001));
       expect(find.text('北馆 307 号座位'), findsOneWidget);
-      // The explicit query stays available and performs its own Rust read.
-      final query = find.widgetWithText(FilledButton, '查询座位');
-      await tester.ensureVisible(query);
-      await tester.tap(query);
+      // The explicit refresh stays available and performs its own Rust read.
+      final refresh = find.byKey(const ValueKey('library-seat-refresh'));
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
       await tester.pumpAndSettle();
       expect(gateway.calls['seats'], 2);
       expect(gateway.queriedArea, BigInt.from(351));
@@ -1786,36 +1843,15 @@ void main() {
     'functional rich fixtures render the service workspaces as data pages',
     (tester) async {
       final targets = [
-        ('learn', null, const Size(1280, 900), 'learn-courses'),
-        ('registrar', 'read_exams', const Size(1280, 900), 'registrar-exams'),
-        ('info', null, const Size(390, 844), 'info-news'),
-        (
-          'library',
-          'read_library_socket_status',
-          const Size(390, 844),
-          'library-sockets',
-        ),
-        (
-          'campus_card',
-          'read_card_transactions',
-          const Size(390, 844),
-          'card-transactions',
-        ),
-        ('classroom', null, const Size(1280, 900), 'classroom-state'),
-        (
-          'electricity',
-          'read_electricity_history',
-          const Size(390, 844),
-          'electricity-history',
-        ),
-        ('usereg', null, const Size(390, 844), 'usereg-devices'),
-        (
-          'usereg',
-          'read_network_balance',
-          const Size(390, 844),
-          'usereg-balance',
-        ),
-        ('tunet', null, const Size(390, 844), 'tunet-status'),
+        ('learn', const Size(1280, 900), 'learn-courses'),
+        ('registrar', const Size(1280, 900), 'registrar-unified'),
+        ('info', const Size(390, 844), 'info-news'),
+        ('library', const Size(390, 844), 'library-seats'),
+        ('campus_card', const Size(390, 844), 'card-unified'),
+        ('classroom', const Size(1280, 900), 'classroom-state'),
+        ('electricity', const Size(390, 844), 'electricity-unified'),
+        ('usereg', const Size(390, 844), 'usereg-unified'),
+        ('tunet', const Size(390, 844), 'tunet-status'),
       ];
 
       for (final target in targets) {
@@ -1825,34 +1861,51 @@ void main() {
         final gateway = FixtureGateway(target.$1)
           ..richData = true
           ..populatedLibrary = true;
-        await _app(tester, gateway, size: target.$3, screenshot: screenshot);
-        if (target.$2 != null) {
-          final tab = find.byKey(ValueKey('workspace-tab-${target.$2}'));
-          await tester.ensureVisible(tab);
-          await tester.tap(tab);
+        await _app(tester, gateway, size: target.$2, screenshot: screenshot);
+        if (target.$1 == 'library') {
+          final refresh = find.byKey(const ValueKey('library-seat-refresh'));
+          await tester.ensureVisible(refresh);
+          await tester.tap(refresh);
           await tester.pumpAndSettle();
         }
-        if (target.$1 == 'library' && target.$2 == null) {
-          final query = find.widgetWithText(FilledButton, '查询座位');
-          await tester.ensureVisible(query);
-          await tester.tap(query);
-          await tester.pumpAndSettle();
+        if (target.$1 == 'registrar') {
+          expect(find.text('数据结构'), findsOneWidget);
+          expect(find.text('计算机网络'), findsOneWidget);
+          expect(find.byKey(const ValueKey('grade-search')), findsOneWidget);
         }
         if (target.$1 == 'tunet') {
           expect(find.text('verified'), findsNothing);
           expect(find.text('已确认'), findsWidgets);
         }
+        if (target.$1 == 'usereg') {
+          expect(find.text('12.00'), findsOneWidget);
+          expect(find.text('设备 1'), findsOneWidget);
+          expect(find.text('账户与套餐'), findsOneWidget);
+        }
         if (target.$1 == 'electricity') {
+          expect(find.text('¥42.50'), findsOneWidget);
           expect(find.text('success'), findsNothing);
-          expect(find.text('缴费失败'), findsOneWidget);
-          expect(find.text('处理中'), findsOneWidget);
           expect(find.text('¥80.00'), findsOneWidget);
           expect(find.text('2026-09-15 18:20:00'), findsOneWidget);
           expect(find.text('缴费金额走势'), findsOneWidget);
+          final listScrollable = find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          await tester.scrollUntilVisible(
+            find.text('缴费失败'),
+            200,
+            scrollable: listScrollable,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('缴费失败'), findsOneWidget);
+          expect(find.text('处理中'), findsOneWidget);
           await tester.drag(find.byType(ListView), const Offset(0, -420));
           await tester.pumpAndSettle();
           expect(find.text('缴费成功'), findsNWidgets(2));
-          await tester.drag(find.byType(ListView), const Offset(0, 700));
+          await tester.drag(find.byType(ListView), const Offset(0, 900));
           await tester.pumpAndSettle();
         }
         if (target.$1 == 'classroom') {
@@ -1872,7 +1925,7 @@ void main() {
             '.local/flutter-functional-pages-20260919/rich-previews',
           )..createSync(recursive: true);
           File(
-            '${directory.path}/${target.$4}.png',
+            '${directory.path}/${target.$3}.png',
           ).writeAsBytesSync(bytes!.buffer.asUint8List());
           image.dispose();
         });
@@ -1885,17 +1938,16 @@ void main() {
   ) async {
     final gateway = FixtureGateway('electricity')..richData = true;
     await _app(tester, gateway, size: const Size(390, 844));
-    final historyTab = find.byKey(
-      const ValueKey('workspace-tab-read_electricity_history'),
+    expect(
+      find.byKey(const ValueKey('workspace-tab-read_electricity_history')),
+      findsNothing,
     );
-    await tester.ensureVisible(historyTab);
-    await tester.tap(historyTab);
-    await tester.pumpAndSettle();
 
     Finder metricCard(String label) => find
         .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
         .first;
 
+    expect(find.text('¥42.50'), findsOneWidget);
     expect(
       find.descendant(of: metricCard('缴费笔数'), matching: find.text('2')),
       findsOneWidget,
@@ -1911,9 +1963,21 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text('2 条成功记录'), findsOneWidget);
+    final listScrollable = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('处理中'),
+      200,
+      scrollable: listScrollable,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('缴费失败'), findsOneWidget);
     expect(find.text('处理中'), findsOneWidget);
-    expect(find.text('2 条成功记录'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -433,47 +433,17 @@ Widget _workspaceFeature(
     }
   }
   if (service.id == 'registrar' && gateway is RegistrarRuntimeGateway) {
+    final capabilities = service.capabilities.toSet();
     final repository = RegistrarReadRepository(
       gateway: gateway as RegistrarRuntimeGateway,
     );
-    if (key == 'read_grades') {
-      return ServiceActionDialog<RegistrarGradeReport>(
-        title: '成绩查询',
-        load: repository.loadGrades,
-        peekCached: repository.peekCachedGrades,
-        refresh: repository.refreshGrades,
-        errorMessage: registrarErrorMessage,
-        onError: error,
-        onSessionExpired: recover,
-        contentBuilder: (context, report) => report.courses.isEmpty
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _WorkspaceProvenanceNotice(
-                    source: report.source ?? 'live',
-                    status: report.status ?? 'ready',
-                    prefix: '成绩',
-                    generatedAt: report.generatedAt,
-                    error: report.error,
-                  ),
-                  const Expanded(
-                    child: ServiceActionEmptyView(
-                      title: '暂无成绩记录',
-                      message: '暂无成绩',
-                    ),
-                  ),
-                ],
-              )
-            : _WorkspaceGrades(report: report),
-      );
-    }
-    if (key == 'read_exams') {
-      return RegistrarExamsActionDialog(
-        repository: repository,
-        onSessionExpired: recover,
-        onError: error,
-      );
-    }
+    return _WorkspaceRegistrarOverview(
+      repository: repository,
+      canReadGrades: capabilities.contains('read_grades'),
+      canReadExams: capabilities.contains('read_exams'),
+      recover: recover,
+      changed: changed,
+    );
   }
   if (service.id == 'info' && gateway is InfoNewsRuntimeGateway) {
     return _InfoNewsDialog(
@@ -499,221 +469,23 @@ Widget _workspaceFeature(
     }
   }
   if (service.id == 'campus_card' && gateway is CampusReadRuntimeGateway) {
-    if (key == 'read_card_transactions') {
-      return _WorkspaceCardTransactions(
-        gateway: gateway as CampusReadRuntimeGateway,
-        recover: recover,
-        changed: changed,
-      );
-    }
-    final legacy = gateway as CampusReadRuntimeGateway;
-    final sourceAware = gateway is CampusCardAccountResultRuntimeGateway
-        ? gateway as CampusCardAccountResultRuntimeGateway
-        : null;
-    if (sourceAware != null) {
-      final swrCard = gateway is SwrPolicyRuntimeGateway
-          ? gateway as SwrPolicyRuntimeGateway
-          : null;
-      return ServiceActionDialog<CampusCardAccountResult>(
-        title: '我的校园卡',
-        load: () async => validateCampusCardAccountResult(
-          await readCampusCardWithVerification(
-            context,
-            gateway,
-            sourceAware.loadCampusCardAccountResult,
-          ),
-        ),
-        peekCached: swrCard == null
-            ? null
-            : () async {
-                try {
-                  return validateCampusCardAccountResult(
-                    await swrCard.loadCampusCardAccountWithPolicy(
-                      RuntimeReadPolicy.cacheOnly,
-                    ),
-                  );
-                } on Object {
-                  return null;
-                }
-              },
-        refresh: swrCard == null
-            ? null
-            : () async => validateCampusCardAccountResult(
-                await readCampusCardWithVerification(
-                  context,
-                  gateway,
-                  () => swrCard.loadCampusCardAccountWithPolicy(
-                    RuntimeReadPolicy.refresh,
-                  ),
-                ),
-              ),
-        errorMessage: _serviceActionErrorMessage,
-        onError: error,
-        onSessionExpired: recover,
-        contentBuilder: (_, result) =>
-            _WorkspaceCampusCardAccount(result: result),
-      );
-    }
-    return ServiceActionDialog<CampusCardAccount>(
-      title: '我的校园卡',
-      load: () => readCampusCardWithVerification(
-        context,
-        gateway,
-        legacy.loadCampusCardAccount,
-      ),
-      errorMessage: _serviceActionErrorMessage,
-      onError: error,
-      onSessionExpired: recover,
-      contentBuilder: (_, account) => _WorkspaceFacts(
-        headline: _formatCents(account.balanceCents),
-        caption: '账户余额',
-        statusLabel: account.cardStatus,
-        supportingLabel: account.validUntil.trim().isEmpty
-            ? null
-            : '有效期至 ${_cardCalendarLabel(account.validUntil)}',
-        facts: {
-          '持卡人': account.displayName,
-          '院系': account.departmentName,
-          '日限额': _formatCents(account.dailyLimitCents),
-          '单笔限额': _formatCents(account.oneTimeLimitCents),
-          '开卡日期': _cardCalendarLabel(account.effectiveAt),
-          '有效期': _cardCalendarLabel(account.validUntil),
-          '最近交易': _cardCalendarLabel(
-            account.lastTransactionAt,
-            includeTime: true,
-          ),
-        },
-      ),
+    final capabilities = service.capabilities.toSet();
+    return _WorkspaceCampusCardOverview(
+      gateway: gateway as CampusReadRuntimeGateway,
+      canReadBalance: capabilities.contains('read_card_balance'),
+      canReadTransactions: capabilities.contains('read_card_transactions'),
+      recover: recover,
+      changed: changed,
     );
   }
   if (service.id == 'electricity' && gateway is ElectricityRuntimeGateway) {
-    if (key == 'read_electricity_remainder') {
-      final swrElec = gateway is SwrPolicyRuntimeGateway
-          ? gateway as SwrPolicyRuntimeGateway
-          : null;
-      _ElectricityRemainderDisplay toDisplay(
-        ElectricityRemainderResult result,
-      ) => _ElectricityRemainderDisplay(
-        remainder: ElectricityRemainder(
-          remainder: result.remainder,
-          updateTime: result.updateTime,
-        ),
-        source: result.source,
-        status: result.status,
-        generatedAt: result.generatedAt,
-        error: result.error,
-      );
-      return ServiceActionDialog<_ElectricityRemainderDisplay>(
-        title: '宿舍电费',
-        load: () async {
-          final legacy = gateway as ElectricityRuntimeGateway;
-          final sourceAware =
-              gateway is ElectricityRemainderResultRuntimeGateway
-              ? gateway as ElectricityRemainderResultRuntimeGateway
-              : null;
-          if (sourceAware != null) {
-            return toDisplay(
-              validateElectricityRemainderResult(
-                await sourceAware.loadElectricityRemainderResult(),
-              ),
-            );
-          }
-          return _ElectricityRemainderDisplay(
-            remainder: await legacy.loadElectricityRemainder(),
-          );
-        },
-        peekCached: swrElec == null
-            ? null
-            : () async {
-                try {
-                  return toDisplay(
-                    validateElectricityRemainderResult(
-                      await swrElec.loadElectricityRemainderWithPolicy(
-                        RuntimeReadPolicy.cacheOnly,
-                      ),
-                    ),
-                  );
-                } on Object {
-                  return null;
-                }
-              },
-        refresh: swrElec == null
-            ? null
-            : () async => toDisplay(
-                validateElectricityRemainderResult(
-                  await swrElec.loadElectricityRemainderWithPolicy(
-                    RuntimeReadPolicy.refresh,
-                  ),
-                ),
-              ),
-        errorMessage: _serviceActionErrorMessage,
-        onError: error,
-        onSessionExpired: recover,
-        contentBuilder: (_, data) => _WorkspaceElectricityRemainder(
-          remainder: data.remainder,
-          source: data.source,
-          status: data.status,
-          generatedAt: data.generatedAt,
-          error: data.error,
-        ),
-      );
-    }
-    if (gateway is ElectricityPaymentHistoryResultRuntimeGateway) {
-      final sourceAware =
-          gateway as ElectricityPaymentHistoryResultRuntimeGateway;
-      final swrElecHist = gateway is SwrPolicyRuntimeGateway
-          ? gateway as SwrPolicyRuntimeGateway
-          : null;
-      return ServiceActionDialog<ElectricityPaymentHistoryResult>(
-        title: '缴费记录',
-        load: () async => validateElectricityPaymentHistoryResult(
-          await sourceAware.loadElectricityPaymentHistoryResult(),
-        ),
-        peekCached: swrElecHist == null
-            ? null
-            : () async {
-                try {
-                  return validateElectricityPaymentHistoryResult(
-                    await swrElecHist.loadElectricityHistoryWithPolicy(
-                      RuntimeReadPolicy.cacheOnly,
-                    ),
-                  );
-                } on Object {
-                  return null;
-                }
-              },
-        refresh: swrElecHist == null
-            ? null
-            : () async => validateElectricityPaymentHistoryResult(
-                await swrElecHist.loadElectricityHistoryWithPolicy(
-                  RuntimeReadPolicy.refresh,
-                ),
-              ),
-        errorMessage: _serviceActionErrorMessage,
-        onError: error,
-        onSessionExpired: recover,
-        contentBuilder: (_, data) => _WorkspaceElectricityHistory(
-          history: ElectricityPaymentHistory(
-            records: data.records,
-            empty: data.empty,
-          ),
-          source: data.source,
-          status: data.status,
-          generatedAt: data.generatedAt,
-          error: data.error,
-        ),
-      );
-    }
-    return ServiceActionDialog<ElectricityPaymentHistory>(
-      title: '缴费记录',
-      load:
-          (gateway as ElectricityRuntimeGateway).loadElectricityPaymentHistory,
-      isEmpty: (data) => data.empty && data.records.isEmpty,
-      emptyTitle: '暂无缴费记录',
-      errorMessage: _serviceActionErrorMessage,
-      onError: error,
-      onSessionExpired: recover,
-      contentBuilder: (_, data) => _WorkspaceElectricityHistory(history: data),
+    final capabilities = service.capabilities.toSet();
+    return _WorkspaceElectricityOverview(
+      gateway: gateway as ElectricityRuntimeGateway,
+      canReadRemainder: capabilities.contains('read_electricity_remainder'),
+      canReadHistory: capabilities.contains('read_electricity_history'),
+      recover: recover,
+      changed: changed,
     );
   }
   if (gateway is NetworkRuntimeGateway) {
@@ -726,57 +498,14 @@ Widget _workspaceFeature(
       );
     }
     if (service.id == 'usereg') {
-      if (key == 'manage_online_devices') {
-        return _UseregDevicesDialog(
-          runtimeFuture: Future.value(gateway as NetworkRuntimeGateway),
-          onChanged: changed,
-          onSessionExpired: recover,
-        );
-      }
-      if (key == 'read_network_balance') {
-        return ServiceActionDialog<UseregBalance>(
-          title: '用量与余额',
-          load: (gateway as NetworkRuntimeGateway).loadUseregBalance,
-          errorMessage: _serviceActionErrorMessage,
-          onError: error,
-          onSessionExpired: recover,
-          contentBuilder: (_, data) => _WorkspaceFacts(
-            headline: data.accountBalance,
-            caption: '网络账户余额',
-            supportingLabel: data.settlementDate.trim().isEmpty
-                ? null
-                : '下次结算 ${data.settlementDate.trim()}',
-            facts: {
-              '套餐': data.productName,
-              '已用流量': data.usedBytes,
-              '已用时长': data.usedSeconds,
-              '结算日期': data.settlementDate,
-            },
-          ),
-        );
-      }
-      return ServiceActionDialog<UseregAccount>(
-        title: '网络账户',
-        load: (gateway as NetworkRuntimeGateway).loadUseregAccount,
-        errorMessage: _serviceActionErrorMessage,
-        onError: error,
-        onSessionExpired: recover,
-        contentBuilder: (_, data) => _WorkspaceFacts(
-          headline: data.username,
-          caption: _displayWireStatus(data.status),
-          statusLabel: _displayWireStatus(data.status),
-          supportingLabel: data.location.trim().isEmpty
-              ? null
-              : data.location.trim(),
-          facts: {
-            '姓名': data.realName,
-            '用户组': data.userGroup,
-            '允许设备数': '${data.allowedDevices}',
-            '邮箱': data.contactEmail,
-            '电话': data.contactPhone,
-            '位置': data.location,
-          },
-        ),
+      final capabilities = service.capabilities.toSet();
+      return _WorkspaceUseregOverview(
+        gateway: gateway as NetworkRuntimeGateway,
+        canManageDevices: capabilities.contains('manage_online_devices'),
+        canReadBalance: capabilities.contains('read_network_balance'),
+        canReadAccount: capabilities.contains('read_network_account'),
+        recover: recover,
+        changed: changed,
       );
     }
   }
@@ -1221,30 +950,2368 @@ class _CourseMetaLine extends StatelessWidget {
   }
 }
 
-class _WorkspaceGrades extends StatefulWidget {
-  const _WorkspaceGrades({required this.report});
-  final RegistrarGradeReport report;
-  @override
-  State<_WorkspaceGrades> createState() => _WorkspaceGradesState();
+class _SectionState<T> {
+  const _SectionState({
+    this.phase = ServiceRequestPhase.loading,
+    this.value,
+    this.error,
+    this.sessionExpired = false,
+    this.refreshing = false,
+    this.refreshError,
+  });
+
+  final ServiceRequestPhase phase;
+  final T? value;
+  final String? error;
+  final bool sessionExpired;
+  final bool refreshing;
+  final String? refreshError;
+
+  bool get isLoading => phase == ServiceRequestPhase.loading;
+  bool get hasValue => phase == ServiceRequestPhase.ready && value != null;
+  bool get hasDisplayable =>
+      phase == ServiceRequestPhase.ready || phase == ServiceRequestPhase.empty;
+  bool get canForegroundRefresh => hasDisplayable && refreshError == null;
+
+  _SectionState<T> copyWith({
+    ServiceRequestPhase? phase,
+    T? value,
+    String? error,
+    bool clearError = false,
+    bool? sessionExpired,
+    bool? refreshing,
+    String? refreshError,
+    bool clearRefreshError = false,
+  }) => _SectionState<T>(
+    phase: phase ?? this.phase,
+    value: value ?? this.value,
+    error: clearError ? null : (error ?? this.error),
+    sessionExpired: sessionExpired ?? this.sessionExpired,
+    refreshing: refreshing ?? this.refreshing,
+    refreshError: clearRefreshError
+        ? null
+        : (refreshError ?? this.refreshError),
+  );
 }
 
-class _WorkspaceGradesState extends State<_WorkspaceGrades> {
-  String _query = '';
-  String? _semester;
+bool _isWorkspaceSessionError(Object error, String message) =>
+    isServiceSessionProblem(message) ||
+    isServiceSessionProblem(error.toString()) ||
+    error.toString().contains('登录会话已') ||
+    error.toString().contains('账号上下文');
+
+class _CampusCardAccountDisplay {
+  const _CampusCardAccountDisplay({
+    required this.account,
+    this.source,
+    this.status,
+    this.generatedAt,
+    this.error,
+  });
+
+  final CampusCardAccount account;
+  final String? source;
+  final String? status;
+  final String? generatedAt;
+  final String? error;
+}
+
+class _WorkspaceElectricityOverview extends StatefulWidget {
+  const _WorkspaceElectricityOverview({
+    required this.gateway,
+    required this.canReadRemainder,
+    required this.canReadHistory,
+    required this.recover,
+    required this.changed,
+  });
+
+  final ElectricityRuntimeGateway gateway;
+  final bool canReadRemainder;
+  final bool canReadHistory;
+  final VoidCallback recover;
+  final VoidCallback changed;
+
+  @override
+  State<_WorkspaceElectricityOverview> createState() =>
+      _WorkspaceElectricityOverviewState();
+}
+
+class _WorkspaceElectricityOverviewState
+    extends State<_WorkspaceElectricityOverview> {
+  final _readScope = RuntimeReadScope(
+    priority: RuntimeOperationPriority.foreground,
+  );
+  _SectionState<_ElectricityRemainderDisplay> _remainder =
+      const _SectionState();
+  _SectionState<_ElectricityHistoryDisplay> _history = const _SectionState();
+  int _remainderGen = 0;
+  int _historyGen = 0;
+  bool _remainderInFlight = false;
+  bool _historyInFlight = false;
+  int? _lastRefreshRevision;
+
+  bool get _anyInFlight => _remainderInFlight || _historyInFlight;
+  bool get _anyRefreshing =>
+      (widget.canReadRemainder && _remainder.refreshing) ||
+      (widget.canReadHistory && _history.refreshing);
+  bool get _hasAnyDisplayable =>
+      (widget.canReadRemainder && _remainder.hasDisplayable) ||
+      (widget.canReadHistory && _history.hasDisplayable);
+  bool get _allLoading =>
+      (!widget.canReadRemainder || _remainder.isLoading) &&
+      (!widget.canReadHistory || _history.isLoading);
+  bool get _allSessionExpired {
+    final active = <_SectionState<dynamic>>[
+      if (widget.canReadRemainder) _remainder,
+      if (widget.canReadHistory) _history,
+    ];
+    return active.isNotEmpty &&
+        active.every(
+          (state) =>
+              state.phase == ServiceRequestPhase.error && state.sessionExpired,
+        );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_initialLoad);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final revision = ServicePageScope.readRefreshOf(context);
+    final previous = _lastRefreshRevision;
+    _lastRefreshRevision = revision;
+    if (previous != null && previous != revision && !_anyInFlight) {
+      final refreshRem =
+          widget.canReadRemainder && _remainder.canForegroundRefresh;
+      final refreshHist =
+          widget.canReadHistory && _history.canForegroundRefresh;
+      if (refreshRem || refreshHist) {
+        Future<void>.microtask(
+          () => _refreshAll(
+            includeRemainder: refreshRem,
+            includeHistory: refreshHist,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _readScope.dispose();
+    super.dispose();
+  }
+
+  _ElectricityRemainderDisplay _toRemainderDisplay(
+    ElectricityRemainderResult result,
+  ) => _ElectricityRemainderDisplay(
+    remainder: ElectricityRemainder(
+      remainder: result.remainder,
+      updateTime: result.updateTime,
+    ),
+    source: result.source,
+    status: result.status,
+    generatedAt: result.generatedAt,
+    error: result.error,
+  );
+
+  _ElectricityHistoryDisplay _toHistoryDisplay(
+    ElectricityPaymentHistoryResult result,
+  ) => _ElectricityHistoryDisplay(
+    history: ElectricityPaymentHistory(
+      records: result.records,
+      empty: result.empty,
+    ),
+    source: result.source,
+    status: result.status,
+    generatedAt: result.generatedAt,
+    error: result.error,
+  );
+
+  Future<void> _initialLoad() async {
+    if (!mounted) return;
+    final swr = widget.gateway is SwrPolicyRuntimeGateway
+        ? widget.gateway as SwrPolicyRuntimeGateway
+        : null;
+    var remainderCached = false;
+    var historyCached = false;
+    if (swr != null) {
+      final results = await Future.wait<Object?>([
+        if (widget.canReadRemainder)
+          () async {
+            try {
+              return _toRemainderDisplay(
+                validateElectricityRemainderResult(
+                  await swr.loadElectricityRemainderWithPolicy(
+                    RuntimeReadPolicy.cacheOnly,
+                  ),
+                ),
+              );
+            } on Object {
+              return null;
+            }
+          }()
+        else
+          Future.value(null),
+        if (widget.canReadHistory &&
+            widget.gateway is ElectricityPaymentHistoryResultRuntimeGateway)
+          () async {
+            try {
+              return _toHistoryDisplay(
+                validateElectricityPaymentHistoryResult(
+                  await swr.loadElectricityHistoryWithPolicy(
+                    RuntimeReadPolicy.cacheOnly,
+                  ),
+                ),
+              );
+            } on Object {
+              return null;
+            }
+          }()
+        else
+          Future.value(null),
+      ]);
+      if (!mounted) return;
+      final cachedRem = results[0] as _ElectricityRemainderDisplay?;
+      final cachedHist = results[1] as _ElectricityHistoryDisplay?;
+      if (cachedRem != null || cachedHist != null) {
+        setState(() {
+          if (cachedRem != null) {
+            remainderCached = true;
+            _remainder = _SectionState(
+              phase: ServiceRequestPhase.ready,
+              value: cachedRem,
+            );
+          }
+          if (cachedHist != null) {
+            historyCached = true;
+            _history = _SectionState(
+              phase: ServiceRequestPhase.ready,
+              value: cachedHist,
+            );
+          }
+        });
+      }
+    }
+    await Future.wait<void>([
+      if (widget.canReadRemainder) _loadRemainder(forceRefresh: remainderCached),
+      if (widget.canReadHistory) _loadHistory(forceRefresh: historyCached),
+    ]);
+  }
+
+  Future<void> _refreshAll({
+    bool includeRemainder = true,
+    bool includeHistory = true,
+  }) async {
+    await Future.wait<void>([
+      if (widget.canReadRemainder && includeRemainder)
+        _loadRemainder(forceRefresh: true),
+      if (widget.canReadHistory && includeHistory)
+        _loadHistory(forceRefresh: true),
+    ]);
+  }
+
+  Future<void> _loadRemainder({bool forceRefresh = false}) async {
+    if (!mounted || _remainderInFlight || !widget.canReadRemainder) return;
+    _remainderInFlight = true;
+    final generation = ++_remainderGen;
+    final previous = _remainder;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _remainder = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final value = await _readScope.run(() async {
+        final swr = widget.gateway is SwrPolicyRuntimeGateway
+            ? widget.gateway as SwrPolicyRuntimeGateway
+            : null;
+        if (forceRefresh && swr != null) {
+          return _toRemainderDisplay(
+            validateElectricityRemainderResult(
+              await swr.loadElectricityRemainderWithPolicy(
+                RuntimeReadPolicy.refresh,
+              ),
+            ),
+          );
+        }
+        final sourceAware =
+            widget.gateway is ElectricityRemainderResultRuntimeGateway
+            ? widget.gateway as ElectricityRemainderResultRuntimeGateway
+            : null;
+        if (sourceAware != null) {
+          return _toRemainderDisplay(
+            validateElectricityRemainderResult(
+              await sourceAware.loadElectricityRemainderResult(),
+            ),
+          );
+        }
+        return _ElectricityRemainderDisplay(
+          remainder: await widget.gateway.loadElectricityRemainder(),
+        );
+      });
+      if (!mounted || generation != _remainderGen) return;
+      setState(() {
+        _remainder = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: value,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _remainderGen) return;
+      widget.changed();
+      final raw = _serviceActionErrorMessage(error);
+      final message = raw.trim().isEmpty ? '数据暂时无法确认，请重试' : raw;
+      final sessionProblem = _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _remainder = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _remainder = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _remainderInFlight = false;
+      if (mounted && generation == _remainderGen && _remainder.refreshing) {
+        setState(() => _remainder = _remainder.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Future<void> _loadHistory({bool forceRefresh = false}) async {
+    if (!mounted || _historyInFlight || !widget.canReadHistory) return;
+    _historyInFlight = true;
+    final generation = ++_historyGen;
+    final previous = _history;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _history = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final value = await _readScope.run(() async {
+        final sourceAware =
+            widget.gateway is ElectricityPaymentHistoryResultRuntimeGateway
+            ? widget.gateway as ElectricityPaymentHistoryResultRuntimeGateway
+            : null;
+        final swr = widget.gateway is SwrPolicyRuntimeGateway
+            ? widget.gateway as SwrPolicyRuntimeGateway
+            : null;
+        if (forceRefresh && sourceAware != null && swr != null) {
+          return _toHistoryDisplay(
+            validateElectricityPaymentHistoryResult(
+              await swr.loadElectricityHistoryWithPolicy(
+                RuntimeReadPolicy.refresh,
+              ),
+            ),
+          );
+        }
+        if (sourceAware != null) {
+          return _toHistoryDisplay(
+            validateElectricityPaymentHistoryResult(
+              await sourceAware.loadElectricityPaymentHistoryResult(),
+            ),
+          );
+        }
+        return _ElectricityHistoryDisplay(
+          history: await widget.gateway.loadElectricityPaymentHistory(),
+        );
+      });
+      if (!mounted || generation != _historyGen) return;
+      setState(() {
+        _history = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: value,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _historyGen) return;
+      widget.changed();
+      final raw = _serviceActionErrorMessage(error);
+      final message = raw.trim().isEmpty ? '数据暂时无法确认，请重试' : raw;
+      final sessionProblem = _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _history = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _history = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _historyInFlight = false;
+      if (mounted && generation == _historyGen && _history.refreshing) {
+        setState(() => _history = _history.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_allLoading) {
+      return const ServiceActionLoadingView(message: '正在读取宿舍电费…');
+    }
+    if (_allSessionExpired) {
+      final message =
+          _remainder.error ?? _history.error ?? '电费服务会话已过期，请重新登录';
+      return ServiceActionErrorView(
+        message: message,
+        sessionExpired: true,
+        onRetry: _refreshAll,
+        onLogin: () => recoverServiceSession(context, widget.recover),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          if (widget.canReadRemainder) ...[
+            if (_remainder.refreshError case final msg?)
+              _WorkspaceRefreshErrorBanner(
+                message: msg,
+                busy: _remainderInFlight,
+                onRetry: () => _loadRemainder(forceRefresh: true),
+                onDismiss: () => setState(
+                  () => _remainder = _remainder.copyWith(
+                    clearRefreshError: true,
+                  ),
+                ),
+              ),
+            if (_remainder.isLoading)
+              const _WorkspaceSectionLoadingCard(label: '正在读取电费余额…')
+            else if (_remainder.phase == ServiceRequestPhase.error)
+              _WorkspaceSectionErrorCard(
+                message: _remainder.error ?? '电费余额读取失败',
+                sessionExpired: _remainder.sessionExpired,
+                onRetry: () => _loadRemainder(forceRefresh: true),
+                onLogin: () => recoverServiceSession(context, widget.recover),
+              )
+            else if (_remainder.value case final data?) ...[
+              if (data.source != null && data.status != null)
+                _WorkspaceProvenanceNotice(
+                  source: data.source!,
+                  status: data.status!,
+                  prefix: '电费余额',
+                  generatedAt: data.generatedAt,
+                  error: data.error,
+                ),
+              _WorkspaceHeroCard(
+                caption: '剩余电费',
+                headline: formatYuanAmount(data.remainder.remainder),
+                statusLabel: data.remainder.updateTime.trim().isEmpty
+                    ? null
+                    : '已更新',
+                supportingLabel: data.remainder.updateTime.trim().isEmpty
+                    ? null
+                    : '数据时间 ${data.remainder.updateTime.trim()}',
+              ),
+            ],
+            if (widget.canReadHistory) const SizedBox(height: 18),
+          ],
+          if (widget.canReadHistory) ...[
+            _WorkspaceSectionHeader(
+              icon: Icons.history_outlined,
+              title: '缴费记录',
+              trailing: _history.value != null
+                  ? Text(
+                      '${_history.value!.history.records.length} 条记录',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            if (_history.refreshError case final msg?)
+              _WorkspaceRefreshErrorBanner(
+                message: msg,
+                busy: _historyInFlight,
+                onRetry: () => _loadHistory(forceRefresh: true),
+                onDismiss: () => setState(
+                  () => _history = _history.copyWith(clearRefreshError: true),
+                ),
+              ),
+            if (_history.isLoading)
+              const _WorkspaceSectionLoadingCard(label: '正在读取缴费记录…')
+            else if (_history.phase == ServiceRequestPhase.error)
+              _WorkspaceSectionErrorCard(
+                message: _history.error ?? '缴费记录读取失败',
+                sessionExpired: _history.sessionExpired,
+                onRetry: () => _loadHistory(forceRefresh: true),
+                onLogin: () => recoverServiceSession(context, widget.recover),
+              )
+            else if (_history.value case final data?) ...[
+              if (data.source != null && data.status != null)
+                _WorkspaceProvenanceNotice(
+                  source: data.source!,
+                  status: data.status!,
+                  prefix: '电费缴费记录',
+                  generatedAt: data.generatedAt,
+                  error: data.error,
+                ),
+              ..._buildElectricityHistoryWidgets(context, data.history),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    return ServiceFeatureFrame(
+      title: const Text('宿舍电费'),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_anyRefreshing && _hasAnyDisplayable)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                semanticsLabel: '正在同步最新数据…',
+              ),
+            ),
+          Expanded(child: _buildBody(context)),
+        ],
+      ),
+      actions: [
+        if (_hasAnyDisplayable)
+          TextButton.icon(
+            onPressed: _anyInFlight ? null : _refreshAll,
+            icon: _anyRefreshing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: Text(_anyRefreshing ? '正在更新' : '刷新'),
+          ),
+        ServiceCloseButton(enabled: !_allLoading),
+      ],
+    );
+  }
+}
+
+class _WorkspaceCampusCardOverview extends StatefulWidget {
+  const _WorkspaceCampusCardOverview({
+    required this.gateway,
+    required this.canReadBalance,
+    required this.canReadTransactions,
+    required this.recover,
+    required this.changed,
+  });
+
+  final CampusReadRuntimeGateway gateway;
+  final bool canReadBalance;
+  final bool canReadTransactions;
+  final VoidCallback recover;
+  final VoidCallback changed;
+
+  @override
+  State<_WorkspaceCampusCardOverview> createState() =>
+      _WorkspaceCampusCardOverviewState();
+}
+
+class _WorkspaceCampusCardOverviewState
+    extends State<_WorkspaceCampusCardOverview> {
+  final _readScope = RuntimeReadScope(
+    priority: RuntimeOperationPriority.foreground,
+  );
+  _SectionState<_CampusCardAccountDisplay> _balance = const _SectionState();
+  _SectionState<_CampusCardTransactionsDisplay> _transactions =
+      const _SectionState();
+  late DateTime _end = _campusToday();
+  late DateTime _start = _end.subtract(const Duration(days: 6));
+  String? _rangeError;
+  int _balanceGen = 0;
+  int _txGen = 0;
+  bool _balanceInFlight = false;
+  bool _txInFlight = false;
+  int? _lastRefreshRevision;
+
+  static DateTime _campusToday() => DateUtils.dateOnly(
+    DateTime.now().toUtc().add(const Duration(hours: 8)),
+  );
+
+  bool get _anyInFlight => _balanceInFlight || _txInFlight;
+  bool get _anyRefreshing =>
+      (widget.canReadBalance && _balance.refreshing) ||
+      (widget.canReadTransactions && _transactions.refreshing);
+  bool get _hasAnyDisplayable =>
+      (widget.canReadBalance && _balance.hasDisplayable) ||
+      (widget.canReadTransactions && _transactions.hasDisplayable);
+  bool get _allLoading =>
+      (!widget.canReadBalance || _balance.isLoading) &&
+      (!widget.canReadTransactions || _transactions.isLoading);
+  bool get _balanceSessionExpiredOnly =>
+      widget.canReadBalance &&
+      _balance.phase == ServiceRequestPhase.error &&
+      _balance.sessionExpired &&
+      (!widget.canReadTransactions ||
+          !_transactions.hasDisplayable &&
+              (_transactions.isLoading || _transactions.sessionExpired));
+  bool get _allSessionExpired {
+    if (_balanceSessionExpiredOnly) return true;
+    final active = <_SectionState<dynamic>>[
+      if (widget.canReadBalance) _balance,
+      if (widget.canReadTransactions) _transactions,
+    ];
+    return active.isNotEmpty &&
+        active.every(
+          (state) =>
+              state.phase == ServiceRequestPhase.error && state.sessionExpired,
+        );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_initialLoad);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final revision = ServicePageScope.readRefreshOf(context);
+    final previous = _lastRefreshRevision;
+    _lastRefreshRevision = revision;
+    if (previous != null && previous != revision && !_anyInFlight) {
+      final refreshBal = widget.canReadBalance && _balance.canForegroundRefresh;
+      final refreshTx =
+          widget.canReadTransactions && _transactions.canForegroundRefresh;
+      if (refreshBal || refreshTx) {
+        Future<void>.microtask(
+          () => _refreshAll(
+            includeBalance: refreshBal,
+            includeTransactions: refreshTx,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _readScope.dispose();
+    super.dispose();
+  }
+
+  _CampusCardAccountDisplay _toAccountDisplay(
+    CampusCardAccountResult result,
+  ) => _CampusCardAccountDisplay(
+    account: result.account,
+    source: result.source,
+    status: result.status,
+    generatedAt: result.generatedAt,
+    error: result.error,
+  );
+
+  _CampusCardTransactionsDisplay _toTransactionsDisplay(
+    CampusCardTransactionsResult result,
+  ) => _CampusCardTransactionsDisplay(
+    report: CampusCardTransactionReport(transactions: result.transactions),
+    source: result.source,
+    status: result.status,
+    generatedAt: result.generatedAt,
+    error: result.error,
+  );
+
+  Future<void> _initialLoad() async {
+    if (!mounted) return;
+    final swr = widget.gateway is SwrPolicyRuntimeGateway
+        ? widget.gateway as SwrPolicyRuntimeGateway
+        : null;
+    final startDate = _dateText(_start);
+    final endDate = _dateText(_end);
+    var balanceCached = false;
+    var txCached = false;
+    if (swr != null) {
+      final results = await Future.wait<Object?>([
+        if (widget.canReadBalance &&
+            widget.gateway is CampusCardAccountResultRuntimeGateway)
+          () async {
+            try {
+              return _toAccountDisplay(
+                validateCampusCardAccountResult(
+                  await swr.loadCampusCardAccountWithPolicy(
+                    RuntimeReadPolicy.cacheOnly,
+                  ),
+                ),
+              );
+            } on Object {
+              return null;
+            }
+          }()
+        else
+          Future.value(null),
+        if (widget.canReadTransactions &&
+            widget.gateway is CampusCardTransactionsResultRuntimeGateway)
+          () async {
+            try {
+              return _toTransactionsDisplay(
+                validateCampusCardTransactionsResult(
+                  await swr.loadCampusCardTransactionsWithPolicy(
+                    startDate: startDate,
+                    endDate: endDate,
+                    policy: RuntimeReadPolicy.cacheOnly,
+                  ),
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
+              );
+            } on Object {
+              return null;
+            }
+          }()
+        else
+          Future.value(null),
+      ]);
+      if (!mounted) return;
+      final cachedBal = results[0] as _CampusCardAccountDisplay?;
+      final cachedTx = results[1] as _CampusCardTransactionsDisplay?;
+      if (cachedBal != null || cachedTx != null) {
+        setState(() {
+          if (cachedBal != null) {
+            balanceCached = true;
+            _balance = _SectionState(
+              phase: ServiceRequestPhase.ready,
+              value: cachedBal,
+            );
+          }
+          if (cachedTx != null) {
+            txCached = true;
+            _transactions = _SectionState(
+              phase: ServiceRequestPhase.ready,
+              value: cachedTx,
+            );
+          }
+        });
+      }
+    }
+
+    if (widget.canReadBalance) {
+      await _loadBalance(forceRefresh: balanceCached);
+      if (!mounted) return;
+      if (_balance.phase == ServiceRequestPhase.error &&
+          _balance.sessionExpired) {
+        return;
+      }
+    }
+    if (widget.canReadTransactions) {
+      await _loadTransactions(forceRefresh: txCached);
+    }
+  }
+
+  Future<void> _refreshAll({
+    bool includeBalance = true,
+    bool includeTransactions = true,
+  }) async {
+    if (widget.canReadBalance && includeBalance) {
+      await _loadBalance(forceRefresh: true);
+      if (!mounted) return;
+      if (_balance.phase == ServiceRequestPhase.error &&
+          _balance.sessionExpired) {
+        return;
+      }
+    }
+    if (widget.canReadTransactions && includeTransactions) {
+      await _loadTransactions(forceRefresh: true);
+    }
+  }
+
+  Future<void> _loadBalance({bool forceRefresh = false}) async {
+    if (!mounted || _balanceInFlight || !widget.canReadBalance) return;
+    _balanceInFlight = true;
+    final generation = ++_balanceGen;
+    final previous = _balance;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _balance = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final value = await _readScope.run(() async {
+        final sourceAware =
+            widget.gateway is CampusCardAccountResultRuntimeGateway
+            ? widget.gateway as CampusCardAccountResultRuntimeGateway
+            : null;
+        final swr = widget.gateway is SwrPolicyRuntimeGateway
+            ? widget.gateway as SwrPolicyRuntimeGateway
+            : null;
+        if (sourceAware != null) {
+          if (forceRefresh && swr != null) {
+            return _toAccountDisplay(
+              validateCampusCardAccountResult(
+                await readCampusCardWithVerification(
+                  context,
+                  widget.gateway,
+                  () => swr.loadCampusCardAccountWithPolicy(
+                    RuntimeReadPolicy.refresh,
+                  ),
+                ),
+              ),
+            );
+          }
+          return _toAccountDisplay(
+            validateCampusCardAccountResult(
+              await readCampusCardWithVerification(
+                context,
+                widget.gateway,
+                sourceAware.loadCampusCardAccountResult,
+              ),
+            ),
+          );
+        }
+        final account = await readCampusCardWithVerification(
+          context,
+          widget.gateway,
+          widget.gateway.loadCampusCardAccount,
+        );
+        return _CampusCardAccountDisplay(account: account);
+      });
+      if (!mounted || generation != _balanceGen) return;
+      setState(() {
+        _balance = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: value,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _balanceGen) return;
+      widget.changed();
+      final raw = _serviceActionErrorMessage(error);
+      final message = raw.trim().isEmpty ? '数据暂时无法确认，请重试' : raw;
+      final sessionProblem = _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _balance = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _balance = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _balanceInFlight = false;
+      if (mounted && generation == _balanceGen && _balance.refreshing) {
+        setState(() => _balance = _balance.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Future<void> _loadTransactions({
+    bool forceRefresh = false,
+    bool resetExisting = false,
+  }) async {
+    if (!mounted || !widget.canReadTransactions) return;
+    final generation = ++_txGen;
+    _txInFlight = true;
+    final previous = _transactions;
+    final retain = !resetExisting && previous.hasDisplayable;
+    final startDate = _dateText(_start);
+    final endDate = _dateText(_end);
+    setState(() {
+      _transactions = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final value = await _readScope.run(() async {
+        final sourceAware =
+            widget.gateway is CampusCardTransactionsResultRuntimeGateway
+            ? widget.gateway as CampusCardTransactionsResultRuntimeGateway
+            : null;
+        final swr = widget.gateway is SwrPolicyRuntimeGateway
+            ? widget.gateway as SwrPolicyRuntimeGateway
+            : null;
+        if (sourceAware != null) {
+          if (forceRefresh && swr != null) {
+            return _toTransactionsDisplay(
+              validateCampusCardTransactionsResult(
+                await readCampusCardWithVerification(
+                  context,
+                  widget.gateway,
+                  () => swr.loadCampusCardTransactionsWithPolicy(
+                    startDate: startDate,
+                    endDate: endDate,
+                    policy: RuntimeReadPolicy.refresh,
+                  ),
+                ),
+                startDate: startDate,
+                endDate: endDate,
+              ),
+            );
+          }
+          return _toTransactionsDisplay(
+            validateCampusCardTransactionsResult(
+              await readCampusCardWithVerification(
+                context,
+                widget.gateway,
+                () => sourceAware.loadCampusCardTransactionsResult(
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
+              ),
+              startDate: startDate,
+              endDate: endDate,
+            ),
+          );
+        }
+        final report = await readCampusCardWithVerification(
+          context,
+          widget.gateway,
+          () => widget.gateway.loadCampusCardTransactions(
+            startDate: startDate,
+            endDate: endDate,
+          ),
+        );
+        return _CampusCardTransactionsDisplay(report: report);
+      });
+      if (!mounted || generation != _txGen) return;
+      setState(() {
+        _transactions = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: value,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _txGen) return;
+      widget.changed();
+      final raw = _serviceActionErrorMessage(error);
+      final message = raw.trim().isEmpty ? '数据暂时无法确认，请重试' : raw;
+      final sessionProblem = _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _transactions = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _transactions = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      if (generation == _txGen) {
+        _txInFlight = false;
+        if (mounted && _transactions.refreshing) {
+          setState(
+            () => _transactions = _transactions.copyWith(refreshing: false),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _reloadTransactionsForRange() async {
+    final startDate = _dateText(_start);
+    final endDate = _dateText(_end);
+    final swr = widget.gateway is SwrPolicyRuntimeGateway
+        ? widget.gateway as SwrPolicyRuntimeGateway
+        : null;
+    var hadCache = false;
+    if (swr != null &&
+        widget.gateway is CampusCardTransactionsResultRuntimeGateway) {
+      final peekGen = ++_txGen;
+      try {
+        final cached = _toTransactionsDisplay(
+          validateCampusCardTransactionsResult(
+            await swr.loadCampusCardTransactionsWithPolicy(
+              startDate: startDate,
+              endDate: endDate,
+              policy: RuntimeReadPolicy.cacheOnly,
+            ),
+            startDate: startDate,
+            endDate: endDate,
+          ),
+        );
+        if (!mounted || peekGen != _txGen) return;
+        hadCache = true;
+        setState(() {
+          _transactions = _SectionState(
+            phase: ServiceRequestPhase.ready,
+            value: cached,
+          );
+        });
+      } on Object {
+        // Cache miss for the newly chosen range; proceed with live read.
+      }
+    }
+    await _loadTransactions(forceRefresh: hadCache, resetExisting: !hadCache);
+  }
+
+  Future<void> _chooseRange() async {
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200),
+      initialDateRange: DateTimeRange(start: _start, end: _end),
+      helpText: '选择交易日期（最多31天）',
+    );
+    if (!mounted || range == null) return;
+    if (range.end.difference(range.start).inDays > 30) {
+      setState(() => _rangeError = '单次最多查询31天，请缩小日期范围。');
+      return;
+    }
+    setState(() {
+      _start = DateUtils.dateOnly(range.start);
+      _end = DateUtils.dateOnly(range.end);
+      _rangeError = null;
+    });
+    unawaited(_reloadTransactionsForRange());
+  }
+
+  void _selectPresetDays(int days) {
+    final today = _campusToday();
+    final nextStart = today.subtract(Duration(days: days - 1));
+    if (_start == nextStart && _end == today && _rangeError == null) return;
+    setState(() {
+      _end = today;
+      _start = nextStart;
+      _rangeError = null;
+    });
+    unawaited(_reloadTransactionsForRange());
+  }
+
+  Widget _buildBalanceSection(BuildContext context) {
+    if (_balance.isLoading) {
+      return const _WorkspaceSectionLoadingCard(label: '正在读取校园卡余额…');
+    }
+    if (_balance.phase == ServiceRequestPhase.error) {
+      return _WorkspaceSectionErrorCard(
+        message: _balance.error ?? '校园卡余额读取失败',
+        sessionExpired: _balance.sessionExpired,
+        onRetry: () => _loadBalance(forceRefresh: true),
+        onLogin: () => recoverServiceSession(context, widget.recover),
+      );
+    }
+    final data = _balance.value;
+    if (data == null) return const SizedBox.shrink();
+    final account = data.account;
+    final generatedAt = data.generatedAt?.trim();
+    final cacheError = data.error?.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (data.source != null && data.status != null)
+          _WorkspaceProvenanceNotice(
+            source: data.source!,
+            status: data.status!,
+            prefix: '校园卡余额',
+            generatedAt: generatedAt,
+            error: data.status!.trim() == 'stale' ? cacheError : null,
+          ),
+        if (_balance.refreshError case final msg?)
+          _WorkspaceRefreshErrorBanner(
+            message: msg,
+            busy: _balanceInFlight,
+            onRetry: () => _loadBalance(forceRefresh: true),
+            onDismiss: () => setState(
+              () => _balance = _balance.copyWith(clearRefreshError: true),
+            ),
+          ),
+        _WorkspaceHeroCard(
+          caption: '账户余额',
+          headline: _formatCents(account.balanceCents),
+          statusLabel: account.cardStatus,
+          supportingLabel: account.validUntil.trim().isEmpty
+              ? null
+              : '有效期至 ${_cardCalendarLabel(account.validUntil)}',
+          footer: ThudoCardGrid(
+            minCardWidth: 140,
+            maxColumns: 4,
+            gap: 8,
+            children: [
+              _CompactFactItem(label: '持卡人', value: account.displayName),
+              _CompactFactItem(label: '院系', value: account.departmentName),
+              _CompactFactItem(
+                label: '日限额',
+                value: _formatCents(account.dailyLimitCents),
+              ),
+              _CompactFactItem(
+                label: '单笔限额',
+                value: _formatCents(account.oneTimeLimitCents),
+              ),
+              _CompactFactItem(
+                label: '开卡日期',
+                value: _cardCalendarLabel(account.effectiveAt),
+              ),
+              _CompactFactItem(
+                label: '有效期',
+                value: _cardCalendarLabel(account.validUntil),
+              ),
+              _CompactFactItem(
+                label: '最近交易',
+                value: _cardCalendarLabel(
+                  account.lastTransactionAt,
+                  includeTime: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_allLoading) {
+      return const ServiceActionLoadingView(message: '正在读取校园卡信息…');
+    }
+    if (_allSessionExpired) {
+      final message =
+          _balance.error ?? _transactions.error ?? '校园卡服务会话未建立，请先完成校园卡认证';
+      return ServiceActionErrorView(
+        message: message,
+        sessionExpired: true,
+        onRetry: _refreshAll,
+        onLogin: () => recoverServiceSession(context, widget.recover),
+      );
+    }
+    final startDate = _dateText(_start);
+    final endDate = _dateText(_end);
+    final today = _campusToday();
+    final is7Days = _end == today && _end.difference(_start).inDays == 6;
+    final is30Days = _end == today && _end.difference(_start).inDays == 29;
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          if (widget.canReadBalance) ...[
+            _buildBalanceSection(context),
+            if (widget.canReadTransactions) const SizedBox(height: 18),
+          ],
+          if (widget.canReadTransactions) ...[
+            const _WorkspaceSectionHeader(
+              icon: Icons.receipt_long_outlined,
+              title: '交易明细',
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('card-date-range'),
+                  onPressed: _chooseRange,
+                  icon: const Icon(Icons.date_range, size: 18),
+                  label: Text('$startDate 至 $endDate'),
+                ),
+                ChoiceChip(
+                  label: const Text('最近7天'),
+                  selected: is7Days,
+                  onSelected: (_) => _selectPresetDays(7),
+                ),
+                ChoiceChip(
+                  label: const Text('最近30天'),
+                  selected: is30Days,
+                  onSelected: (_) => _selectPresetDays(30),
+                ),
+                if (_rangeError != null)
+                  Text(
+                    _rangeError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_transactions.refreshError case final msg?)
+              _WorkspaceRefreshErrorBanner(
+                message: msg,
+                busy: _txInFlight,
+                onRetry: () => _loadTransactions(forceRefresh: true),
+                onDismiss: () => setState(
+                  () => _transactions = _transactions.copyWith(
+                    clearRefreshError: true,
+                  ),
+                ),
+              ),
+            if (_transactions.isLoading)
+              const _WorkspaceSectionLoadingCard(label: '正在读取交易明细…')
+            else if (_transactions.phase == ServiceRequestPhase.error)
+              _WorkspaceSectionErrorCard(
+                message: _transactions.error ?? '交易明细读取失败',
+                sessionExpired: _transactions.sessionExpired,
+                onRetry: () => _loadTransactions(forceRefresh: true),
+                onLogin: () => recoverServiceSession(context, widget.recover),
+              )
+            else if (_transactions.value case final data?) ...[
+              if (data.source != null && data.status != null)
+                _WorkspaceProvenanceNotice(
+                  source: data.source!,
+                  status: data.status!,
+                  prefix: '校园卡流水',
+                  generatedAt: data.generatedAt,
+                  error: data.error,
+                ),
+              ..._buildCampusCardTransactionWidgets(context, data.report),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ServiceFeatureFrame(
+      title: const Text('我的校园卡'),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_anyRefreshing && _hasAnyDisplayable)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                semanticsLabel: '正在同步最新数据…',
+              ),
+            ),
+          Expanded(child: _buildBody(context)),
+        ],
+      ),
+      actions: [
+        if (_hasAnyDisplayable)
+          TextButton.icon(
+            onPressed: _anyInFlight ? null : _refreshAll,
+            icon: _anyRefreshing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: Text(_anyRefreshing ? '正在更新' : '刷新'),
+          ),
+        ServiceCloseButton(enabled: !_allLoading),
+      ],
+    );
+  }
+}
+
+class _WorkspaceUseregOverview extends StatefulWidget {
+  const _WorkspaceUseregOverview({
+    required this.gateway,
+    required this.canManageDevices,
+    required this.canReadBalance,
+    required this.canReadAccount,
+    required this.recover,
+    required this.changed,
+  });
+
+  final NetworkRuntimeGateway gateway;
+  final bool canManageDevices;
+  final bool canReadBalance;
+  final bool canReadAccount;
+  final VoidCallback recover;
+  final VoidCallback changed;
+
+  @override
+  State<_WorkspaceUseregOverview> createState() =>
+      _WorkspaceUseregOverviewState();
+}
+
+class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
+  final _readScope = RuntimeReadScope(
+    priority: RuntimeOperationPriority.foreground,
+  );
+  _SectionState<List<UseregDevice>> _devices = const _SectionState();
+  _SectionState<UseregBalance> _balance = const _SectionState();
+  _SectionState<UseregAccount> _account = const _SectionState();
+  int _devicesGen = 0;
+  int _balanceGen = 0;
+  int _accountGen = 0;
+  bool _devicesInFlight = false;
+  bool _balanceInFlight = false;
+  bool _accountInFlight = false;
+  bool _disconnecting = false;
+  String? _disconnectError;
+  int? _lastRefreshRevision;
+
+  bool get _anyInFlight =>
+      _devicesInFlight || _balanceInFlight || _accountInFlight || _disconnecting;
+  bool get _anyRefreshing =>
+      (widget.canManageDevices && _devices.refreshing) ||
+      (widget.canReadBalance && _balance.refreshing) ||
+      (widget.canReadAccount && _account.refreshing);
+  bool get _hasAnyDisplayable =>
+      (widget.canManageDevices && _devices.hasDisplayable) ||
+      (widget.canReadBalance && _balance.hasDisplayable) ||
+      (widget.canReadAccount && _account.hasDisplayable);
+  bool get _allLoading =>
+      (!widget.canManageDevices || _devices.isLoading) &&
+      (!widget.canReadBalance || _balance.isLoading) &&
+      (!widget.canReadAccount || _account.isLoading);
+  bool get _allSessionExpired {
+    final active = <_SectionState<dynamic>>[
+      if (widget.canManageDevices) _devices,
+      if (widget.canReadBalance) _balance,
+      if (widget.canReadAccount) _account,
+    ];
+    return active.isNotEmpty &&
+        active.every(
+          (state) =>
+              state.phase == ServiceRequestPhase.error && state.sessionExpired,
+        );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_refreshAll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final revision = ServicePageScope.readRefreshOf(context);
+    final previous = _lastRefreshRevision;
+    _lastRefreshRevision = revision;
+    if (previous != null && previous != revision && !_anyInFlight) {
+      final refreshBal = widget.canReadBalance && _balance.canForegroundRefresh;
+      final refreshAcc = widget.canReadAccount && _account.canForegroundRefresh;
+      final refreshDev =
+          widget.canManageDevices && _devices.canForegroundRefresh;
+      if (refreshBal || refreshAcc || refreshDev) {
+        Future<void>.microtask(
+          () => _refreshAll(
+            includeDevices: refreshDev,
+            includeBalance: refreshBal,
+            includeAccount: refreshAcc,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _readScope.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshAll({
+    bool includeDevices = true,
+    bool includeBalance = true,
+    bool includeAccount = true,
+  }) async {
+    await Future.wait<void>([
+      if (widget.canManageDevices && includeDevices) _loadDevices(),
+      if (widget.canReadBalance && includeBalance) _loadBalance(),
+      if (widget.canReadAccount && includeAccount) _loadAccount(),
+    ]);
+  }
+
+  Future<void> _loadDevices() async {
+    if (!mounted || _devicesInFlight || !widget.canManageDevices) return;
+    _devicesInFlight = true;
+    final generation = ++_devicesGen;
+    final previous = _devices;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _disconnectError = null;
+      _devices = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final list = await _readScope.run(widget.gateway.loadUseregDevices);
+      if (!mounted || generation != _devicesGen) return;
+      setState(() {
+        _devices = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: List<UseregDevice>.unmodifiable(list),
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _devicesGen) return;
+      widget.changed();
+      final raw = runtimeErrorMessage(error);
+      final message = raw.trim().isEmpty ? '在线设备未确认，请重试' : raw;
+      final sessionProblem = _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _devices = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _devices = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _devicesInFlight = false;
+      if (mounted && generation == _devicesGen && _devices.refreshing) {
+        setState(() => _devices = _devices.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Future<void> _loadBalance() async {
+    if (!mounted || _balanceInFlight || !widget.canReadBalance) return;
+    _balanceInFlight = true;
+    final generation = ++_balanceGen;
+    final previous = _balance;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _balance = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final value = await _readScope.run(widget.gateway.loadUseregBalance);
+      if (!mounted || generation != _balanceGen) return;
+      setState(() {
+        _balance = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: value,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _balanceGen) return;
+      widget.changed();
+      final raw = _serviceActionErrorMessage(error);
+      final message = raw.trim().isEmpty ? '网络余额暂时无法确认，请重试' : raw;
+      final sessionProblem = _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _balance = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _balance = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _balanceInFlight = false;
+      if (mounted && generation == _balanceGen && _balance.refreshing) {
+        setState(() => _balance = _balance.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Future<void> _loadAccount() async {
+    if (!mounted || _accountInFlight || !widget.canReadAccount) return;
+    _accountInFlight = true;
+    final generation = ++_accountGen;
+    final previous = _account;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _account = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final value = await _readScope.run(widget.gateway.loadUseregAccount);
+      if (!mounted || generation != _accountGen) return;
+      setState(() {
+        _account = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: value,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _accountGen) return;
+      widget.changed();
+      final raw = _serviceActionErrorMessage(error);
+      final message = raw.trim().isEmpty ? '网络账户信息暂时无法确认，请重试' : raw;
+      final sessionProblem = _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _account = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _account = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _accountInFlight = false;
+      if (mounted && generation == _accountGen && _account.refreshing) {
+        setState(() => _account = _account.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Future<void> _disconnect(UseregDevice device) async {
+    if (_disconnecting || _devicesInFlight) return;
+    final ip4 = _trimmedText(device.ip4);
+    final ip6 = _trimmedText(device.ip6);
+    final address = ip4.isEmpty ? ip6 : ip4;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (confirmContext) => AlertDialog(
+        title: const Text('断开在线设备'),
+        content: Text('确定断开 $address（${device.macSuffix}）吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(confirmContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(confirmContext).pop(true),
+            child: const Text('断开'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _disconnecting = true;
+      _disconnectError = null;
+    });
+    try {
+      final result = await widget.gateway.disconnectUseregDevice(
+        index: device.index,
+      );
+      if (result.error case final error? when _trimmedText(error).isNotEmpty) {
+        throw StateError(_trimmedText(error));
+      }
+      final refreshed = await widget.gateway.loadUseregDevices();
+      if (refreshed.any((candidate) => _sameUseregDevice(candidate, device))) {
+        throw StateError('设备断开状态未确认，请刷新后重试');
+      }
+      if (mounted) {
+        setState(() {
+          _devices = _SectionState(
+            phase: ServiceRequestPhase.ready,
+            value: List<UseregDevice>.unmodifiable(refreshed),
+          );
+        });
+        widget.changed();
+      }
+    } on Object catch (error) {
+      widget.changed();
+      if (mounted) {
+        setState(() => _disconnectError = runtimeErrorMessage(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _disconnecting = false);
+      }
+    }
+  }
+
+  Widget _buildHeroSection(BuildContext context) {
+    final bal = _balance.value;
+    final acc = _account.value;
+    final devs = _devices.value;
+    final widgets = <Widget>[];
+    if (widget.canReadBalance && _balance.refreshError != null) {
+      widgets.add(
+        _WorkspaceRefreshErrorBanner(
+          message: _balance.refreshError!,
+          busy: _balanceInFlight,
+          onRetry: _loadBalance,
+          onDismiss: () => setState(
+            () => _balance = _balance.copyWith(clearRefreshError: true),
+          ),
+        ),
+      );
+    }
+    if (bal != null) {
+      final supporting = [
+        if (bal.productName.trim().isNotEmpty) bal.productName.trim(),
+        if (bal.settlementDate.trim().isNotEmpty)
+          '下次结算 ${bal.settlementDate.trim()}',
+      ].join(' · ');
+      final onlineMetricValue = devs != null && acc != null
+          ? '${devs.length} / ${acc.allowedDevices}'
+          : devs != null
+          ? '${devs.length}'
+          : acc != null
+          ? '允许 ${acc.allowedDevices} 台'
+          : '—';
+      widgets.add(
+        _WorkspaceHeroCard(
+          caption: '网络账户余额',
+          headline: bal.accountBalance,
+          statusLabel: acc?.status,
+          supportingLabel: supporting.isEmpty ? null : supporting,
+        ),
+      );
+      widgets.add(const SizedBox(height: 12));
+      widgets.add(
+        _WorkspaceMetricStrip(
+          items: [
+            _WorkspaceMetricData(
+              label: '已用流量',
+              value: bal.usedBytes.trim().isEmpty ? '—' : bal.usedBytes.trim(),
+              icon: Icons.data_usage_outlined,
+            ),
+            _WorkspaceMetricData(
+              label: '已用时长',
+              value: bal.usedSeconds.trim().isEmpty
+                  ? '—'
+                  : bal.usedSeconds.trim(),
+              icon: Icons.schedule_outlined,
+            ),
+            _WorkspaceMetricData(
+              label: '在线设备',
+              value: onlineMetricValue,
+              icon: Icons.devices_outlined,
+              accent: ThudoThemeExtension.of(context).success,
+            ),
+          ],
+        ),
+      );
+    } else if (widget.canReadBalance && _balance.isLoading) {
+      widgets.add(const _WorkspaceSectionLoadingCard(label: '正在读取用量与余额…'));
+    } else if (widget.canReadBalance &&
+        _balance.phase == ServiceRequestPhase.error) {
+      widgets.add(
+        _WorkspaceSectionErrorCard(
+          message: _balance.error ?? '用量与余额读取失败',
+          sessionExpired: _balance.sessionExpired,
+          onRetry: _loadBalance,
+          onLogin: () => recoverServiceSession(context, widget.recover),
+        ),
+      );
+    } else if (acc != null) {
+      widgets.add(
+        _WorkspaceHeroCard(
+          caption: _displayWireStatus(acc.status),
+          headline: acc.username,
+          statusLabel: acc.status,
+          supportingLabel: acc.location.trim().isEmpty
+              ? null
+              : acc.location.trim(),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: widgets,
+    );
+  }
+
+  Widget _buildDevicesSection(BuildContext context) {
+    final devices = _devices.value;
+    final acc = _account.value;
+    final countLabel = devices == null
+        ? null
+        : acc != null
+        ? '${devices.length} / ${acc.allowedDevices} 台'
+        : '${devices.length} 台';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WorkspaceSectionHeader(
+          icon: Icons.devices_outlined,
+          title: '在线设备',
+          trailing: countLabel == null
+              ? null
+              : Text(
+                  countLabel,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+        ),
+        const SizedBox(height: 10),
+        if (_devices.refreshError case final msg?)
+          _WorkspaceRefreshErrorBanner(
+            message: msg,
+            busy: _devicesInFlight,
+            onRetry: _loadDevices,
+            onDismiss: () => setState(
+              () => _devices = _devices.copyWith(clearRefreshError: true),
+            ),
+          ),
+        if (_disconnecting) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 10),
+        ],
+        if (_disconnectError case final message?) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              message,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+        if (_devices.isLoading)
+          const _WorkspaceSectionLoadingCard(label: '正在读取在线设备…')
+        else if (_devices.phase == ServiceRequestPhase.error)
+          _WorkspaceSectionErrorCard(
+            message: _devices.error ?? '在线设备读取失败',
+            sessionExpired: _devices.sessionExpired,
+            onRetry: _loadDevices,
+            onLogin: () => recoverServiceSession(context, widget.recover),
+          )
+        else if (devices == null || devices.isEmpty)
+          const _WorkspaceSectionEmptyBanner(
+            icon: Icons.devices_outlined,
+            title: '当前没有在线设备',
+            subtitle: '服务已确认当前没有在线设备',
+          )
+        else
+          for (var index = 0; index < devices.length; index++) ...[
+            if (index > 0) const SizedBox(height: 9),
+            Builder(
+              builder: (context) {
+                final device = devices[index];
+                final ip4 = _trimmedText(device.ip4);
+                final ip6 = _trimmedText(device.ip6);
+                final address = ip4.isEmpty ? ip6 : ip4;
+                final metadata = [
+                  if (address.isNotEmpty) address,
+                  if (_trimmedText(device.loggedAt).isNotEmpty)
+                    _trimmedText(device.loggedAt),
+                  if (_trimmedText(device.authPermission).isNotEmpty)
+                    _trimmedText(device.authPermission),
+                  if (_trimmedText(device.macSuffix).isNotEmpty)
+                    'MAC · ${_trimmedText(device.macSuffix)}',
+                ].join(' · ');
+                return _WorkspaceRecordCard(
+                  icon: Icons.devices_other_outlined,
+                  title: '设备 ${device.index + 1}',
+                  subtitle: metadata.isEmpty ? '在线设备' : metadata,
+                  trailing: '',
+                  badge: const _WorkspaceStatusPill(
+                    label: '在线',
+                    positive: true,
+                    icon: Icons.wifi_rounded,
+                  ),
+                  trailingWidget: TextButton(
+                    onPressed: _disconnecting
+                        ? null
+                        : () => _disconnect(device),
+                    child: const Text('断开'),
+                  ),
+                );
+              },
+            ),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildAccountSection(BuildContext context) {
+    final acc = _account.value;
+    final bal = _balance.value;
+    if (!widget.canReadAccount && bal == null) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _WorkspaceSectionHeader(
+          icon: Icons.manage_accounts_outlined,
+          title: '账户与套餐',
+        ),
+        const SizedBox(height: 10),
+        if (widget.canReadAccount && _account.refreshError != null)
+          _WorkspaceRefreshErrorBanner(
+            message: _account.refreshError!,
+            busy: _accountInFlight,
+            onRetry: _loadAccount,
+            onDismiss: () => setState(
+              () => _account = _account.copyWith(clearRefreshError: true),
+            ),
+          ),
+        if (widget.canReadAccount && _account.isLoading && bal == null)
+          const _WorkspaceSectionLoadingCard(label: '正在读取账户信息…')
+        else if (widget.canReadAccount &&
+            _account.phase == ServiceRequestPhase.error)
+          _WorkspaceSectionErrorCard(
+            message: _account.error ?? '网络账户读取失败',
+            sessionExpired: _account.sessionExpired,
+            onRetry: _loadAccount,
+            onLogin: () => recoverServiceSession(context, widget.recover),
+          )
+        else
+          ThudoSurface(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: ThudoCardGrid(
+              minCardWidth: 150,
+              maxColumns: 3,
+              gap: 10,
+              children: [
+                if (acc != null) ...[
+                  _CompactFactItem(label: '用户名', value: acc.username),
+                  if (acc.realName.trim().isNotEmpty)
+                    _CompactFactItem(label: '姓名', value: acc.realName),
+                  if (acc.userGroup.trim().isNotEmpty)
+                    _CompactFactItem(label: '用户组', value: acc.userGroup),
+                  _CompactFactItem(
+                    label: '允许设备数',
+                    value: '${acc.allowedDevices}',
+                  ),
+                  if (acc.location.trim().isNotEmpty)
+                    _CompactFactItem(label: '位置', value: acc.location),
+                  if (acc.contactEmail.trim().isNotEmpty)
+                    _CompactFactItem(label: '邮箱', value: acc.contactEmail),
+                  if (acc.contactPhone.trim().isNotEmpty)
+                    _CompactFactItem(label: '电话', value: acc.contactPhone),
+                ],
+                if (bal != null) ...[
+                  if (bal.productName.trim().isNotEmpty)
+                    _CompactFactItem(label: '套餐', value: bal.productName),
+                  if (bal.settlementDate.trim().isNotEmpty)
+                    _CompactFactItem(label: '结算日期', value: bal.settlementDate),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_allLoading) {
+      return const ServiceActionLoadingView(message: '正在读取网络自助信息…');
+    }
+    if (_allSessionExpired) {
+      final message =
+          _devices.error ??
+          _balance.error ??
+          _account.error ??
+          '请先登录校园网自助服务';
+      return ServiceActionErrorView(
+        message: message,
+        sessionExpired: true,
+        onRetry: _refreshAll,
+        onLogin: () => recoverServiceSession(context, widget.recover),
+      );
+    }
+    final showHero = widget.canReadBalance || widget.canReadAccount;
+    final showAccountCard =
+        widget.canReadAccount || (widget.canReadBalance && _balance.hasValue);
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          if (showHero) ...[
+            _buildHeroSection(context),
+            const SizedBox(height: 18),
+          ],
+          if (widget.canManageDevices) ...[
+            _buildDevicesSection(context),
+            if (showAccountCard) const SizedBox(height: 18),
+          ],
+          if (showAccountCard) _buildAccountSection(context),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ServiceFeatureFrame(
+      title: const Text('网络自助'),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_anyRefreshing && _hasAnyDisplayable)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                semanticsLabel: '正在同步最新数据…',
+              ),
+            ),
+          Expanded(child: _buildBody(context)),
+        ],
+      ),
+      actions: [
+        if (_hasAnyDisplayable)
+          TextButton.icon(
+            onPressed: _anyInFlight ? null : _refreshAll,
+            icon: _anyRefreshing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: Text(_anyRefreshing ? '正在更新' : '刷新'),
+          ),
+        ServiceCloseButton(enabled: !_allLoading),
+      ],
+    );
+  }
+}
+
+class _WorkspaceRegistrarOverview extends StatefulWidget {
+  const _WorkspaceRegistrarOverview({
+    required this.repository,
+    required this.canReadGrades,
+    required this.canReadExams,
+    required this.recover,
+    required this.changed,
+  });
+
+  final RegistrarReadRepository repository;
+  final bool canReadGrades;
+  final bool canReadExams;
+  final VoidCallback recover;
+  final VoidCallback changed;
+
+  @override
+  State<_WorkspaceRegistrarOverview> createState() =>
+      _WorkspaceRegistrarOverviewState();
+}
+
+class _WorkspaceRegistrarOverviewState
+    extends State<_WorkspaceRegistrarOverview> {
+  final _readScope = RuntimeReadScope(
+    priority: RuntimeOperationPriority.foreground,
+  );
+  _SectionState<RegistrarExamReport> _exams = const _SectionState();
+  _SectionState<RegistrarGradeReport> _grades = const _SectionState();
+  int _examsGen = 0;
+  int _gradesGen = 0;
+  bool _examsInFlight = false;
+  bool _gradesInFlight = false;
+  bool _examsExpanded = true;
+  String _gradeQuery = '';
+  String? _selectedSemester;
+  int? _lastRefreshRevision;
+
+  bool get _anyInFlight => _examsInFlight || _gradesInFlight;
+  bool get _anyRefreshing =>
+      (widget.canReadExams && _exams.refreshing) ||
+      (widget.canReadGrades && _grades.refreshing);
+  bool get _hasAnyDisplayable =>
+      (widget.canReadExams && _exams.hasDisplayable) ||
+      (widget.canReadGrades && _grades.hasDisplayable);
+  bool get _allLoading =>
+      (!widget.canReadExams || _exams.isLoading) &&
+      (!widget.canReadGrades || _grades.isLoading);
+  bool get _allSessionExpired {
+    final active = <_SectionState<dynamic>>[
+      if (widget.canReadExams) _exams,
+      if (widget.canReadGrades) _grades,
+    ];
+    return active.isNotEmpty &&
+        active.every(
+          (state) =>
+              state.phase == ServiceRequestPhase.error && state.sessionExpired,
+        );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_initialLoad);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final revision = ServicePageScope.readRefreshOf(context);
+    final previous = _lastRefreshRevision;
+    _lastRefreshRevision = revision;
+    if (previous != null && previous != revision && !_anyInFlight) {
+      final refreshEx = widget.canReadExams && _exams.canForegroundRefresh;
+      final refreshGr = widget.canReadGrades && _grades.canForegroundRefresh;
+      if (refreshEx || refreshGr) {
+        Future<void>.microtask(
+          () => _refreshAll(includeExams: refreshEx, includeGrades: refreshGr),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _readScope.dispose();
+    super.dispose();
+  }
+
+  Future<void> _initialLoad() async {
+    if (!mounted) return;
+    var examsCached = false;
+    var gradesCached = false;
+    final peeks = await Future.wait<Object?>([
+      if (widget.canReadExams)
+        widget.repository.peekCachedExams()
+      else
+        Future.value(null),
+      if (widget.canReadGrades)
+        widget.repository.peekCachedGrades()
+      else
+        Future.value(null),
+    ]);
+    if (!mounted) return;
+    final cachedExams = peeks[0] as RegistrarExamReport?;
+    final cachedGrades = peeks[1] as RegistrarGradeReport?;
+    if (cachedExams != null || cachedGrades != null) {
+      setState(() {
+        if (cachedExams != null) {
+          examsCached = true;
+          _exams = _SectionState(
+            phase: ServiceRequestPhase.ready,
+            value: cachedExams,
+          );
+        }
+        if (cachedGrades != null) {
+          gradesCached = true;
+          _grades = _SectionState(
+            phase: ServiceRequestPhase.ready,
+            value: cachedGrades,
+          );
+        }
+      });
+    }
+    await Future.wait<void>([
+      if (widget.canReadExams) _loadExams(forceRefresh: examsCached),
+      if (widget.canReadGrades) _loadGrades(forceRefresh: gradesCached),
+    ]);
+  }
+
+  Future<void> _refreshAll({
+    bool includeExams = true,
+    bool includeGrades = true,
+  }) async {
+    await Future.wait<void>([
+      if (widget.canReadExams && includeExams) _loadExams(forceRefresh: true),
+      if (widget.canReadGrades && includeGrades)
+        _loadGrades(forceRefresh: true),
+    ]);
+  }
+
+  Future<void> _loadExams({bool forceRefresh = false}) async {
+    if (!mounted || _examsInFlight || !widget.canReadExams) return;
+    _examsInFlight = true;
+    final generation = ++_examsGen;
+    final previous = _exams;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _exams = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final report = await _readScope.run(
+        forceRefresh
+            ? widget.repository.refreshExams
+            : widget.repository.loadExams,
+      );
+      if (!mounted || generation != _examsGen) return;
+      setState(() {
+        _exams = _SectionState(phase: ServiceRequestPhase.ready, value: report);
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _examsGen) return;
+      widget.changed();
+      final message = registrarErrorMessage(error);
+      final sessionProblem =
+          isRegistrarSessionProblem(error) ||
+          _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _exams = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _exams = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _examsInFlight = false;
+      if (mounted && generation == _examsGen && _exams.refreshing) {
+        setState(() => _exams = _exams.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Future<void> _loadGrades({bool forceRefresh = false}) async {
+    if (!mounted || _gradesInFlight || !widget.canReadGrades) return;
+    _gradesInFlight = true;
+    final generation = ++_gradesGen;
+    final previous = _grades;
+    final retain = previous.hasDisplayable;
+    setState(() {
+      _grades = retain
+          ? previous.copyWith(refreshing: true, clearRefreshError: true)
+          : const _SectionState(phase: ServiceRequestPhase.loading);
+    });
+    try {
+      final report = await _readScope.run(
+        forceRefresh
+            ? widget.repository.refreshGrades
+            : widget.repository.loadGrades,
+      );
+      if (!mounted || generation != _gradesGen) return;
+      setState(() {
+        _grades = _SectionState(
+          phase: ServiceRequestPhase.ready,
+          value: report,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _gradesGen) return;
+      widget.changed();
+      final message = registrarErrorMessage(error);
+      final sessionProblem =
+          isRegistrarSessionProblem(error) ||
+          _isWorkspaceSessionError(error, message);
+      setState(() {
+        if (retain && !sessionProblem) {
+          _grades = previous.copyWith(
+            refreshing: false,
+            refreshError: '更新未完成，以下为上次读取的结果。$message',
+          );
+        } else {
+          _grades = _SectionState(
+            phase: ServiceRequestPhase.error,
+            error: message,
+            sessionExpired: sessionProblem,
+          );
+        }
+      });
+    } finally {
+      _gradesInFlight = false;
+      if (mounted && generation == _gradesGen && _grades.refreshing) {
+        setState(() => _grades = _grades.copyWith(refreshing: false));
+      }
+    }
+  }
+
+  Widget _buildExamsSection(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final stageLabel = widget.report.stage.trim() == 'graduate' ? '研究生' : '本科生';
+    if (_exams.isLoading) {
+      return const _WorkspaceSectionLoadingCard(label: '正在读取考试安排…');
+    }
+    if (_exams.phase == ServiceRequestPhase.error) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _WorkspaceSectionHeader(
+            icon: Icons.event_note_outlined,
+            title: '考试安排',
+          ),
+          const SizedBox(height: 10),
+          _WorkspaceSectionErrorCard(
+            message: _exams.error ?? '考试安排读取失败',
+            sessionExpired: _exams.sessionExpired,
+            onRetry: () => _loadExams(forceRefresh: true),
+            onLogin: () => recoverServiceSession(context, widget.recover),
+          ),
+        ],
+      );
+    }
+    final report = _exams.value;
+    if (report == null) return const SizedBox.shrink();
+    final exams = report.exams;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (report.source != null && report.status != null)
+          _WorkspaceProvenanceNotice(
+            source: report.source!,
+            status: report.status!,
+            prefix: '考试安排',
+            generatedAt: report.generatedAt,
+            error: report.error,
+          ),
+        if (_exams.refreshError case final msg?)
+          _WorkspaceRefreshErrorBanner(
+            message: msg,
+            busy: _examsInFlight,
+            onRetry: () => _loadExams(forceRefresh: true),
+            onDismiss: () =>
+                setState(() => _exams = _exams.copyWith(clearRefreshError: true)),
+          ),
+        if (exams.isEmpty)
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.event_available_outlined,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '考试安排',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '近期暂无考试安排',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          _WorkspaceSectionHeader(
+            icon: Icons.event_note_outlined,
+            title: '考试安排',
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _WorkspaceStatusPill(
+                  label: '${exams.length} 场',
+                  icon: Icons.event_note_outlined,
+                ),
+                if (exams.length > 2) ...[
+                  const SizedBox(width: 4),
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _examsExpanded = !_examsExpanded),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: Text(_examsExpanded ? '收起' : '展开全部'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          for (
+            var index = 0;
+            index < (_examsExpanded ? exams.length : 2.clamp(0, exams.length));
+            index++
+          ) ...[
+            if (index > 0) const SizedBox(height: 9),
+            RegistrarExamCard(exam: exams[index]),
+          ],
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _buildGradesWidgets(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (_grades.isLoading) {
+      return const [_WorkspaceSectionLoadingCard(label: '正在读取成绩…')];
+    }
+    if (_grades.phase == ServiceRequestPhase.error) {
+      return [
+        const _WorkspaceSectionHeader(
+          icon: Icons.school_outlined,
+          title: '成绩查询',
+        ),
+        const SizedBox(height: 10),
+        _WorkspaceSectionErrorCard(
+          message: _grades.error ?? '成绩读取失败',
+          sessionExpired: _grades.sessionExpired,
+          onRetry: () => _loadGrades(forceRefresh: true),
+          onLogin: () => recoverServiceSession(context, widget.recover),
+        ),
+      ];
+    }
+    final report = _grades.value;
+    if (report == null) return const [];
+    final stageLabel = report.stage.trim() == 'graduate' ? '研究生' : '本科生';
+    final widgets = <Widget>[
+      if (report.source != null && report.status != null)
+        _WorkspaceProvenanceNotice(
+          source: report.source!,
+          status: report.status!,
+          prefix: '成绩',
+          generatedAt: report.generatedAt,
+          error: report.error,
+        ),
+      if (_grades.refreshError case final msg?)
+        _WorkspaceRefreshErrorBanner(
+          message: msg,
+          busy: _gradesInFlight,
+          onRetry: () => _loadGrades(forceRefresh: true),
+          onDismiss: () => setState(
+            () => _grades = _grades.copyWith(clearRefreshError: true),
+          ),
+        ),
+    ];
+    if (report.courses.isEmpty) {
+      widgets.addAll(const [
+        _WorkspaceSectionHeader(
+          icon: Icons.school_outlined,
+          title: '成绩查询',
+        ),
+        SizedBox(height: 10),
+        _WorkspaceSectionEmptyBanner(
+          icon: Icons.school_outlined,
+          title: '暂无成绩记录',
+          subtitle: '暂无成绩',
+        ),
+      ]);
+      return widgets;
+    }
+
     final semesters =
-        widget.report.courses.map((row) => row.semester).toSet().toList()
-          ..sort();
-    final rows = widget.report.courses
+        report.courses.map((row) => row.semester).toSet().toList()..sort();
+    final activeSemester =
+        _selectedSemester != null && semesters.contains(_selectedSemester)
+        ? _selectedSemester
+        : null;
+    final rows = report.courses
         .where(
           (row) =>
-              (_semester == null || row.semester == _semester) &&
-              row.courseName.toLowerCase().contains(_query.toLowerCase()),
+              (activeSemester == null || row.semester == activeSemester) &&
+              row.courseName.toLowerCase().contains(_gradeQuery.toLowerCase()),
         )
         .toList();
     final graded = rows.where((row) => row.gradePoint != null).toList();
@@ -1253,161 +3320,211 @@ class _WorkspaceGradesState extends State<_WorkspaceGrades> {
         : graded.map((row) => row.gradePoint!).reduce((a, b) => a + b) /
               graded.length;
     final credits = rows.fold<double>(0, (sum, row) => sum + row.credit);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.report.source != null && widget.report.status != null)
-          _WorkspaceProvenanceNotice(
-            source: widget.report.source!,
-            status: widget.report.status!,
-            prefix: '成绩',
-            generatedAt: widget.report.generatedAt,
-            error: widget.report.error,
-          ),
-        Row(
-          children: [
-            Icon(Icons.school_outlined, size: 18, color: scheme.primary),
-            const SizedBox(width: 7),
-            Text(
-              '$stageLabel成绩',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              '${widget.report.courses.length} 门课程',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            SizedBox(
-              width: 260,
-              child: TextField(
-                key: const ValueKey('grade-search'),
-                onChanged: (v) => setState(() => _query = v),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: '搜索课程成绩',
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 240,
-              child: DropdownButtonFormField<String>(
-                initialValue: _semester,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '学期'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('全部学期')),
-                  for (final value in semesters)
-                    DropdownMenuItem(value: value, child: Text(value)),
-                ],
-                onChanged: (v) => setState(() => _semester = v),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _GradeMetric(
-              label: '已显示课程',
-              value: '${rows.length}',
-              icon: Icons.menu_book_outlined,
-            ),
-            _GradeMetric(
-              label: '学分',
-              value: credits.toStringAsFixed(1),
-              icon: Icons.workspace_premium_outlined,
-            ),
-            _GradeMetric(
-              label: '平均绩点',
-              value: average == null ? '—' : average.toStringAsFixed(2),
-              icon: Icons.insights_outlined,
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        Text(
-          '${rows.length} 门课程 · ${_semester ?? '全部学期'}',
+
+    widgets.addAll([
+      _WorkspaceSectionHeader(
+        icon: Icons.school_outlined,
+        title: '$stageLabel成绩',
+        trailing: Text(
+          '${report.courses.length} 门课程',
           style: theme.textTheme.bodySmall?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 10),
-        Expanded(
-          child: rows.isEmpty
-              ? const Center(child: Text('没有匹配的成绩'))
-              : ListView.builder(
-                  itemCount: rows.length,
-                  itemBuilder: (_, i) {
-                    final row = rows[i];
-                    final color = _gradeColor(context, row.grade);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: ThudoSurface(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                        child: Row(
-                          children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.13),
-                                borderRadius: ThudoRadius.medium,
-                              ),
-                              child: SizedBox(
-                                width: 58,
-                                height: 52,
-                                child: Center(
-                                  child: Text(
-                                    row.grade,
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      color: color,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
+      ),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          SizedBox(
+            width: 260,
+            child: TextField(
+              key: const ValueKey('grade-search'),
+              onChanged: (v) => setState(() => _gradeQuery = v),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: '搜索课程成绩',
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 240,
+            child: DropdownButtonFormField<String>(
+              key: ValueKey('grade-semester-${semesters.length}'),
+              initialValue: activeSemester,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: '学期'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('全部学期')),
+                for (final value in semesters)
+                  DropdownMenuItem(value: value, child: Text(value)),
+              ],
+              onChanged: (v) => setState(() => _selectedSemester = v),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          _GradeMetric(
+            label: '已显示课程',
+            value: '${rows.length}',
+            icon: Icons.menu_book_outlined,
+          ),
+          _GradeMetric(
+            label: '学分',
+            value: credits.toStringAsFixed(1),
+            icon: Icons.workspace_premium_outlined,
+          ),
+          _GradeMetric(
+            label: '平均绩点',
+            value: average == null ? '—' : average.toStringAsFixed(2),
+            icon: Icons.insights_outlined,
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Text(
+        '${rows.length} 门课程 · ${activeSemester ?? '全部学期'}',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (rows.isEmpty)
+        const _WorkspaceSectionEmptyBanner(
+          icon: Icons.search_off_outlined,
+          title: '没有匹配的成绩',
+        )
+      else
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          Builder(
+            builder: (context) {
+              final row = rows[i];
+              final color = _gradeColor(context, row.grade);
+              return ThudoSurface(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Row(
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.13),
+                        borderRadius: ThudoRadius.medium,
+                      ),
+                      child: SizedBox(
+                        width: 58,
+                        height: 52,
+                        child: Center(
+                          child: Text(
+                            row.grade,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: color,
+                              fontWeight: FontWeight.w700,
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    row.courseName,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    '${row.semester} · ${_formatCredit(row.credit)} 学分 · 绩点 ${row.gradePoint?.toStringAsFixed(2) ?? '—'}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row.courseName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${row.semester} · ${_formatCredit(row.credit)} 学分 · 绩点 ${row.gradePoint?.toStringAsFixed(2) ?? '—'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-        ),
+              );
+            },
+          ),
+        ],
+    ]);
+    return widgets;
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_allLoading) {
+      return const ServiceActionLoadingView(message: '正在读取教务信息…');
+    }
+    if (_allSessionExpired) {
+      final message =
+          _grades.error ?? _exams.error ?? '教务服务会话已过期，请重新建立';
+      return ServiceActionErrorView(
+        message: message,
+        sessionExpired: true,
+        onRetry: _refreshAll,
+        onLogin: () => recoverServiceSession(context, widget.recover),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 16),
+        children: [
+          if (widget.canReadExams) ...[
+            _buildExamsSection(context),
+            if (widget.canReadGrades) const SizedBox(height: 18),
+          ],
+          if (widget.canReadGrades) ..._buildGradesWidgets(context),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ServiceFeatureFrame(
+      title: const Text('教务系统'),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_anyRefreshing && _hasAnyDisplayable)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                semanticsLabel: '正在同步最新数据…',
+              ),
+            ),
+          Expanded(child: _buildBody(context)),
+        ],
+      ),
+      actions: [
+        if (_hasAnyDisplayable)
+          TextButton.icon(
+            onPressed: _anyInFlight ? null : _refreshAll,
+            icon: _anyRefreshing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: Text(_anyRefreshing ? '正在更新' : '刷新'),
+          ),
+        ServiceCloseButton(enabled: !_allLoading),
       ],
     );
   }
@@ -1473,178 +3590,7 @@ Color _gradeColor(BuildContext context, String grade) {
   return scheme.tertiary;
 }
 
-class _WorkspaceCardTransactions extends StatefulWidget {
-  const _WorkspaceCardTransactions({
-    required this.gateway,
-    required this.recover,
-    required this.changed,
-  });
-  final CampusReadRuntimeGateway gateway;
-  final VoidCallback recover;
-  final VoidCallback changed;
-  @override
-  State<_WorkspaceCardTransactions> createState() =>
-      _WorkspaceCardTransactionsState();
-}
 
-class _WorkspaceCardTransactionsState
-    extends State<_WorkspaceCardTransactions> {
-  late DateTime _end = DateUtils.dateOnly(
-    DateTime.now().toUtc().add(const Duration(hours: 8)),
-  );
-  late DateTime _start = _end.subtract(const Duration(days: 6));
-  int _revision = 0;
-  String? _inputError;
-  Future<void> _chooseRange() async {
-    final range = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
-      initialDateRange: DateTimeRange(start: _start, end: _end),
-      helpText: '选择交易日期（最多31天）',
-    );
-    if (!mounted || range == null) return;
-    if (range.end.difference(range.start).inDays > 30) {
-      setState(() => _inputError = '单次最多查询31天，请缩小日期范围。');
-      return;
-    }
-    setState(() {
-      _start = range.start;
-      _end = range.end;
-      _revision++;
-      _inputError = null;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final startDate = _dateText(_start);
-    final endDate = _dateText(_end);
-    final sourceAware =
-        widget.gateway is CampusCardTransactionsResultRuntimeGateway
-        ? widget.gateway as CampusCardTransactionsResultRuntimeGateway
-        : null;
-    final dialog = sourceAware == null
-        ? ServiceActionDialog<CampusCardTransactionReport>(
-            key: ValueKey('card-transactions-$_revision'),
-            title: '交易明细',
-            load: () => readCampusCardWithVerification(
-              context,
-              widget.gateway,
-              () => widget.gateway.loadCampusCardTransactions(
-                startDate: startDate,
-                endDate: endDate,
-              ),
-            ),
-            isEmpty: (r) => r.transactions.isEmpty,
-            emptyTitle: '该日期范围没有交易',
-            errorMessage: _serviceActionErrorMessage,
-            onError: (_) => widget.changed(),
-            onSessionExpired: widget.recover,
-            contentBuilder: (_, report) =>
-                _WorkspaceTransactionReport(report: report),
-          )
-        : ServiceActionDialog<CampusCardTransactionsResult>(
-            key: ValueKey('card-transactions-$_revision'),
-            title: '交易明细',
-            load: () async => validateCampusCardTransactionsResult(
-              await readCampusCardWithVerification(
-                context,
-                widget.gateway,
-                () => sourceAware.loadCampusCardTransactionsResult(
-                  startDate: startDate,
-                  endDate: endDate,
-                ),
-              ),
-              startDate: startDate,
-              endDate: endDate,
-            ),
-            peekCached: widget.gateway is SwrPolicyRuntimeGateway
-                ? () async {
-                    try {
-                      return validateCampusCardTransactionsResult(
-                        await (widget.gateway as SwrPolicyRuntimeGateway)
-                            .loadCampusCardTransactionsWithPolicy(
-                              startDate: startDate,
-                              endDate: endDate,
-                              policy: RuntimeReadPolicy.cacheOnly,
-                            ),
-                        startDate: startDate,
-                        endDate: endDate,
-                      );
-                    } on Object {
-                      return null;
-                    }
-                  }
-                : null,
-            refresh: widget.gateway is SwrPolicyRuntimeGateway
-                ? () async => validateCampusCardTransactionsResult(
-                    await readCampusCardWithVerification(
-                      context,
-                      widget.gateway,
-                      () => (widget.gateway as SwrPolicyRuntimeGateway)
-                          .loadCampusCardTransactionsWithPolicy(
-                            startDate: startDate,
-                            endDate: endDate,
-                            policy: RuntimeReadPolicy.refresh,
-                          ),
-                    ),
-                    startDate: startDate,
-                    endDate: endDate,
-                  )
-                : null,
-            errorMessage: _serviceActionErrorMessage,
-            onError: (_) => widget.changed(),
-            onSessionExpired: widget.recover,
-            contentBuilder: (_, result) => _WorkspaceTransactionReport(
-              report: CampusCardTransactionReport(
-                transactions: result.transactions,
-              ),
-              source: result.source,
-              status: result.status,
-              generatedAt: result.generatedAt,
-              error: result.error,
-            ),
-          );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              OutlinedButton.icon(
-                key: const ValueKey('card-date-range'),
-                onPressed: _chooseRange,
-                icon: const Icon(Icons.date_range),
-                label: Text('$startDate 至 $endDate'),
-              ),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _start = _end.subtract(const Duration(days: 29));
-                    _revision++;
-                    _inputError = null;
-                  });
-                },
-                child: const Text('最近30天'),
-              ),
-              if (_inputError != null)
-                Text(
-                  _inputError!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-            ],
-          ),
-        ),
-        Expanded(child: dialog),
-      ],
-    );
-  }
-}
 
 class _WorkspaceSchedule extends ConsumerWidget {
   const _WorkspaceSchedule({required this.gateway, required this.recover});

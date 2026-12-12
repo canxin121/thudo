@@ -252,9 +252,9 @@ void main() {
         final gateway = _CompletionGateway(target.$1);
         await _open(tester, gateway, size: target.$2, screenshot: key);
         if (target.$1 == 'library') {
-          final query = find.widgetWithText(FilledButton, '查询座位');
-          await tester.ensureVisible(query);
-          await tester.tap(query);
+          final refresh = find.byKey(const ValueKey('library-seat-refresh'));
+          await tester.ensureVisible(refresh);
+          await tester.tap(refresh);
           await tester.pumpAndSettle();
           expect(find.text('北馆 307 号座位'), findsOneWidget);
         }
@@ -282,6 +282,7 @@ void main() {
     'completion default destination selects an advertised working feature',
     (tester) async {
       final mounted = <String>[];
+      List<String> advertised = const [];
       await tester.pumpWidget(
         MaterialApp(
           home: ServiceWorkspacePage(
@@ -290,16 +291,18 @@ void main() {
               _service(['read_card_transactions']),
             ],
             connect: (_) async {},
-            buildFeature: (_, _, feature, _, _) {
+            buildFeature: (_, service, feature, _, _) {
               mounted.add(feature.key);
+              advertised = service.capabilities;
               return Text('actual ${feature.key}');
             },
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(mounted, ['read_card_transactions']);
-      expect(find.text('actual read_card_transactions'), findsOneWidget);
+      expect(mounted, ['read_card_balance']);
+      expect(advertised, ['read_card_transactions']);
+      expect(find.text('actual read_card_balance'), findsOneWidget);
     },
   );
 
@@ -331,7 +334,7 @@ void main() {
 
       expect(reads, 1);
       expect(connectCalls, 0);
-      expect(find.text('cache reader read_card_transactions'), findsOneWidget);
+      expect(find.text('cache reader read_card_balance'), findsOneWidget);
       expect(find.byKey(const ValueKey('workspace-connect')), findsNothing);
     },
   );
@@ -383,10 +386,17 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: ServiceWorkspacePage(
-            serviceId: 'campus_card',
-            initialFeature: 'read_card_balance',
-            loadCatalog: () async => [
-              _service(['read_card_transactions']),
+            serviceId: 'learn',
+            initialFeature: 'read_courses',
+            loadCatalog: () async => const [
+              ServiceItem(
+                id: 'learn',
+                title: '网络学堂',
+                category: ServiceCategory.academics,
+                status: ServiceStatus.available,
+                availability: 'available',
+                capabilities: ['read_announcements'],
+              ),
             ],
             connect: (_) async {},
             buildFeature: (_, _, _, _, _) {
@@ -398,7 +408,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(reads, 0);
-      expect(find.text('当前账户未开放我的校园卡'), findsOneWidget);
+      expect(find.text('当前账户未开放我的课程'), findsOneWidget);
     },
   );
 
@@ -480,8 +490,9 @@ void main() {
       // area and its first segment are read without a query click.
       expect(gateway.calls['seats'], 1);
       expect(gateway.queriedArea, BigInt.from(351));
-      // The flat seat-section selector is the one this gateway backs; the
-      // library/floor/date selectors belong to the hierarchical directory.
+      // Expand filters to switch the returned seat section and refresh seats.
+      await tester.tap(find.byKey(const ValueKey('library-filter-toggle')));
+      await tester.pumpAndSettle();
       final areaSelector = find.byWidgetPredicate(
         (w) =>
             w is DropdownButtonFormField && w.decoration.labelText == '座位分区',
@@ -493,41 +504,39 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(gateway.calls['seats'], 2);
       expect(gateway.queriedArea, BigInt.from(352));
-      final refresh = find.text('重新读取时间段');
+      final refresh = find.byKey(const ValueKey('library-seat-refresh'));
       await tester.ensureVisible(refresh);
       await tester.tap(refresh);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(gateway.calls['seats'], 3);
-      final button = find.widgetWithText(FilledButton, '查询座位');
-      await tester.ensureVisible(button);
-      await tester.tap(button);
-      await tester.pumpAndSettle();
       expect(gateway.queriedArea, BigInt.from(352));
-      expect(gateway.queriedSegment, BigInt.from(9355));
-      expect(gateway.calls['seats'], 4);
+      expect(gateway.calls['seats'], 3);
       expect(find.byType(AlertDialog), findsNothing);
     },
   );
 
   for (final entry in [
-    ('registrar', 'read_exams', 'exams'),
-    ('electricity', 'read_electricity_history', 'electricity-history'),
-    ('usereg', 'read_network_balance', 'network-balance'),
-    ('usereg', 'read_network_account', 'network-account'),
-    ('library', 'read_library_socket_status', 'sockets'),
+    ('registrar', 'read_exams', ['grades', 'exams']),
+    ('electricity', 'read_electricity_history', [
+      'electricity',
+      'electricity-history',
+    ]),
+    ('campus_card', 'read_card_transactions', ['card', 'transactions']),
+    ('usereg', 'read_network_balance', [
+      'devices',
+      'network-balance',
+      'network-account',
+    ]),
   ]) {
     testWidgets(
-      'completion secondary ${entry.$1}/${entry.$2} is a routed real reader',
+      'completion consolidated ${entry.$1} loads advertised sections in one page without tabs',
       (tester) async {
         final gateway = _CompletionGateway(entry.$1);
         await _open(tester, gateway);
-        expect(gateway.calls[entry.$3], isNull);
-        final tab = find.byKey(ValueKey('workspace-tab-${entry.$2}'));
-        await tester.ensureVisible(tab);
-        await tester.tap(tab);
-        await tester.pumpAndSettle();
-        expect(gateway.calls[entry.$3], 1);
+        expect(find.byKey(ValueKey('workspace-tab-${entry.$2}')), findsNothing);
+        for (final callKey in entry.$3) {
+          expect(gateway.calls[callKey], 1, reason: '${entry.$1}/$callKey');
+        }
         expect(find.byType(ServiceDetailPage), findsNothing);
         expect(find.byType(AlertDialog), findsNothing);
         expect(tester.takeException(), isNull);

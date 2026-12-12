@@ -9,7 +9,8 @@ void main() {
     'reference audit all advertised workspace destinations have explicit application routes',
     () {
       expect(serviceWorkspaceFeatures.length, 9);
-      var count = 0;
+      var destinationCount = 0;
+      var capabilityCount = 0;
       for (final service in serviceWorkspaceFeatures.entries) {
         expect(
           service.value.map((f) => f.key).toSet().length,
@@ -21,10 +22,39 @@ void main() {
             isNot(CampusServiceActionRoute.unsupported),
             reason: '${service.key}/${feature.key}',
           );
-          count++;
+          destinationCount++;
+          for (final capability in feature.capabilityKeys) {
+            expect(
+              serviceActionRouteFor(service.key, capability),
+              isNot(CampusServiceActionRoute.unsupported),
+              reason: '${service.key}/$capability',
+            );
+            capabilityCount++;
+          }
         }
       }
-      expect(count, 20);
+      expect(destinationCount, 13);
+      expect(capabilityCount, 18);
+      expect(
+        serviceWorkspaceFeatureKey('electricity', 'read_electricity_history'),
+        'read_electricity_remainder',
+      );
+      expect(
+        serviceWorkspaceFeatureKey('campus_card', 'read_card_transactions'),
+        'read_card_balance',
+      );
+      expect(
+        serviceWorkspaceFeatureKey('usereg', 'read_network_balance'),
+        'manage_online_devices',
+      );
+      expect(
+        serviceWorkspaceFeatureKey('usereg', 'read_network_account'),
+        'manage_online_devices',
+      );
+      expect(
+        serviceWorkspaceFeatureKey('registrar', 'read_exams'),
+        'read_grades',
+      );
       expect(
         serviceActionRouteFor('usereg', 'login_service'),
         CampusServiceActionRoute.useregLogin,

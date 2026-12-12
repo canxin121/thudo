@@ -796,3 +796,520 @@ String _paymentStatusLabel(String value) {
     _ => trimmed,
   };
 }
+
+class _WorkspaceSectionHeader extends StatelessWidget {
+  const _WorkspaceSectionHeader({
+    required this.icon,
+    required this.title,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: scheme.primary),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+      ],
+    );
+  }
+}
+
+class _WorkspaceRefreshErrorBanner extends StatelessWidget {
+  const _WorkspaceRefreshErrorBanner({
+    required this.message,
+    required this.busy,
+    required this.onRetry,
+    required this.onDismiss,
+  });
+
+  final String message;
+  final bool busy;
+  final VoidCallback onRetry;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: scheme.errorContainer.withValues(alpha: 0.45),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: scheme.error.withValues(alpha: 0.28)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, size: 18, color: scheme.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: scheme.error),
+                ),
+              ),
+              TextButton(
+                onPressed: busy ? null : onRetry,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: const Text('重试'),
+              ),
+              IconButton(
+                tooltip: '关闭提示',
+                onPressed: onDismiss,
+                icon: const Icon(Icons.close, size: 16),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkspaceSectionLoadingCard extends StatelessWidget {
+  const _WorkspaceSectionLoadingCard({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceSectionEmptyBanner extends StatelessWidget {
+  const _WorkspaceSectionEmptyBanner({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: subtitle == null || subtitle!.trim().isEmpty
+                ? Text(
+                    title,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceSectionErrorCard extends StatelessWidget {
+  const _WorkspaceSectionErrorCard({
+    required this.message,
+    required this.onRetry,
+    this.sessionExpired = false,
+    this.onLogin,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final bool sessionExpired;
+  final VoidCallback? onLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      child: ServiceActionErrorView(
+        message: message,
+        sessionExpired: sessionExpired,
+        onRetry: onRetry,
+        onLogin: onLogin,
+      ),
+    );
+  }
+}
+
+class _WorkspaceHeroCard extends StatelessWidget {
+  const _WorkspaceHeroCard({
+    required this.caption,
+    required this.headline,
+    this.statusLabel,
+    this.supportingLabel,
+    this.footer,
+  });
+
+  final String caption;
+  final String headline;
+  final String? statusLabel;
+  final String? supportingLabel;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  caption,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (statusLabel?.trim().isNotEmpty == true) ...[
+                const SizedBox(width: 8),
+                _WorkspaceStatusPill(
+                  label: _displayWireStatus(statusLabel!.trim()),
+                  positive: _isPositiveStatus(statusLabel!),
+                  warning: !_isPositiveStatus(statusLabel!),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          SelectableText(
+            headline,
+            style: theme.textTheme.displaySmall?.copyWith(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (supportingLabel?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: 4),
+            Text(
+              supportingLabel!.trim(),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (footer != null) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: scheme.outlineVariant),
+            const SizedBox(height: 10),
+            footer!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactFactItem extends StatelessWidget {
+  const _CompactFactItem({required this.label, required this.value});
+
+  final String label;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = value?.trim();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            text == null || text.isEmpty ? '未提供' : text,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+List<Widget> _buildCampusCardTransactionWidgets(
+  BuildContext context,
+  CampusCardTransactionReport report,
+) {
+  final transactions = report.transactions;
+  final total = transactions.fold<BigInt>(
+    BigInt.zero,
+    (sum, item) => sum + BigInt.tryParse(item.amountCents.toString())!,
+  );
+  final latestBalance = transactions.isEmpty
+      ? null
+      : _formatCents(transactions.first.postBalanceCents);
+  final trendPoints = <CampusCardBalanceTrendPoint>[];
+  for (final transaction in transactions) {
+    final balance = BigInt.tryParse(transaction.postBalanceCents.toString());
+    if (balance == null) continue;
+    final point = CampusCardBalanceTrendPoint.fromLedger(
+      occurredAt: transaction.occurredAt,
+      balanceCents: balance,
+    );
+    if (point != null) trendPoints.add(point);
+  }
+  return [
+    _WorkspaceMetricStrip(
+      items: [
+        _WorkspaceMetricData(
+          label: '交易笔数',
+          value: '${transactions.length}',
+          icon: Icons.receipt_long_outlined,
+        ),
+        _WorkspaceMetricData(
+          label: '金额合计',
+          value: _formatCents(total),
+          icon: Icons.account_balance_wallet_outlined,
+          accent: total.isNegative ? Theme.of(context).colorScheme.error : null,
+        ),
+        _WorkspaceMetricData(
+          label: '最新余额',
+          value: latestBalance ?? '—',
+          icon: Icons.savings_outlined,
+        ),
+      ],
+    ),
+    if (trendPoints.length >= 2) ...[
+      const SizedBox(height: 12),
+      CampusCardBalanceTrend(points: trendPoints),
+    ],
+    if (transactions.isEmpty) ...[
+      const SizedBox(height: 12),
+      const _WorkspaceSectionEmptyBanner(
+        icon: Icons.receipt_long_outlined,
+        title: '该日期范围没有交易',
+        subtitle: '所选日期内没有交易',
+      ),
+    ] else ...[
+      const SizedBox(height: 12),
+      for (var i = 0; i < transactions.length; i++) ...[
+        if (i > 0) const SizedBox(height: 9),
+        Builder(
+          builder: (context) {
+            final item = transactions[i];
+            final merchant = item.merchantName?.trim();
+            final title = merchant == null || merchant.isEmpty
+                ? item.transactionName
+                : merchant;
+            final address = item.merchantAddress.trim();
+            final details = [
+              item.occurredAt,
+              if (item.summary.trim().isNotEmpty) item.summary.trim(),
+              if (address.isNotEmpty) address,
+            ].join(' · ');
+            final amount = BigInt.tryParse(item.amountCents.toString());
+            final color = amount != null && amount.isNegative
+                ? Theme.of(context).colorScheme.error
+                : ThudoThemeExtension.of(context).success;
+            return _WorkspaceRecordCard(
+              icon: Icons.credit_card_outlined,
+              title: title,
+              subtitle: details,
+              trailing: _formatCents(item.amountCents),
+              trailingColor: color,
+              badge: _WorkspaceStatusPill(
+                label: '余额 ${_formatCents(item.postBalanceCents)}',
+                icon: Icons.account_balance_wallet_outlined,
+              ),
+            );
+          },
+        ),
+      ],
+    ],
+  ];
+}
+
+List<Widget> _buildElectricityHistoryWidgets(
+  BuildContext context,
+  ElectricityPaymentHistory history,
+) {
+  final records = history.records;
+  final successfulRecords = records
+      .where((record) => _paymentSucceeded(record.status))
+      .toList(growable: false);
+  final total = successfulRecords.fold<double>(
+    0,
+    (sum, item) => sum + item.amount,
+  );
+  DateTime? latestSuccessfulTime;
+  String? latestSuccessfulLabel;
+  for (final record in successfulRecords) {
+    final occurredAt = parseCampusLedgerTime(record.occurredAt);
+    if (occurredAt == null ||
+        (latestSuccessfulTime != null &&
+            !occurredAt.isAfter(latestSuccessfulTime))) {
+      continue;
+    }
+    latestSuccessfulTime = occurredAt;
+    latestSuccessfulLabel = record.occurredAt;
+  }
+  final trendPoints = <ElectricityPaymentTrendPoint>[];
+  for (final record in successfulRecords) {
+    final point = ElectricityPaymentTrendPoint.fromLedger(
+      occurredAt: record.occurredAt,
+      amount: record.amount,
+    );
+    if (point != null) trendPoints.add(point);
+  }
+  return [
+    _WorkspaceMetricStrip(
+      items: [
+        _WorkspaceMetricData(
+          label: '缴费笔数',
+          value: '${successfulRecords.length}',
+          icon: Icons.receipt_long_outlined,
+        ),
+        _WorkspaceMetricData(
+          label: '累计金额',
+          value: formatYuanAmount(total),
+          icon: Icons.bolt_outlined,
+          accent: Theme.of(context).colorScheme.tertiary,
+        ),
+        _WorkspaceMetricData(
+          label: '最近缴费',
+          value: latestSuccessfulLabel ?? '—',
+          icon: Icons.schedule_outlined,
+        ),
+      ],
+    ),
+    if (trendPoints.length >= 2) ...[
+      const SizedBox(height: 12),
+      ElectricityPaymentTrend(points: trendPoints),
+    ],
+    if (records.isEmpty) ...[
+      const SizedBox(height: 12),
+      const _WorkspaceSectionEmptyBanner(
+        icon: Icons.history_outlined,
+        title: '暂无缴费记录',
+      ),
+    ] else ...[
+      const SizedBox(height: 12),
+      for (var i = 0; i < records.length; i++) ...[
+        if (i > 0) const SizedBox(height: 9),
+        _buildElectricityPaymentRecordCard(context, records[i]),
+      ],
+    ],
+  ];
+}
+
+Widget _buildElectricityPaymentRecordCard(
+  BuildContext context,
+  ElectricityPaymentRecord record,
+) {
+  final source = record.sourceColumns
+      .map((value) => value.trim())
+      .where((value) => value.isNotEmpty)
+      .join(' · ');
+  final status = _paymentStatusLabel(record.status);
+  final successful = _paymentSucceeded(record.status);
+  return _WorkspaceRecordCard(
+    icon: Icons.bolt_outlined,
+    title: record.occurredAt,
+    subtitle: source.isEmpty ? '宿舍电费缴费' : source,
+    trailing: formatYuanAmount(record.amount),
+    trailingColor: Theme.of(context).colorScheme.tertiary,
+    badge: _WorkspaceStatusPill(
+      label: status.isEmpty ? '状态未知' : status,
+      positive: successful,
+      warning: !successful,
+      icon: successful ? Icons.check_circle_outline : Icons.info_outline,
+    ),
+  );
+}

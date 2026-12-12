@@ -6,24 +6,19 @@ import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 
-import 'package:thudo/features/academic_extra/academic_extra_page.dart';
-import 'package:thudo/features/campus_life_extra/campus_life_extra_page.dart';
-import 'package:thudo/features/finance/finance_page.dart';
-import 'package:thudo/features/sports/sports_page.dart';
-
-import 'extra_campus_services_page.dart';
+import 'peer_service_registry.dart';
 import 'service_models.dart';
-import 'widgets/extra_services_glance_card.dart';
 import 'widgets/service_card.dart';
 import 'widgets/service_category_filter.dart';
 import 'widgets/service_state_views.dart';
-import 'widgets/unified_extra_services_section.dart';
 
 class ServiceCatalogPage extends StatefulWidget {
   const ServiceCatalogPage({
     super.key,
     this.state = const ServiceCatalogState.error('服务目录未配置，无法确认可用能力'),
     this.repository,
+    this.peerServices = const [],
+    this.onPeerServiceTap,
     this.title = '校园服务',
     this.subtitle,
     this.initialCategory,
@@ -42,6 +37,8 @@ class ServiceCatalogPage extends StatefulWidget {
 
   final ServiceCatalogState state;
   final ServiceCatalogRepository? repository;
+  final List<ServiceItem> peerServices;
+  final ValueChanged<ServiceItem>? onPeerServiceTap;
   final String title;
   final String? subtitle;
   final ServiceCategory? initialCategory;
@@ -100,81 +97,79 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     }
   }
 
-  void _openExtraDestination(ExtraServiceDestination destination) {
-    final Widget page = switch (destination) {
-      ExtraServiceDestination.sportsAvailability => const SportsPage(
-        initialTabIndex: 0,
-      ),
-      ExtraServiceDestination.sportsMyRecords => const SportsPage(
-        initialTabIndex: 1,
-      ),
-      ExtraServiceDestination.financeGraduateIncome => const FinancePage(
-        initialTabIndex: 0,
-      ),
-      ExtraServiceDestination.financeBankLedger => const FinancePage(
-        initialTabIndex: 1,
-      ),
-      ExtraServiceDestination.financeInvoices => const FinancePage(
-        initialTabIndex: 2,
-      ),
-      ExtraServiceDestination.academicProgram => const AcademicExtraPage(
-        initialTabIndex: 0,
-      ),
-      ExtraServiceDestination.academicPhysicalExam => const AcademicExtraPage(
-        initialTabIndex: 1,
-      ),
-      ExtraServiceDestination.academicAssessment => const AcademicExtraPage(
-        initialTabIndex: 2,
-      ),
-      ExtraServiceDestination.academicCourseScore => const AcademicExtraPage(
-        initialTabIndex: 3,
-      ),
-      ExtraServiceDestination.campusReserves => const CampusLifeExtraPage(
-        initialTabIndex: 0,
-      ),
-      ExtraServiceDestination.campusLibraryRooms => const CampusLifeExtraPage(
-        initialTabIndex: 1,
-      ),
-      ExtraServiceDestination.campusWater => const CampusLifeExtraPage(
-        initialTabIndex: 2,
-      ),
-    };
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => page),
-    );
+  ({List<ServiceItem> services, Set<String> peerIds}) _mergeServices(
+    ServiceCatalogState backendState,
+  ) {
+    final coreServices = backendState is ServiceCatalogReadyState
+        ? backendState.services
+        : const <ServiceItem>[];
+    final merged = <ServiceItem>[];
+    final seenIds = <String>{};
+    final peerIds = <String>{};
+
+    for (final service in coreServices) {
+      if (seenIds.add(service.id)) {
+        merged.add(service);
+      }
+    }
+    for (final service in widget.peerServices) {
+      if (seenIds.add(service.id)) {
+        merged.add(service);
+        peerIds.add(service.id);
+      }
+    }
+    if (widget.onOpenLaundry != null && seenIds.add(laundryServiceItem.id)) {
+      merged.add(laundryServiceItem);
+      peerIds.add(laundryServiceItem.id);
+    }
+
+    return (services: merged, peerIds: peerIds);
+  }
+
+  VoidCallback? _tapHandlerFor(ServiceItem service, Set<String> peerIds) {
+    if (service.id == 'laundry') {
+      if (widget.onOpenLaundry != null) {
+        return widget.onOpenLaundry;
+      }
+      if (widget.onPeerServiceTap != null) {
+        return () => widget.onPeerServiceTap!(service);
+      }
+      return null;
+    }
+    if (peerIds.contains(service.id)) {
+      if (widget.onPeerServiceTap != null) {
+        return () => widget.onPeerServiceTap!(service);
+      }
+      return () => openPeerService(
+        context,
+        service.id,
+        onOpenLaundry: widget.onOpenLaundry,
+      );
+    }
+    if (widget.onServiceTap == null) {
+      return null;
+    }
+    return () => widget.onServiceTap!(service);
   }
 
   @override
   Widget build(BuildContext context) {
     final backendState = _state;
-    final state =
-        backendState is ServiceCatalogReadyState &&
-            backendState.services.isNotEmpty &&
-            widget.onOpenLaundry != null
-        ? ServiceCatalogState.ready([
-            ...backendState.services.where(
-              (service) => service.id != 'laundry',
-            ),
-            laundryServiceItem,
-          ])
-        : backendState;
+    final (:services, :peerIds) = _mergeServices(backendState);
     final query = _searchQuery.trim().toLowerCase();
-    final filteredState =
-        query.isNotEmpty && state is ServiceCatalogReadyState
-        ? ServiceCatalogState.ready(
-            state.services
-                .where(
-                  (s) =>
-                      s.title.toLowerCase().contains(query) ||
-                      s.category.label.toLowerCase().contains(query),
-                )
-                .toList(),
-          )
-        : state;
-    final categories = _categoriesFor(state);
+    final categories = _categoriesFor(services);
     final selectedCategory = categories.contains(_selectedCategory)
         ? _selectedCategory
         : null;
+    final filteredServices = services
+        .where((service) {
+          if (selectedCategory != null &&
+              service.category != selectedCategory) {
+            return false;
+          }
+          return service.matchesSearch(query);
+        })
+        .toList(growable: false);
 
     return Scaffold(
       body: SafeArea(
@@ -194,7 +189,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                   onChanged: (value) => setState(() => _searchQuery = value),
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
-                    hintText: '搜索校园服务、体测、场馆、发票、教参…',
+                    hintText: '搜索校园服务、体测、场馆、发票、教参、班车…',
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     suffixIcon: _searchQuery.isEmpty
                         ? null
@@ -222,55 +217,44 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                   ),
                 ],
                 const SizedBox(height: ThudoSpacing.xl),
-                _CatalogStateContent(
-                  state: filteredState,
-                  selectedCategory: selectedCategory,
-                  onRetry: _retryCallback,
-                  onServiceTap: (service) {
-                    if (service.id == 'laundry') {
-                      widget.onOpenLaundry?.call();
-                    } else {
-                      widget.onServiceTap?.call(service);
-                    }
-                  },
-                  previewBuilder: widget.previewBuilder,
-                  emptyTitle: widget.emptyTitle,
-                  emptyMessage: widget.emptyMessage,
-                  filteredEmptyTitle: widget.filteredEmptyTitle,
-                  filteredEmptyMessage: widget.filteredEmptyMessage,
-                ),
-                const SizedBox(height: ThudoSpacing.lg),
-                ExtraServicesGlanceCard(
-                  onTap: () {
-                    Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ExtraCampusServicesPage(),
+                if (services.isEmpty)
+                  _EmptyCatalogStateView(
+                    state: backendState,
+                    onRetry: _retryCallback,
+                  )
+                else ...[
+                  if (backendState is ServiceCatalogLoadingState) ...[
+                    const _CatalogStatusNotice.loading(
+                      message: '正在同步核心校园服务…',
+                    ),
+                    const SizedBox(height: ThudoSpacing.md),
+                  ] else if (backendState case ServiceCatalogErrorState(
+                    :final message,
+                  )) ...[
+                    _CatalogStatusNotice.error(
+                      message: message.trim().isEmpty
+                          ? '部分核心校园服务暂时不可用'
+                          : message,
+                      onRetry: _retryCallback,
+                    ),
+                    const SizedBox(height: ThudoSpacing.md),
+                  ],
+                  if (filteredServices.isEmpty)
+                    _StateSurface(
+                      child: ServiceEmptyState(
+                        title: widget.filteredEmptyTitle,
+                        message: query.isNotEmpty
+                            ? '换个关键词或分类试试'
+                            : widget.filteredEmptyMessage,
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: ThudoSpacing.xl),
-                UnifiedExtraServicesSection(
-                  selectedCategory: selectedCategory,
-                  searchQuery: _searchQuery,
-                  onOpen: _openExtraDestination,
-                ),
-                if (widget.onOpenLaundry != null &&
-                    (backendState is! ServiceCatalogReadyState ||
-                        backendState.services.isEmpty)) ...[
-                  const SizedBox(height: ThudoSpacing.xl),
-                  ThudoCardGrid(
-                    children: [
-                      ServiceCard(
-                        service: laundryServiceItem,
-                        onTap: widget.onOpenLaundry,
-                        preview: widget.previewBuilder?.call(
-                          context,
-                          laundryServiceItem,
-                        ),
-                      ),
-                    ],
-                  ),
+                    )
+                  else
+                    _ServiceGrid(
+                      services: filteredServices,
+                      tapHandlerFor: (service) =>
+                          _tapHandlerFor(service, peerIds),
+                      previewBuilder: widget.previewBuilder,
+                    ),
                 ],
               ],
             ),
@@ -334,16 +318,16 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     widget.onCategoryChanged?.call(category);
   }
 
-  List<ServiceCategory> _categoriesFor(ServiceCatalogState state) {
+  List<ServiceCategory> _categoriesFor(List<ServiceItem> services) {
     final supplied = widget.availableCategories;
     if (supplied != null) {
       return _uniqueCategories(supplied);
     }
-    if (state is! ServiceCatalogReadyState) {
+    if (services.isEmpty) {
       return const [];
     }
 
-    final present = state.services.map((service) => service.category).toSet();
+    final present = services.map((service) => service.category).toSet();
     return [
       for (final category in ServiceCategory.values)
         if (present.contains(category)) category,
@@ -415,28 +399,11 @@ class _CatalogHeader extends StatelessWidget {
   }
 }
 
-class _CatalogStateContent extends StatelessWidget {
-  const _CatalogStateContent({
-    required this.state,
-    required this.selectedCategory,
-    required this.onRetry,
-    required this.onServiceTap,
-    required this.previewBuilder,
-    required this.emptyTitle,
-    required this.emptyMessage,
-    required this.filteredEmptyTitle,
-    required this.filteredEmptyMessage,
-  });
+class _EmptyCatalogStateView extends StatelessWidget {
+  const _EmptyCatalogStateView({required this.state, required this.onRetry});
 
   final ServiceCatalogState state;
-  final ServiceCategory? selectedCategory;
   final VoidCallback? onRetry;
-  final ValueChanged<ServiceItem>? onServiceTap;
-  final Widget? Function(BuildContext, ServiceItem)? previewBuilder;
-  final String emptyTitle;
-  final String emptyMessage;
-  final String filteredEmptyTitle;
-  final String filteredEmptyMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -451,36 +418,64 @@ class _CatalogStateContent extends StatelessWidget {
         ),
       );
     }
+    return _StateSurface(
+      child: ServiceErrorState(
+        title: '服务目录未确认',
+        message: '暂时无法确认可用服务，请刷新后重试',
+        onRetry: onRetry,
+      ),
+    );
+  }
+}
 
-    final ready = state as ServiceCatalogReadyState;
-    final services = selectedCategory == null
-        ? ready.services
-        : ready.services
-              .where((service) => service.category == selectedCategory)
-              .toList(growable: false);
-    if (services.isEmpty) {
-      final filtered = selectedCategory != null;
-      if (!filtered) {
-        return _StateSurface(
-          child: ServiceErrorState(
-            title: '服务目录未确认',
-            message: '暂时无法确认可用服务，请刷新后重试',
-            onRetry: onRetry,
+class _CatalogStatusNotice extends StatelessWidget {
+  const _CatalogStatusNotice.loading({required this.message})
+    : _isLoading = true,
+      onRetry = null;
+
+  const _CatalogStatusNotice.error({required this.message, this.onRetry})
+    : _isLoading = false;
+
+  final String message;
+  final bool _isLoading;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          if (_isLoading)
+            const SizedBox.square(
+              dimension: 15,
+              child: CircularProgressIndicator(strokeWidth: 1.8),
+            )
+          else
+            Icon(Icons.info_outline_rounded, size: 18, color: scheme.error),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _isLoading ? scheme.onSurfaceVariant : scheme.error,
+              ),
+            ),
           ),
-        );
-      }
-      return _StateSurface(
-        child: ServiceEmptyState(
-          title: filtered ? filteredEmptyTitle : emptyTitle,
-          message: filtered ? filteredEmptyMessage : emptyMessage,
-        ),
-      );
-    }
-
-    return _ServiceGrid(
-      services: services,
-      onServiceTap: onServiceTap,
-      previewBuilder: previewBuilder,
+          if (onRetry != null)
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              child: const Text('重试'),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -488,12 +483,12 @@ class _CatalogStateContent extends StatelessWidget {
 class _ServiceGrid extends StatelessWidget {
   const _ServiceGrid({
     required this.services,
-    required this.onServiceTap,
+    required this.tapHandlerFor,
     required this.previewBuilder,
   });
 
   final List<ServiceItem> services;
-  final ValueChanged<ServiceItem>? onServiceTap;
+  final VoidCallback? Function(ServiceItem) tapHandlerFor;
   final Widget? Function(BuildContext, ServiceItem)? previewBuilder;
 
   @override
@@ -507,7 +502,7 @@ class _ServiceGrid extends StatelessWidget {
             key: ValueKey(service.id),
             service: service,
             preview: previewBuilder?.call(context, service),
-            onTap: onServiceTap == null ? null : () => onServiceTap!(service),
+            onTap: tapHandlerFor(service),
           ),
       ],
     );
@@ -524,4 +519,3 @@ class _StateSurface extends StatelessWidget {
     return ThudoSurface(padding: EdgeInsets.zero, child: child);
   }
 }
-

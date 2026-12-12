@@ -148,6 +148,8 @@ class ServiceItem {
     required this.category,
     this.summary,
     this.icon = ServiceIcon.generic,
+    this.customIcon,
+    this.keywords = const [],
     this.status = ServiceStatus.unknown,
     this.statusLabel,
     this.availability = 'unknown',
@@ -161,8 +163,25 @@ class ServiceItem {
   final String? summary;
   final ServiceCategory category;
   final ServiceIcon icon;
+  final IconData? customIcon;
+  final List<String> keywords;
   final ServiceStatus status;
   final String? statusLabel;
+
+  IconData get resolvedIcon => customIcon ?? icon.data;
+
+  bool matchesSearch(String normalizedQuery) {
+    if (normalizedQuery.isEmpty) return true;
+    if (title.toLowerCase().contains(normalizedQuery)) return true;
+    if (category.label.toLowerCase().contains(normalizedQuery)) return true;
+    final text = summary;
+    if (text != null && text.toLowerCase().contains(normalizedQuery)) {
+      return true;
+    }
+    return keywords.any(
+      (keyword) => keyword.toLowerCase().contains(normalizedQuery),
+    );
+  }
 
   /// The lossless coarse availability value returned by Rust. Keeping this
   /// alongside the display status prevents detail actions from inferring

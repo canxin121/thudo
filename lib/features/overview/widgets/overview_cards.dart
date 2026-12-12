@@ -1,15 +1,21 @@
-import 'package:thudo/core/widgets/thudo_responsive.dart';
-import 'package:flutter/material.dart';
-import '../../../data/experience_preferences.dart';
-import 'service_glance_preview.dart';
+import 'dart:async';
+import 'dart:ui' show PathMetric;
 
-import '../overview_data.dart';
-import '../overview_theme.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:thudo/core/widgets/thudo_responsive.dart';
+import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_models.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
+
+import '../../../data/experience_preferences.dart';
+import '../overview_data.dart';
+import '../overview_theme.dart';
 import 'overview_components.dart';
+import 'overview_customization_dialog.dart';
 import 'overview_freshness.dart';
 import 'overview_states.dart';
+import 'service_glance_preview.dart';
 
 class TodayCoursesCard extends StatelessWidget {
   const TodayCoursesCard({
@@ -337,15 +343,19 @@ class _TodoTile extends StatelessWidget {
   }
 }
 
-class CampusServicesSection extends StatelessWidget {
+class CampusServicesSection extends StatefulWidget {
   const CampusServicesSection({
     super.key,
     this.catalogServices,
+    this.peerServices = const [],
     this.isLoading = false,
     this.errorMessage,
     this.onRetry,
     this.onCatalogServiceTap,
+    this.onPeerServiceTap,
     this.onViewAll,
+    this.onEditOverview,
+    this.onUpdatePinnedServices,
     this.previewLoader,
     this.peekPreviewLoader,
     this.refreshPreviewLoader,
@@ -362,11 +372,15 @@ class CampusServicesSection extends StatelessWidget {
   });
 
   final List<ServiceItem>? catalogServices;
+  final List<ServiceItem> peerServices;
   final bool isLoading;
   final String? errorMessage;
   final VoidCallback? onRetry;
   final ValueChanged<ServiceItem>? onCatalogServiceTap;
+  final ValueChanged<ServiceItem>? onPeerServiceTap;
   final VoidCallback? onViewAll;
+  final VoidCallback? onEditOverview;
+  final FutureOr<void> Function(List<String>)? onUpdatePinnedServices;
   final Future<ServiceGlanceData> Function(String)? previewLoader;
   final Future<ServiceGlanceData?> Function(String)? peekPreviewLoader;
   final Future<ServiceGlanceData> Function(String)? refreshPreviewLoader;
@@ -382,42 +396,189 @@ class CampusServicesSection extends StatelessWidget {
   final Object? previewRefreshKey;
 
   @override
+  State<CampusServicesSection> createState() => _CampusServicesSectionState();
+}
+
+class _CampusServicesSectionState extends State<CampusServicesSection> {
+  bool _editing = false;
+  bool _savingPins = false;
+  List<String>? _optimisticPinnedIds;
+  String? _saveError;
+
+  @override
+  void didUpdateWidget(covariant CampusServicesSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.pinnedServiceIds, widget.pinnedServiceIds)) {
+      _optimisticPinnedIds = null;
+    }
+    if (widget.onUpdatePinnedServices == null && _editing) {
+      _editing = false;
+      _saveError = null;
+    }
+  }
+
+  List<String> _effectiveOrder() {
+    final source = _optimisticPinnedIds ?? widget.pinnedServiceIds;
+    if (source.isNotEmpty) {
+      return [...source];
+    }
+    return (widget.catalogServices ?? const <ServiceItem>[])
+        .map((item) => item.id)
+        .toList();
+  }
+
+  Future<void> _commitPinnedServices(List<String> nextIds) async {
+    final updater = widget.onUpdatePinnedServices;
+    if (updater == null || _savingPins || nextIds.isEmpty) return;
+    final deduplicated = <String>[];
+    for (final id in nextIds) {
+      if (!deduplicated.contains(id)) {
+        deduplicated.add(id);
+      }
+    }
+    if (deduplicated.isEmpty) return;
+
+    setState(() {
+      _optimisticPinnedIds = deduplicated;
+      _savingPins = true;
+      _saveError = null;
+    });
+    try {
+      await updater(deduplicated);
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _optimisticPinnedIds = null;
+          _saveError = '设置未保存，请检查登录状态后重试';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _savingPins = false);
+      }
+    }
+  }
+
+  void _removePin(String id) {
+    final order = _effectiveOrder();
+    if (order.length <= 1) return;
+    order.remove(id);
+    unawaited(_commitPinnedServices(order));
+  }
+
+  void _swapPins(String firstId, String secondId) {
+    final order = _effectiveOrder();
+    final firstIndex = order.indexOf(firstId);
+    final secondIndex = order.indexOf(secondId);
+    if (firstIndex == -1 || secondIndex == -1) return;
+    order[firstIndex] = secondId;
+    order[secondIndex] = firstId;
+    unawaited(_commitPinnedServices(order));
+  }
+
+  Future<void> _openInlineAddPicker() async {
+    if (_savingPins) return;
+    final currentOrder = _effectiveOrder();
+    final added = await showServiceCardPicker(
+      context,
+      pinnedServiceIds: currentOrder,
+      catalogServices: widget.catalogServices ?? const <ServiceItem>[],
+      peerServices: widget.peerServices,
+    );
+    if (!mounted || added == null || added.isEmpty) return;
+    final next = [...currentOrder];
+    for (final id in added) {
+      if (!next.contains(id)) {
+        next.add(id);
+      }
+    }
+    await _commitPinnedServices(next);
+  }
+
+  void _openPeer(BuildContext context, ServiceItem service) {
+    if (widget.onPeerServiceTap != null) {
+      widget.onPeerServiceTap!(service);
+      return;
+    }
+    openPeerService(context, service.id, onOpenLaundry: widget.onLaundryTap);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final catalog = catalogServices;
+    final catalog = widget.catalogServices;
     final effectiveError =
-        errorMessage ??
+        widget.errorMessage ??
         (catalog == null
             ? '校园服务暂时无法加载'
             : catalog.isEmpty
             ? '暂无可用服务'
             : null);
     final status = resolveOverviewSectionStatus(
-      isLoading: isLoading,
+      isLoading: widget.isLoading,
       isEmpty: catalog?.isEmpty ?? true,
       errorMessage: effectiveError,
     );
+    final order = _effectiveOrder();
     final includeLaundry =
-        showLaundry &&
-        onLaundryTap != null &&
-        pinnedServiceIds.contains('laundry');
-    final serviceById = {
+        widget.showLaundry &&
+        widget.onLaundryTap != null &&
+        order.contains('laundry');
+
+    final coreIds = <String>{
+      for (final service in catalog ?? const <ServiceItem>[]) service.id,
+    };
+    final serviceById = <String, ServiceItem>{
+      for (final service in widget.peerServices) service.id: service,
       for (final service in catalog ?? const <ServiceItem>[])
         service.id: service,
     };
-    final order = pinnedServiceIds.isEmpty
-        ? (catalog ?? const <ServiceItem>[]).map((item) => item.id).toList()
-        : [...pinnedServiceIds];
+    for (final id in order) {
+      if (id == 'laundry') continue;
+      if (!serviceById.containsKey(id)) {
+        final spec = peerServiceById[id];
+        if (spec != null) {
+          serviceById[id] = spec.toServiceItem();
+        }
+      }
+    }
+
+    final visibleIds = <String>[
+      for (final id in order)
+        if ((id == 'laundry' && includeLaundry) ||
+            (id != 'laundry' && serviceById.containsKey(id)))
+          id,
+    ];
+    final hasResolvedCards = visibleIds.isNotEmpty;
+    final canEditInline = widget.onUpdatePinnedServices != null;
+    final canRemove = order.length > 1 && !_savingPins;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ThudoSectionHeader(
-          title: '校园服务',
-          actionLabel: '全部服务',
-          onAction: onViewAll,
+        _ServicesSectionHeader(
+          editing: _editing,
+          saving: _savingPins,
+          canEditInline: canEditInline,
+          onToggleEdit: canEditInline
+              ? () => setState(() {
+                  _editing = !_editing;
+                  if (!_editing) _saveError = null;
+                })
+              : widget.onEditOverview,
+          onEditOverview: widget.onEditOverview,
+          onViewAll: widget.onViewAll,
         ),
+        if (_saveError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _saveError!,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
-        if (status != null && !includeLaundry)
+        if (status != null && !hasResolvedCards)
           ThudoSurface(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: OverviewSectionStateView(
@@ -426,92 +587,347 @@ class CampusServicesSection extends StatelessWidget {
               emptyTitle: '暂无可用服务',
               emptyMessage: '常用校园服务会显示在这里',
               errorMessage: effectiveError ?? '请稍后再试',
-              onRetry: onRetry,
+              onRetry: widget.onRetry,
               compact: false,
               loadingRows: 2,
             ),
           ),
-        if (status != null && includeLaundry)
+        if (status != null && hasResolvedCards) ...[
           ThudoSurface(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: OverviewSectionStateView(
               status: status,
               emptyIcon: Icons.widgets_outlined,
-              emptyTitle: '校园服务列表暂不可用',
-              emptyMessage: '宿舍洗衣入口仍可直接使用',
+              emptyTitle: '核心校园服务列表暂不可用',
+              emptyMessage: '其余已固定服务仍可直接使用',
               errorMessage: effectiveError ?? '请稍后再试',
-              onRetry: onRetry,
+              onRetry: widget.onRetry,
               compact: true,
               loadingRows: 1,
             ),
           ),
-        if (catalog != null || includeLaundry)
+          const SizedBox(height: 10),
+        ],
+        if (hasResolvedCards || _editing)
           ThudoCardGrid(
             minColumns: 2,
             gap: 10,
             equalHeights: true,
             children: [
-              for (final id in order)
-                if (id == 'laundry' && includeLaundry)
+              for (var index = 0; index < visibleIds.length; index++)
+                if (visibleIds[index] == 'laundry')
                   ServiceCard(
                     key: const ValueKey('laundry'),
                     service: laundryServiceItem,
                     compact: true,
-                    onTap: onLaundryTap,
-                    preview: hasLaundryLocation && previewLoader != null
+                    editMode: _editing,
+                    onRemove: canRemove ? () => _removePin('laundry') : null,
+                    onMoveBackward: !_savingPins && index > 0
+                        ? () => _swapPins(
+                            visibleIds[index],
+                            visibleIds[index - 1],
+                          )
+                        : null,
+                    onMoveForward:
+                        !_savingPins && index < visibleIds.length - 1
+                        ? () => _swapPins(
+                            visibleIds[index],
+                            visibleIds[index + 1],
+                          )
+                        : null,
+                    onTap: widget.onLaundryTap,
+                    preview:
+                        widget.hasLaundryLocation &&
+                            widget.previewLoader != null
                         ? ServiceGlancePreview(
                             key: ValueKey((
                               'preview-laundry',
-                              laundryLocationKey,
+                              widget.laundryLocationKey,
                             )),
                             serviceId: 'laundry',
-                            load: previewLoader!,
-                            peek: peekPreviewLoader,
-                            refresh: refreshPreviewLoader,
-                            enabled: laundryPreviewEnabled,
-                            autoRefresh: previewsAutoRefresh,
-                            disabledMessage: previewDisabledMessage,
-                            refreshKey: previewRefreshKey,
+                            load: widget.previewLoader!,
+                            peek: widget.peekPreviewLoader,
+                            refresh: widget.refreshPreviewLoader,
+                            enabled: widget.laundryPreviewEnabled,
+                            autoRefresh: widget.previewsAutoRefresh,
+                            disabledMessage: widget.previewDisabledMessage,
+                            refreshKey: widget.previewRefreshKey,
                             refreshInterval: const Duration(minutes: 3),
                           )
                         : Padding(
                             padding: const EdgeInsets.only(top: 10),
                             child: Text(
-                              hasLaundryLocation ? '点开查看空闲设备' : '选择宿舍楼栋',
+                              widget.hasLaundryLocation
+                                  ? '点开查看空闲设备'
+                                  : '选择宿舍楼栋',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ),
                   )
-                else if (serviceById[id] case final service?)
+                else if (serviceById[visibleIds[index]] case final service?)
                   ServiceCard(
                     key: ValueKey(service.id),
                     service: service,
                     compact: true,
+                    editMode: _editing,
+                    onRemove: canRemove ? () => _removePin(service.id) : null,
+                    onMoveBackward: !_savingPins && index > 0
+                        ? () => _swapPins(
+                            visibleIds[index],
+                            visibleIds[index - 1],
+                          )
+                        : null,
+                    onMoveForward:
+                        !_savingPins && index < visibleIds.length - 1
+                        ? () => _swapPins(
+                            visibleIds[index],
+                            visibleIds[index + 1],
+                          )
+                        : null,
                     preview:
-                        previewLoader != null && serviceSupportsGlance(service)
+                        widget.previewLoader != null &&
+                            serviceSupportsGlance(service)
                         ? ServiceGlancePreview(
                             key: ValueKey('preview-${service.id}'),
                             serviceId: service.id,
-                            load: previewLoader!,
-                            peek: peekPreviewLoader,
-                            refresh: refreshPreviewLoader,
-                            enabled: previewsEnabled,
+                            load: widget.previewLoader!,
+                            peek: widget.peekPreviewLoader,
+                            refresh: widget.refreshPreviewLoader,
+                            enabled: widget.previewsEnabled,
                             accent: serviceCategoryAccent(
                               context,
                               service.category,
                             ),
-                            autoRefresh: previewsAutoRefresh,
-                            disabledMessage: previewDisabledMessage,
-                            refreshKey: previewRefreshKey,
+                            autoRefresh: widget.previewsAutoRefresh,
+                            disabledMessage: widget.previewDisabledMessage,
+                            refreshKey: widget.previewRefreshKey,
                           )
                         : null,
-                    onTap: onCatalogServiceTap == null
-                        ? null
-                        : () => onCatalogServiceTap!(service),
+                    onTap: coreIds.contains(service.id)
+                        ? (widget.onCatalogServiceTap == null
+                              ? null
+                              : () => widget.onCatalogServiceTap!(service))
+                        : () => _openPeer(context, service),
                   ),
+              if (_editing && canEditInline)
+                _AddServiceCardTile(
+                  key: const ValueKey('inline-add-service-card'),
+                  onTap: _savingPins ? null : _openInlineAddPicker,
+                ),
             ],
           ),
       ],
     );
   }
+}
+
+class _ServicesSectionHeader extends StatelessWidget {
+  const _ServicesSectionHeader({
+    required this.editing,
+    required this.saving,
+    required this.canEditInline,
+    required this.onToggleEdit,
+    required this.onEditOverview,
+    required this.onViewAll,
+  });
+
+  final bool editing;
+  final bool saving;
+  final bool canEditInline;
+  final VoidCallback? onToggleEdit;
+  final VoidCallback? onEditOverview;
+  final VoidCallback? onViewAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 300;
+        return Row(
+          children: [
+            Expanded(
+              child: Text(
+                '校园服务',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: compact
+                    ? theme.textTheme.titleSmall
+                    : theme.textTheme.titleLarge,
+              ),
+            ),
+            if (saving)
+              const Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(strokeWidth: 1.8),
+                ),
+              ),
+            if (onToggleEdit != null)
+              if (editing)
+                TextButton(
+                  key: const ValueKey('done-edit-services-button'),
+                  onPressed: onToggleEdit,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: const Text('完成'),
+                )
+              else if (compact)
+                IconButton(
+                  key: const ValueKey('edit-services-button'),
+                  tooltip: '编辑',
+                  onPressed: onToggleEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 32,
+                  ),
+                )
+              else
+                TextButton.icon(
+                  key: const ValueKey('edit-services-button'),
+                  onPressed: onToggleEdit,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('编辑'),
+                ),
+            if (editing && canEditInline && onEditOverview != null)
+              IconButton(
+                tooltip: '更多首页设置',
+                onPressed: onEditOverview,
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 32,
+                ),
+              ),
+            if (onViewAll != null)
+              if (compact)
+                IconButton(
+                  tooltip: '全部服务',
+                  onPressed: onViewAll,
+                  icon: const Icon(Icons.chevron_right, size: 18),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 24,
+                    height: 32,
+                  ),
+                )
+              else
+                TextButton(
+                  onPressed: onViewAll,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Text('全部服务'),
+                ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _AddServiceCardTile extends StatelessWidget {
+  const _AddServiceCardTile({super.key, required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final radius = BorderRadius.circular(ThudoMetrics.cardRadius);
+
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      label: '添加服务卡片',
+      child: CustomPaint(
+        painter: _DashedBorderPainter(
+          color: scheme.primary.withValues(alpha: 0.48),
+          radius: ThudoMetrics.cardRadius,
+        ),
+        child: Material(
+          color: scheme.primaryContainer.withValues(alpha: 0.16),
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.add_circle_outline_rounded,
+                    color: scheme.primary,
+                    size: 24,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '添加服务卡片',
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    const dashLength = 6.0;
+    const gapLength = 4.0;
+    for (final PathMetric metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = (distance + dashLength).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance += dashLength + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
