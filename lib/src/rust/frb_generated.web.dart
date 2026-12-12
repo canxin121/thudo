@@ -80,6 +80,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ReservesBookItemDtoPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_ReservesRefPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef;
 
@@ -138,6 +142,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReservesBookItemDto
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  ReservesRef
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    dynamic raw,
+  );
+
+  @protected
   AssessmentFormViewDto
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
     dynamic raw,
@@ -158,6 +174,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   InvoiceListItemDto
   dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    dynamic raw,
+  );
+
+  @protected
+  ReservesBookItemDto
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
     dynamic raw,
   );
 
@@ -200,6 +222,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   InvoiceRef
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    dynamic raw,
+  );
+
+  @protected
+  ReservesBookItemDto
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
     dynamic raw,
   );
 
@@ -270,6 +298,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReservesBookItemDto
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    dynamic raw,
+  );
+
+  @protected
   ReservesRef
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
     dynamic raw,
@@ -279,10 +313,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AssessmentAnswersDto dco_decode_assessment_answers_dto(dynamic raw);
+
+  @protected
   AssessmentListResultDto dco_decode_assessment_list_result_dto(dynamic raw);
 
   @protected
+  AssessmentPersonAnswersDto dco_decode_assessment_person_answers_dto(
+    dynamic raw,
+  );
+
+  @protected
   AssessmentPersonDto dco_decode_assessment_person_dto(dynamic raw);
+
+  @protected
+  AssessmentQuestionAnswerDto dco_decode_assessment_question_answer_dto(
+    dynamic raw,
+  );
 
   @protected
   AssessmentQuestionDto dco_decode_assessment_question_dto(dynamic raw);
@@ -310,6 +357,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AssessmentAnswersDto dco_decode_box_autoadd_assessment_answers_dto(
+    dynamic raw,
+  );
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -400,6 +452,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   LaundryBuildingPreferenceDto
   dco_decode_box_autoadd_laundry_building_preference_dto(dynamic raw);
+
+  @protected
+  LearnAnnouncementAttachmentDto
+  dco_decode_box_autoadd_learn_announcement_attachment_dto(dynamic raw);
 
   @protected
   LibraryAreaTreeResultDto dco_decode_box_autoadd_library_area_tree_result_dto(
@@ -650,10 +706,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LearnAnnouncementAttachmentDto dco_decode_learn_announcement_attachment_dto(
+    dynamic raw,
+  );
+
+  @protected
+  LearnAnnouncementBlockDto dco_decode_learn_announcement_block_dto(
+    dynamic raw,
+  );
+
+  @protected
+  LearnAnnouncementDetailDto dco_decode_learn_announcement_detail_dto(
+    dynamic raw,
+  );
+
+  @protected
   LearnAnnouncementDto dco_decode_learn_announcement_dto(dynamic raw);
 
   @protected
+  LearnAnnouncementImageDto dco_decode_learn_announcement_image_dto(
+    dynamic raw,
+  );
+
+  @protected
   LearnAnnouncementListDto dco_decode_learn_announcement_list_dto(dynamic raw);
+
+  @protected
+  LearnAnnouncementSpanDto dco_decode_learn_announcement_span_dto(dynamic raw);
 
   @protected
   LearnCourseDto dco_decode_learn_course_dto(dynamic raw);
@@ -809,10 +888,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReservesBookItemDto>
+  dco_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    dynamic raw,
+  );
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<AssessmentPersonAnswersDto>
+  dco_decode_list_assessment_person_answers_dto(dynamic raw);
+
+  @protected
   List<AssessmentPersonDto> dco_decode_list_assessment_person_dto(dynamic raw);
+
+  @protected
+  List<AssessmentQuestionAnswerDto>
+  dco_decode_list_assessment_question_answer_dto(dynamic raw);
 
   @protected
   List<AssessmentQuestionDto> dco_decode_list_assessment_question_dto(
@@ -899,7 +992,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<LearnAnnouncementBlockDto> dco_decode_list_learn_announcement_block_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<LearnAnnouncementDto> dco_decode_list_learn_announcement_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<LearnAnnouncementSpanDto> dco_decode_list_learn_announcement_span_dto(
     dynamic raw,
   );
 
@@ -1114,6 +1217,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_laundry_building_preference_dto(dynamic raw);
 
   @protected
+  LearnAnnouncementAttachmentDto?
+  dco_decode_opt_box_autoadd_learn_announcement_attachment_dto(dynamic raw);
+
+  @protected
   LibraryAreaTreeResultDto?
   dco_decode_opt_box_autoadd_library_area_tree_result_dto(dynamic raw);
 
@@ -1162,6 +1269,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReservesDetailResultDto dco_decode_reserves_detail_result_dto(dynamic raw);
+
+  @protected
+  ReservesSearchItemsResultDto dco_decode_reserves_search_items_result_dto(
+    dynamic raw,
+  );
 
   @protected
   ReservesSearchResultDto dco_decode_reserves_search_result_dto(dynamic raw);
@@ -1334,6 +1446,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReservesBookItemDto
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesRef
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AssessmentFormViewDto
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
     SseDeserializer deserializer,
@@ -1354,6 +1478,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   InvoiceListItemDto
   sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesBookItemDto
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
     SseDeserializer deserializer,
   );
 
@@ -1396,6 +1526,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   InvoiceRef
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesBookItemDto
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
     SseDeserializer deserializer,
   );
 
@@ -1466,6 +1602,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReservesBookItemDto
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReservesRef
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
     SseDeserializer deserializer,
@@ -1475,12 +1617,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AssessmentAnswersDto sse_decode_assessment_answers_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AssessmentListResultDto sse_decode_assessment_list_result_dto(
     SseDeserializer deserializer,
   );
 
   @protected
+  AssessmentPersonAnswersDto sse_decode_assessment_person_answers_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AssessmentPersonDto sse_decode_assessment_person_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AssessmentQuestionAnswerDto sse_decode_assessment_question_answer_dto(
     SseDeserializer deserializer,
   );
 
@@ -1516,6 +1673,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AssessmentAnswersDto sse_decode_box_autoadd_assessment_answers_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
@@ -1626,6 +1788,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   LaundryBuildingPreferenceDto
   sse_decode_box_autoadd_laundry_building_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnAnnouncementAttachmentDto
+  sse_decode_box_autoadd_learn_announcement_attachment_dto(
     SseDeserializer deserializer,
   );
 
@@ -1954,12 +2122,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LearnAnnouncementAttachmentDto sse_decode_learn_announcement_attachment_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnAnnouncementBlockDto sse_decode_learn_announcement_block_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnAnnouncementDetailDto sse_decode_learn_announcement_detail_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LearnAnnouncementDto sse_decode_learn_announcement_dto(
     SseDeserializer deserializer,
   );
 
   @protected
+  LearnAnnouncementImageDto sse_decode_learn_announcement_image_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LearnAnnouncementListDto sse_decode_learn_announcement_list_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LearnAnnouncementSpanDto sse_decode_learn_announcement_span_dto(
     SseDeserializer deserializer,
   );
 
@@ -2161,12 +2354,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReservesBookItemDto>
+  sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AssessmentPersonAnswersDto>
+  sse_decode_list_assessment_person_answers_dto(SseDeserializer deserializer);
 
   @protected
   List<AssessmentPersonDto> sse_decode_list_assessment_person_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<AssessmentQuestionAnswerDto>
+  sse_decode_list_assessment_question_answer_dto(SseDeserializer deserializer);
 
   @protected
   List<AssessmentQuestionDto> sse_decode_list_assessment_question_dto(
@@ -2283,7 +2490,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<LearnAnnouncementBlockDto> sse_decode_list_learn_announcement_block_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<LearnAnnouncementDto> sse_decode_list_learn_announcement_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LearnAnnouncementSpanDto> sse_decode_list_learn_announcement_span_dto(
     SseDeserializer deserializer,
   );
 
@@ -2548,6 +2765,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LearnAnnouncementAttachmentDto?
+  sse_decode_opt_box_autoadd_learn_announcement_attachment_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LibraryAreaTreeResultDto?
   sse_decode_opt_box_autoadd_library_area_tree_result_dto(
     SseDeserializer deserializer,
@@ -2612,6 +2835,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReservesDetailResultDto sse_decode_reserves_detail_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReservesSearchItemsResultDto sse_decode_reserves_search_items_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -2830,6 +3058,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    ReservesBookItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
+    ReservesRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAssessmentFormViewDto(
     AssessmentFormViewDto self,
     SseSerializer serializer,
@@ -2853,6 +3095,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceListItemDto(
     InvoiceListItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    ReservesBookItemDto self,
     SseSerializer serializer,
   );
 
@@ -2902,6 +3151,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerInvoiceRef(
     InvoiceRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    ReservesBookItemDto self,
     SseSerializer serializer,
   );
 
@@ -2984,6 +3240,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    ReservesBookItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
     ReservesRef self,
     SseSerializer serializer,
@@ -2993,14 +3256,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_assessment_answers_dto(
+    AssessmentAnswersDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_assessment_list_result_dto(
     AssessmentListResultDto self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_assessment_person_answers_dto(
+    AssessmentPersonAnswersDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_assessment_person_dto(
     AssessmentPersonDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_assessment_question_answer_dto(
+    AssessmentQuestionAnswerDto self,
     SseSerializer serializer,
   );
 
@@ -3045,6 +3326,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_assessment_answers_dto(
+    AssessmentAnswersDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
@@ -3169,6 +3456,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_laundry_building_preference_dto(
     LaundryBuildingPreferenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_learn_announcement_attachment_dto(
+    LearnAnnouncementAttachmentDto self,
     SseSerializer serializer,
   );
 
@@ -3572,14 +3865,44 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_learn_announcement_attachment_dto(
+    LearnAnnouncementAttachmentDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_announcement_block_dto(
+    LearnAnnouncementBlockDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_announcement_detail_dto(
+    LearnAnnouncementDetailDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_learn_announcement_dto(
     LearnAnnouncementDto self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_learn_announcement_image_dto(
+    LearnAnnouncementImageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_learn_announcement_list_dto(
     LearnAnnouncementListDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_learn_announcement_span_dto(
+    LearnAnnouncementSpanDto self,
     SseSerializer serializer,
   );
 
@@ -3833,11 +4156,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    List<ReservesBookItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_assessment_person_answers_dto(
+    List<AssessmentPersonAnswersDto> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_assessment_person_dto(
     List<AssessmentPersonDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_assessment_question_answer_dto(
+    List<AssessmentQuestionAnswerDto> self,
     SseSerializer serializer,
   );
 
@@ -3980,8 +4322,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_learn_announcement_block_dto(
+    List<LearnAnnouncementBlockDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_learn_announcement_dto(
     List<LearnAnnouncementDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_learn_announcement_span_dto(
+    List<LearnAnnouncementSpanDto> self,
     SseSerializer serializer,
   );
 
@@ -4295,6 +4649,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_learn_announcement_attachment_dto(
+    LearnAnnouncementAttachmentDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_library_area_tree_result_dto(
     LibraryAreaTreeResultDto? self,
     SseSerializer serializer,
@@ -4375,6 +4735,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reserves_detail_result_dto(
     ReservesDetailResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reserves_search_items_result_dto(
+    ReservesSearchItemsResultDto self,
     SseSerializer serializer,
   );
 
@@ -4752,6 +5118,22 @@ class RustLibWire implements BaseWire {
       );
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesRef(
     int ptr,
   ) => wasmModule
@@ -4871,6 +5253,16 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBook(
+    int ptr,
+  );
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerReservesBookItemDto(
     int ptr,
   );
 

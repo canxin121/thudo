@@ -2,8 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:thudo/src/rust/assessment_read.dart' as assessment_api;
+import 'package:thudo/src/rust/bank_read.dart' as bank_api;
 import 'package:thudo/src/rust/campus_card_read.dart' as card_api;
+import 'package:thudo/src/rust/invoice_read.dart' as invoice_api;
 import 'package:thudo/src/rust/library_read.dart' as library_api;
+import 'package:thudo/src/rust/reserves_read.dart' as reserves_api;
+import 'package:thudo/src/rust/sports_write.dart' as sports_api;
 import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'package:path_provider/path_provider.dart';
@@ -57,6 +62,35 @@ typedef LearnTerm = runtime_api.LearnTermDto;
 typedef SchoolCalendar = runtime_api.SchoolCalendarDto;
 typedef LearnAnnouncement = runtime_api.LearnAnnouncementDto;
 typedef LearnAnnouncementList = runtime_api.LearnAnnouncementListDto;
+typedef LearnAnnouncementSpan = runtime_api.LearnAnnouncementSpanDto;
+typedef LearnAnnouncementBlock = runtime_api.LearnAnnouncementBlockDto;
+typedef LearnAnnouncementAttachment = runtime_api.LearnAnnouncementAttachmentDto;
+typedef LearnAnnouncementImage = runtime_api.LearnAnnouncementImageDto;
+typedef LearnAnnouncementDetail = runtime_api.LearnAnnouncementDetailDto;
+typedef AssessmentRef = assessment_api.AssessmentRef;
+typedef AssessmentAnswersDto = runtime_api.AssessmentAnswersDto;
+typedef AssessmentPersonAnswersDto = runtime_api.AssessmentPersonAnswersDto;
+typedef AssessmentQuestionAnswerDto = runtime_api.AssessmentQuestionAnswerDto;
+typedef AssessmentListResultDto = runtime_api.AssessmentListResultDto;
+typedef AssessmentFormViewDto = runtime_api.AssessmentFormViewDto;
+typedef ProgramCompletionResultDto = runtime_api.ProgramCompletionResultDto;
+typedef PhysicalExamResultDto = runtime_api.PhysicalExamResultDto;
+typedef ThosCourseScoreDto = thos_api.ThosCourseScoreDto;
+typedef GraduateIncomeResultDto = runtime_api.GraduateIncomeResultDto;
+typedef BankLedger = bank_api.BankLedger;
+typedef BankPaymentLedgerResultDto = runtime_api.BankPaymentLedgerResultDto;
+typedef InvoiceRef = invoice_api.InvoiceRef;
+typedef InvoiceListResultDto = runtime_api.InvoiceListResultDto;
+typedef InvoiceDocumentResultDto = runtime_api.InvoiceDocumentResultDto;
+typedef SportsResourcesResultDto = runtime_api.SportsResourcesResultDto;
+typedef SportsRecordsResultDto = runtime_api.SportsRecordsResultDto;
+typedef SportsCaptchaDto = sports_api.SportsCaptcha;
+typedef ReservesRef = reserves_api.ReservesRef;
+typedef ReservesBookItemDto = runtime_api.ReservesBookItemDto;
+typedef ReservesSearchItemsResultDto = runtime_api.ReservesSearchItemsResultDto;
+typedef ReservesDetailResultDto = runtime_api.ReservesDetailResultDto;
+typedef LibraryRoomCatalogResultDto = runtime_api.LibraryRoomCatalogResultDto;
+typedef LibraryRoomRecordsResultDto = runtime_api.LibraryRoomRecordsResultDto;
 typedef LearnFile = runtime_api.LearnFileDto;
 typedef LearnFileList = runtime_api.LearnFileListDto;
 typedef LearnFileCategory = runtime_api.LearnFileCategoryDto;
@@ -1674,10 +1708,92 @@ abstract interface class SwrPolicyRuntimeGateway {
   );
 }
 
+abstract interface class LearnAnnouncementDetailRuntimeGateway {
+  Future<LearnAnnouncementDetail> loadLearnAnnouncementDetail({
+    required String courseId,
+    required String announcementId,
+    String? fallbackBodyHtml,
+    String? fallbackAttachmentName,
+  });
+
+  Future<LearnAnnouncementImage> loadLearnAnnouncementImage({
+    required String selector,
+  });
+
+  Future<LearnFileDownload> downloadLearnAnnouncementAttachment({
+    required String selector,
+    required String outputPath,
+  });
+
+  Future<bool> setLearnAnnouncementFavorite({
+    required String courseId,
+    required String announcementId,
+    required bool favorited,
+  });
+}
+
+/// Authenticated extra campus modules executed on the single shared
+/// `CampusRuntime` session (zero secondary unauthenticated runtime).
+abstract interface class ExtraCampusModulesRuntimeGateway {
+  Future<ProgramCompletionResultDto> loadProgramCompletionResult();
+  Future<PhysicalExamResultDto> loadPhysicalExamResult();
+  Future<AssessmentListResultDto> loadAssessmentListResult();
+  Future<AssessmentFormViewDto> loadAssessmentFormResult({
+    required AssessmentRef reference,
+  });
+  Future<CampusRuntimeStatus> submitAssessmentFormDto({
+    required AssessmentRef reference,
+    required AssessmentAnswersDto answers,
+  });
+  Future<ThosCourseScoreDto> loadCourseScoreResult({required String courseId});
+
+  Future<GraduateIncomeResultDto> loadGraduateIncomeResult({
+    required String begin,
+    required String end,
+  });
+  Future<BankPaymentLedgerResultDto> loadBankPaymentLedgerResult({
+    required BankLedger ledger,
+  });
+  Future<InvoiceListResultDto> loadInvoiceListResult({required int page});
+  Future<InvoiceDocumentResultDto> loadInvoiceDocumentResult({
+    required InvoiceRef reference,
+  });
+
+  Future<SportsResourcesResultDto> loadSportsResourcesResult({
+    required String gymId,
+    required String itemId,
+    required String date,
+  });
+  Future<SportsRecordsResultDto> loadSportsRecordsResult();
+  Future<SportsCaptchaDto> loadSportsCaptcha();
+  Future<CampusRuntimeStatus> bookSportsSlot({
+    required String selector,
+    required String captcha,
+  });
+  Future<CampusRuntimeStatus> cancelSportsReservation({
+    required String selector,
+  });
+
+  Future<ReservesSearchItemsResultDto> loadReservesSearchItemsResult({
+    required String bookName,
+    required int page,
+  });
+  Future<ReservesDetailResultDto> loadReservesDetailResult({
+    required ReservesRef reference,
+  });
+  Future<LibraryRoomCatalogResultDto> loadLibraryRoomCatalogResult();
+  Future<LibraryRoomRecordsResultDto> loadLibraryRoomRecordsResult({
+    required String begin,
+    required String end,
+  });
+}
+
 class FrbCampusRuntimeGateway
     implements
         CampusRuntimeGateway,
         SwrPolicyRuntimeGateway,
+        LearnAnnouncementDetailRuntimeGateway,
+        ExtraCampusModulesRuntimeGateway,
         LoginContinuationRuntimeGateway,
         CampusAccountManagementRuntimeGateway,
         CampusCardPasswordRuntimeGateway,
@@ -3316,6 +3432,241 @@ class FrbCampusRuntimeGateway
       ),
     );
   }
+
+  @override
+  Future<LearnAnnouncementDetail> loadLearnAnnouncementDetail({
+    required String courseId,
+    required String announcementId,
+    String? fallbackBodyHtml,
+    String? fallbackAttachmentName,
+  }) => _runLearnRuntimeOperation(
+    () => _lifecycle.run(
+      () => _runtime.loadLearnAnnouncementDetail(
+        courseId: courseId,
+        announcementId: announcementId,
+        fallbackBodyHtml: fallbackBodyHtml,
+        fallbackAttachmentName: fallbackAttachmentName,
+      ),
+      accountBound: true,
+    ),
+  );
+
+  @override
+  Future<LearnAnnouncementImage> loadLearnAnnouncementImage({
+    required String selector,
+  }) => _runLearnRuntimeOperation(
+    () => _lifecycle.run(
+      () => _runtime.loadLearnAnnouncementImage(selector: selector),
+      accountBound: true,
+      coalesceKey: 'learn-announcement-image:$selector',
+    ),
+  );
+
+  @override
+  Future<LearnFileDownload> downloadLearnAnnouncementAttachment({
+    required String selector,
+    required String outputPath,
+  }) => _runLearnRuntimeOperation(
+    () => _lifecycle.run(
+      () => _runtime.downloadLearnAnnouncementAttachment(
+        selector: selector,
+        outputPath: outputPath,
+      ),
+      accountBound: true,
+    ),
+  );
+
+  @override
+  Future<bool> setLearnAnnouncementFavorite({
+    required String courseId,
+    required String announcementId,
+    required bool favorited,
+  }) => _runLearnRuntimeOperation(
+    () => _lifecycle.run(
+      () => _runtime.setLearnAnnouncementFavorite(
+        courseId: courseId,
+        announcementId: announcementId,
+        favorited: favorited,
+      ),
+      accountBound: true,
+    ),
+  );
+
+  @override
+  Future<ProgramCompletionResultDto> loadProgramCompletionResult() =>
+      _lifecycle.run(
+        () => _runtime.loadProgramCompletionResult(),
+        accountBound: true,
+        coalesceKey: 'extra-program-completion',
+      );
+
+  @override
+  Future<PhysicalExamResultDto> loadPhysicalExamResult() => _lifecycle.run(
+    () => _runtime.loadPhysicalExamResult(),
+    accountBound: true,
+    coalesceKey: 'extra-physical-exam',
+  );
+
+  @override
+  Future<AssessmentListResultDto> loadAssessmentListResult() => _lifecycle.run(
+    () => _runtime.loadAssessmentListResult(),
+    accountBound: true,
+    coalesceKey: 'extra-assessment-list',
+  );
+
+  @override
+  Future<AssessmentFormViewDto> loadAssessmentFormResult({
+    required AssessmentRef reference,
+  }) => _lifecycle.run(
+    () => _runtime.loadAssessmentFormResult(reference: reference),
+    accountBound: true,
+  );
+
+  @override
+  Future<CampusRuntimeStatus> submitAssessmentFormDto({
+    required AssessmentRef reference,
+    required AssessmentAnswersDto answers,
+  }) async => validateCampusRuntimeStatus(
+    await _lifecycle.run(
+      () => _runtime.submitAssessmentFormDto(
+        reference: reference,
+        answers: answers,
+      ),
+      accountBound: true,
+    ),
+  );
+
+  @override
+  Future<ThosCourseScoreDto> loadCourseScoreResult({
+    required String courseId,
+  }) => _lifecycle.run(
+    () => _runtime.loadCourseScoreResult(courseId: courseId),
+    accountBound: true,
+    coalesceKey: 'extra-course-score:${courseId.trim()}',
+  );
+
+  @override
+  Future<GraduateIncomeResultDto> loadGraduateIncomeResult({
+    required String begin,
+    required String end,
+  }) => _lifecycle.run(
+    () => _runtime.loadGraduateIncomeResult(begin: begin, end: end),
+    accountBound: true,
+    coalesceKey: 'extra-graduate-income:$begin:$end',
+  );
+
+  @override
+  Future<BankPaymentLedgerResultDto> loadBankPaymentLedgerResult({
+    required BankLedger ledger,
+  }) => _lifecycle.run(
+    () => _runtime.loadBankPaymentLedgerResult(ledger: ledger),
+    accountBound: true,
+    coalesceKey: 'extra-bank-ledger:${ledger.name}',
+  );
+
+  @override
+  Future<InvoiceListResultDto> loadInvoiceListResult({required int page}) =>
+      _lifecycle.run(
+        () => _runtime.loadInvoiceListResult(page: page),
+        accountBound: true,
+        coalesceKey: 'extra-invoice-list:$page',
+      );
+
+  @override
+  Future<InvoiceDocumentResultDto> loadInvoiceDocumentResult({
+    required InvoiceRef reference,
+  }) => _lifecycle.run(
+    () => _runtime.loadInvoiceDocumentResult(reference: reference),
+    accountBound: true,
+  );
+
+  @override
+  Future<SportsResourcesResultDto> loadSportsResourcesResult({
+    required String gymId,
+    required String itemId,
+    required String date,
+  }) => _lifecycle.run(
+    () => _runtime.loadSportsResourcesResult(
+      gymId: gymId,
+      itemId: itemId,
+      date: date,
+    ),
+    accountBound: true,
+    coalesceKey: 'extra-sports-resources:$gymId:$itemId:$date',
+  );
+
+  @override
+  Future<SportsRecordsResultDto> loadSportsRecordsResult() => _lifecycle.run(
+    () => _runtime.loadSportsRecordsResult(),
+    accountBound: true,
+    coalesceKey: 'extra-sports-records',
+  );
+
+  @override
+  Future<SportsCaptchaDto> loadSportsCaptcha() => _lifecycle.run(
+    () => _runtime.loadSportsCaptcha(),
+    accountBound: true,
+  );
+
+  @override
+  Future<CampusRuntimeStatus> bookSportsSlot({
+    required String selector,
+    required String captcha,
+  }) async => validateCampusRuntimeStatus(
+    await _lifecycle.run(
+      () => _runtime.bookSportsSlot(selector: selector, captcha: captcha),
+      accountBound: true,
+    ),
+  );
+
+  @override
+  Future<CampusRuntimeStatus> cancelSportsReservation({
+    required String selector,
+  }) async => validateCampusRuntimeStatus(
+    await _lifecycle.run(
+      () => _runtime.cancelSportsReservation(selector: selector),
+      accountBound: true,
+    ),
+  );
+
+  @override
+  Future<ReservesSearchItemsResultDto> loadReservesSearchItemsResult({
+    required String bookName,
+    required int page,
+  }) => _lifecycle.run(
+    () => _runtime.loadReservesSearchItemsResult(
+      bookName: bookName,
+      page: page,
+    ),
+    accountBound: true,
+    coalesceKey: 'extra-reserves-search:$bookName:$page',
+  );
+
+  @override
+  Future<ReservesDetailResultDto> loadReservesDetailResult({
+    required ReservesRef reference,
+  }) => _lifecycle.run(
+    () => _runtime.loadReservesDetailResult(reference: reference),
+    accountBound: true,
+  );
+
+  @override
+  Future<LibraryRoomCatalogResultDto> loadLibraryRoomCatalogResult() =>
+      _lifecycle.run(
+        () => _runtime.loadLibraryRoomCatalogResult(),
+        accountBound: true,
+        coalesceKey: 'extra-library-room-catalog',
+      );
+
+  @override
+  Future<LibraryRoomRecordsResultDto> loadLibraryRoomRecordsResult({
+    required String begin,
+    required String end,
+  }) => _lifecycle.run(
+    () => _runtime.loadLibraryRoomRecordsResult(begin: begin, end: end),
+    accountBound: true,
+    coalesceKey: 'extra-library-room-records:$begin:$end',
+  );
 }
 
 /// Ask Rust to discover the current Learn semester after authentication. The
