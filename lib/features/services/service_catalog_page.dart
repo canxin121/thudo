@@ -6,6 +6,11 @@ import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 
+import 'package:thudo/features/academic_extra/academic_extra_page.dart';
+import 'package:thudo/features/campus_life_extra/campus_life_extra_page.dart';
+import 'package:thudo/features/finance/finance_page.dart';
+import 'package:thudo/features/sports/sports_page.dart';
+
 import 'extra_campus_services_page.dart';
 import 'service_models.dart';
 import 'widgets/extra_services_glance_card.dart';
@@ -152,6 +157,59 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                       ),
                     );
                   },
+                ),
+                const SizedBox(height: ThudoSpacing.md),
+                ThudoCardGrid(
+                  children: [
+                    _QuickModuleCard(
+                      icon: Icons.sports_tennis_rounded,
+                      title: '体育场馆预约',
+                      subtitle: '场馆余量查询 · 验证码下单 · 我的预约',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SportsPage(),
+                          ),
+                        );
+                      },
+                    ),
+                    _QuickModuleCard(
+                      icon: Icons.account_balance_wallet_rounded,
+                      title: '财务与补助',
+                      subtitle: '研究生补助 · 银行缴费流水 · 电子发票',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const FinancePage(),
+                          ),
+                        );
+                      },
+                    ),
+                    _QuickModuleCard(
+                      icon: Icons.school_rounded,
+                      title: '学业拓展',
+                      subtitle: '培养方案 · 体测成绩 · 课程评教 · 课程成绩',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AcademicExtraPage(),
+                          ),
+                        );
+                      },
+                    ),
+                    _QuickModuleCard(
+                      icon: Icons.local_library_rounded,
+                      title: '教参与生活拓展',
+                      subtitle: '教参检索 · 图书馆研讨间 · 宿舍订水',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const CampusLifeExtraPage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
                 if (widget.onOpenLaundry != null &&
                     (backendState is! ServiceCatalogReadyState ||
@@ -420,5 +478,79 @@ class _StateSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoSurface(padding: EdgeInsets.zero, child: child);
+  }
+}
+
+class _QuickModuleCard extends StatelessWidget {
+  const _QuickModuleCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.all(ThudoSpacing.lg),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 20, color: colors.onPrimaryContainer),
+              ),
+              const SizedBox(width: ThudoSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: ThudoSpacing.xs),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
