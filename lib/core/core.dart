@@ -11,3 +11,5 @@ export 'widgets/thudo_section_header.dart';
 export 'widgets/thudo_surface.dart';
 
 export 'widgets/thudo_activity_indicator.dart';
+
+export 'swr_resource.dart';

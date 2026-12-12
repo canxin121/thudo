@@ -315,6 +315,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  CampusBusResponseDto dco_decode_box_autoadd_campus_bus_response_dto(
+    dynamic raw,
+  );
+
+  @protected
   CampusLoginContinuationDto
   dco_decode_box_autoadd_campus_login_continuation_dto(dynamic raw);
 
@@ -334,6 +339,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CampusScheduleDto dco_decode_box_autoadd_campus_schedule_dto(dynamic raw);
 
   @protected
+  CareerTalksResponseDto dco_decode_box_autoadd_career_talks_response_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CloudServerInfoResponseDto
+  dco_decode_box_autoadd_cloud_server_info_response_dto(dynamic raw);
+
+  @protected
+  DiscoverSearchResponseDto dco_decode_box_autoadd_discover_search_response_dto(
+    dynamic raw,
+  );
+
+  @protected
   DormitoryLocationPreferenceDto
   dco_decode_box_autoadd_dormitory_location_preference_dto(dynamic raw);
 
@@ -346,11 +365,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  HallEventsResponseDto dco_decode_box_autoadd_hall_events_response_dto(
+    dynamic raw,
+  );
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
   LaundryBuildingPreferenceDto
   dco_decode_box_autoadd_laundry_building_preference_dto(dynamic raw);
+
+  @protected
+  LibraryTrafficResponseDto dco_decode_box_autoadd_library_traffic_response_dto(
+    dynamic raw,
+  );
 
   @protected
   ScheduleEditDto dco_decode_box_autoadd_schedule_edit_dto(dynamic raw);
@@ -372,6 +401,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CampusBusInfoDto dco_decode_campus_bus_info_dto(dynamic raw);
+
+  @protected
+  CampusBusResponseDto dco_decode_campus_bus_response_dto(dynamic raw);
 
   @protected
   CampusBusRouteDto dco_decode_campus_bus_route_dto(dynamic raw);
@@ -442,6 +474,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CareerTalkDto dco_decode_career_talk_dto(dynamic raw);
 
   @protected
+  CareerTalksResponseDto dco_decode_career_talks_response_dto(dynamic raw);
+
+  @protected
   ClassroomBuildingDto dco_decode_classroom_building_dto(dynamic raw);
 
   @protected
@@ -457,6 +492,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudServerInfoDto dco_decode_cloud_server_info_dto(dynamic raw);
+
+  @protected
+  CloudServerInfoResponseDto dco_decode_cloud_server_info_response_dto(
+    dynamic raw,
+  );
 
   @protected
   CourseCompletion dco_decode_course_completion(dynamic raw);
@@ -475,6 +515,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscoverSearchHitDto dco_decode_discover_search_hit_dto(dynamic raw);
+
+  @protected
+  DiscoverSearchResponseDto dco_decode_discover_search_response_dto(
+    dynamic raw,
+  );
 
   @protected
   DormitoryLocationPreferenceDto dco_decode_dormitory_location_preference_dto(
@@ -507,6 +552,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ExperiencePreferencesDto dco_decode_experience_preferences_dto(dynamic raw);
 
   @protected
+  ExtraCacheMetaDto dco_decode_extra_cache_meta_dto(dynamic raw);
+
+  @protected
+  ExtraReadPolicy dco_decode_extra_read_policy(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -517,6 +568,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HallEventDto dco_decode_hall_event_dto(dynamic raw);
+
+  @protected
+  HallEventsResponseDto dco_decode_hall_events_response_dto(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -700,6 +754,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LibraryTrafficDto dco_decode_library_traffic_dto(dynamic raw);
+
+  @protected
+  LibraryTrafficResponseDto dco_decode_library_traffic_response_dto(
+    dynamic raw,
+  );
 
   @protected
   List<AssessmentListItemDto>
@@ -941,6 +1000,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  CampusBusResponseDto? dco_decode_opt_box_autoadd_campus_bus_response_dto(
+    dynamic raw,
+  );
+
+  @protected
   CampusLoginContinuationDto?
   dco_decode_opt_box_autoadd_campus_login_continuation_dto(dynamic raw);
 
@@ -963,6 +1027,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CareerTalksResponseDto? dco_decode_opt_box_autoadd_career_talks_response_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CloudServerInfoResponseDto?
+  dco_decode_opt_box_autoadd_cloud_server_info_response_dto(dynamic raw);
+
+  @protected
+  DiscoverSearchResponseDto?
+  dco_decode_opt_box_autoadd_discover_search_response_dto(dynamic raw);
+
+  @protected
   DormitoryLocationPreferenceDto?
   dco_decode_opt_box_autoadd_dormitory_location_preference_dto(dynamic raw);
 
@@ -970,11 +1047,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  HallEventsResponseDto? dco_decode_opt_box_autoadd_hall_events_response_dto(
+    dynamic raw,
+  );
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
   LaundryBuildingPreferenceDto?
   dco_decode_opt_box_autoadd_laundry_building_preference_dto(dynamic raw);
+
+  @protected
+  LibraryTrafficResponseDto?
+  dco_decode_opt_box_autoadd_library_traffic_response_dto(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -1373,6 +1459,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CampusBusResponseDto sse_decode_box_autoadd_campus_bus_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusLoginContinuationDto
   sse_decode_box_autoadd_campus_login_continuation_dto(
     SseDeserializer deserializer,
@@ -1400,6 +1491,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CareerTalksResponseDto sse_decode_box_autoadd_career_talks_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudServerInfoResponseDto
+  sse_decode_box_autoadd_cloud_server_info_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DiscoverSearchResponseDto sse_decode_box_autoadd_discover_search_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DormitoryLocationPreferenceDto
   sse_decode_box_autoadd_dormitory_location_preference_dto(
     SseDeserializer deserializer,
@@ -1414,11 +1521,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  HallEventsResponseDto sse_decode_box_autoadd_hall_events_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   LaundryBuildingPreferenceDto
   sse_decode_box_autoadd_laundry_building_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryTrafficResponseDto sse_decode_box_autoadd_library_traffic_response_dto(
     SseDeserializer deserializer,
   );
 
@@ -1450,6 +1567,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CampusBusInfoDto sse_decode_campus_bus_info_dto(SseDeserializer deserializer);
+
+  @protected
+  CampusBusResponseDto sse_decode_campus_bus_response_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CampusBusRouteDto sse_decode_campus_bus_route_dto(
@@ -1538,6 +1660,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CareerTalkDto sse_decode_career_talk_dto(SseDeserializer deserializer);
 
   @protected
+  CareerTalksResponseDto sse_decode_career_talks_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ClassroomBuildingDto sse_decode_classroom_building_dto(
     SseDeserializer deserializer,
   );
@@ -1563,6 +1690,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudServerInfoResponseDto sse_decode_cloud_server_info_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CourseCompletion sse_decode_course_completion(SseDeserializer deserializer);
 
   @protected
@@ -1581,6 +1713,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscoverSearchHitDto sse_decode_discover_search_hit_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DiscoverSearchResponseDto sse_decode_discover_search_response_dto(
     SseDeserializer deserializer,
   );
 
@@ -1621,6 +1758,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ExtraCacheMetaDto sse_decode_extra_cache_meta_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ExtraReadPolicy sse_decode_extra_read_policy(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -1635,6 +1780,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HallEventDto sse_decode_hall_event_dto(SseDeserializer deserializer);
+
+  @protected
+  HallEventsResponseDto sse_decode_hall_events_response_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -1884,6 +2034,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LibraryTrafficDto sse_decode_library_traffic_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryTrafficResponseDto sse_decode_library_traffic_response_dto(
     SseDeserializer deserializer,
   );
 
@@ -2187,6 +2342,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CampusBusResponseDto? sse_decode_opt_box_autoadd_campus_bus_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusLoginContinuationDto?
   sse_decode_opt_box_autoadd_campus_login_continuation_dto(
     SseDeserializer deserializer,
@@ -2215,6 +2375,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CareerTalksResponseDto? sse_decode_opt_box_autoadd_career_talks_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudServerInfoResponseDto?
+  sse_decode_opt_box_autoadd_cloud_server_info_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DiscoverSearchResponseDto?
+  sse_decode_opt_box_autoadd_discover_search_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DormitoryLocationPreferenceDto?
   sse_decode_opt_box_autoadd_dormitory_location_preference_dto(
     SseDeserializer deserializer,
@@ -2224,11 +2401,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  HallEventsResponseDto? sse_decode_opt_box_autoadd_hall_events_response_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   LaundryBuildingPreferenceDto?
   sse_decode_opt_box_autoadd_laundry_building_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryTrafficResponseDto?
+  sse_decode_opt_box_autoadd_library_traffic_response_dto(
     SseDeserializer deserializer,
   );
 
@@ -2718,6 +2906,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_campus_bus_response_dto(
+    CampusBusResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_campus_login_continuation_dto(
     CampusLoginContinuationDto self,
     SseSerializer serializer,
@@ -2748,6 +2942,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_career_talks_response_dto(
+    CareerTalksResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_cloud_server_info_response_dto(
+    CloudServerInfoResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_discover_search_response_dto(
+    DiscoverSearchResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_dormitory_location_preference_dto(
     DormitoryLocationPreferenceDto self,
     SseSerializer serializer,
@@ -2763,6 +2975,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_hall_events_response_dto(
+    HallEventsResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -2771,6 +2989,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_laundry_building_preference_dto(
     LaundryBuildingPreferenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_library_traffic_response_dto(
+    LibraryTrafficResponseDto self,
     SseSerializer serializer,
   );
 
@@ -2807,6 +3031,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_campus_bus_info_dto(
     CampusBusInfoDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_campus_bus_response_dto(
+    CampusBusResponseDto self,
     SseSerializer serializer,
   );
 
@@ -2916,6 +3146,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_career_talk_dto(CareerTalkDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_career_talks_response_dto(
+    CareerTalksResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_classroom_building_dto(
     ClassroomBuildingDto self,
     SseSerializer serializer,
@@ -2946,6 +3182,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_cloud_server_info_response_dto(
+    CloudServerInfoResponseDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_course_completion(
     CourseCompletion self,
     SseSerializer serializer,
@@ -2972,6 +3214,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_discover_search_hit_dto(
     DiscoverSearchHitDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_discover_search_response_dto(
+    DiscoverSearchResponseDto self,
     SseSerializer serializer,
   );
 
@@ -3018,6 +3266,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_extra_cache_meta_dto(
+    ExtraCacheMetaDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_extra_read_policy(
+    ExtraReadPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -3034,6 +3294,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_hall_event_dto(HallEventDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hall_events_response_dto(
+    HallEventsResponseDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -3350,6 +3616,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_library_traffic_dto(
     LibraryTrafficDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_library_traffic_response_dto(
+    LibraryTrafficResponseDto self,
     SseSerializer serializer,
   );
 
@@ -3720,6 +3992,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_campus_bus_response_dto(
+    CampusBusResponseDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_campus_login_continuation_dto(
     CampusLoginContinuationDto? self,
     SseSerializer serializer,
@@ -3750,6 +4028,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_career_talks_response_dto(
+    CareerTalksResponseDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_cloud_server_info_response_dto(
+    CloudServerInfoResponseDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_discover_search_response_dto(
+    DiscoverSearchResponseDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_dormitory_location_preference_dto(
     DormitoryLocationPreferenceDto? self,
     SseSerializer serializer,
@@ -3757,6 +4053,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_hall_events_response_dto(
+    HallEventsResponseDto? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(
@@ -3767,6 +4069,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_laundry_building_preference_dto(
     LaundryBuildingPreferenceDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_library_traffic_response_dto(
+    LibraryTrafficResponseDto? self,
     SseSerializer serializer,
   );
 

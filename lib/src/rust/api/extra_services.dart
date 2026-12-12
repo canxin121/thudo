@@ -6,28 +6,78 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `extra_transport`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `extra_cache`, `extra_transport`, `map_meta`, `read_cached_or_live`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
-/// Loads recent events from New Tsinghua Hall (`www.hall.tsinghua.edu.cn`).
+/// Configures a persistent directory for the Flutter extra-services cache so
+/// cached campus data survives app restarts.
+Future<void> configureExtraCacheDir({required String dir}) =>
+    RustLib.instance.api.crateApiExtraServicesConfigureExtraCacheDir(dir: dir);
+
+/// Clears all cached entries in the extra-services cache.
+Future<void> clearExtraServiceCache() =>
+    RustLib.instance.api.crateApiExtraServicesClearExtraServiceCache();
+
+/// Loads recent events from New Tsinghua Hall with explicit cache/refresh policy.
+/// Returns `Ok(None)` only when `policy == ExtraReadPolicy::CacheOnly` and no cache exists.
+Future<HallEventsResponseDto?> fetchHallEventsWithPolicy({
+  required int page,
+  required ExtraReadPolicy policy,
+}) => RustLib.instance.api.crateApiExtraServicesFetchHallEventsWithPolicy(
+  page: page,
+  policy: policy,
+);
+
+/// Convenience wrapper (default `PreferFreshCache`).
 Future<List<HallEventDto>> fetchHallEvents({required int page}) =>
     RustLib.instance.api.crateApiExtraServicesFetchHallEvents(page: page);
 
-/// Loads career talks for `date_yyyymmdd` (e.g. `"20261212"`) from `career.cic.tsinghua.edu.cn`.
+/// Loads career talks for `date_yyyymmdd` with explicit cache/refresh policy.
+Future<CareerTalksResponseDto?> fetchCareerTalksWithPolicy({
+  required String dateYyyymmdd,
+  required ExtraReadPolicy policy,
+}) => RustLib.instance.api.crateApiExtraServicesFetchCareerTalksWithPolicy(
+  dateYyyymmdd: dateYyyymmdd,
+  policy: policy,
+);
+
+/// Convenience wrapper (default `PreferFreshCache`).
 Future<List<CareerTalkDto>> fetchCareerTalks({required String dateYyyymmdd}) =>
     RustLib.instance.api.crateApiExtraServicesFetchCareerTalks(
       dateYyyymmdd: dateYyyymmdd,
     );
 
-/// Loads real-time Tsinghua Library occupancy from `lib.tsinghua.edu.cn`.
+/// Loads real-time Tsinghua Library occupancy (short memory-only cache, never persisted to disk).
+Future<LibraryTrafficResponseDto?> fetchLibraryTrafficWithPolicy({
+  required ExtraReadPolicy policy,
+}) => RustLib.instance.api.crateApiExtraServicesFetchLibraryTrafficWithPolicy(
+  policy: policy,
+);
+
+/// Convenience wrapper (default `PreferFreshCache`).
 Future<LibraryTrafficDto> fetchLibraryTraffic() =>
     RustLib.instance.api.crateApiExtraServicesFetchLibraryTraffic();
 
-/// Loads available search scopes from Shuimu Discover (`discover.lib.tsinghua.edu.cn`).
+/// Loads available search scopes from Shuimu Discover (long persistent cache).
 Future<List<DiscoverScopeDto>> fetchDiscoverLibScopes() =>
     RustLib.instance.api.crateApiExtraServicesFetchDiscoverLibScopes();
 
-/// Searches the Shuimu Discover catalog (`discover.lib.tsinghua.edu.cn`).
+/// Searches the Shuimu Discover catalog with explicit cache/refresh policy.
+Future<DiscoverSearchResponseDto?> searchDiscoverLibWithPolicy({
+  required String query,
+  required String scope,
+  required int page,
+  required int pageSize,
+  required ExtraReadPolicy policy,
+}) => RustLib.instance.api.crateApiExtraServicesSearchDiscoverLibWithPolicy(
+  query: query,
+  scope: scope,
+  page: page,
+  pageSize: pageSize,
+  policy: policy,
+);
+
+/// Convenience wrapper (default `PreferFreshCache`).
 Future<List<DiscoverSearchHitDto>> searchDiscoverLib({
   required String query,
   required String scope,
@@ -40,11 +90,25 @@ Future<List<DiscoverSearchHitDto>> searchDiscoverLib({
   pageSize: pageSize,
 );
 
-/// Loads public server info from Tsinghua Cloud (`cloud.tsinghua.edu.cn`).
+/// Loads public server info from Tsinghua Cloud with explicit cache/refresh policy.
+Future<CloudServerInfoResponseDto?> fetchCloudServerInfoWithPolicy({
+  required ExtraReadPolicy policy,
+}) => RustLib.instance.api.crateApiExtraServicesFetchCloudServerInfoWithPolicy(
+  policy: policy,
+);
+
+/// Convenience wrapper (default `PreferFreshCache`).
 Future<CloudServerInfoDto> fetchCloudServerInfo() =>
     RustLib.instance.api.crateApiExtraServicesFetchCloudServerInfo();
 
-/// Loads live campus shuttle timetable and surrounding transit info (`www.tsinghua.edu.cn`).
+/// Loads live campus shuttle timetable and surrounding transit info with explicit cache/refresh policy.
+Future<CampusBusResponseDto?> fetchCampusBusInfoWithPolicy({
+  required ExtraReadPolicy policy,
+}) => RustLib.instance.api.crateApiExtraServicesFetchCampusBusInfoWithPolicy(
+  policy: policy,
+);
+
+/// Convenience wrapper (default `PreferFreshCache`).
 Future<CampusBusInfoDto> fetchCampusBusInfo() =>
     RustLib.instance.api.crateApiExtraServicesFetchCampusBusInfo();
 
@@ -86,6 +150,24 @@ class CampusBusInfoDto {
           weekendHours == other.weekendHours &&
           routes == other.routes &&
           notices == other.notices;
+}
+
+class CampusBusResponseDto {
+  final CampusBusInfoDto data;
+  final ExtraCacheMetaDto meta;
+
+  const CampusBusResponseDto({required this.data, required this.meta});
+
+  @override
+  int get hashCode => data.hashCode ^ meta.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CampusBusResponseDto &&
+          runtimeType == other.runtimeType &&
+          data == other.data &&
+          meta == other.meta;
 }
 
 class CampusBusRouteDto {
@@ -154,6 +236,24 @@ class CareerTalkDto {
           detailUrl == other.detailUrl;
 }
 
+class CareerTalksResponseDto {
+  final List<CareerTalkDto> items;
+  final ExtraCacheMetaDto meta;
+
+  const CareerTalksResponseDto({required this.items, required this.meta});
+
+  @override
+  int get hashCode => items.hashCode ^ meta.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CareerTalksResponseDto &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          meta == other.meta;
+}
+
 class CloudServerInfoDto {
   final String version;
   final List<String> features;
@@ -170,6 +270,24 @@ class CloudServerInfoDto {
           runtimeType == other.runtimeType &&
           version == other.version &&
           features == other.features;
+}
+
+class CloudServerInfoResponseDto {
+  final CloudServerInfoDto data;
+  final ExtraCacheMetaDto meta;
+
+  const CloudServerInfoResponseDto({required this.data, required this.meta});
+
+  @override
+  int get hashCode => data.hashCode ^ meta.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudServerInfoResponseDto &&
+          runtimeType == other.runtimeType &&
+          data == other.data &&
+          meta == other.meta;
 }
 
 class DiscoverScopeDto {
@@ -229,6 +347,61 @@ class DiscoverSearchHitDto {
           materialType == other.materialType;
 }
 
+class DiscoverSearchResponseDto {
+  final List<DiscoverSearchHitDto> items;
+  final ExtraCacheMetaDto meta;
+
+  const DiscoverSearchResponseDto({required this.items, required this.meta});
+
+  @override
+  int get hashCode => items.hashCode ^ meta.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverSearchResponseDto &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          meta == other.meta;
+}
+
+class ExtraCacheMetaDto {
+  /// `"live"`, `"memory_cache"`, or `"persistent_cache"`.
+  final String source;
+  final bool isStale;
+  final String observedAt;
+
+  const ExtraCacheMetaDto({
+    required this.source,
+    required this.isStale,
+    required this.observedAt,
+  });
+
+  @override
+  int get hashCode => source.hashCode ^ isStale.hashCode ^ observedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExtraCacheMetaDto &&
+          runtimeType == other.runtimeType &&
+          source == other.source &&
+          isStale == other.isStale &&
+          observedAt == other.observedAt;
+}
+
+/// Unified 3-mode read policy for Flutter SWR ("show cache first, then refresh").
+enum ExtraReadPolicy {
+  /// Return cached data immediately (0 network requests); returns `None`/error on miss.
+  cacheOnly,
+
+  /// Return fresh cache if within TTL, otherwise fetch live and update cache.
+  preferFreshCache,
+
+  /// Always fetch live and overwrite cache; existing cache is untouched on error.
+  refresh,
+}
+
 class HallEventDto {
   final String id;
   final String title;
@@ -270,6 +443,24 @@ class HallEventDto {
           showTime == other.showTime &&
           priceInfo == other.priceInfo &&
           detailUrl == other.detailUrl;
+}
+
+class HallEventsResponseDto {
+  final List<HallEventDto> items;
+  final ExtraCacheMetaDto meta;
+
+  const HallEventsResponseDto({required this.items, required this.meta});
+
+  @override
+  int get hashCode => items.hashCode ^ meta.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HallEventsResponseDto &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          meta == other.meta;
 }
 
 class LearnIcsEventInputDto {
@@ -344,4 +535,22 @@ class LibraryTrafficDto {
           usedSeats == other.usedSeats &&
           totalSeats == other.totalSeats &&
           availableSeats == other.availableSeats;
+}
+
+class LibraryTrafficResponseDto {
+  final LibraryTrafficDto data;
+  final ExtraCacheMetaDto meta;
+
+  const LibraryTrafficResponseDto({required this.data, required this.meta});
+
+  @override
+  int get hashCode => data.hashCode ^ meta.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryTrafficResponseDto &&
+          runtimeType == other.runtimeType &&
+          data == other.data &&
+          meta == other.meta;
 }
