@@ -39,18 +39,22 @@ class ThosPendingPage extends ConsumerWidget {
         ),
       ],
     ),
-    body: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
-          child: _ThosContents(
-            value: ref.watch(thosPendingProvider),
-            onRefresh: () => ref.read(thosPendingProvider.notifier).refresh(),
-            onLogin: () {
-              Navigator.of(context).popUntil((route) => route.isFirst);
-              ref.read(campusAuthProvider.notifier).requestLogin();
-            },
+    body: RefreshIndicator(
+      onRefresh: () => ref.read(thosPendingProvider.notifier).refresh(),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: _ThosContents(
+              value: ref.watch(thosPendingProvider),
+              onRefresh: () => ref.read(thosPendingProvider.notifier).refresh(),
+              onLogin: () {
+                Navigator.of(context).popUntil((route) => route.isFirst);
+                ref.read(campusAuthProvider.notifier).requestLogin();
+              },
+            ),
           ),
         ),
       ),

@@ -46,9 +46,19 @@ class LaundryPage extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 920),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-              children: [
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(preferredLaundryRoomsProvider);
+                try {
+                  await ref.read(preferredLaundryRoomsProvider.future);
+                } on Object {
+                  // Error state is rendered by the provider watcher.
+                }
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                children: [
                 if (location.isLoading)
                   const _LaundryLoadingCard(label: '正在读取已保存的位置…')
                 else if (location.hasError)
@@ -83,7 +93,8 @@ class LaundryPage extends ConsumerWidget {
                         : _LaundryReportView(report: value),
                   ),
                 ],
-              ],
+                ],
+              ),
             ),
           ),
         ),

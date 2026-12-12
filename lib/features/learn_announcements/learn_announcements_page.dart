@@ -102,6 +102,8 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   String? _announcementStatus;
   String? _selectedCourseId;
   String? _errorMessage;
+  String? _refreshError;
+  bool _refreshing = false;
   _LearnAnnouncementsPhase _phase = _LearnAnnouncementsPhase.loadingCourses;
   var _generation = 0;
 
@@ -121,7 +123,81 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     Future<void>.microtask(_loadCourses);
   }
 
-  Future<void> _loadCourses() async {
+  Future<({List<LearnCourse> courses, String source, String status})>
+  _fetchCourses(
+    LearnAnnouncementsRuntimeGateway gateway, {
+    RuntimeReadPolicy? policy,
+  }) async {
+    if (policy != null && gateway is SwrPolicyRuntimeGateway) {
+      final payload = validateLearnCourseList(
+        await (gateway as SwrPolicyRuntimeGateway).loadLearnCoursesWithPolicy(
+          policy,
+        ),
+      );
+      return (
+        courses: payload.courses,
+        source: payload.source,
+        status: payload.status,
+      );
+    }
+    if (gateway case final LearnCourseListRuntimeGateway sourceAware) {
+      final payload = validateLearnCourseList(
+        await sourceAware.loadLearnCourseList(),
+      );
+      return (
+        courses: payload.courses,
+        source: payload.source,
+        status: payload.status,
+      );
+    }
+    final courses = _validatedCourses(await gateway.loadLearnCourses());
+    // Older deterministic gateways expose only a live list.  The
+    // production gateway implements the source-aware capability above.
+    return (courses: courses, source: 'live', status: 'ready');
+  }
+
+  Future<
+    ({List<LearnAnnouncement> announcements, String source, String status})
+  >
+  _fetchAnnouncements(
+    LearnAnnouncementsRuntimeGateway gateway,
+    String courseId, {
+    RuntimeReadPolicy? policy,
+  }) async {
+    if (policy != null && gateway is SwrPolicyRuntimeGateway) {
+      final payload = validateLearnAnnouncementList(
+        await (gateway as SwrPolicyRuntimeGateway)
+            .loadLearnAnnouncementListWithPolicy(
+              courseId: courseId,
+              policy: policy,
+            ),
+        courseId: courseId,
+      );
+      return (
+        announcements: payload.announcements,
+        source: payload.source,
+        status: payload.status,
+      );
+    }
+    if (gateway case final LearnAnnouncementListRuntimeGateway sourceAware) {
+      final payload = validateLearnAnnouncementList(
+        await sourceAware.loadLearnAnnouncementList(courseId: courseId),
+        courseId: courseId,
+      );
+      return (
+        announcements: payload.announcements,
+        source: payload.source,
+        status: payload.status,
+      );
+    }
+    final announcements = _validatedAnnouncements(
+      await gateway.loadLearnAnnouncements(courseId: courseId),
+      courseId: courseId,
+    );
+    return (announcements: announcements, source: 'live', status: 'ready');
+  }
+
+  Future<void> _loadCourses({bool forceRefresh = false}) async {
     final generation = ++_generation;
     if (mounted) {
       setState(() {
@@ -134,97 +210,267 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         _announcementStatus = null;
         _selectedCourseId = null;
         _errorMessage = null;
+        _refreshError = null;
+        _refreshing = false;
       });
     }
 
     try {
       final gateway = await widget.gatewayFuture;
-      late final List<LearnCourse> courses;
-      if (gateway case final LearnCourseListRuntimeGateway sourceAware) {
-        final payload = validateLearnCourseList(
-          await sourceAware.loadLearnCourseList(),
-        );
-        courses = payload.courses;
-        _courseSource = payload.source;
-        _courseStatus = payload.status;
-      } else {
-        courses = _validatedCourses(await gateway.loadLearnCourses());
-        // Older deterministic gateways expose only a live list.  The
-        // production gateway implements the source-aware capability above.
-        _courseSource = 'live';
-        _courseStatus = 'ready';
-      }
       if (!mounted || generation != _generation) {
         return;
       }
       _gateway = gateway;
-      _courses = List<LearnCourse>.unmodifiable(courses);
-      if (courses.isEmpty) {
+
+      if (!forceRefresh && gateway is SwrPolicyRuntimeGateway) {
+        try {
+          final cachedCourses = await _fetchCourses(
+            gateway,
+            policy: RuntimeReadPolicy.cacheOnly,
+          );
+          if (!mounted || generation != _generation) {
+            return;
+          }
+          _courses = List<LearnCourse>.unmodifiable(cachedCourses.courses);
+          _courseSource = cachedCourses.source;
+          _courseStatus = cachedCourses.status;
+          if (cachedCourses.courses.isNotEmpty) {
+            _selectedCourseId =
+                cachedCourses.courses.any(
+                  (course) => course.courseId == widget.initialCourseId,
+                )
+                ? widget.initialCourseId
+                : cachedCourses.courses.first.courseId;
+            await _loadSelectedAnnouncements(
+              generation: generation,
+              refreshCoursesInBackground: true,
+            );
+            return;
+          }
+        } on Object {
+          // Cache miss: fall through to normal load.
+        }
+      }
+
+      final fetched = await _fetchCourses(
+        gateway,
+        policy: gateway is SwrPolicyRuntimeGateway
+            ? (forceRefresh
+                  ? RuntimeReadPolicy.refresh
+                  : RuntimeReadPolicy.preferFreshCache)
+            : null,
+      );
+      if (!mounted || generation != _generation) {
+        return;
+      }
+      _courses = List<LearnCourse>.unmodifiable(fetched.courses);
+      _courseSource = fetched.source;
+      _courseStatus = fetched.status;
+      if (fetched.courses.isEmpty) {
         setState(() => _phase = _LearnAnnouncementsPhase.emptyCourses);
         return;
       }
       _selectedCourseId =
-          courses.any((course) => course.courseId == widget.initialCourseId)
+          fetched.courses.any(
+            (course) => course.courseId == widget.initialCourseId,
+          )
           ? widget.initialCourseId
-          : courses.first.courseId;
+          : fetched.courses.first.courseId;
       setState(() {
         _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
         _errorMessage = null;
       });
-      await _loadSelectedAnnouncements(generation: generation);
+      await _loadSelectedAnnouncements(
+        generation: generation,
+        forceRefresh: forceRefresh,
+      );
     } on Object catch (error) {
       _reportError(error, generation);
     }
   }
 
-  Future<void> _loadSelectedAnnouncements({int? generation}) async {
+  Future<void> _loadSelectedAnnouncements({
+    int? generation,
+    bool forceRefresh = false,
+    bool refreshCoursesInBackground = false,
+  }) async {
     final gateway = _gateway;
     final courseId = _selectedCourseId;
     if (gateway == null || courseId == null || courseId.trim().isEmpty) {
-      await _loadCourses();
+      await _loadCourses(forceRefresh: forceRefresh);
       return;
     }
 
     final requestGeneration = generation ?? ++_generation;
-    if (mounted && generation == null) {
-      setState(() {
-        _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
-        _announcements = const [];
-        _errorMessage = null;
-      });
+    final retainExisting =
+        forceRefresh &&
+        (_phase == _LearnAnnouncementsPhase.ready ||
+            _phase == _LearnAnnouncementsPhase.emptyAnnouncements);
+
+    if (mounted) {
+      if (retainExisting) {
+        setState(() {
+          _refreshing = true;
+          _refreshError = null;
+        });
+      } else if (generation == null) {
+        setState(() {
+          _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
+          _announcements = const [];
+          _errorMessage = null;
+          _refreshError = null;
+          _refreshing = false;
+        });
+      }
+    }
+
+    if (!forceRefresh && gateway is SwrPolicyRuntimeGateway) {
+      try {
+        final cached = await _fetchAnnouncements(
+          gateway,
+          courseId,
+          policy: RuntimeReadPolicy.cacheOnly,
+        );
+        if (!mounted || requestGeneration != _generation) {
+          return;
+        }
+        setState(() {
+          _announcements = List<LearnAnnouncement>.unmodifiable(
+            cached.announcements,
+          );
+          _announcementSource = cached.source;
+          _announcementStatus = cached.status;
+          _errorMessage = null;
+          _refreshError = null;
+          _phase = cached.announcements.isEmpty
+              ? _LearnAnnouncementsPhase.emptyAnnouncements
+              : _LearnAnnouncementsPhase.ready;
+          _refreshing = true;
+        });
+        await _refreshLiveInBackground(
+          gateway: gateway,
+          courseId: courseId,
+          generation: requestGeneration,
+          refreshCourses: refreshCoursesInBackground,
+        );
+        return;
+      } on Object {
+        // Cache miss: fall through to preferFreshCache load.
+      }
     }
 
     try {
-      late final List<LearnAnnouncement> announcements;
-      if (gateway case final LearnAnnouncementListRuntimeGateway sourceAware) {
-        final payload = validateLearnAnnouncementList(
-          await sourceAware.loadLearnAnnouncementList(courseId: courseId),
-          courseId: courseId,
-        );
-        announcements = payload.announcements;
-        _announcementSource = payload.source;
-        _announcementStatus = payload.status;
-      } else {
-        announcements = _validatedAnnouncements(
-          await gateway.loadLearnAnnouncements(courseId: courseId),
-          courseId: courseId,
-        );
-        _announcementSource = 'live';
-        _announcementStatus = 'ready';
-      }
+      final fetched = await _fetchAnnouncements(
+        gateway,
+        courseId,
+        policy: gateway is SwrPolicyRuntimeGateway
+            ? (forceRefresh
+                  ? RuntimeReadPolicy.refresh
+                  : RuntimeReadPolicy.preferFreshCache)
+            : null,
+      );
       if (!mounted || requestGeneration != _generation) {
         return;
       }
       setState(() {
-        _announcements = List<LearnAnnouncement>.unmodifiable(announcements);
+        _announcements = List<LearnAnnouncement>.unmodifiable(
+          fetched.announcements,
+        );
+        _announcementSource = fetched.source;
+        _announcementStatus = fetched.status;
         _errorMessage = null;
-        _phase = announcements.isEmpty
+        _refreshError = null;
+        _refreshing = false;
+        _phase = fetched.announcements.isEmpty
             ? _LearnAnnouncementsPhase.emptyAnnouncements
             : _LearnAnnouncementsPhase.ready;
       });
+      if (refreshCoursesInBackground && gateway is SwrPolicyRuntimeGateway) {
+        unawaited(
+          _refreshLiveInBackground(
+            gateway: gateway,
+            courseId: courseId,
+            generation: requestGeneration,
+            refreshCourses: true,
+            refreshAnnouncements: false,
+          ),
+        );
+      }
     } on Object catch (error) {
-      _reportError(error, requestGeneration);
+      if (retainExisting) {
+        _reportRefreshError(error, requestGeneration);
+      } else {
+        _reportError(error, requestGeneration);
+      }
     }
+  }
+
+  Future<void> _refreshLiveInBackground({
+    required LearnAnnouncementsRuntimeGateway gateway,
+    required String courseId,
+    required int generation,
+    bool refreshCourses = false,
+    bool refreshAnnouncements = true,
+  }) async {
+    try {
+      if (refreshCourses) {
+        final liveCourses = await _fetchCourses(
+          gateway,
+          policy: RuntimeReadPolicy.refresh,
+        );
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _courses = List<LearnCourse>.unmodifiable(liveCourses.courses);
+          _courseSource = liveCourses.source;
+          _courseStatus = liveCourses.status;
+        });
+      }
+      if (refreshAnnouncements) {
+        final liveAnnouncements = await _fetchAnnouncements(
+          gateway,
+          courseId,
+          policy: RuntimeReadPolicy.refresh,
+        );
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _announcements = List<LearnAnnouncement>.unmodifiable(
+            liveAnnouncements.announcements,
+          );
+          _announcementSource = liveAnnouncements.source;
+          _announcementStatus = liveAnnouncements.status;
+          _refreshError = null;
+          _phase = liveAnnouncements.announcements.isEmpty
+              ? _LearnAnnouncementsPhase.emptyAnnouncements
+              : _LearnAnnouncementsPhase.ready;
+        });
+      }
+    } on Object catch (error) {
+      _reportRefreshError(error, generation);
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _refreshing = false);
+      }
+    }
+  }
+
+  void _reportRefreshError(Object error, int generation) {
+    widget.onRequestError?.call(error);
+    if (!mounted || generation != _generation) {
+      return;
+    }
+    final message = learnAnnouncementsErrorMessage(error);
+    final isSession =
+        message.contains('服务会话已过期') || message.contains('服务会话未建立');
+    setState(() {
+      _refreshing = false;
+      if (isSession) {
+        _phase = _LearnAnnouncementsPhase.error;
+        _errorMessage = message;
+        _refreshError = null;
+      } else {
+        _refreshError = '更新未完成，以下为上次读取的结果。$message';
+      }
+    });
   }
 
   void _reportError(Object error, int generation) {
@@ -235,6 +481,8 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     setState(() {
       _phase = _LearnAnnouncementsPhase.error;
       _errorMessage = learnAnnouncementsErrorMessage(error);
+      _refreshError = null;
+      _refreshing = false;
       _announcements = const [];
       _announcementSource = null;
       _announcementStatus = null;
@@ -243,9 +491,9 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
 
   Future<void> _retry() async {
     if (_courses.isEmpty || _gateway == null) {
-      await _loadCourses();
+      await _loadCourses(forceRefresh: true);
     } else {
-      await _loadSelectedAnnouncements();
+      await _loadSelectedAnnouncements(forceRefresh: true);
     }
   }
 
@@ -289,8 +537,16 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_isBusy) const LinearProgressIndicator(),
-            if (_isBusy) const SizedBox(height: 14),
+            if (_isBusy || _refreshing) const LinearProgressIndicator(),
+            if (_isBusy || _refreshing) const SizedBox(height: 14),
+            if (_refreshError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  _refreshError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             if (showCourseSelector) ...[
               DropdownButtonFormField<String>(
                 isExpanded: true,
@@ -341,7 +597,17 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
             (_phase == _LearnAnnouncementsPhase.ready ||
                 _phase == _LearnAnnouncementsPhase.emptyAnnouncements ||
                 _phase == _LearnAnnouncementsPhase.emptyCourses))
-          TextButton(onPressed: _retry, child: const Text('刷新')),
+          TextButton.icon(
+            onPressed: _refreshing ? null : _retry,
+            icon: _refreshing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: Text(_refreshing ? '正在更新' : '刷新'),
+          ),
         if (_phase == _LearnAnnouncementsPhase.error)
           TextButton(onPressed: _retry, child: const Text('重试')),
         ServiceCloseButton(enabled: !_isBusy),
@@ -385,18 +651,22 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   }
 
   Widget _announcementList() {
-    return ListView.separated(
-      itemCount: _announcements.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 9),
-      itemBuilder: (_, index) {
-        final item = _announcements[index];
-        return _LearnAnnouncementCard(
-          key: ValueKey<String>('learn-announcement-${item.announcementId}'),
-          announcement: item,
-          enabled: !_isBusy,
-          onTap: () => unawaited(_openDetail(item)),
-        );
-      },
+    return RefreshIndicator(
+      onRefresh: _retry,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: _announcements.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 9),
+        itemBuilder: (_, index) {
+          final item = _announcements[index];
+          return _LearnAnnouncementCard(
+            key: ValueKey<String>('learn-announcement-${item.announcementId}'),
+            announcement: item,
+            enabled: !_isBusy,
+            onTap: () => unawaited(_openDetail(item)),
+          );
+        },
+      ),
     );
   }
 

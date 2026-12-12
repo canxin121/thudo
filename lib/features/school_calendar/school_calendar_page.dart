@@ -182,24 +182,37 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
             Expanded(
               child: _loading
                   ? const ServiceActionLoadingView(message: '正在读取学校校历…')
-                  : error != null
-                  ? ServiceActionErrorView(
-                      message: error.toString(),
-                      sessionExpired: sessionProblem,
-                      onRetry: _load,
-                    )
-                  : InteractiveViewer(
-                      minScale: 0.5,
-                      maxScale: 5,
-                      child: Center(
-                        child: Image.memory(
-                          _image!.imageBytes,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => ServiceActionErrorView(
-                            message: '学校校历图片无法解码，请重试',
-                            onRetry: _load,
-                          ),
-                        ),
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: SizedBox(
+                                height: constraints.maxHeight,
+                                child: error != null
+                                    ? ServiceActionErrorView(
+                                        message: error.toString(),
+                                        sessionExpired: sessionProblem,
+                                        onRetry: _load,
+                                      )
+                                    : InteractiveViewer(
+                                        minScale: 0.5,
+                                        maxScale: 5,
+                                        child: Center(
+                                          child: Image.memory(
+                                            _image!.imageBytes,
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (_, _, _) =>
+                                                ServiceActionErrorView(
+                                                  message: '学校校历图片无法解码，请重试',
+                                                  onRetry: _load,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                            ),
                       ),
                     ),
             ),

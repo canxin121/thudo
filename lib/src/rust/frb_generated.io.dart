@@ -1109,6 +1109,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuntimeCacheCapabilities dco_decode_runtime_cache_capabilities(dynamic raw);
 
   @protected
+  RuntimeReadPolicy dco_decode_runtime_read_policy(dynamic raw);
+
+  @protected
   RuntimeServiceProofs dco_decode_runtime_service_proofs(dynamic raw);
 
   @protected
@@ -2481,6 +2484,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuntimeCacheCapabilities sse_decode_runtime_cache_capabilities(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RuntimeReadPolicy sse_decode_runtime_read_policy(
     SseDeserializer deserializer,
   );
 
@@ -4157,6 +4165,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_runtime_cache_capabilities(
     RuntimeCacheCapabilities self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_runtime_read_policy(
+    RuntimeReadPolicy self,
     SseSerializer serializer,
   );
 

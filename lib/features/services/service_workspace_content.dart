@@ -316,6 +316,9 @@ Widget _workspaceFeature(
   }
   if (service.id == 'learn' && gateway is LearnAnnouncementsRuntimeGateway) {
     if (key == 'read_courses') {
+      final swrCourses = gateway is SwrPolicyRuntimeGateway
+          ? gateway as SwrPolicyRuntimeGateway
+          : null;
       return ServiceActionDialog<LearnCourseList>(
         title: '我的课程',
         load: () async {
@@ -326,6 +329,26 @@ Widget _workspaceFeature(
               : learnCourseListFromLegacy(await learn.loadLearnCourses());
           return validateLearnCourseList(payload);
         },
+        peekCached: swrCourses == null
+            ? null
+            : () async {
+                try {
+                  return validateLearnCourseList(
+                    await swrCourses.loadLearnCoursesWithPolicy(
+                      RuntimeReadPolicy.cacheOnly,
+                    ),
+                  );
+                } on Object {
+                  return null;
+                }
+              },
+        refresh: swrCourses == null
+            ? null
+            : () async => validateLearnCourseList(
+                await swrCourses.loadLearnCoursesWithPolicy(
+                  RuntimeReadPolicy.refresh,
+                ),
+              ),
         errorMessage: _serviceActionErrorMessage,
         onError: error,
         onSessionExpired: recover,
@@ -417,6 +440,8 @@ Widget _workspaceFeature(
       return ServiceActionDialog<RegistrarGradeReport>(
         title: '成绩查询',
         load: repository.loadGrades,
+        peekCached: repository.peekCachedGrades,
+        refresh: repository.refreshGrades,
         errorMessage: registrarErrorMessage,
         onError: error,
         onSessionExpired: recover,
@@ -486,6 +511,9 @@ Widget _workspaceFeature(
         ? gateway as CampusCardAccountResultRuntimeGateway
         : null;
     if (sourceAware != null) {
+      final swrCard = gateway is SwrPolicyRuntimeGateway
+          ? gateway as SwrPolicyRuntimeGateway
+          : null;
       return ServiceActionDialog<CampusCardAccountResult>(
         title: '我的校园卡',
         load: () async => validateCampusCardAccountResult(
@@ -495,6 +523,30 @@ Widget _workspaceFeature(
             sourceAware.loadCampusCardAccountResult,
           ),
         ),
+        peekCached: swrCard == null
+            ? null
+            : () async {
+                try {
+                  return validateCampusCardAccountResult(
+                    await swrCard.loadCampusCardAccountWithPolicy(
+                      RuntimeReadPolicy.cacheOnly,
+                    ),
+                  );
+                } on Object {
+                  return null;
+                }
+              },
+        refresh: swrCard == null
+            ? null
+            : () async => validateCampusCardAccountResult(
+                await readCampusCardWithVerification(
+                  context,
+                  gateway,
+                  () => swrCard.loadCampusCardAccountWithPolicy(
+                    RuntimeReadPolicy.refresh,
+                  ),
+                ),
+              ),
         errorMessage: _serviceActionErrorMessage,
         onError: error,
         onSessionExpired: recover,
@@ -536,6 +588,21 @@ Widget _workspaceFeature(
   }
   if (service.id == 'electricity' && gateway is ElectricityRuntimeGateway) {
     if (key == 'read_electricity_remainder') {
+      final swrElec = gateway is SwrPolicyRuntimeGateway
+          ? gateway as SwrPolicyRuntimeGateway
+          : null;
+      _ElectricityRemainderDisplay toDisplay(
+        ElectricityRemainderResult result,
+      ) => _ElectricityRemainderDisplay(
+        remainder: ElectricityRemainder(
+          remainder: result.remainder,
+          updateTime: result.updateTime,
+        ),
+        source: result.source,
+        status: result.status,
+        generatedAt: result.generatedAt,
+        error: result.error,
+      );
       return ServiceActionDialog<_ElectricityRemainderDisplay>(
         title: '宿舍电费',
         load: () async {
@@ -545,24 +612,40 @@ Widget _workspaceFeature(
               ? gateway as ElectricityRemainderResultRuntimeGateway
               : null;
           if (sourceAware != null) {
-            final result = validateElectricityRemainderResult(
-              await sourceAware.loadElectricityRemainderResult(),
-            );
-            return _ElectricityRemainderDisplay(
-              remainder: ElectricityRemainder(
-                remainder: result.remainder,
-                updateTime: result.updateTime,
+            return toDisplay(
+              validateElectricityRemainderResult(
+                await sourceAware.loadElectricityRemainderResult(),
               ),
-              source: result.source,
-              status: result.status,
-              generatedAt: result.generatedAt,
-              error: result.error,
             );
           }
           return _ElectricityRemainderDisplay(
             remainder: await legacy.loadElectricityRemainder(),
           );
         },
+        peekCached: swrElec == null
+            ? null
+            : () async {
+                try {
+                  return toDisplay(
+                    validateElectricityRemainderResult(
+                      await swrElec.loadElectricityRemainderWithPolicy(
+                        RuntimeReadPolicy.cacheOnly,
+                      ),
+                    ),
+                  );
+                } on Object {
+                  return null;
+                }
+              },
+        refresh: swrElec == null
+            ? null
+            : () async => toDisplay(
+                validateElectricityRemainderResult(
+                  await swrElec.loadElectricityRemainderWithPolicy(
+                    RuntimeReadPolicy.refresh,
+                  ),
+                ),
+              ),
         errorMessage: _serviceActionErrorMessage,
         onError: error,
         onSessionExpired: recover,
@@ -578,11 +661,34 @@ Widget _workspaceFeature(
     if (gateway is ElectricityPaymentHistoryResultRuntimeGateway) {
       final sourceAware =
           gateway as ElectricityPaymentHistoryResultRuntimeGateway;
+      final swrElecHist = gateway is SwrPolicyRuntimeGateway
+          ? gateway as SwrPolicyRuntimeGateway
+          : null;
       return ServiceActionDialog<ElectricityPaymentHistoryResult>(
         title: '缴费记录',
         load: () async => validateElectricityPaymentHistoryResult(
           await sourceAware.loadElectricityPaymentHistoryResult(),
         ),
+        peekCached: swrElecHist == null
+            ? null
+            : () async {
+                try {
+                  return validateElectricityPaymentHistoryResult(
+                    await swrElecHist.loadElectricityHistoryWithPolicy(
+                      RuntimeReadPolicy.cacheOnly,
+                    ),
+                  );
+                } on Object {
+                  return null;
+                }
+              },
+        refresh: swrElecHist == null
+            ? null
+            : () async => validateElectricityPaymentHistoryResult(
+                await swrElecHist.loadElectricityHistoryWithPolicy(
+                  RuntimeReadPolicy.refresh,
+                ),
+              ),
         errorMessage: _serviceActionErrorMessage,
         onError: error,
         onSessionExpired: recover,
@@ -1453,6 +1559,40 @@ class _WorkspaceCardTransactionsState
               startDate: startDate,
               endDate: endDate,
             ),
+            peekCached: widget.gateway is SwrPolicyRuntimeGateway
+                ? () async {
+                    try {
+                      return validateCampusCardTransactionsResult(
+                        await (widget.gateway as SwrPolicyRuntimeGateway)
+                            .loadCampusCardTransactionsWithPolicy(
+                              startDate: startDate,
+                              endDate: endDate,
+                              policy: RuntimeReadPolicy.cacheOnly,
+                            ),
+                        startDate: startDate,
+                        endDate: endDate,
+                      );
+                    } on Object {
+                      return null;
+                    }
+                  }
+                : null,
+            refresh: widget.gateway is SwrPolicyRuntimeGateway
+                ? () async => validateCampusCardTransactionsResult(
+                    await readCampusCardWithVerification(
+                      context,
+                      widget.gateway,
+                      () => (widget.gateway as SwrPolicyRuntimeGateway)
+                          .loadCampusCardTransactionsWithPolicy(
+                            startDate: startDate,
+                            endDate: endDate,
+                            policy: RuntimeReadPolicy.refresh,
+                          ),
+                    ),
+                    startDate: startDate,
+                    endDate: endDate,
+                  )
+                : null,
             errorMessage: _serviceActionErrorMessage,
             onError: (_) => widget.changed(),
             onSessionExpired: widget.recover,

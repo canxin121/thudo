@@ -13,6 +13,7 @@ class LibrarySeatBrowser extends StatefulWidget {
     this.result,
     this.message,
     this.onRetry,
+    this.onRefresh,
   });
   final String summary;
   final List<Widget> filters;
@@ -21,6 +22,7 @@ class LibrarySeatBrowser extends StatefulWidget {
   final bool loading;
   final String? message;
   final VoidCallback? onRetry;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<LibrarySeatBrowser> createState() => _LibrarySeatBrowserState();
@@ -64,37 +66,66 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
               seat.name.toLowerCase().contains(_query.toLowerCase()),
         )
         .toList();
-    return CustomScrollView(
+    final refreshAction =
+        widget.onRefresh ??
+        (widget.onRetry != null
+            ? () async {
+                widget.onRetry?.call();
+              }
+            : null);
+    final scrollView = CustomScrollView(
       key: const PageStorageKey('library-seat-scroll'),
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              InkWell(
-                key: const ValueKey('library-filter-toggle'),
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _filtersOpen = !filtersOpen),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 10,
-                    horizontal: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.tune, color: scheme.primary, size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          widget.summary.isEmpty ? '选择场馆与时间' : widget.summary,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      key: const ValueKey('library-filter-toggle'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setState(() => _filtersOpen = !filtersOpen),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.tune, color: scheme.primary, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                widget.summary.isEmpty
+                                    ? '选择场馆与时间'
+                                    : widget.summary,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Icon(
+                              filtersOpen
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                            ),
+                          ],
                         ),
                       ),
-                      Icon(filtersOpen ? Icons.expand_less : Icons.expand_more),
-                    ],
+                    ),
                   ),
-                ),
+                  if (refreshAction != null)
+                    IconButton(
+                      key: const ValueKey('library-seat-refresh'),
+                      tooltip: '刷新座位',
+                      onPressed: widget.loading
+                          ? null
+                          : () => refreshAction(),
+                      icon: const Icon(Icons.refresh, size: 20),
+                    ),
+                ],
               ),
               if (filtersOpen)
                 Padding(
@@ -281,6 +312,13 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
       ],
+    );
+    if (refreshAction == null) {
+      return scrollView;
+    }
+    return RefreshIndicator(
+      onRefresh: refreshAction,
+      child: scrollView,
     );
   }
 }

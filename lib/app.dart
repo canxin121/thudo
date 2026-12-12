@@ -667,8 +667,10 @@ class ThudoApp extends ConsumerWidget {
             ? '宿舍位置暂不可读，可重新设置并保存'
             : null,
         onAutomaticRefresh: () => unawaited(
-          ref.read(overviewProvider.notifier).refresh(force: false),
+          ref.read(overviewProvider.notifier).refresh(force: true),
         ),
+        onPullToRefresh: () =>
+            ref.read(overviewProvider.notifier).refresh(force: true),
         onPrefetch: gateway is WorkspacePrefetchRuntimeGateway
             ? (gateway as WorkspacePrefetchRuntimeGateway).prefetchCourses
             : null,
@@ -1151,6 +1153,36 @@ class ThudoApp extends ConsumerWidget {
               : learnCourseListFromLegacy(await runtime.loadLearnCourses());
           return validateLearnCourseList(payload);
         }),
+        peekCached: () async {
+          try {
+            final runtime = await _readLearnAnnouncementsRuntime(ref);
+            if (runtime case final SwrPolicyRuntimeGateway swr) {
+              return validateLearnCourseList(
+                await swr.loadLearnCoursesWithPolicy(
+                  RuntimeReadPolicy.cacheOnly,
+                ),
+              );
+            }
+          } on Object {
+            return null;
+          }
+          return null;
+        },
+        refresh: () =>
+            _readLearnAnnouncementsRuntime(ref).then((runtime) async {
+              if (runtime case final SwrPolicyRuntimeGateway swr) {
+                return validateLearnCourseList(
+                  await swr.loadLearnCoursesWithPolicy(
+                    RuntimeReadPolicy.refresh,
+                  ),
+                );
+              }
+              final payload = runtime is LearnCourseListRuntimeGateway
+                  ? await (runtime as LearnCourseListRuntimeGateway)
+                        .loadLearnCourseList()
+                  : learnCourseListFromLegacy(await runtime.loadLearnCourses());
+              return validateLearnCourseList(payload);
+            }),
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
@@ -1747,35 +1779,83 @@ class ThudoApp extends ConsumerWidget {
   ) async {
     await showServicePage<void>(
       context: context,
-      builder: (_) => ServiceActionDialog<_ElectricityRemainderDisplay>(
-        title: '宿舍电费余额',
-        width: 500,
-        height: 260,
-        load: () async {
-          final runtime = await _readElectricityRuntime(ref);
-          final sourceAware =
-              runtime is ElectricityRemainderResultRuntimeGateway
-              ? runtime as ElectricityRemainderResultRuntimeGateway
-              : null;
-          if (sourceAware != null) {
-            final result = validateElectricityRemainderResult(
-              await sourceAware.loadElectricityRemainderResult(),
-            );
+      builder: (_) {
+        _ElectricityRemainderDisplay toDisplay(
+          ElectricityRemainderResult result,
+        ) => _ElectricityRemainderDisplay(
+          remainder: ElectricityRemainder(
+            remainder: result.remainder,
+            updateTime: result.updateTime,
+          ),
+          source: result.source,
+          status: result.status,
+          generatedAt: result.generatedAt,
+          error: result.error,
+        );
+        return ServiceActionDialog<_ElectricityRemainderDisplay>(
+          title: '宿舍电费余额',
+          width: 500,
+          height: 260,
+          load: () async {
+            final runtime = await _readElectricityRuntime(ref);
+            final sourceAware =
+                runtime is ElectricityRemainderResultRuntimeGateway
+                ? runtime as ElectricityRemainderResultRuntimeGateway
+                : null;
+            if (sourceAware != null) {
+              return toDisplay(
+                validateElectricityRemainderResult(
+                  await sourceAware.loadElectricityRemainderResult(),
+                ),
+              );
+            }
             return _ElectricityRemainderDisplay(
-              remainder: ElectricityRemainder(
-                remainder: result.remainder,
-                updateTime: result.updateTime,
-              ),
-              source: result.source,
-              status: result.status,
-              generatedAt: result.generatedAt,
-              error: result.error,
+              remainder: await runtime.loadElectricityRemainder(),
             );
-          }
-          return _ElectricityRemainderDisplay(
-            remainder: await runtime.loadElectricityRemainder(),
-          );
-        },
+          },
+          peekCached: () async {
+            try {
+              final runtime = await _readElectricityRuntime(ref);
+              if (runtime case final SwrPolicyRuntimeGateway swr) {
+                return toDisplay(
+                  validateElectricityRemainderResult(
+                    await swr.loadElectricityRemainderWithPolicy(
+                      RuntimeReadPolicy.cacheOnly,
+                    ),
+                  ),
+                );
+              }
+            } on Object {
+              return null;
+            }
+            return null;
+          },
+          refresh: () async {
+            final runtime = await _readElectricityRuntime(ref);
+            if (runtime case final SwrPolicyRuntimeGateway swr) {
+              return toDisplay(
+                validateElectricityRemainderResult(
+                  await swr.loadElectricityRemainderWithPolicy(
+                    RuntimeReadPolicy.refresh,
+                  ),
+                ),
+              );
+            }
+            final sourceAware =
+                runtime is ElectricityRemainderResultRuntimeGateway
+                ? runtime as ElectricityRemainderResultRuntimeGateway
+                : null;
+            if (sourceAware != null) {
+              return toDisplay(
+                validateElectricityRemainderResult(
+                  await sourceAware.loadElectricityRemainderResult(),
+                ),
+              );
+            }
+            return _ElectricityRemainderDisplay(
+              remainder: await runtime.loadElectricityRemainder(),
+            );
+          },
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
@@ -1787,7 +1867,8 @@ class ThudoApp extends ConsumerWidget {
           generatedAt: display.generatedAt,
           error: display.error,
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -1798,37 +1879,87 @@ class ThudoApp extends ConsumerWidget {
   ) async {
     await showServicePage<void>(
       context: context,
-      builder: (_) => ServiceActionDialog<_ElectricityHistoryDisplay>(
-        title: '宿舍电费缴费记录',
-        width: 620,
-        height: 440,
-        load: () async {
-          final runtime = await _readElectricityRuntime(ref);
-          final sourceAware =
-              runtime is ElectricityPaymentHistoryResultRuntimeGateway
-              ? runtime as ElectricityPaymentHistoryResultRuntimeGateway
-              : null;
-          if (sourceAware != null) {
-            final result = validateElectricityPaymentHistoryResult(
-              await sourceAware.loadElectricityPaymentHistoryResult(),
-            );
-            return _ElectricityHistoryDisplay(
-              history: ElectricityPaymentHistory(
-                records: result.records,
-                empty: result.empty,
-              ),
-              source: result.source,
-              status: result.status,
-              generatedAt: result.generatedAt,
-              error: result.error,
-            );
-          }
-          final history = await runtime.loadElectricityPaymentHistory();
-          if (history.records.isEmpty && !history.empty) {
-            throw StateError('电费缴费记录响应未确认');
-          }
-          return _ElectricityHistoryDisplay(history: history);
-        },
+      builder: (_) {
+        _ElectricityHistoryDisplay toDisplay(
+          ElectricityPaymentHistoryResult result,
+        ) => _ElectricityHistoryDisplay(
+          history: ElectricityPaymentHistory(
+            records: result.records,
+            empty: result.empty,
+          ),
+          source: result.source,
+          status: result.status,
+          generatedAt: result.generatedAt,
+          error: result.error,
+        );
+        return ServiceActionDialog<_ElectricityHistoryDisplay>(
+          title: '宿舍电费缴费记录',
+          width: 620,
+          height: 440,
+          load: () async {
+            final runtime = await _readElectricityRuntime(ref);
+            final sourceAware =
+                runtime is ElectricityPaymentHistoryResultRuntimeGateway
+                ? runtime as ElectricityPaymentHistoryResultRuntimeGateway
+                : null;
+            if (sourceAware != null) {
+              return toDisplay(
+                validateElectricityPaymentHistoryResult(
+                  await sourceAware.loadElectricityPaymentHistoryResult(),
+                ),
+              );
+            }
+            final history = await runtime.loadElectricityPaymentHistory();
+            if (history.records.isEmpty && !history.empty) {
+              throw StateError('电费缴费记录响应未确认');
+            }
+            return _ElectricityHistoryDisplay(history: history);
+          },
+          peekCached: () async {
+            try {
+              final runtime = await _readElectricityRuntime(ref);
+              if (runtime case final SwrPolicyRuntimeGateway swr) {
+                return toDisplay(
+                  validateElectricityPaymentHistoryResult(
+                    await swr.loadElectricityHistoryWithPolicy(
+                      RuntimeReadPolicy.cacheOnly,
+                    ),
+                  ),
+                );
+              }
+            } on Object {
+              return null;
+            }
+            return null;
+          },
+          refresh: () async {
+            final runtime = await _readElectricityRuntime(ref);
+            if (runtime case final SwrPolicyRuntimeGateway swr) {
+              return toDisplay(
+                validateElectricityPaymentHistoryResult(
+                  await swr.loadElectricityHistoryWithPolicy(
+                    RuntimeReadPolicy.refresh,
+                  ),
+                ),
+              );
+            }
+            final sourceAware =
+                runtime is ElectricityPaymentHistoryResultRuntimeGateway
+                ? runtime as ElectricityPaymentHistoryResultRuntimeGateway
+                : null;
+            if (sourceAware != null) {
+              return toDisplay(
+                validateElectricityPaymentHistoryResult(
+                  await sourceAware.loadElectricityPaymentHistoryResult(),
+                ),
+              );
+            }
+            final history = await runtime.loadElectricityPaymentHistory();
+            if (history.records.isEmpty && !history.empty) {
+              throw StateError('电费缴费记录响应未确认');
+            }
+            return _ElectricityHistoryDisplay(history: history);
+          },
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
@@ -1840,7 +1971,8 @@ class ThudoApp extends ConsumerWidget {
           generatedAt: display.generatedAt,
           error: display.error,
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -1873,6 +2005,9 @@ class ThudoApp extends ConsumerWidget {
                 ? runtime as CampusCardAccountResultRuntimeGateway
                 : null;
             if (sourceAware != null) {
+              final swrCard = runtime is SwrPolicyRuntimeGateway
+                  ? runtime as SwrPolicyRuntimeGateway
+                  : null;
               return ServiceActionDialog<CampusCardAccountResult>(
                 title: '校园卡账户',
                 width: 520,
@@ -1884,6 +2019,30 @@ class ThudoApp extends ConsumerWidget {
                     sourceAware.loadCampusCardAccountResult,
                   ),
                 ),
+                peekCached: swrCard == null
+                    ? null
+                    : () async {
+                        try {
+                          return validateCampusCardAccountResult(
+                            await swrCard.loadCampusCardAccountWithPolicy(
+                              RuntimeReadPolicy.cacheOnly,
+                            ),
+                          );
+                        } on Object {
+                          return null;
+                        }
+                      },
+                refresh: swrCard == null
+                    ? null
+                    : () async => validateCampusCardAccountResult(
+                        await readCampusCardWithVerification(
+                          context,
+                          runtime,
+                          () => swrCard.loadCampusCardAccountWithPolicy(
+                            RuntimeReadPolicy.refresh,
+                          ),
+                        ),
+                      ),
                 errorMessage: _serviceActionErrorMessage,
                 onSessionExpired: onSessionExpired,
                 onError: (_) => _synchronizeServiceSession(ref),
@@ -1935,51 +2094,128 @@ class ThudoApp extends ConsumerWidget {
     final endDate = _dateText(end);
     await showServicePage<void>(
       context: context,
-      builder: (_) => ServiceActionDialog<_CampusCardTransactionsDisplay>(
-        title: '校园卡流水（$startDate 至 $endDate）',
-        width: 560,
-        height: 420,
-        load: () async {
-          final runtime = await _readRuntime(ref);
-          if (!context.mounted) throw StateError('校园卡页面已关闭');
-          final sourceAware =
-              runtime is CampusCardTransactionsResultRuntimeGateway
-              ? runtime as CampusCardTransactionsResultRuntimeGateway
-              : null;
-          if (sourceAware != null) {
-            final result = validateCampusCardTransactionsResult(
-              await readCampusCardWithVerification(
+      builder: (_) {
+        _CampusCardTransactionsDisplay toDisplay(
+          CampusCardTransactionsResult result,
+        ) => _CampusCardTransactionsDisplay(
+          report: CampusCardTransactionReport(
+            transactions: result.transactions,
+          ),
+          source: result.source,
+          status: result.status,
+          generatedAt: result.generatedAt,
+          error: result.error,
+        );
+        return ServiceActionDialog<_CampusCardTransactionsDisplay>(
+          title: '校园卡流水（$startDate 至 $endDate）',
+          width: 560,
+          height: 420,
+          load: () async {
+            final runtime = await _readRuntime(ref);
+            if (!context.mounted) throw StateError('校园卡页面已关闭');
+            final sourceAware =
+                runtime is CampusCardTransactionsResultRuntimeGateway
+                ? runtime as CampusCardTransactionsResultRuntimeGateway
+                : null;
+            if (sourceAware != null) {
+              return toDisplay(
+                validateCampusCardTransactionsResult(
+                  await readCampusCardWithVerification(
+                    context,
+                    runtime,
+                    () => sourceAware.loadCampusCardTransactionsResult(
+                      startDate: startDate,
+                      endDate: endDate,
+                    ),
+                  ),
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
+              );
+            }
+            return _CampusCardTransactionsDisplay(
+              report: await readCampusCardWithVerification(
                 context,
                 runtime,
-                () => sourceAware.loadCampusCardTransactionsResult(
+                () => runtime.loadCampusCardTransactions(
                   startDate: startDate,
                   endDate: endDate,
                 ),
               ),
-              startDate: startDate,
-              endDate: endDate,
             );
+          },
+          peekCached: () async {
+            try {
+              final runtime = await _readRuntime(ref);
+              if (runtime case final SwrPolicyRuntimeGateway swr) {
+                return toDisplay(
+                  validateCampusCardTransactionsResult(
+                    await swr.loadCampusCardTransactionsWithPolicy(
+                      startDate: startDate,
+                      endDate: endDate,
+                      policy: RuntimeReadPolicy.cacheOnly,
+                    ),
+                    startDate: startDate,
+                    endDate: endDate,
+                  ),
+                );
+              }
+            } on Object {
+              return null;
+            }
+            return null;
+          },
+          refresh: () async {
+            final runtime = await _readRuntime(ref);
+            if (!context.mounted) throw StateError('校园卡页面已关闭');
+            if (runtime case final SwrPolicyRuntimeGateway swr) {
+              return toDisplay(
+                validateCampusCardTransactionsResult(
+                  await readCampusCardWithVerification(
+                    context,
+                    runtime,
+                    () => swr.loadCampusCardTransactionsWithPolicy(
+                      startDate: startDate,
+                      endDate: endDate,
+                      policy: RuntimeReadPolicy.refresh,
+                    ),
+                  ),
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
+              );
+            }
+            final sourceAware =
+                runtime is CampusCardTransactionsResultRuntimeGateway
+                ? runtime as CampusCardTransactionsResultRuntimeGateway
+                : null;
+            if (sourceAware != null) {
+              return toDisplay(
+                validateCampusCardTransactionsResult(
+                  await readCampusCardWithVerification(
+                    context,
+                    runtime,
+                    () => sourceAware.loadCampusCardTransactionsResult(
+                      startDate: startDate,
+                      endDate: endDate,
+                    ),
+                  ),
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
+              );
+            }
             return _CampusCardTransactionsDisplay(
-              report: CampusCardTransactionReport(
-                transactions: result.transactions,
+              report: await readCampusCardWithVerification(
+                context,
+                runtime,
+                () => runtime.loadCampusCardTransactions(
+                  startDate: startDate,
+                  endDate: endDate,
+                ),
               ),
-              source: result.source,
-              status: result.status,
-              generatedAt: result.generatedAt,
-              error: result.error,
             );
-          }
-          return _CampusCardTransactionsDisplay(
-            report: await readCampusCardWithVerification(
-              context,
-              runtime,
-              () => runtime.loadCampusCardTransactions(
-                startDate: startDate,
-                endDate: endDate,
-              ),
-            ),
-          );
-        },
+          },
         errorMessage: _serviceActionErrorMessage,
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
@@ -1991,7 +2227,8 @@ class ThudoApp extends ConsumerWidget {
           generatedAt: display.generatedAt,
           error: display.error,
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -3039,6 +3276,7 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                 loading: _isBusy,
                 message: message,
                 onRetry: _errorMessage == null ? null : _retry,
+                onRefresh: _selectedSegment == null ? _retry : _loadSeats,
               ),
             ),
           ],
@@ -3133,8 +3371,53 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     });
     try {
       _gateway = await widget.gatewayFuture;
+      final gateway = _gateway!;
+      if (gateway is SwrPolicyRuntimeGateway) {
+        final swr = gateway as SwrPolicyRuntimeGateway;
+        try {
+          final cached = validateInfoNewsPage(
+            await swr.loadInfoNewsWithPolicy(
+              page: 1,
+              pageSize: _listPageSize,
+              policy: RuntimeReadPolicy.cacheOnly,
+            ),
+          );
+          if (!mounted) return;
+          _initialized = true;
+          setState(() {
+            _page = cached;
+            _pageNumber = 1;
+            _activeKeyword = '';
+            _errorMessage = null;
+            _isBusy = false;
+          });
+          unawaited(_loadCatalog());
+          unawaited(
+            swr
+                .loadInfoNewsWithPolicy(
+                  page: 1,
+                  pageSize: _listPageSize,
+                  policy: RuntimeReadPolicy.refresh,
+                )
+                .then((fresh) {
+                  if (!mounted ||
+                      _pageNumber != 1 ||
+                      _activeKeyword.isNotEmpty ||
+                      _sourceId != null ||
+                      _channelId != null) {
+                    return;
+                  }
+                  setState(() => _page = validateInfoNewsPage(fresh));
+                })
+                .catchError((Object _) {}),
+          );
+          return;
+        } on Object {
+          // Cache miss: fall through to normal load.
+        }
+      }
       final result = validateInfoNewsPage(
-        await _gateway!.loadInfoNews(page: 1, pageSize: _listPageSize),
+        await gateway.loadInfoNews(page: 1, pageSize: _listPageSize),
       );
       if (!mounted) {
         return;
@@ -3193,7 +3476,11 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     }
   }
 
-  Future<void> _loadPage({required int page, required String keyword}) async {
+  Future<void> _loadPage({
+    required int page,
+    required String keyword,
+    bool forceRefresh = false,
+  }) async {
     if (_isBusy) {
       return;
     }
@@ -3216,12 +3503,21 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     try {
       final result = validateInfoNewsPage(
         normalizedKeyword.isEmpty
-            ? await gateway.loadInfoNews(
-                page: page,
-                pageSize: _listPageSize,
-                sourceId: _sourceId,
-                channelId: _channelId,
-              )
+            ? (forceRefresh && gateway is SwrPolicyRuntimeGateway
+                  ? await (gateway as SwrPolicyRuntimeGateway)
+                        .loadInfoNewsWithPolicy(
+                          page: page,
+                          pageSize: _listPageSize,
+                          sourceId: _sourceId,
+                          channelId: _channelId,
+                          policy: RuntimeReadPolicy.refresh,
+                        )
+                  : await gateway.loadInfoNews(
+                      page: page,
+                      pageSize: _listPageSize,
+                      sourceId: _sourceId,
+                      channelId: _channelId,
+                    ))
             : await gateway.searchInfoNews(
                 page: page,
                 keyword: normalizedKeyword,
@@ -3486,7 +3782,11 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
   }
 
   Future<void> _retry() => _initialized
-      ? _loadPage(page: _pageNumber, keyword: _activeKeyword)
+      ? _loadPage(
+          page: _pageNumber,
+          keyword: _activeKeyword,
+          forceRefresh: true,
+        )
       : _initialize();
 
   Future<void> _openDetail(InfoNewsItem item) async {

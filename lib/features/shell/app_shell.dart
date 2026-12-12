@@ -14,6 +14,7 @@ class ThudoAppShell extends StatelessWidget {
     required this.overview,
     required this.onRetry,
     this.onRefreshOverview,
+    this.onPullToRefresh,
     this.accountLabel,
     this.accountManagement,
     this.cacheOnly = false,
@@ -47,6 +48,7 @@ class ThudoAppShell extends StatelessWidget {
   /// Re-reads only the Rust overview snapshot, for the per-card refresh
   /// buttons.  Defaults to [onRetry] when the host does not provide it.
   final VoidCallback? onRefreshOverview;
+  final Future<void> Function()? onPullToRefresh;
   final String? accountLabel;
   final Widget? accountManagement;
 
@@ -102,6 +104,7 @@ class ThudoAppShell extends StatelessWidget {
           : null,
       onRetry: onRetry,
       onRefreshOverview: onRefreshOverview,
+      onPullToRefresh: onPullToRefresh,
       accountLabel: accountLabel,
       accountManagement: accountManagement,
       cacheOnly: cacheOnly,

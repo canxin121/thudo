@@ -6,7 +6,9 @@ import 'package:thudo/src/rust/campus_card_read.dart' as card_api;
 import 'package:thudo/src/rust/library_read.dart' as library_api;
 import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:path_provider/path_provider.dart';
 import 'package:thudo/src/rust/api/experience.dart' as experience_api;
+import 'package:thudo/src/rust/api/extra_services.dart' as extra_services_api;
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/src/rust/api/schedule.dart' as schedule_api;
 import 'package:thudo/src/rust/api/service_catalog.dart' as service_catalog_api;
@@ -20,6 +22,7 @@ import 'money_format.dart';
 export 'runtime_lifecycle.dart' show CampusRuntimeStatusSource;
 
 typedef CampusRuntimeStatus = runtime_api.CampusRuntimeStatusDto;
+typedef RuntimeReadPolicy = runtime_api.RuntimeReadPolicy;
 typedef CampusOverviewFacade = campus_api.CampusOverviewFacadeDto;
 typedef ThosPending = thos_api.ThosPendingDto;
 typedef ThosTask = thos_api.ThosTaskDto;
@@ -1604,9 +1607,76 @@ abstract interface class CampusCardPasswordRuntimeGateway {
   Future<CampusRuntimeStatus> completeCampusCardPassword(String password);
 }
 
+/// Optional stale-while-revalidate read policy gateway implemented by the
+/// production Rust runtime. Callers can peek local verified cache instantly
+/// with [RuntimeReadPolicy.cacheOnly] and force live upstream refreshes with
+/// [RuntimeReadPolicy.refresh].
+abstract interface class SwrPolicyRuntimeGateway {
+  Future<ScheduleWorkspace> loadScheduleWorkspaceWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<CampusSemesterSchedule> loadSemesterScheduleWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<CampusGradeReport> loadRegistrarGradesWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<CampusExamReport> loadRegistrarExamsWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<LearnCourseList> loadLearnCoursesWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<LearnAnnouncementList> loadLearnAnnouncementListWithPolicy({
+    required String courseId,
+    required RuntimeReadPolicy policy,
+  });
+
+  Future<InfoNewsPage> loadInfoNewsWithPolicy({
+    required int page,
+    required int pageSize,
+    String? sourceId,
+    String? channelId,
+    required RuntimeReadPolicy policy,
+  });
+
+  Future<CampusCardAccountResult> loadCampusCardAccountWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<CampusCardTransactionsResult> loadCampusCardTransactionsWithPolicy({
+    required String startDate,
+    required String endDate,
+    String transactionType = 'any',
+    required RuntimeReadPolicy policy,
+  });
+
+  Future<ElectricityRemainderResult> loadElectricityRemainderWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<ElectricityPaymentHistoryResult> loadElectricityHistoryWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<LibraryAreaTreeResult> loadLibraryAreaTreeWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+
+  Future<ClassroomBuildingsResult> loadClassroomBuildingsWithPolicy(
+    RuntimeReadPolicy policy,
+  );
+}
+
 class FrbCampusRuntimeGateway
     implements
         CampusRuntimeGateway,
+        SwrPolicyRuntimeGateway,
         LoginContinuationRuntimeGateway,
         CampusAccountManagementRuntimeGateway,
         CampusCardPasswordRuntimeGateway,
@@ -2870,6 +2940,206 @@ class FrbCampusRuntimeGateway
           coalesceKey: 'electricity-history-result',
         ),
       );
+
+  @override
+  Future<ScheduleWorkspace> loadScheduleWorkspaceWithPolicy(
+    RuntimeReadPolicy policy,
+  ) => _lifecycle.run(
+    () => _runtime.loadScheduleWorkspaceWithPolicy(policy: policy),
+    accountBound: true,
+    coalesceKey: 'schedule-workspace:${policy.name}',
+  );
+
+  @override
+  Future<CampusSemesterSchedule> loadSemesterScheduleWithPolicy(
+    RuntimeReadPolicy policy,
+  ) => _lifecycle.run(
+    () => _runtime.loadSemesterScheduleWithPolicy(policy: policy),
+    accountBound: true,
+    coalesceKey: 'semester-schedule:${policy.name}',
+  );
+
+  @override
+  Future<CampusGradeReport> loadRegistrarGradesWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async {
+    final report = await _lifecycle.run(
+      () => _runtime.loadGradesWithPolicy(policy: policy),
+      accountBound: true,
+      coalesceKey: 'registrar-grades:${policy.name}',
+    );
+    return registrar.validateRegistrarGradeReport(report);
+  }
+
+  @override
+  Future<CampusExamReport> loadRegistrarExamsWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async {
+    final report = await _lifecycle.run(
+      () => _runtime.loadExamsWithPolicy(
+        startDate: '',
+        endDate: '',
+        policy: policy,
+      ),
+      accountBound: true,
+      coalesceKey: 'registrar-exams:${policy.name}',
+    );
+    return registrar.validateRegistrarExamReport(report);
+  }
+
+  @override
+  Future<LearnCourseList> loadLearnCoursesWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadLearnCoursesWithPolicy(policy: policy),
+        accountBound: true,
+        coalesceKey: 'learn-course-list:${policy.name}',
+      ),
+    );
+    return validateLearnCourseList(payload);
+  }
+
+  @override
+  Future<LearnAnnouncementList> loadLearnAnnouncementListWithPolicy({
+    required String courseId,
+    required RuntimeReadPolicy policy,
+  }) async {
+    final payload = await _runLearnRuntimeOperation(
+      () => _lifecycle.run(
+        () => _runtime.loadLearnAnnouncementListWithPolicy(
+          courseId: courseId,
+          policy: policy,
+        ),
+        accountBound: true,
+        coalesceKey: jsonEncode([
+          'learn-announcement-list',
+          courseId,
+          policy.name,
+        ]),
+      ),
+    );
+    return validateLearnAnnouncementList(payload, courseId: courseId);
+  }
+
+  @override
+  Future<InfoNewsPage> loadInfoNewsWithPolicy({
+    required int page,
+    required int pageSize,
+    String? sourceId,
+    String? channelId,
+    required RuntimeReadPolicy policy,
+  }) async => validateInfoNewsPage(
+    await _lifecycle.run(
+      () => _runtime.loadInfoNewsWithPolicyApi(
+        page: page,
+        pageSize: pageSize,
+        sourceId: sourceId,
+        channelId: channelId,
+        policy: policy,
+      ),
+      accountBound: true,
+      coalesceKey: sourceId == null && channelId == null
+          ? 'info-news:$page:$pageSize:${policy.name}'
+          : jsonEncode([
+              'info-news-filtered',
+              page,
+              pageSize,
+              sourceId,
+              channelId,
+              policy.name,
+            ]),
+    ),
+  );
+
+  @override
+  Future<CampusCardAccountResult> loadCampusCardAccountWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async => validateCampusCardAccountResult(
+    await _lifecycle.run(
+      () => _runtime.loadCampusCardAccountResultWithPolicy(policy: policy),
+      accountBound: true,
+      coalesceKey: 'card-account:${policy.name}',
+    ),
+  );
+
+  @override
+  Future<CampusCardTransactionsResult> loadCampusCardTransactionsWithPolicy({
+    required String startDate,
+    required String endDate,
+    String transactionType = 'any',
+    required RuntimeReadPolicy policy,
+  }) async {
+    final result = await _lifecycle.run(
+      () => _runtime.loadCampusCardTransactionsResultWithPolicy(
+        startDate: startDate,
+        endDate: endDate,
+        transactionType: transactionType,
+        policy: policy,
+      ),
+      accountBound: true,
+      coalesceKey: jsonEncode([
+        'card-transactions-result',
+        startDate,
+        endDate,
+        transactionType,
+        policy.name,
+      ]),
+    );
+    return validateCampusCardTransactionsResult(
+      result,
+      startDate: startDate,
+      endDate: endDate,
+      transactionType: transactionType,
+    );
+  }
+
+  @override
+  Future<ElectricityRemainderResult> loadElectricityRemainderWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async => validateElectricityRemainderResult(
+    await _lifecycle.run(
+      () => _runtime.loadElectricityRemainderResultWithPolicy(policy: policy),
+      accountBound: true,
+      coalesceKey: 'electricity-remainder:${policy.name}',
+    ),
+  );
+
+  @override
+  Future<ElectricityPaymentHistoryResult> loadElectricityHistoryWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async => validateElectricityPaymentHistoryResult(
+    await _lifecycle.run(
+      () => _runtime.loadElectricityPaymentHistoryResultWithPolicy(
+        policy: policy,
+      ),
+      accountBound: true,
+      coalesceKey: 'electricity-history-result:${policy.name}',
+    ),
+  );
+
+  @override
+  Future<LibraryAreaTreeResult> loadLibraryAreaTreeWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async => validateLibraryAreaTreeResult(
+    await _lifecycle.run(
+      () => _runtime.loadLibraryAreaTreeResultWithPolicy(policy: policy),
+      accountBound: true,
+      coalesceKey: 'library-areas:${policy.name}',
+    ),
+  );
+
+  @override
+  Future<ClassroomBuildingsResult> loadClassroomBuildingsWithPolicy(
+    RuntimeReadPolicy policy,
+  ) async => validateClassroomBuildingsResult(
+    await _lifecycle.run(
+      () => _runtime.loadClassroomBuildingsResultWithPolicy(policy: policy),
+      accountBound: true,
+      coalesceKey: 'classroom-buildings:${policy.name}',
+    ),
+  );
 }
 
 /// Ask Rust to discover the current Learn semester after authentication. The
@@ -2880,6 +3150,14 @@ const defaultCampusSemester = 'auto';
 
 Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
   await initializeCampusNativeBridge();
+  try {
+    final supportDir = await getApplicationSupportDirectory();
+    await extra_services_api.configureExtraCacheDir(
+      dir: '${supportDir.path}/ThuKit/extra_service_cache',
+    );
+  } catch (_) {
+    // Non-fatal: unit tests without path_provider continue working.
+  }
   final runtime = await runtime_api.createRuntime(
     semester: defaultCampusSemester,
     graduate: false,

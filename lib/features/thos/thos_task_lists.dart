@@ -75,21 +75,13 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
     );
   }
 
-  void _refresh() {
-    switch (_kind) {
-      case 'completed':
-        ref.read(thosCompletedProvider.notifier).refresh();
-        return;
-      case 'drafts':
-        ref.read(thosDraftsProvider.notifier).refresh();
-        return;
-      case 'unread':
-        ref.read(thosUnreadProvider.notifier).refresh();
-        return;
-      case 'phases':
-        ref.read(thosPhasesProvider.notifier).refresh();
-        return;
-    }
+  Future<void> _refresh() {
+    return switch (_kind) {
+      'completed' => ref.read(thosCompletedProvider.notifier).refresh(),
+      'drafts' => ref.read(thosDraftsProvider.notifier).refresh(),
+      'unread' => ref.read(thosUnreadProvider.notifier).refresh(),
+      _ => ref.read(thosPhasesProvider.notifier).refresh(),
+    };
   }
 
   Widget _body(AsyncValue<ThosTaskList> value) {
@@ -142,18 +134,34 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
         ],
         const SizedBox(height: 12),
         Expanded(
-          child: result.items.isEmpty
-              ? Center(child: Text(result.complete ? '暂无$label事项' : '事项尚未完整读取'))
-              : ListView.builder(
-                  itemCount: result.items.length,
-                  itemBuilder: (context, index) => _TaskRow(
-                    key: ValueKey(
-                      '${result.generatedAt}:${result.items[index].id}',
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: result.items.isEmpty
+                ? LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: SizedBox(
+                        height: constraints.maxHeight,
+                        child: Center(
+                          child: Text(
+                            result.complete ? '暂无$label事项' : '事项尚未完整读取',
+                          ),
+                        ),
+                      ),
                     ),
-                    task: result.items[index],
-                    loadSteps: result.kind == 'phases' && result.complete,
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: result.items.length,
+                    itemBuilder: (context, index) => _TaskRow(
+                      key: ValueKey(
+                        '${result.generatedAt}:${result.items[index].id}',
+                      ),
+                      task: result.items[index],
+                      loadSteps: result.kind == 'phases' && result.complete,
+                    ),
                   ),
-                ),
+          ),
         ),
       ],
     );

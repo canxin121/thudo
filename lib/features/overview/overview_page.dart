@@ -38,6 +38,7 @@ class OverviewPage extends StatefulWidget {
     this.sectionErrors,
     this.onRetry,
     this.onRefreshOverview,
+    this.onPullToRefresh,
     this.onNotifications,
     this.onSchedule,
     this.onTodos,
@@ -75,6 +76,10 @@ class OverviewPage extends StatefulWidget {
   /// same Rust overview snapshot, so they share this callback instead of
   /// opening a second request path.  Falls back to [onRetry].
   final VoidCallback? onRefreshOverview;
+
+  /// Async pull-to-refresh callback for the Home overview tab.  When omitted,
+  /// falls back to [onRefreshOverview] or [onRetry].
+  final Future<void> Function()? onPullToRefresh;
   final VoidCallback? onNotifications;
   final VoidCallback? onSchedule;
   final VoidCallback? onTodos;
@@ -307,7 +312,6 @@ class _OverviewPageState extends State<OverviewPage>
       final snapshot = '${data.date}:${data.generatedAt}';
       if (widget.preferences.autoRefresh &&
           data.source == OverviewSource.cache &&
-          data.freshness == OverviewFreshness.stale &&
           data.refreshError == null &&
           _revalidatedSnapshot != snapshot) {
         _revalidatedSnapshot = snapshot;
@@ -494,6 +498,7 @@ class _OverviewPageState extends State<OverviewPage>
                                         todosSection: widget.todosSection,
                                         onRefreshOverview:
                                             widget.onRefreshOverview,
+                                        onPullToRefresh: widget.onPullToRefresh,
                                         onLoadServiceGlance:
                                             widget.onLoadServiceGlance,
                                         onOpenLaundry: widget.onOpenLaundry,
@@ -757,6 +762,7 @@ class _OverviewContent extends StatelessWidget {
     required this.onTodoChanged,
     required this.onRetry,
     this.onRefreshOverview,
+    this.onPullToRefresh,
     required this.onNotifications,
     required this.onSchedule,
     required this.onTodos,
@@ -785,6 +791,7 @@ class _OverviewContent extends StatelessWidget {
   final void Function(int index, bool value)? onTodoChanged;
   final VoidCallback? onRetry;
   final VoidCallback? onRefreshOverview;
+  final Future<void> Function()? onPullToRefresh;
   final VoidCallback? onNotifications;
   final VoidCallback? onSchedule;
   final VoidCallback? onTodos;
@@ -905,8 +912,16 @@ class _OverviewContent extends StatelessWidget {
             sections.add(modules[id]!);
           }
         }
-        return SingleChildScrollView(
+        final pullRefresh =
+            onPullToRefresh ??
+            (refreshOverview != null
+                ? () async {
+                    refreshOverview();
+                  }
+                : null);
+        final scrollView = SingleChildScrollView(
           key: const PageStorageKey('overview-scroll'),
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.symmetric(
             horizontal: narrow ? 12 : 28,
             vertical: narrow || preferences.compact ? 12 : 24,
@@ -960,6 +975,13 @@ class _OverviewContent extends StatelessWidget {
               ),
             ),
           ),
+        );
+        if (pullRefresh == null) {
+          return scrollView;
+        }
+        return RefreshIndicator(
+          onRefresh: pullRefresh,
+          child: scrollView,
         );
       },
     );

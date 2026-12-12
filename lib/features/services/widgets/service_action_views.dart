@@ -6,6 +6,7 @@ import '../../../state/service_action_state.dart';
 import 'service_feature_frame.dart';
 
 typedef ServiceActionLoader<T> = Future<T> Function();
+typedef ServiceActionCachePeek<T> = Future<T?> Function();
 typedef ServiceActionErrorMessage = String Function(Object error);
 
 /// A real-data dialog used by read actions whose result is available from one
@@ -17,6 +18,8 @@ class ServiceActionDialog<T> extends StatefulWidget {
     super.key,
     required this.title,
     required this.load,
+    this.peekCached,
+    this.refresh,
     required this.contentBuilder,
     this.isEmpty,
     this.emptyTitle = '服务返回空结果',
@@ -32,6 +35,8 @@ class ServiceActionDialog<T> extends StatefulWidget {
 
   final String title;
   final ServiceActionLoader<T> load;
+  final ServiceActionCachePeek<T>? peekCached;
+  final ServiceActionLoader<T>? refresh;
   final Widget Function(BuildContext context, T value) contentBuilder;
   final bool Function(T value)? isEmpty;
   final String emptyTitle;
@@ -70,7 +75,7 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         !_inFlight &&
         _refreshError == null &&
         (_state.hasValue || _state.phase == ServiceRequestPhase.empty)) {
-      Future<void>.microtask(_load);
+      Future<void>.microtask(() => _load(forceRefresh: true));
     }
   }
 
@@ -96,10 +101,35 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
       // request.
       return;
     }
-    Future<void>.microtask(_load);
+    Future<void>.microtask(_initialLoad);
   }
 
-  Future<void> _load() async {
+  Future<void> _initialLoad() async {
+    if (!mounted || _inFlight) return;
+    final peek = widget.peekCached;
+    if (peek != null) {
+      T? cached;
+      try {
+        cached = await peek();
+      } on Object {
+        cached = null;
+      }
+      if (!mounted) return;
+      if (cached != null) {
+        final empty = widget.isEmpty?.call(cached) ?? false;
+        setState(() {
+          _state = empty
+              ? const ServiceRequestState.empty()
+              : ServiceRequestState.ready(cached as T);
+        });
+        await _load(forceRefresh: true);
+        return;
+      }
+    }
+    await _load(forceRefresh: false);
+  }
+
+  Future<void> _load({bool forceRefresh = false}) async {
     if (!mounted || _inFlight) return;
     _inFlight = true;
     final generation = ++_requestGeneration;
@@ -114,8 +144,9 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
       });
     }
 
+    final loader = forceRefresh ? (widget.refresh ?? widget.load) : widget.load;
     try {
-      final value = await _readScope.run(widget.load);
+      final value = await _readScope.run(loader);
       if (!mounted || generation != _requestGeneration) {
         return;
       }
@@ -168,7 +199,7 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
       ServiceRequestPhase.error => ServiceActionErrorView(
         message: state.message ?? '服务暂时无法显示，请重试',
         sessionExpired: state.sessionExpired,
-        onRetry: _load,
+        onRetry: () => _load(forceRefresh: true),
         onLogin: widget.onSessionExpired == null
             ? null
             : () => recoverServiceSession(context, widget.onSessionExpired!),
@@ -179,11 +210,21 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
       ),
     };
 
+    final hasDisplayableContent =
+        state.phase == ServiceRequestPhase.ready ||
+        state.phase == ServiceRequestPhase.empty;
+    final body = hasDisplayableContent
+        ? RefreshIndicator(
+            onRefresh: () => _load(forceRefresh: true),
+            child: content,
+          )
+        : content;
+    final scheme = Theme.of(context).colorScheme;
+
     final actions = <Widget>[
-      if (state.phase == ServiceRequestPhase.ready ||
-          state.phase == ServiceRequestPhase.empty)
+      if (hasDisplayableContent)
         TextButton.icon(
-          onPressed: _inFlight ? null : _load,
+          onPressed: _inFlight ? null : () => _load(forceRefresh: true),
           icon: _refreshing
               ? const SizedBox(
                   width: 16,
@@ -208,15 +249,73 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_refreshError != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  _refreshError!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (_refreshing && hasDisplayableContent)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: LinearProgressIndicator(
+                  minHeight: 2,
+                  semanticsLabel: '正在同步最新数据…',
                 ),
               ),
-            Expanded(child: content),
+            if (_refreshError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: scheme.errorContainer.withValues(alpha: 0.45),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: scheme.error.withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 18,
+                          color: scheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _refreshError!,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.error),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _inFlight
+                              ? null
+                              : () => _load(forceRefresh: true),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          child: const Text('重试'),
+                        ),
+                        IconButton(
+                          tooltip: '关闭提示',
+                          onPressed: () =>
+                              setState(() => _refreshError = null),
+                          icon: const Icon(Icons.close, size: 16),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 28,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            Expanded(child: body),
           ],
         ),
       ),
@@ -257,6 +356,7 @@ class ServiceActionEmptyView extends StatelessWidget {
       label: '$title。$message',
       child: Center(
         child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

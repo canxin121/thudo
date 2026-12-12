@@ -28,7 +28,7 @@ part 'runtime.freezed.dart';
 
 // These functions are ignored because they are not marked as `pub`: `academic_cache_path`, `academic_schedule_cache_index_path_for_account_stage`, `academic_schedule_cache_path_for_account_stage`, `academic_schedule_cache_path`, `academic_stage_name`, `accept_library_discovery`, `account_cache_candidate_matches_base`, `account_cache_path`, `adopt_learn_course_cache_payload`, `adopt_schedule_cache_context`, `advance_usereg_device_generation`, `allow_live_operation`, `allow_new_identity_handoff`, `allow_second_factor_operation`, `assessment_service_is_proven`, `bank_payment_service_is_proven`, `build_full_source`, `build_learn_source`, `bump_info_news_link_generation`, `cache_account_scope`, `cache_capabilities_for_catalog`, `cache_context_text_is_safe`, `cache_is_fresh`, `cache_is_usable`, `cache_markup_is_safe`, `cache_semester_for_read`, `cache_semester_from_learn_cache`, `cache_semester_is_safe`, `cache_snapshot`, `cache_user_for_read`, `cached_thos_pending`, `cached_thos_phase_steps`, `cached_thos_services`, `cached_thos_task_list`, `campus_card_account_cache_is_available_for_catalog`, `campus_card_account_cache_is_fresh`, `campus_card_account_cache_is_usable`, `campus_card_account_cache_path`, `campus_card_account_cache_payload_is_valid`, `campus_card_transaction_cache_is_fresh`, `campus_card_transaction_cache_is_usable`, `campus_card_transaction_cache_path`, `campus_card_transaction_cache_payload_is_valid`, `campus_card_transaction_type_name`, `campus_card_transactions_cache_is_available_for_catalog`, `campus_date_range_between`, `campus_overview_cache_payload_is_valid`, `campus_overview_cache_saved_at_is_usable`, `card_probe_allows_initial_handoff`, `card_probe_reason`, `card_target_from_identity_evidence`, `catalog_semester_for_user`, `catalog_stage_for_user`, `check_recovery_authority`, `classroom_building_cache_is_fresh`, `classroom_building_cache_is_usable`, `classroom_building_cache_path`, `classroom_building_cache_payload_is_valid`, `classroom_service_is_proven`, `classroom_slot_status_name`, `clear_automatic_refresh_state`, `clear_campus_card_failure_code`, `clear_dorm_password_failure_code`, `clear_info_failure_code`, `clear_library_failure_code`, `clear_sports_failure_code`, `clear_usereg_device_targets`, `clear_usereg_failure_code`, `complete_service_second_factor_with_method`, `completed_service_second_factor_handoff`, `configured_card_origin`, `confirm_sports_reservations`, `confirm_sports_slots`, `create_sdk_runtime_with_identity_persistence`, `create_sdk_runtime`, `current_semester_week_on`, `current_semester_week`, `current_service_second_factor`, `days_in_month`, `debug_portal_handoff`, `disconnect_tunet_using`, `disconnect_usereg_device_for_sdk`, `discover_library_sample_section`, `electricity_history_cache_is_available_for_catalog`, `electricity_history_cache_is_fresh`, `electricity_history_cache_is_usable`, `electricity_history_cache_path`, `electricity_history_cache_payload_is_valid`, `electricity_remainder_cache_is_fresh`, `electricity_remainder_cache_is_usable`, `electricity_remainder_cache_path`, `electricity_remainder_cache_payload_is_valid`, `electricity_service_is_proven`, `ensure_academic_reader_session`, `ensure_assessment_reader_session`, `ensure_bank_payment_reader_session`, `ensure_cached_thos_identity`, `ensure_campus_card_reader_session`, `ensure_card_client`, `ensure_card_session`, `ensure_classroom_directory_matches_cached`, `ensure_classroom_reader_session`, `ensure_classroom_session`, `ensure_electricity_reader_session`, `ensure_electricity_session`, `ensure_graduate_income_reader_session`, `ensure_identity_proven_for_read`, `ensure_identity_user_for_live_read`, `ensure_info_and_library`, `ensure_info_reader_session`, `ensure_info_session`, `ensure_invoice_reader_session`, `ensure_learn_session_with_client`, `ensure_learn_session`, `ensure_library_reader_session`, `ensure_library_room_reader_session`, `ensure_physical_exam_reader_session`, `ensure_portal_bootstrap_inner_with_adapter_and_config`, `ensure_portal_bootstrap_inner_with_adapter`, `ensure_portal_bootstrap_inner`, `ensure_portal_bootstrap_with_recovery_policy`, `ensure_portal_bootstrap`, `ensure_program_reader_session`, `ensure_reserves_reader_session`, `ensure_sports_reader_session`, `establish_electricity_read_at`, `establish_info_and_library_fresh`, `establish_learn_runtime`, `establish_library_read_at`, `establish_registrar_runtime_at`, `establish_registrar_runtime`, `establish_sports_venue_token`, `experience_preferences_cache`, `extend_library_section_ids`, `fail`, `fetch_info_news_catalog_once`, `fetch_info_news_detail_once`, `fetch_info_news_list_once`, `fetch_live_learn_course_records`, `find_info_news_detail_cache`, `find_learn_announcement_cache`, `find_learn_course_cache_semester`, `find_registrar_cache_semester`, `find_semester_schedule_cache`, `finish_authenticated_identity_only`, `finish_authenticated_inner`, `finish_authenticated`, `finish_card_handoff`, `finish_downstream_sessions`, `finish_portal_target_with_adapter`, `finish_portal_target`, `form_view_dto`, `form_view_from_dto`, `graduate_income_service_is_proven`, `identity_available_for_portal_probe`, `info_client_failure_code`, `info_failure_code`, `info_news_article_reference_is_current`, `info_news_cache_is_available_for_catalog`, `info_news_cache_is_fresh`, `info_news_cache_is_usable`, `info_news_cache_option_is_valid`, `info_news_cache_option_matches`, `info_news_cache_path`, `info_news_cache_payload_is_valid`, `info_news_detail_cache_is_fresh`, `info_news_detail_cache_is_usable`, `info_news_detail_cache_path`, `info_news_detail_cache_payload_is_valid`, `info_news_link_generation`, `info_news_link_snapshot_is_current`, `info_news_page_cache_is_still_current`, `info_news_subscription_reference_is_current`, `info_session_context_exists`, `invalidate_academic_sessions`, `invalidate_assessment_session`, `invalidate_bank_payment_session`, `invalidate_classroom_session`, `invalidate_electricity_session`, `invalidate_graduate_income_session`, `invalidate_info_news_links`, `invalidate_invoice_session`, `invalidate_learn_session`, `invalidate_library_room_session`, `invalidate_physical_exam_session`, `invalidate_program_session`, `invalidate_registrar_session`, `invalidate_reserves_session`, `invalidate_service_session`, `invalidate_sports_session`, `invoice_service_is_proven`, `is_device_fingerprint`, `is_physical_interface_name`, `is_usable_local_ipv4`, `last_assessment_failure_code`, `last_bank_payment_failure_code`, `last_campus_card_failure_code`, `last_course_score_failure_code`, `last_dorm_password_failure_code`, `last_graduate_income_failure_code`, `last_info_failure_code`, `last_invoice_failure_code`, `last_library_failure_code`, `last_library_room_failure_code`, `last_reserves_failure_code`, `last_sports_failure_code`, `last_usereg_failure_code`, `learn_announcement_cache_is_available_for_catalog`, `learn_announcement_cache_is_fresh`, `learn_announcement_cache_is_usable`, `learn_announcement_cache_path`, `learn_announcement_cache_payload_is_valid`, `learn_cache_is_fresh`, `learn_course_cache_is_available_for_catalog`, `learn_course_cache_is_usable`, `learn_course_list_cache_path`, `learn_course_list_cache_payload_is_valid`, `learn_failure_code`, `learn_semester_cache_path_for_account_stage`, `learn_semester_cache_payload_is_valid`, `learn_write_context`, `library_area_cache_is_available_for_catalog`, `library_area_cache_is_fresh`, `library_area_cache_is_usable`, `library_area_cache_path`, `library_area_tree_cache_payload_is_valid`, `library_campus_date_is_current_or_tomorrow`, `library_day_segments_cache_payload_is_valid`, `library_room_catalog_dto`, `library_room_identity_handoff_needed`, `library_room_record_dto`, `library_room_service_is_proven`, `library_room_write_adapter`, `library_seat_request_start_at`, `library_segment_cache_is_fresh`, `library_segment_cache_is_usable`, `library_segment_cache_path`, `load_info_news_detail_result_with_policy`, `load_info_news_with_policy`, `load_library_day_segments_for_campus_date_result`, `load_library_day_segments_result_for_date`, `load_library_sections_for_campus_date`, `load_overview_live_once`, `load_overview_with_refresh_raw`, `load_overview_with_refresh`, `load_private_credential_for_boundary`, `load_tunet_status_using`, `load_usereg_devices_for_sdk`, `local_ipv4_address`, `local_ipv4_interfaces`, `login_library_room_session`, `login_tunet_using`, `login_with_credentials`, `map_campus_card_account_cache_payload`, `map_campus_card_transactions_cache_payload`, `map_classroom_building_cache_payload`, `map_classroom_buildings`, `map_classroom_state`, `map_electricity_history_cache_payload`, `map_electricity_history_records`, `map_electricity_remainder_cache_payload`, `map_electricity_remainder`, `map_exam_cache_payload`, `map_exam_record`, `map_exam_report_with_provenance`, `map_exam_report`, `map_grade_cache_payload`, `map_info_news_cache_payload`, `map_info_news_detail_cache_payload`, `map_learn_announcement_cache_record`, `map_learn_announcement_cache`, `map_learn_announcement`, `map_learn_course_list_cache`, `map_learn_course`, `map_library_area_cache_payload`, `map_library_segment_cache_payload`, `map_semester_schedule_snapshot_raw`, `map_semester_schedule_snapshot`, `map_usereg_captcha`, `map_usereg_device`, `mask_email`, `mask_phone`, `nearest_existing_path`, `new_auto_with_persistence`, `new_with_persistence`, `new_with_stage_mode`, `new`, `overview_cache_path_for_account_stage`, `parse_campus_card_transaction_type`, `parse_semester_boundary_date`, `pause_for_service_second_factor`, `persist_identity_resume_state_after_live_read`, `persist_opt_in_credential`, `persist_registrar_current_semester_cache`, `persist_resume_state_after_live_read`, `persist_resume_state`, `person_dto`, `person_view_from_dto`, `physical_exam_service_is_proven`, `portal_fresh_entry_has_terminal_failure`, `portal_handoff_redirect_allowed`, `portal_handoff_target_allowed`, `portal_identity_handoff_target_allowed`, `portal_identity_target_allowed`, `portal_info_config`, `portal_info_target_allowed`, `portal_oauth_bridge_target_allowed`, `portal_oauth_redirect_url`, `portal_probe_requires_login`, `portal_reason_requires_interactive_auth`, `portal_recovery_error_allows_private_credential`, `portal_redirect_rejection_category`, `portal_resume_handoff_error_message`, `portal_roam_login_input`, `portal_second_factor_requires_batch_pause`, `portal_server_selected_oauth_target_allowed`, `portal_target_from_identity_evidence`, `portal_target_from_submitted_identity_evidence`, `portal_webvpn_target_allowed`, `prepare_assessment_adapter`, `prepare_bank_payment_adapter`, `prepare_explicit_login`, `prepare_graduate_income_adapter`, `prepare_invoice_adapter`, `prepare_library_room_adapter`, `prepare_physical_exam_adapter`, `prepare_program_adapter`, `prepare_reserves_adapter`, `prepare_sports_adapter`, `probe_and_bind_card_session`, `probe_existing_portal_with_adapter_and_config`, `probe_existing_portal_with_adapter`, `probe_existing_portal`, `program_adapter`, `program_service_is_proven`, `promote_identity_after_current_cookie_proof`, `public_error`, `read_account_bound_overview_cache`, `read_learn_courses`, `read_registrar_current_semester_cache`, `record_business_failure`, `record_card_session_error`, `record_error`, `record_identity_session_error`, `record_portal_dependent_cases_blocked`, `record_primary_auth_error`, `record_usereg_failure`, `recover_restored_session_with_private_credential`, `refresh_academic_service_after_expiry_inner`, `refresh_academic_service_after_expiry`, `refresh_identity_after_expiry_inner`, `refresh_identity_after_expiry_with_adapter_and_config`, `refresh_identity_after_expiry`, `refresh_nonacademic_service_after_expiry_inner`, `refresh_nonacademic_service_after_expiry`, `registrar_current_semester_cache_is_usable`, `registrar_current_semester_cache_path`, `registrar_current_semester_cache_payload_is_valid`, `registrar_exams_cache_is_available_for_catalog`, `registrar_exams_cache_is_usable`, `registrar_exams_cache_path`, `registrar_exams_cache_payload_is_valid`, `registrar_grades_cache_is_available_for_catalog`, `registrar_grades_cache_is_usable`, `registrar_grades_cache_path`, `registrar_grades_cache_payload_is_valid`, `remember_cached_news_links`, `remember_info_news_link_pairs`, `remember_library_section_ids`, `remember_news_links`, `reserves_service_is_proven`, `reset_for_login`, `reset_sessions_with_cookie_policy`, `reset_sessions`, `resolve_cache_path`, `resolve_fingerprint`, `resolve_persistent_cache_path`, `resolve_schedule_cache_semester`, `resolve_semester`, `resolved_academic_stage`, `return_stale_schedule`, `roam_default_after_read_failure`, `run_debug_live_cases`, `run_debug_live_validation`, `same_origin`, `schedule_cache_index_payload_is_valid`, `schedule_cache_is_available_for_catalog`, `schedule_cache_is_fresh`, `schedule_cache_is_usable`, `schedule_cache_matches_context`, `schedule_cache_matches`, `schedule_cache_payload_is_valid`, `schedule_cache_teaching_range`, `search_info_news_once`, `search_info_news_with_policy`, `second_factor_method_name`, `select_physical_ipv4`, `selected_confirmed_slot`, `selected_info_subscription_rule`, `semester_teaching_first_day`, `semester_week_count`, `service_needs_portal_bootstrap`, `service_second_factor_retry_target`, `service_session_is_proven`, `session_state_name`, `shared_transport`, `sports_adapter`, `sports_service_is_proven`, `stage_context_available_for_cache`, `subscription_rule_is_live`, `thos_compat_error`, `thos_task_list_cache_is_fresh`, `trace_session_reuse`, `trusted_device_status_name`, `try_restore_identity_for_cache_refresh`, `tunet_status_dto`, `usereg_device_reference_is_current`, `valid_library_area_ids`, `validated_server_selected_portal_oauth`, `validation_campus_date_range`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `AssessmentAnswersDto`, `AssessmentPersonAnswersDto`, `AssessmentQuestionAnswerDto`, `CampusCardAccountCachePayload`, `CampusCardTransactionCachePayload`, `CampusOverviewCachePayload`, `ClassroomBuildingCachePayload`, `ClassroomBuildingCacheRecord`, `ConfirmedLibrarySeat`, `ConfirmedSportsSlot`, `CurrentRecoveryPortalProof`, `ElectricityPaymentHistoryCachePayload`, `ElectricityPaymentHistoryCacheRecord`, `ElectricityRemainderCachePayload`, `InfoNewsDetailCachePayload`, `InfoNewsPageCachePayload`, `LearnAnnouncementCachePayload`, `LearnAnnouncementCacheRecord`, `LearnCourseListCachePayload`, `LearnSemesterCachePayload`, `LibraryAreaTreeCachePayload`, `LibraryDaySegmentsCachePayload`, `LocalIpv4Interface`, `PendingServiceSecondFactor`, `RegistrarCurrentSemesterCachePayload`, `RegistrarExamsCachePayload`, `RegistrarGradesCachePayload`, `ResumeAttemptState`, `SemesterScheduleCacheCandidate`, `SemesterScheduleCacheIndexPayload`, `SemesterScheduleCachePayload`, `SemesterScheduleSnapshot`, `ServiceSecondFactorTarget`, `TunetConnectionTarget`, `UseregPendingLogin`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `hash`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `hash`, `try_from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `auth_status`, `create_backend_validation_runtime`, `logout_identity`, `logout_self_service`, `probe_learn_file_download`, `read_thos_pending`, `run_backend_validation_batch`
 
 Future<BackendSecondFactorPlan> backendValidationSecondFactorPlan({
@@ -363,6 +363,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// bridge.
   Future<CampusCardAccountResultDto> loadCampusCardAccountResult();
 
+  Future<CampusCardAccountResultDto> loadCampusCardAccountResultWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
+
   /// Legacy campus-card transaction shape retained for deterministic
   /// gateways. The production path carries the query provenance envelope.
   Future<CampusCardTransactionReport> loadCampusCardTransactions({
@@ -382,6 +386,14 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String transactionType,
   });
 
+  Future<CampusCardTransactionsResultDto>
+  loadCampusCardTransactionsResultWithPolicy({
+    required String startDate,
+    required String endDate,
+    required String transactionType,
+    required RuntimeReadPolicy policy,
+  });
+
   /// Legacy classroom directory shape retained for deterministic gateways.
   Future<List<ClassroomBuildingDto>> loadClassroomBuildings();
 
@@ -390,6 +402,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// the classroom service session; the state method still performs a live
   /// directory read before sending its server-side selector.
   Future<ClassroomBuildingsResultDto> loadClassroomBuildingsResult();
+
+  Future<ClassroomBuildingsResultDto> loadClassroomBuildingsResultWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
 
   /// Reads one weekly classroom matrix by the index returned from
   /// `load_classroom_buildings`.  Building selectors and the session proof
@@ -416,6 +432,11 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   Future<ElectricityPaymentHistoryResultDto>
   loadElectricityPaymentHistoryResult();
 
+  Future<ElectricityPaymentHistoryResultDto>
+  loadElectricityPaymentHistoryResultWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
+
   /// Legacy electricity-remainder shape retained for deterministic callers.
   /// Production Flutter uses the result envelope below so a stale fallback
   /// cannot be rendered as a current balance.
@@ -427,6 +448,9 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// confirmed, and its `source/status/error` fields make that degradation
   /// explicit to the bridge.
   Future<ElectricityRemainderResultDto> loadElectricityRemainderResult();
+
+  Future<ElectricityRemainderResultDto>
+  loadElectricityRemainderResultWithPolicy({required RuntimeReadPolicy policy});
 
   /// Loads examinations through the authenticated, stage-bound Registrar
   /// session: the undergraduate exam page or graduate teaching calendar.
@@ -442,11 +466,21 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String endDate,
   });
 
+  Future<CampusExamReportDto> loadExamsWithPolicy({
+    required String startDate,
+    required String endDate,
+    required RuntimeReadPolicy policy,
+  });
+
   Future<ExperiencePreferencesDto> loadExperiencePreferences();
 
   /// Loads the configured user's read-only Registrar grade report through
   /// the authenticated Rust session and maps it to a safe bridge DTO.
   Future<CampusGradeReportDto> loadGrades();
+
+  Future<CampusGradeReportDto> loadGradesWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
 
   /// Reads one page of graduate-income records for a `YYYYMMDD` date range.
   ///
@@ -497,6 +531,14 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// IDs or performing subscribe/unsubscribe operations.
   Future<InfoNewsSubscriptionsDto> loadInfoNewsSubscriptions();
 
+  Future<InfoNewsPageDto> loadInfoNewsWithPolicyApi({
+    required int page,
+    required int pageSize,
+    String? sourceId,
+    String? channelId,
+    required RuntimeReadPolicy policy,
+  });
+
   /// Reads one invoice document, addressed by a reference this runtime's
   /// current list read produced.
   ///
@@ -525,6 +567,11 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String courseId,
   });
 
+  Future<LearnAnnouncementListDto> loadLearnAnnouncementListWithPolicy({
+    required String courseId,
+    required RuntimeReadPolicy policy,
+  });
+
   /// Compatibility method for older bridge consumers. Production Flutter
   /// uses `load_learn_announcement_list` so cache provenance is preserved.
   Future<List<LearnAnnouncementDto>> loadLearnAnnouncements({
@@ -535,6 +582,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// The course identifier is validated by the Learn announcement adapter;
   /// no INFO news fallback or empty-success conversion is allowed.
   Future<LearnCourseListDto> loadLearnCourses();
+
+  Future<LearnCourseListDto> loadLearnCoursesWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
 
   /// Reads discussion topics for one real course from the current Learn
   /// session. Upstream topic/board IDs remain backend-private.
@@ -569,6 +620,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// cache contains only the directory; seat inventory and socket state
   /// continue to require a live request.
   Future<LibraryAreaTreeResultDto> loadLibraryAreaTreeResult();
+
+  Future<LibraryAreaTreeResultDto> loadLibraryAreaTreeResultWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
 
   /// Legacy opening-window shape retained for small deterministic gateways.
   Future<LibraryDaySegmentsDto> loadLibraryDaySegments({
@@ -690,6 +745,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<ScheduleWorkspaceDto> loadScheduleWorkspace();
 
+  Future<ScheduleWorkspaceDto> loadScheduleWorkspaceWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
+
   /// Reads the published school calendar through the shared throttled Rust
   /// transport. A Learn capability is required by the service workspace,
   /// while the fixed campus-app endpoint itself is public.
@@ -707,6 +766,10 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// result is cached by account, semester, and academic stage so changing
   /// weeks in Flutter never issues another day-sized request.
   Future<CampusSemesterScheduleDto> loadSemesterSchedule();
+
+  Future<CampusSemesterScheduleDto> loadSemesterScheduleWithPolicy({
+    required RuntimeReadPolicy policy,
+  });
 
   /// Reads the venue's own image challenge for the booking form.
   ///
@@ -3651,6 +3714,8 @@ class ReservesSearchResultDto {
           status == other.status &&
           error == other.error;
 }
+
+enum RuntimeReadPolicy { cacheOnly, preferFreshCache, refresh }
 
 /// A bounded, verified JPEG from the university's fixed public calendar
 /// origin. Flutter receives image bytes rather than a network URL.

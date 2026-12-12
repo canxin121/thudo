@@ -115,20 +115,33 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
         ],
         const SizedBox(height: 14),
         Expanded(
-          child: items.isEmpty
-              ? Center(
-                  child: Text(
-                    result.items.isEmpty && result.complete
-                        ? '服务目录暂无项目'
-                        : '没有匹配的服务',
+          child: RefreshIndicator(
+            onRefresh: () =>
+                ref.read(thosServicesProvider.notifier).refresh(),
+            child: items.isEmpty
+                ? LayoutBuilder(
+                    builder: (context, constraints) => SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: SizedBox(
+                        height: constraints.maxHeight,
+                        child: Center(
+                          child: Text(
+                            result.items.isEmpty && result.complete
+                                ? '服务目录暂无项目'
+                                : '没有匹配的服务',
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) =>
+                        _ServiceRow(item: items[index]),
                   ),
-                )
-              : ListView.separated(
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) =>
-                      _ServiceRow(item: items[index]),
-                ),
+          ),
         ),
       ],
     );

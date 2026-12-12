@@ -2,6 +2,8 @@ import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 
+import 'campus_runtime.dart' show RuntimeReadPolicy, SwrPolicyRuntimeGateway;
+
 typedef RegistrarGrade = academic_api.CampusGradeDto;
 typedef RegistrarGradeReport = academic_api.CampusGradeReportDto;
 typedef RegistrarSchedule = campus_api.CampusScheduleDto;
@@ -167,6 +169,29 @@ class RegistrarReadRepository {
     return _read(gateway.loadRegistrarGrades, validateRegistrarGradeReport);
   }
 
+  Future<RegistrarGradeReport?> peekCachedGrades() async {
+    if (gateway case final SwrPolicyRuntimeGateway swr) {
+      try {
+        return validateRegistrarGradeReport(
+          await swr.loadRegistrarGradesWithPolicy(RuntimeReadPolicy.cacheOnly),
+        );
+      } on Object {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  Future<RegistrarGradeReport> refreshGrades() {
+    if (gateway case final SwrPolicyRuntimeGateway swr) {
+      return _read(
+        () => swr.loadRegistrarGradesWithPolicy(RuntimeReadPolicy.refresh),
+        validateRegistrarGradeReport,
+      );
+    }
+    return loadGrades();
+  }
+
   Future<RegistrarExamReport> loadUndergraduateExams() {
     return loadExams();
   }
@@ -176,6 +201,29 @@ class RegistrarReadRepository {
       gateway.loadRegistrarUndergraduateExams,
       validateRegistrarExamReport,
     );
+  }
+
+  Future<RegistrarExamReport?> peekCachedExams() async {
+    if (gateway case final SwrPolicyRuntimeGateway swr) {
+      try {
+        return validateRegistrarExamReport(
+          await swr.loadRegistrarExamsWithPolicy(RuntimeReadPolicy.cacheOnly),
+        );
+      } on Object {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  Future<RegistrarExamReport> refreshExams() {
+    if (gateway case final SwrPolicyRuntimeGateway swr) {
+      return _read(
+        () => swr.loadRegistrarExamsWithPolicy(RuntimeReadPolicy.refresh),
+        validateRegistrarExamReport,
+      );
+    }
+    return loadExams();
   }
 
   /// Loads one real calendar day through the FRB runtime's

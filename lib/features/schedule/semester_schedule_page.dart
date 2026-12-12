@@ -59,6 +59,7 @@ class SemesterSchedulePage extends StatefulWidget {
 
 class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   late Future<SemesterScheduleReport> _future;
+  int _loadGeneration = 0;
 
   /// The last verified report this page actually rendered.  A re-read keeps it
   /// on screen (with an "updating" note) instead of dropping back to the
@@ -68,10 +69,24 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   int? _selectedWeek;
   ScheduleWorkspace? _workspace;
 
-  Future<SemesterScheduleReport> _load() async {
+  Future<SemesterScheduleReport> _load({
+    RuntimeReadPolicy policy = RuntimeReadPolicy.preferFreshCache,
+  }) async {
     final gateway = widget.gateway;
     final Future<SemesterScheduleReport> request;
-    if (gateway is ScheduleEditingRuntimeGateway) {
+    if (gateway is SwrPolicyRuntimeGateway) {
+      final swr = gateway as SwrPolicyRuntimeGateway;
+      if (gateway is ScheduleEditingRuntimeGateway) {
+        request = swr.loadScheduleWorkspaceWithPolicy(policy).then((workspace) {
+          _workspace = workspace;
+          return validateSemesterSchedule(workspace.schedule);
+        });
+      } else {
+        request = swr
+            .loadSemesterScheduleWithPolicy(policy)
+            .then(validateSemesterSchedule);
+      }
+    } else if (gateway is ScheduleEditingRuntimeGateway) {
       request = (gateway as ScheduleEditingRuntimeGateway)
           .loadScheduleWorkspace()
           .then((workspace) {
@@ -84,6 +99,30 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     final report = await request;
     if (mounted) _report = report;
     return report;
+  }
+
+  Future<SemesterScheduleReport> _loadInitial(int generation) async {
+    final gateway = widget.gateway;
+    if (gateway is SwrPolicyRuntimeGateway) {
+      try {
+        final cached = await _load(policy: RuntimeReadPolicy.cacheOnly);
+        if (!mounted || generation != _loadGeneration) {
+          return cached;
+        }
+        final refreshFuture = _load(policy: RuntimeReadPolicy.refresh);
+        setState(() {
+          _report = cached;
+          _future = refreshFuture;
+        });
+        return cached;
+      } on Object {
+        if (!mounted || generation != _loadGeneration) {
+          rethrow;
+        }
+      }
+      return _load(policy: RuntimeReadPolicy.preferFreshCache);
+    }
+    return _load();
   }
 
   void _changed(ScheduleWorkspace value) {
@@ -118,7 +157,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    _future = _loadInitial(++_loadGeneration);
   }
 
   @override
@@ -128,13 +167,14 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       _selectedWeek = null;
       _workspace = null;
       _report = null;
-      _future = _load();
+      _future = _loadInitial(++_loadGeneration);
     }
   }
 
   void _retry() {
+    ++_loadGeneration;
     setState(() {
-      _future = _load();
+      _future = _load(policy: RuntimeReadPolicy.refresh);
     });
   }
 
