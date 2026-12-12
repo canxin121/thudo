@@ -13,9 +13,15 @@ abstract final class ThudoTheme {
 
   static ThemeData _build(ThudoColors colors) {
     final scheme = colors.scheme;
+    final isLight = scheme.brightness == Brightness.light;
     final textTheme = ThudoTypography.forScheme(scheme);
-    final outline = scheme.outlineVariant;
-    final cardShape = RoundedRectangleBorder(borderRadius: ThudoRadius.large);
+    final hairlineBorder = scheme.outlineVariant.withValues(
+      alpha: isLight ? 0.75 : 0.65,
+    );
+    final cardShape = RoundedRectangleBorder(
+      borderRadius: ThudoRadius.large,
+      side: BorderSide(color: hairlineBorder, width: 1),
+    );
     final buttonShape = RoundedRectangleBorder(
       borderRadius: ThudoRadius.medium,
     );
@@ -26,7 +32,7 @@ abstract final class ThudoTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: colors.canvas,
       canvasColor: colors.canvas,
-      shadowColor: scheme.shadow.withValues(alpha: 0.16),
+      shadowColor: scheme.shadow.withValues(alpha: isLight ? 0.06 : 0.20),
       fontFamilyFallback: ThudoTypography.fontFamilyFallback,
       textTheme: textTheme,
       primaryTextTheme: textTheme,
@@ -39,12 +45,52 @@ abstract final class ThudoTheme {
         centerTitle: false,
         titleTextStyle: textTheme.titleLarge,
         toolbarTextStyle: textTheme.bodyMedium,
+        iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
+        actionsIconTheme: IconThemeData(
+          color: scheme.onSurfaceVariant,
+          size: 22,
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: scheme.primary,
+        unselectedLabelColor: scheme.onSurfaceVariant,
+        labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        unselectedLabelStyle: textTheme.labelLarge,
+        indicatorColor: scheme.primary,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: hairlineBorder,
+        dividerHeight: 1,
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStatePropertyAll(
+          scheme.primary.withValues(alpha: 0.06),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: colors.surfaceSubtle,
+        selectedColor: scheme.primaryContainer,
+        disabledColor: scheme.onSurface.withValues(alpha: 0.06),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        pressElevation: 0,
+        side: BorderSide(color: hairlineBorder, width: 1),
+        shape: const RoundedRectangleBorder(
+          borderRadius: ThudoRadius.pillRadius,
+        ),
+        labelStyle: textTheme.labelMedium?.copyWith(color: scheme.onSurface),
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: scheme.onPrimaryContainer,
+        ),
+        checkmarkColor: scheme.primary,
+        padding: const EdgeInsets.symmetric(
+          horizontal: ThudoSpacing.sm,
+          vertical: ThudoSpacing.xxs,
+        ),
       ),
       cardTheme: CardThemeData(
         margin: EdgeInsets.zero,
         color: colors.surfaceRaised,
         elevation: 0,
-        shadowColor: scheme.shadow.withValues(alpha: 0.16),
+        shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         shape: cardShape,
         clipBehavior: Clip.antiAlias,
@@ -63,11 +109,11 @@ abstract final class ThudoTheme {
         floatingLabelStyle: textTheme.bodySmall?.copyWith(
           color: scheme.primary,
         ),
-        border: _inputBorder(outline),
-        enabledBorder: _inputBorder(outline),
-        focusedBorder: _inputBorder(scheme.primary, width: 2),
+        border: _inputBorder(hairlineBorder),
+        enabledBorder: _inputBorder(hairlineBorder),
+        focusedBorder: _inputBorder(scheme.primary, width: 1.5),
         errorBorder: _inputBorder(scheme.error),
-        focusedErrorBorder: _inputBorder(scheme.error, width: 2),
+        focusedErrorBorder: _inputBorder(scheme.error, width: 1.5),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
@@ -108,7 +154,7 @@ abstract final class ThudoTheme {
               color: states.contains(WidgetState.disabled)
                   ? scheme.onSurface.withValues(alpha: 0.12)
                   : scheme.outline,
-              width: states.contains(WidgetState.focused) ? 2 : 1,
+              width: states.contains(WidgetState.focused) ? 1.5 : 1,
             ),
           ),
         ),
@@ -151,7 +197,11 @@ abstract final class ThudoTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surfaceRaised,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: ThudoRadius.extraLarge),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: ThudoRadius.extraLarge,
+          side: BorderSide(color: hairlineBorder, width: 1),
+        ),
         titleTextStyle: textTheme.headlineSmall,
         contentTextStyle: textTheme.bodyLarge,
         insetPadding: const EdgeInsets.symmetric(
@@ -160,7 +210,7 @@ abstract final class ThudoTheme {
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant,
+        color: hairlineBorder,
         thickness: 1,
         space: 1,
       ),

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 abstract final class ThudoPalette {
-  static const brand = Color(0xFF176B58);
-  static const brandDeep = Color(0xFF105344);
+  static const brand = Color(0xFF6A1B7A);
+  static const brandDeep = Color(0xFF4B1158);
   static const success = Color(0xFF187A55);
   static const successDark = Color(0xFF62D9A3);
   static const warning = Color(0xFF9A5F00);
@@ -52,7 +52,7 @@ final class ThudoColors {
 
   static ThudoColors _create(Brightness brightness) {
     final isLight = brightness == Brightness.light;
-    final canvas = isLight ? const Color(0xFFF5F7F6) : const Color(0xFF101217);
+    final canvas = isLight ? const Color(0xFFF7F6F9) : const Color(0xFF111015);
     final scheme =
         ColorScheme.fromSeed(
           seedColor: ThudoPalette.brand,
@@ -61,23 +61,23 @@ final class ThudoColors {
           surface: canvas,
           surfaceContainerLowest: isLight
               ? Colors.white
-              : const Color(0xFF0B0C10),
+              : const Color(0xFF0C0B10),
           surfaceContainerLow: isLight
-              ? const Color(0xFFF0F4F1)
-              : const Color(0xFF17191F),
+              ? const Color(0xFFF2EFF6)
+              : const Color(0xFF18161E),
           surfaceContainer: isLight
-              ? const Color(0xFFE9EFEC)
-              : const Color(0xFF1C1F26),
+              ? const Color(0xFFECE8F2)
+              : const Color(0xFF1E1B26),
           surfaceContainerHigh: isLight
-              ? const Color(0xFFE2EAE5)
-              : const Color(0xFF262932),
+              ? const Color(0xFFE5DFEE)
+              : const Color(0xFF272331),
           surfaceContainerHighest: isLight
-              ? const Color(0xFFDCE5DF)
-              : const Color(0xFF31343E),
-          outline: isLight ? const Color(0xFF6E7C77) : const Color(0xFF9295A3),
+              ? const Color(0xFFDDD6E8)
+              : const Color(0xFF322D3E),
+          outline: isLight ? const Color(0xFF746B80) : const Color(0xFF968EA3),
           outlineVariant: isLight
-              ? const Color(0xFFDCE5DF)
-              : const Color(0xFF454852),
+              ? const Color(0xFFE3DDE9)
+              : const Color(0xFF3E384B),
         );
 
     return ThudoColors(

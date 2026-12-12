@@ -17,6 +17,7 @@ import 'widgets/extra_services_glance_card.dart';
 import 'widgets/service_card.dart';
 import 'widgets/service_category_filter.dart';
 import 'widgets/service_state_views.dart';
+import 'widgets/unified_extra_services_section.dart';
 
 class ServiceCatalogPage extends StatefulWidget {
   const ServiceCatalogPage({
@@ -62,8 +63,16 @@ class ServiceCatalogPage extends StatefulWidget {
 
 class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
   late ServiceCategory? _selectedCategory = widget.initialCategory;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
   late ServiceCatalogState _repositoryState = widget.state;
   var _loadGeneration = 0;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -91,6 +100,50 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     }
   }
 
+  void _openExtraDestination(ExtraServiceDestination destination) {
+    final Widget page = switch (destination) {
+      ExtraServiceDestination.sportsAvailability => const SportsPage(
+        initialTabIndex: 0,
+      ),
+      ExtraServiceDestination.sportsMyRecords => const SportsPage(
+        initialTabIndex: 1,
+      ),
+      ExtraServiceDestination.financeGraduateIncome => const FinancePage(
+        initialTabIndex: 0,
+      ),
+      ExtraServiceDestination.financeBankLedger => const FinancePage(
+        initialTabIndex: 1,
+      ),
+      ExtraServiceDestination.financeInvoices => const FinancePage(
+        initialTabIndex: 2,
+      ),
+      ExtraServiceDestination.academicProgram => const AcademicExtraPage(
+        initialTabIndex: 0,
+      ),
+      ExtraServiceDestination.academicPhysicalExam => const AcademicExtraPage(
+        initialTabIndex: 1,
+      ),
+      ExtraServiceDestination.academicAssessment => const AcademicExtraPage(
+        initialTabIndex: 2,
+      ),
+      ExtraServiceDestination.academicCourseScore => const AcademicExtraPage(
+        initialTabIndex: 3,
+      ),
+      ExtraServiceDestination.campusReserves => const CampusLifeExtraPage(
+        initialTabIndex: 0,
+      ),
+      ExtraServiceDestination.campusLibraryRooms => const CampusLifeExtraPage(
+        initialTabIndex: 1,
+      ),
+      ExtraServiceDestination.campusWater => const CampusLifeExtraPage(
+        initialTabIndex: 2,
+      ),
+    };
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => page),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final backendState = _state;
@@ -105,6 +158,19 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
             laundryServiceItem,
           ])
         : backendState;
+    final query = _searchQuery.trim().toLowerCase();
+    final filteredState =
+        query.isNotEmpty && state is ServiceCatalogReadyState
+        ? ServiceCatalogState.ready(
+            state.services
+                .where(
+                  (s) =>
+                      s.title.toLowerCase().contains(query) ||
+                      s.category.label.toLowerCase().contains(query),
+                )
+                .toList(),
+          )
+        : state;
     final categories = _categoriesFor(state);
     final selectedCategory = categories.contains(_selectedCategory)
         ? _selectedCategory
@@ -122,6 +188,31 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                   subtitle: widget.subtitle,
                   onBack: widget.onBack,
                 ),
+                const SizedBox(height: ThudoSpacing.lg),
+                TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: '搜索校园服务、体测、场馆、发票、教参…',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '清空搜索',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
                 if (categories.isNotEmpty) ...[
                   const SizedBox(height: ThudoSpacing.xl),
                   ServiceCategoryFilter(
@@ -132,7 +223,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                 ],
                 const SizedBox(height: ThudoSpacing.xl),
                 _CatalogStateContent(
-                  state: state,
+                  state: filteredState,
                   selectedCategory: selectedCategory,
                   onRetry: _retryCallback,
                   onServiceTap: (service) {
@@ -158,58 +249,11 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                     );
                   },
                 ),
-                const SizedBox(height: ThudoSpacing.md),
-                ThudoCardGrid(
-                  children: [
-                    _QuickModuleCard(
-                      icon: Icons.sports_tennis_rounded,
-                      title: '体育场馆预约',
-                      subtitle: '场馆余量查询 · 验证码下单 · 我的预约',
-                      onTap: () {
-                        Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const SportsPage(),
-                          ),
-                        );
-                      },
-                    ),
-                    _QuickModuleCard(
-                      icon: Icons.account_balance_wallet_rounded,
-                      title: '财务与补助',
-                      subtitle: '研究生补助 · 银行缴费流水 · 电子发票',
-                      onTap: () {
-                        Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const FinancePage(),
-                          ),
-                        );
-                      },
-                    ),
-                    _QuickModuleCard(
-                      icon: Icons.school_rounded,
-                      title: '学业拓展',
-                      subtitle: '培养方案 · 体测成绩 · 课程评教 · 课程成绩',
-                      onTap: () {
-                        Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const AcademicExtraPage(),
-                          ),
-                        );
-                      },
-                    ),
-                    _QuickModuleCard(
-                      icon: Icons.local_library_rounded,
-                      title: '教参与生活拓展',
-                      subtitle: '教参检索 · 图书馆研讨间 · 宿舍订水',
-                      onTap: () {
-                        Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const CampusLifeExtraPage(),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                const SizedBox(height: ThudoSpacing.xl),
+                UnifiedExtraServicesSection(
+                  selectedCategory: selectedCategory,
+                  searchQuery: _searchQuery,
+                  onOpen: _openExtraDestination,
                 ),
                 if (widget.onOpenLaundry != null &&
                     (backendState is! ServiceCatalogReadyState ||
@@ -481,76 +525,3 @@ class _StateSurface extends StatelessWidget {
   }
 }
 
-class _QuickModuleCard extends StatelessWidget {
-  const _QuickModuleCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return ThudoSurface(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(ThudoSpacing.lg),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, size: 20, color: colors.onPrimaryContainer),
-              ),
-              const SizedBox(width: ThudoSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: ThudoSpacing.xs),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: colors.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}

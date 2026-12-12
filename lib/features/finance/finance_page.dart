@@ -12,7 +12,9 @@ import '../overview/overview_theme.dart';
 const _tabularFigures = <FontFeature>[FontFeature.tabularFigures()];
 
 class FinancePage extends ConsumerStatefulWidget {
-  const FinancePage({super.key});
+  const FinancePage({super.key, this.initialTabIndex = 0});
+
+  final int initialTabIndex;
 
   @override
   ConsumerState<FinancePage> createState() => _FinancePageState();
@@ -25,7 +27,11 @@ class _FinancePageState extends ConsumerState<FinancePage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 3,
+      initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
+      vsync: this,
+    );
   }
 
   @override
@@ -58,6 +64,10 @@ class _FinancePageState extends ConsumerState<FinancePage>
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          dividerColor: Colors.transparent,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
           tabs: const [
             Tab(text: '研究生补助'),
             Tab(text: '银行缴费'),

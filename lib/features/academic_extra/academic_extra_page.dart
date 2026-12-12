@@ -9,7 +9,9 @@ import '../../state/thukit_academic_extra_controller.dart';
 import '../overview/overview_theme.dart';
 
 class AcademicExtraPage extends ConsumerStatefulWidget {
-  const AcademicExtraPage({super.key});
+  const AcademicExtraPage({super.key, this.initialTabIndex = 0});
+
+  final int initialTabIndex;
 
   @override
   ConsumerState<AcademicExtraPage> createState() => _AcademicExtraPageState();
@@ -22,7 +24,11 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      initialIndex: widget.initialTabIndex.clamp(0, 3).toInt(),
+      vsync: this,
+    );
   }
 
   @override
@@ -42,6 +48,8 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage>
           controller: _tabController,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
+          dividerColor: Colors.transparent,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
           tabs: const [
             Tab(text: '培养方案'),
             Tab(text: '体测成绩'),

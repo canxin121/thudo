@@ -9,7 +9,9 @@ import '../../state/thukit_campus_life_extra_controller.dart';
 import '../overview/overview_theme.dart';
 
 class CampusLifeExtraPage extends ConsumerStatefulWidget {
-  const CampusLifeExtraPage({super.key});
+  const CampusLifeExtraPage({super.key, this.initialTabIndex = 0});
+
+  final int initialTabIndex;
 
   @override
   ConsumerState<CampusLifeExtraPage> createState() =>
@@ -27,7 +29,11 @@ class _CampusLifeExtraPageState extends ConsumerState<CampusLifeExtraPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 3,
+      initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
+      vsync: this,
+    );
   }
 
   @override
@@ -47,6 +53,10 @@ class _CampusLifeExtraPageState extends ConsumerState<CampusLifeExtraPage>
         title: const Text('教参与生活拓展'),
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          dividerColor: Colors.transparent,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
           tabs: const [
             Tab(text: '教参检索'),
             Tab(text: '研讨间'),

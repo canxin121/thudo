@@ -19,6 +19,7 @@ import 'overview_data.dart';
 import 'overview_theme.dart';
 import 'pages/overview_destination_pages.dart';
 import 'widgets/overview_cards.dart';
+import 'widgets/overview_hero_card.dart';
 import 'widgets/overview_components.dart';
 import 'widgets/overview_navigation.dart';
 import 'widgets/overview_states.dart';
@@ -998,6 +999,13 @@ class _OverviewContent extends StatelessWidget {
                           ),
                         ),
                       ),
+                    SizedBox(height: spacing),
+                    OverviewHeroCard(
+                      data: data,
+                      todoCompletion: todoCompletion,
+                      onOpenSchedule: onSchedule,
+                      onOpenTodos: onTodos,
+                    ),
                     SizedBox(height: spacing),
                     for (var index = 0; index < sections.length; index++) ...[
                       if (index > 0) SizedBox(height: spacing),

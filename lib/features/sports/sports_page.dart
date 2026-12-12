@@ -7,10 +7,15 @@ import '../../state/thukit_sports_controller.dart';
 import '../overview/overview_theme.dart';
 
 class SportsPage extends ConsumerStatefulWidget {
-  const SportsPage({super.key, this.initialDate});
+  const SportsPage({
+    super.key,
+    this.initialDate,
+    this.initialTabIndex = 0,
+  });
 
   /// Optional clock anchor for tests; defaults to [DateTime.now].
   final DateTime? initialDate;
+  final int initialTabIndex;
 
   @override
   ConsumerState<SportsPage> createState() => _SportsPageState();
@@ -29,7 +34,11 @@ class _SportsPageState extends ConsumerState<SportsPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(
+      length: 2,
+      initialIndex: widget.initialTabIndex.clamp(0, 1).toInt(),
+      vsync: this,
+    );
     final now = widget.initialDate ?? DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
     final initialPreset = defaultSportsVenuePresets.first;
@@ -185,6 +194,8 @@ class _SportsPageState extends ConsumerState<SportsPage>
         ],
         bottom: TabBar(
           controller: _tabController,
+          dividerColor: Colors.transparent,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
           tabs: const [
             Tab(text: '场馆余量'),
             Tab(text: '我的预约'),

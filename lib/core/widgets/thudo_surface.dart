@@ -31,14 +31,21 @@ class ThudoSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = ThudoThemeExtension.of(context);
+    final isLight = theme.brightness == Brightness.light;
     final color = switch (tone) {
       ThudoSurfaceTone.canvas => tokens.canvas,
       ThudoSurfaceTone.subtle => tokens.surfaceSubtle,
       ThudoSurfaceTone.raised => tokens.surfaceRaised,
     };
+    final hairline = BorderSide(
+      color: theme.colorScheme.outlineVariant.withValues(
+        alpha: isLight ? 0.75 : 0.65,
+      ),
+      width: 1,
+    );
     final shape = RoundedRectangleBorder(
       borderRadius: borderRadius,
-      side: border ?? BorderSide(color: theme.colorScheme.outlineVariant),
+      side: border ?? hairline,
     );
 
     return FCard(
@@ -51,6 +58,8 @@ class ThudoSurface extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Material(
         color: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
         elevation: elevation,
         child: InkWell(
           onTap: onTap,
