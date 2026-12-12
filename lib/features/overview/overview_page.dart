@@ -6,6 +6,7 @@ import 'package:thudo/data/service_catalog_repository.dart';
 import 'package:thudo/features/services/service_catalog_page.dart';
 import 'package:thudo/features/services/service_detail_page.dart';
 import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/widgets/thudo_responsive.dart';
 
 import '../../data/experience_preferences.dart';
@@ -190,6 +191,12 @@ class _OverviewPageState extends State<OverviewPage>
         now.difference(previous) < _foregroundRefreshCooldown) {
       return;
     }
+    if (!ServiceRefreshCoordinator.instance.shouldAutoRefresh(
+      'overview',
+      observedAt: widget.data.generatedAt,
+    )) {
+      return;
+    }
     _lastForegroundRefresh = now;
 
     // The callback is owned by the app boundary and ultimately calls the Rust
@@ -304,7 +311,9 @@ class _OverviewPageState extends State<OverviewPage>
         widget.data.isRefreshing) {
       return;
     }
-    _preparationTimer = Timer(const Duration(milliseconds: 350), () async {
+    _preparationTimer = Timer(
+      ServiceRefreshCoordinator.instance.startupDelayFor('overview'),
+      () async {
       if (!mounted ||
           !_inForeground ||
           _selectedIndex != 0 ||
@@ -318,9 +327,15 @@ class _OverviewPageState extends State<OverviewPage>
           data.source == OverviewSource.cache &&
           data.refreshError == null &&
           _revalidatedSnapshot != snapshot) {
-        _revalidatedSnapshot = snapshot;
-        widget.onAutomaticRefresh?.call();
-        return;
+        if (data.freshness == OverviewFreshness.stale ||
+            ServiceRefreshCoordinator.instance.shouldAutoRefresh(
+              'overview',
+              observedAt: data.generatedAt,
+            )) {
+          _revalidatedSnapshot = snapshot;
+          widget.onAutomaticRefresh?.call();
+          return;
+        }
       }
       if ((widget.onLoadServiceGlance != null &&
               widget.preferences.pinnedServices.contains('learn') &&

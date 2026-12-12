@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/data/overview_repository.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/overview/overview_data.dart';
@@ -70,6 +71,9 @@ class OverviewController extends AsyncNotifier<OverviewData> {
     if (state.isLoading && !state.hasValue && _initial != null) {
       return _initial!.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     }
+    if (force) {
+      ServiceRefreshCoordinator.instance.clearBackoff('overview');
+    }
     final generation = _generation;
     final previous = state.value;
     state = previous == null
@@ -79,8 +83,15 @@ class OverviewController extends AsyncNotifier<OverviewData> {
     final work = () async {
       try {
         final result = await (force ? repository.refresh() : repository.load());
+        if (result.source == OverviewSource.live) {
+          ServiceRefreshCoordinator.instance.recordSuccess(
+            'overview',
+            at: result.generatedAt,
+          );
+        }
         if (ref.mounted && generation == _generation) state = AsyncData(result);
       } on Object catch (error, stack) {
+        ServiceRefreshCoordinator.instance.recordFailure('overview');
         if (!ref.mounted || generation != _generation) return;
         state = previous == null
             ? AsyncError(error, stack)

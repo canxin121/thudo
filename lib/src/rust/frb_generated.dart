@@ -85,7 +85,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -892062764;
+  int get rustContentHash => -279176385;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1182,6 +1182,30 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiCampusInitApp();
 
   Future<ServiceCatalogDto> crateApiServiceCatalogListServiceCatalog();
+
+  Future<CampusCardAccountResultDto?>
+  crateApiRuntimePeekCampusCardAccountFast();
+
+  Future<ClassroomBuildingsResultDto?>
+  crateApiRuntimePeekClassroomBuildingsFast();
+
+  Future<ElectricityRemainderResultDto?>
+  crateApiRuntimePeekElectricityRemainderFast();
+
+  Future<CampusExamReportDto?> crateApiRuntimePeekExamsFast();
+
+  Future<CampusGradeReportDto?> crateApiRuntimePeekGradesFast();
+
+  Future<InfoNewsPageDto?> crateApiRuntimePeekInfoNewsFast({
+    required int page,
+    required int pageSize,
+  });
+
+  Future<LibraryAreaTreeResultDto?> crateApiRuntimePeekLibraryAreasFast();
+
+  Future<CampusOverviewFacadeDto?> crateApiRuntimePeekOverviewFast({
+    required String date,
+  });
 
   Future<RuntimeCacheCapabilities>
   crateApiServiceCatalogRuntimeCacheCapabilitiesDefault();
@@ -9252,6 +9276,250 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_service_catalog", argNames: []);
 
   @override
+  Future<CampusCardAccountResultDto?>
+  crateApiRuntimePeekCampusCardAccountFast() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 206,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_campus_card_account_result_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekCampusCardAccountFastConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekCampusCardAccountFastConstMeta =>
+      const TaskConstMeta(
+        debugName: "peek_campus_card_account_fast",
+        argNames: [],
+      );
+
+  @override
+  Future<ClassroomBuildingsResultDto?>
+  crateApiRuntimePeekClassroomBuildingsFast() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 207,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_classroom_buildings_result_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekClassroomBuildingsFastConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekClassroomBuildingsFastConstMeta =>
+      const TaskConstMeta(
+        debugName: "peek_classroom_buildings_fast",
+        argNames: [],
+      );
+
+  @override
+  Future<ElectricityRemainderResultDto?>
+  crateApiRuntimePeekElectricityRemainderFast() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 208,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_electricity_remainder_result_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekElectricityRemainderFastConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekElectricityRemainderFastConstMeta =>
+      const TaskConstMeta(
+        debugName: "peek_electricity_remainder_fast",
+        argNames: [],
+      );
+
+  @override
+  Future<CampusExamReportDto?> crateApiRuntimePeekExamsFast() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 209,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_campus_exam_report_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekExamsFastConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekExamsFastConstMeta =>
+      const TaskConstMeta(debugName: "peek_exams_fast", argNames: []);
+
+  @override
+  Future<CampusGradeReportDto?> crateApiRuntimePeekGradesFast() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 210,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_campus_grade_report_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekGradesFastConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekGradesFastConstMeta =>
+      const TaskConstMeta(debugName: "peek_grades_fast", argNames: []);
+
+  @override
+  Future<InfoNewsPageDto?> crateApiRuntimePeekInfoNewsFast({
+    required int page,
+    required int pageSize,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(page, serializer);
+          sse_encode_u_32(pageSize, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 211,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_info_news_page_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekInfoNewsFastConstMeta,
+        argValues: [page, pageSize],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekInfoNewsFastConstMeta =>
+      const TaskConstMeta(
+        debugName: "peek_info_news_fast",
+        argNames: ["page", "pageSize"],
+      );
+
+  @override
+  Future<LibraryAreaTreeResultDto?> crateApiRuntimePeekLibraryAreasFast() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 212,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_library_area_tree_result_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekLibraryAreasFastConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekLibraryAreasFastConstMeta =>
+      const TaskConstMeta(debugName: "peek_library_areas_fast", argNames: []);
+
+  @override
+  Future<CampusOverviewFacadeDto?> crateApiRuntimePeekOverviewFast({
+    required String date,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(date, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 213,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_campus_overview_facade_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRuntimePeekOverviewFastConstMeta,
+        argValues: [date],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRuntimePeekOverviewFastConstMeta =>
+      const TaskConstMeta(debugName: "peek_overview_fast", argNames: ["date"]);
+
+  @override
   Future<RuntimeCacheCapabilities>
   crateApiServiceCatalogRuntimeCacheCapabilitiesDefault() {
     return handler.executeNormal(
@@ -9261,7 +9529,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 206,
+            funcId: 214,
             port: port_,
           );
         },
@@ -9294,7 +9562,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 207,
+            funcId: 215,
             port: port_,
           );
         },
@@ -9334,7 +9602,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 208,
+            funcId: 216,
             port: port_,
           );
         },
@@ -9376,7 +9644,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 209,
+            funcId: 217,
             port: port_,
           );
         },
@@ -9946,6 +10214,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CampusCardAccountResultDto
+  dco_decode_box_autoadd_campus_card_account_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_campus_card_account_result_dto(raw);
+  }
+
+  @protected
+  CampusExamReportDto dco_decode_box_autoadd_campus_exam_report_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_campus_exam_report_dto(raw);
+  }
+
+  @protected
+  CampusGradeReportDto dco_decode_box_autoadd_campus_grade_report_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_campus_grade_report_dto(raw);
+  }
+
+  @protected
   CampusLoginContinuationDto
   dco_decode_box_autoadd_campus_login_continuation_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -9988,6 +10279,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ClassroomBuildingsResultDto
+  dco_decode_box_autoadd_classroom_buildings_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_classroom_buildings_result_dto(raw);
+  }
+
+  @protected
   CloudServerInfoResponseDto
   dco_decode_box_autoadd_cloud_server_info_response_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -10007,6 +10305,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   dco_decode_box_autoadd_dormitory_location_preference_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_dormitory_location_preference_dto(raw);
+  }
+
+  @protected
+  ElectricityRemainderResultDto
+  dco_decode_box_autoadd_electricity_remainder_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_electricity_remainder_result_dto(raw);
   }
 
   @protected
@@ -10038,10 +10343,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  InfoNewsPageDto dco_decode_box_autoadd_info_news_page_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_info_news_page_dto(raw);
+  }
+
+  @protected
   LaundryBuildingPreferenceDto
   dco_decode_box_autoadd_laundry_building_preference_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_laundry_building_preference_dto(raw);
+  }
+
+  @protected
+  LibraryAreaTreeResultDto dco_decode_box_autoadd_library_area_tree_result_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_library_area_tree_result_dto(raw);
   }
 
   @protected
@@ -12193,6 +12512,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CampusCardAccountResultDto?
+  dco_decode_opt_box_autoadd_campus_card_account_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_campus_card_account_result_dto(raw);
+  }
+
+  @protected
+  CampusExamReportDto? dco_decode_opt_box_autoadd_campus_exam_report_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_campus_exam_report_dto(raw);
+  }
+
+  @protected
+  CampusGradeReportDto? dco_decode_opt_box_autoadd_campus_grade_report_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_campus_grade_report_dto(raw);
+  }
+
+  @protected
   CampusLoginContinuationDto?
   dco_decode_opt_box_autoadd_campus_login_continuation_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -12246,6 +12594,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ClassroomBuildingsResultDto?
+  dco_decode_opt_box_autoadd_classroom_buildings_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_classroom_buildings_result_dto(raw);
+  }
+
+  @protected
   CloudServerInfoResponseDto?
   dco_decode_opt_box_autoadd_cloud_server_info_response_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -12273,6 +12630,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ElectricityRemainderResultDto?
+  dco_decode_opt_box_autoadd_electricity_remainder_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_electricity_remainder_result_dto(raw);
+  }
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_f_64(raw);
@@ -12295,12 +12661,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  InfoNewsPageDto? dco_decode_opt_box_autoadd_info_news_page_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_info_news_page_dto(raw);
+  }
+
+  @protected
   LaundryBuildingPreferenceDto?
   dco_decode_opt_box_autoadd_laundry_building_preference_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null
         ? null
         : dco_decode_box_autoadd_laundry_building_preference_dto(raw);
+  }
+
+  @protected
+  LibraryAreaTreeResultDto?
+  dco_decode_opt_box_autoadd_library_area_tree_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_library_area_tree_result_dto(raw);
   }
 
   @protected
@@ -13621,6 +14002,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CampusCardAccountResultDto
+  sse_decode_box_autoadd_campus_card_account_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_campus_card_account_result_dto(deserializer));
+  }
+
+  @protected
+  CampusExamReportDto sse_decode_box_autoadd_campus_exam_report_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_campus_exam_report_dto(deserializer));
+  }
+
+  @protected
+  CampusGradeReportDto sse_decode_box_autoadd_campus_grade_report_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_campus_grade_report_dto(deserializer));
+  }
+
+  @protected
   CampusLoginContinuationDto
   sse_decode_box_autoadd_campus_login_continuation_dto(
     SseDeserializer deserializer,
@@ -13671,6 +14077,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ClassroomBuildingsResultDto
+  sse_decode_box_autoadd_classroom_buildings_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_classroom_buildings_result_dto(deserializer));
+  }
+
+  @protected
   CloudServerInfoResponseDto
   sse_decode_box_autoadd_cloud_server_info_response_dto(
     SseDeserializer deserializer,
@@ -13694,6 +14109,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_dormitory_location_preference_dto(deserializer));
+  }
+
+  @protected
+  ElectricityRemainderResultDto
+  sse_decode_box_autoadd_electricity_remainder_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_electricity_remainder_result_dto(deserializer));
   }
 
   @protected
@@ -13725,12 +14149,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  InfoNewsPageDto sse_decode_box_autoadd_info_news_page_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_info_news_page_dto(deserializer));
+  }
+
+  @protected
   LaundryBuildingPreferenceDto
   sse_decode_box_autoadd_laundry_building_preference_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_laundry_building_preference_dto(deserializer));
+  }
+
+  @protected
+  LibraryAreaTreeResultDto sse_decode_box_autoadd_library_area_tree_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_library_area_tree_result_dto(deserializer));
   }
 
   @protected
@@ -16577,6 +17017,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CampusCardAccountResultDto?
+  sse_decode_opt_box_autoadd_campus_card_account_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_campus_card_account_result_dto(
+        deserializer,
+      ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CampusExamReportDto? sse_decode_opt_box_autoadd_campus_exam_report_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_campus_exam_report_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CampusGradeReportDto? sse_decode_opt_box_autoadd_campus_grade_report_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_campus_grade_report_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   CampusLoginContinuationDto?
   sse_decode_opt_box_autoadd_campus_login_continuation_dto(
     SseDeserializer deserializer,
@@ -16662,6 +17144,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ClassroomBuildingsResultDto?
+  sse_decode_opt_box_autoadd_classroom_buildings_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_classroom_buildings_result_dto(
+        deserializer,
+      ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   CloudServerInfoResponseDto?
   sse_decode_opt_box_autoadd_cloud_server_info_response_dto(
     SseDeserializer deserializer,
@@ -16710,6 +17208,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ElectricityRemainderResultDto?
+  sse_decode_opt_box_autoadd_electricity_remainder_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_electricity_remainder_result_dto(
+        deserializer,
+      ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -16745,6 +17259,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  InfoNewsPageDto? sse_decode_opt_box_autoadd_info_news_page_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_info_news_page_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   LaundryBuildingPreferenceDto?
   sse_decode_opt_box_autoadd_laundry_building_preference_dto(
     SseDeserializer deserializer,
@@ -16753,6 +17280,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_laundry_building_preference_dto(
+        deserializer,
+      ));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  LibraryAreaTreeResultDto?
+  sse_decode_opt_box_autoadd_library_area_tree_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_library_area_tree_result_dto(
         deserializer,
       ));
     } else {
@@ -18252,6 +18795,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_campus_card_account_result_dto(
+    CampusCardAccountResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_campus_card_account_result_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_campus_exam_report_dto(
+    CampusExamReportDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_campus_exam_report_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_campus_grade_report_dto(
+    CampusGradeReportDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_campus_grade_report_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_campus_login_continuation_dto(
     CampusLoginContinuationDto self,
     SseSerializer serializer,
@@ -18306,6 +18876,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_classroom_buildings_result_dto(
+    ClassroomBuildingsResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_classroom_buildings_result_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_cloud_server_info_response_dto(
     CloudServerInfoResponseDto self,
     SseSerializer serializer,
@@ -18330,6 +18909,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_dormitory_location_preference_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_electricity_remainder_result_dto(
+    ElectricityRemainderResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_electricity_remainder_result_dto(self, serializer);
   }
 
   @protected
@@ -18366,12 +18954,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_info_news_page_dto(
+    InfoNewsPageDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_info_news_page_dto(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_laundry_building_preference_dto(
     LaundryBuildingPreferenceDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_laundry_building_preference_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_library_area_tree_result_dto(
+    LibraryAreaTreeResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_library_area_tree_result_dto(self, serializer);
   }
 
   @protected
@@ -20548,6 +21154,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_campus_card_account_result_dto(
+    CampusCardAccountResultDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_campus_card_account_result_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_campus_exam_report_dto(
+    CampusExamReportDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_campus_exam_report_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_campus_grade_report_dto(
+    CampusGradeReportDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_campus_grade_report_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_campus_login_continuation_dto(
     CampusLoginContinuationDto? self,
     SseSerializer serializer,
@@ -20629,6 +21274,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_classroom_buildings_result_dto(
+    ClassroomBuildingsResultDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_classroom_buildings_result_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_cloud_server_info_response_dto(
     CloudServerInfoResponseDto? self,
     SseSerializer serializer,
@@ -20671,6 +21329,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_electricity_remainder_result_dto(
+    ElectricityRemainderResultDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_electricity_remainder_result_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -20707,6 +21378,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_info_news_page_dto(
+    InfoNewsPageDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_info_news_page_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_laundry_building_preference_dto(
     LaundryBuildingPreferenceDto? self,
     SseSerializer serializer,
@@ -20716,6 +21400,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_laundry_building_preference_dto(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_library_area_tree_result_dto(
+    LibraryAreaTreeResultDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_library_area_tree_result_dto(self, serializer);
     }
   }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
 
 import '../extra_campus_services_page.dart';
@@ -18,10 +19,12 @@ class ExtraServicesGlanceCard extends StatefulWidget {
     super.key,
     this.repository = const ThukitExtraServicesRepository(),
     this.onTap,
+    this.refreshCoordinator,
   });
 
   final ThukitExtraServicesRepository repository;
   final VoidCallback? onTap;
+  final ServiceRefreshCoordinator? refreshCoordinator;
 
   @override
   State<ExtraServicesGlanceCard> createState() =>
@@ -64,38 +67,101 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     return '$y$m$d';
   }
 
+  static const _metricKeys = <String>[
+    'library_traffic',
+    'hall',
+    'career',
+    'campus_bus',
+  ];
+
+  ServiceRefreshCoordinator get _coordinator =>
+      widget.refreshCoordinator ?? ServiceRefreshCoordinator.instance;
+
   Future<void> _loadSwr() async {
     final generation = ++_generation;
-    await _fetchAll(ExtraReadPolicy.cacheOnly, generation);
+    final today = _todayYyyymmdd();
+    final observed = await Future.wait<DateTime?>([
+      _fetchLibraryTraffic(ExtraReadPolicy.cacheOnly, generation),
+      _fetchHallEvents(ExtraReadPolicy.cacheOnly, generation),
+      _fetchCareerTalks(ExtraReadPolicy.cacheOnly, today, generation),
+      _fetchBusInfo(ExtraReadPolicy.cacheOnly, generation),
+    ]);
     if (!mounted || generation != _generation) return;
-    await _refreshAll(generation: generation);
+
+    final refreshLibrary = _coordinator.shouldAutoRefresh(
+      'library_traffic',
+      observedAt: observed[0],
+    );
+    final refreshHall = _coordinator.shouldAutoRefresh(
+      'hall',
+      observedAt: observed[1],
+    );
+    final refreshCareer = _coordinator.shouldAutoRefresh(
+      'career',
+      observedAt: observed[2],
+    );
+    final refreshBus = _coordinator.shouldAutoRefresh(
+      'campus_bus',
+      observedAt: observed[3],
+    );
+
+    if (!refreshLibrary && !refreshHall && !refreshCareer && !refreshBus) {
+      return;
+    }
+
+    await _refreshMetrics(
+      generation: generation,
+      refreshLibrary: refreshLibrary,
+      refreshHall: refreshHall,
+      refreshCareer: refreshCareer,
+      refreshBus: refreshBus,
+    );
   }
 
-  Future<void> _refreshAll({int? generation}) async {
-    final activeGen = generation ?? ++_generation;
+  Future<void> _refreshAll({bool manual = false}) async {
+    final activeGen = ++_generation;
+    if (manual) {
+      for (final key in _metricKeys) {
+        _coordinator.clearBackoff(key);
+      }
+    }
+    await _refreshMetrics(
+      generation: activeGen,
+      refreshLibrary: true,
+      refreshHall: true,
+      refreshCareer: true,
+      refreshBus: true,
+    );
+  }
+
+  Future<void> _refreshMetrics({
+    required int generation,
+    required bool refreshLibrary,
+    required bool refreshHall,
+    required bool refreshCareer,
+    required bool refreshBus,
+  }) async {
     if (mounted) {
       setState(() => _refreshing = true);
     }
     try {
-      await _fetchAll(ExtraReadPolicy.refresh, activeGen);
+      final today = _todayYyyymmdd();
+      await Future.wait<void>([
+        if (refreshLibrary)
+          _fetchLibraryTraffic(ExtraReadPolicy.refresh, generation),
+        if (refreshHall) _fetchHallEvents(ExtraReadPolicy.refresh, generation),
+        if (refreshCareer)
+          _fetchCareerTalks(ExtraReadPolicy.refresh, today, generation),
+        if (refreshBus) _fetchBusInfo(ExtraReadPolicy.refresh, generation),
+      ]);
     } finally {
-      if (mounted && activeGen == _generation) {
+      if (mounted && generation == _generation) {
         setState(() => _refreshing = false);
       }
     }
   }
 
-  Future<void> _fetchAll(ExtraReadPolicy policy, int generation) async {
-    final today = _todayYyyymmdd();
-    await Future.wait<void>([
-      _fetchLibraryTraffic(policy, generation),
-      _fetchHallEvents(policy, generation),
-      _fetchCareerTalks(policy, today, generation),
-      _fetchBusInfo(policy, generation),
-    ]);
-  }
-
-  Future<void> _fetchLibraryTraffic(
+  Future<DateTime?> _fetchLibraryTraffic(
     ExtraReadPolicy policy,
     int generation,
   ) async {
@@ -103,29 +169,55 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       final res = await widget.repository.fetchLibraryTrafficWithPolicy(
         policy: policy,
       );
-      if (res != null && mounted && generation == _generation) {
-        setState(() => _libraryInCount = res.data.inLibraryCount);
+      if (res != null) {
+        if (policy == ExtraReadPolicy.refresh) {
+          _coordinator.recordSuccess(
+            'library_traffic',
+            at: res.metadata.observedAt,
+          );
+        }
+        if (mounted && generation == _generation) {
+          setState(() => _libraryInCount = res.data.inLibraryCount);
+        }
+        return res.metadata.observedAt;
       }
     } catch (_) {
+      if (policy == ExtraReadPolicy.refresh) {
+        _coordinator.recordFailure('library_traffic');
+      }
       // Preserve existing cached metric on error.
     }
+    return null;
   }
 
-  Future<void> _fetchHallEvents(ExtraReadPolicy policy, int generation) async {
+  Future<DateTime?> _fetchHallEvents(
+    ExtraReadPolicy policy,
+    int generation,
+  ) async {
     try {
       final res = await widget.repository.fetchHallEventsWithPolicy(
         page: 1,
         policy: policy,
       );
-      if (res != null && mounted && generation == _generation) {
-        setState(() => _hallEventCount = res.data.length);
+      if (res != null) {
+        if (policy == ExtraReadPolicy.refresh) {
+          _coordinator.recordSuccess('hall', at: res.metadata.observedAt);
+        }
+        if (mounted && generation == _generation) {
+          setState(() => _hallEventCount = res.data.length);
+        }
+        return res.metadata.observedAt;
       }
     } catch (_) {
+      if (policy == ExtraReadPolicy.refresh) {
+        _coordinator.recordFailure('hall');
+      }
       // Preserve existing cached metric on error.
     }
+    return null;
   }
 
-  Future<void> _fetchCareerTalks(
+  Future<DateTime?> _fetchCareerTalks(
     ExtraReadPolicy policy,
     String dateYyyymmdd,
     int generation,
@@ -135,25 +227,48 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         dateYyyymmdd: dateYyyymmdd,
         policy: policy,
       );
-      if (res != null && mounted && generation == _generation) {
-        setState(() => _careerTalkCount = res.data.length);
+      if (res != null) {
+        if (policy == ExtraReadPolicy.refresh) {
+          _coordinator.recordSuccess('career', at: res.metadata.observedAt);
+        }
+        if (mounted && generation == _generation) {
+          setState(() => _careerTalkCount = res.data.length);
+        }
+        return res.metadata.observedAt;
       }
     } catch (_) {
+      if (policy == ExtraReadPolicy.refresh) {
+        _coordinator.recordFailure('career');
+      }
       // Preserve existing cached metric on error.
     }
+    return null;
   }
 
-  Future<void> _fetchBusInfo(ExtraReadPolicy policy, int generation) async {
+  Future<DateTime?> _fetchBusInfo(
+    ExtraReadPolicy policy,
+    int generation,
+  ) async {
     try {
       final res = await widget.repository.fetchCampusBusInfoWithPolicy(
         policy: policy,
       );
-      if (res != null && mounted && generation == _generation) {
-        setState(() => _busRouteCount = res.data.routes.length);
+      if (res != null) {
+        if (policy == ExtraReadPolicy.refresh) {
+          _coordinator.recordSuccess('campus_bus', at: res.metadata.observedAt);
+        }
+        if (mounted && generation == _generation) {
+          setState(() => _busRouteCount = res.data.routes.length);
+        }
+        return res.metadata.observedAt;
       }
     } catch (_) {
+      if (policy == ExtraReadPolicy.refresh) {
+        _coordinator.recordFailure('campus_bus');
+      }
       // Preserve existing cached metric on error.
     }
+    return null;
   }
 
   void _handleTap() {
@@ -198,7 +313,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                 ),
                 IconButton(
                   tooltip: '刷新扩展服务概况',
-                  onPressed: _refreshing ? null : () => unawaited(_refreshAll()),
+                  onPressed: _refreshing ? null : () => unawaited(_refreshAll(manual: true)),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(

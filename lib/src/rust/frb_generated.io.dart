@@ -318,6 +318,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CampusCardAccountResultDto
+  dco_decode_box_autoadd_campus_card_account_result_dto(dynamic raw);
+
+  @protected
+  CampusExamReportDto dco_decode_box_autoadd_campus_exam_report_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CampusGradeReportDto dco_decode_box_autoadd_campus_grade_report_dto(
+    dynamic raw,
+  );
+
+  @protected
   CampusLoginContinuationDto
   dco_decode_box_autoadd_campus_login_continuation_dto(dynamic raw);
 
@@ -342,6 +356,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ClassroomBuildingsResultDto
+  dco_decode_box_autoadd_classroom_buildings_result_dto(dynamic raw);
+
+  @protected
   CloudServerInfoResponseDto
   dco_decode_box_autoadd_cloud_server_info_response_dto(dynamic raw);
 
@@ -353,6 +371,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DormitoryLocationPreferenceDto
   dco_decode_box_autoadd_dormitory_location_preference_dto(dynamic raw);
+
+  @protected
+  ElectricityRemainderResultDto
+  dco_decode_box_autoadd_electricity_remainder_result_dto(dynamic raw);
 
   @protected
   ExperiencePreferencesDto dco_decode_box_autoadd_experience_preferences_dto(
@@ -371,8 +393,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  InfoNewsPageDto dco_decode_box_autoadd_info_news_page_dto(dynamic raw);
+
+  @protected
   LaundryBuildingPreferenceDto
   dco_decode_box_autoadd_laundry_building_preference_dto(dynamic raw);
+
+  @protected
+  LibraryAreaTreeResultDto dco_decode_box_autoadd_library_area_tree_result_dto(
+    dynamic raw,
+  );
 
   @protected
   LibraryTrafficResponseDto dco_decode_box_autoadd_library_traffic_response_dto(
@@ -1003,6 +1033,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CampusCardAccountResultDto?
+  dco_decode_opt_box_autoadd_campus_card_account_result_dto(dynamic raw);
+
+  @protected
+  CampusExamReportDto? dco_decode_opt_box_autoadd_campus_exam_report_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CampusGradeReportDto? dco_decode_opt_box_autoadd_campus_grade_report_dto(
+    dynamic raw,
+  );
+
+  @protected
   CampusLoginContinuationDto?
   dco_decode_opt_box_autoadd_campus_login_continuation_dto(dynamic raw);
 
@@ -1030,6 +1074,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ClassroomBuildingsResultDto?
+  dco_decode_opt_box_autoadd_classroom_buildings_result_dto(dynamic raw);
+
+  @protected
   CloudServerInfoResponseDto?
   dco_decode_opt_box_autoadd_cloud_server_info_response_dto(dynamic raw);
 
@@ -1040,6 +1088,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DormitoryLocationPreferenceDto?
   dco_decode_opt_box_autoadd_dormitory_location_preference_dto(dynamic raw);
+
+  @protected
+  ElectricityRemainderResultDto?
+  dco_decode_opt_box_autoadd_electricity_remainder_result_dto(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
@@ -1053,8 +1105,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  InfoNewsPageDto? dco_decode_opt_box_autoadd_info_news_page_dto(dynamic raw);
+
+  @protected
   LaundryBuildingPreferenceDto?
   dco_decode_opt_box_autoadd_laundry_building_preference_dto(dynamic raw);
+
+  @protected
+  LibraryAreaTreeResultDto?
+  dco_decode_opt_box_autoadd_library_area_tree_result_dto(dynamic raw);
 
   @protected
   LibraryTrafficResponseDto?
@@ -1465,6 +1524,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CampusCardAccountResultDto
+  sse_decode_box_autoadd_campus_card_account_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusExamReportDto sse_decode_box_autoadd_campus_exam_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusGradeReportDto sse_decode_box_autoadd_campus_grade_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusLoginContinuationDto
   sse_decode_box_autoadd_campus_login_continuation_dto(
     SseDeserializer deserializer,
@@ -1497,6 +1572,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ClassroomBuildingsResultDto
+  sse_decode_box_autoadd_classroom_buildings_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CloudServerInfoResponseDto
   sse_decode_box_autoadd_cloud_server_info_response_dto(
     SseDeserializer deserializer,
@@ -1510,6 +1591,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   DormitoryLocationPreferenceDto
   sse_decode_box_autoadd_dormitory_location_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ElectricityRemainderResultDto
+  sse_decode_box_autoadd_electricity_remainder_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -1530,8 +1617,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  InfoNewsPageDto sse_decode_box_autoadd_info_news_page_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LaundryBuildingPreferenceDto
   sse_decode_box_autoadd_laundry_building_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryAreaTreeResultDto sse_decode_box_autoadd_library_area_tree_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -2348,6 +2445,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CampusCardAccountResultDto?
+  sse_decode_opt_box_autoadd_campus_card_account_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusExamReportDto? sse_decode_opt_box_autoadd_campus_exam_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CampusGradeReportDto? sse_decode_opt_box_autoadd_campus_grade_report_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CampusLoginContinuationDto?
   sse_decode_opt_box_autoadd_campus_login_continuation_dto(
     SseDeserializer deserializer,
@@ -2381,6 +2494,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ClassroomBuildingsResultDto?
+  sse_decode_opt_box_autoadd_classroom_buildings_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CloudServerInfoResponseDto?
   sse_decode_opt_box_autoadd_cloud_server_info_response_dto(
     SseDeserializer deserializer,
@@ -2399,6 +2518,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ElectricityRemainderResultDto?
+  sse_decode_opt_box_autoadd_electricity_remainder_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
@@ -2410,8 +2535,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  InfoNewsPageDto? sse_decode_opt_box_autoadd_info_news_page_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LaundryBuildingPreferenceDto?
   sse_decode_opt_box_autoadd_laundry_building_preference_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LibraryAreaTreeResultDto?
+  sse_decode_opt_box_autoadd_library_area_tree_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -2918,6 +3054,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_campus_card_account_result_dto(
+    CampusCardAccountResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_campus_exam_report_dto(
+    CampusExamReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_campus_grade_report_dto(
+    CampusGradeReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_campus_login_continuation_dto(
     CampusLoginContinuationDto self,
     SseSerializer serializer,
@@ -2954,6 +3108,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_classroom_buildings_result_dto(
+    ClassroomBuildingsResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_cloud_server_info_response_dto(
     CloudServerInfoResponseDto self,
     SseSerializer serializer,
@@ -2968,6 +3128,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_dormitory_location_preference_dto(
     DormitoryLocationPreferenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_electricity_remainder_result_dto(
+    ElectricityRemainderResultDto self,
     SseSerializer serializer,
   );
 
@@ -2993,8 +3159,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_info_news_page_dto(
+    InfoNewsPageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_laundry_building_preference_dto(
     LaundryBuildingPreferenceDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_library_area_tree_result_dto(
+    LibraryAreaTreeResultDto self,
     SseSerializer serializer,
   );
 
@@ -4004,6 +4182,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_campus_card_account_result_dto(
+    CampusCardAccountResultDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_campus_exam_report_dto(
+    CampusExamReportDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_campus_grade_report_dto(
+    CampusGradeReportDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_campus_login_continuation_dto(
     CampusLoginContinuationDto? self,
     SseSerializer serializer,
@@ -4040,6 +4236,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_classroom_buildings_result_dto(
+    ClassroomBuildingsResultDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_cloud_server_info_response_dto(
     CloudServerInfoResponseDto? self,
     SseSerializer serializer,
@@ -4054,6 +4256,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_dormitory_location_preference_dto(
     DormitoryLocationPreferenceDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_electricity_remainder_result_dto(
+    ElectricityRemainderResultDto? self,
     SseSerializer serializer,
   );
 
@@ -4073,8 +4281,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_info_news_page_dto(
+    InfoNewsPageDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_laundry_building_preference_dto(
     LaundryBuildingPreferenceDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_library_area_tree_result_dto(
+    LibraryAreaTreeResultDto? self,
     SseSerializer serializer,
   );
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import '../../../data/campus_clock.dart';
 import '../../../data/experience_preferences.dart';
 import '../../../data/runtime_lifecycle.dart';
@@ -39,6 +40,7 @@ class ServiceGlancePreview extends StatefulWidget {
     this.refreshKey,
     this.refreshInterval = const Duration(minutes: 15),
     this.disabledMessage = '点开查看概况',
+    this.refreshCoordinator,
   });
   final String serviceId;
   final Future<ServiceGlanceData> Function(String) load;
@@ -50,6 +52,7 @@ class ServiceGlancePreview extends StatefulWidget {
   final Object? refreshKey;
   final Duration refreshInterval;
   final String disabledMessage;
+  final ServiceRefreshCoordinator? refreshCoordinator;
   @override
   State<ServiceGlancePreview> createState() => _ServiceGlancePreviewState();
 }
@@ -73,7 +76,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   int _generation = 0;
   DateTime? _nextRefresh;
   Timer? _timer;
+  Timer? _stagedRefreshTimer;
   RuntimeReadScope? _readScope;
+
+  ServiceRefreshCoordinator get _coordinator =>
+      widget.refreshCoordinator ?? ServiceRefreshCoordinator.instance;
 
   bool get _visible =>
       mounted &&
@@ -109,6 +116,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _generation++;
       _readScope?.dispose();
       _timer?.cancel();
+      _stagedRefreshTimer?.cancel();
+      _stagedRefreshTimer = null;
       _value = null;
       _loading = false;
       _failed = false;
@@ -125,6 +134,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       // summary read while keeping the currently displayed value on screen.
       // It also gives an initial failure another chance without retrying on
       // ordinary rebuilds or lifecycle notifications.
+      _stagedRefreshTimer?.cancel();
+      _stagedRefreshTimer = null;
       _needsLoad = true;
       _pendingForceRefresh = false;
       _failed = false;
@@ -161,6 +172,25 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     unawaited(_runPeek(peek, generation));
   }
 
+  void _scheduleStagedLiveRefresh(int generation) {
+    if (!_visible || _loading || _failed) return;
+    _stagedRefreshTimer?.cancel();
+    _needsLoad = false;
+    _pendingForceRefresh = false;
+    final delay = _coordinator.startupDelayFor(widget.serviceId);
+    _stagedRefreshTimer = Timer(delay, () {
+      _stagedRefreshTimer = null;
+      if (!mounted ||
+          generation != _generation ||
+          !_visible ||
+          _loading ||
+          _failed) {
+        return;
+      }
+      unawaited(_load(forceRefresh: true));
+    });
+  }
+
   Future<void> _runPeek(
     Future<ServiceGlanceData?> Function(String) peek,
     int generation,
@@ -169,13 +199,28 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       final cached = await peek(widget.serviceId);
       if (!mounted || generation != _generation || cached == null) return;
       if (_value == null) {
+        final observedAt = parseCampusInstant(cached.generatedAt);
+        final shouldRefresh = _coordinator.shouldAutoRefresh(
+          widget.serviceId,
+          observedAt: observedAt,
+        );
         setState(() {
           _value = cached;
+          _needsLoad = shouldRefresh;
+          _pendingForceRefresh = shouldRefresh;
+          if (!shouldRefresh) {
+            _liveRefreshAttempted = true;
+            _nextRefresh = DateTime.now().add(widget.refreshInterval);
+          }
         });
+        if (!shouldRefresh) {
+          if (_visible && !_loading && !_failed) {
+            _armRefresh();
+          }
+          return;
+        }
         if (_visible && !_loading && !_failed && !_liveRefreshAttempted) {
-          _needsLoad = true;
-          _pendingForceRefresh = true;
-          _prepare();
+          _scheduleStagedLiveRefresh(generation);
         }
       }
     } on Object {
@@ -192,6 +237,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _wasVisible = visible;
     if (!visible) {
       _timer?.cancel();
+      _stagedRefreshTimer?.cancel();
+      _stagedRefreshTimer = null;
       _readScope?.dispose(); // Only queued reads with no other consumer.
       return;
     }
@@ -199,8 +246,18 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         !_liveRefreshAttempted &&
         !_failed &&
         !_loading) {
-      _needsLoad = true;
-      _pendingForceRefresh = true;
+      final observedAt = parseCampusInstant(_value!.generatedAt);
+      if (_coordinator.shouldAutoRefresh(
+        widget.serviceId,
+        observedAt: observedAt,
+      )) {
+        _scheduleStagedLiveRefresh(_generation);
+        return;
+      }
+      _liveRefreshAttempted = true;
+      _needsLoad = false;
+      _pendingForceRefresh = false;
+      _nextRefresh ??= DateTime.now().add(widget.refreshInterval);
     } else if (widget.autoRefresh &&
         !_failed &&
         _nextRefresh != null &&
@@ -258,7 +315,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     );
     _readScope = scope;
     _timer?.cancel();
-    if (forceRefresh) {
+    _stagedRefreshTimer?.cancel();
+    _stagedRefreshTimer = null;
+    if (interactive) {
+      _coordinator.clearBackoff(widget.serviceId);
+    }
+    if (forceRefresh || interactive) {
       _liveRefreshAttempted = true;
     }
     var cancelled = false;
@@ -267,21 +329,36 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _failed = false;
       _needsLoad = false;
     });
-    final loader = forceRefresh ? (widget.refresh ?? widget.load) : widget.load;
+    final loader = (forceRefresh || interactive)
+        ? (widget.refresh ?? widget.load)
+        : widget.load;
     try {
       final result = await scope.run(() => loader(widget.serviceId));
+      if (forceRefresh || interactive || result.source != 'cache') {
+        _coordinator.recordSuccess(
+          widget.serviceId,
+          at: parseCampusInstant(result.generatedAt),
+        );
+      }
       if (mounted && generation == _generation) {
         setState(() {
           _value = result;
           _nextRefresh = DateTime.now().add(widget.refreshInterval);
         });
         if (!forceRefresh &&
+            !interactive &&
             result.source == 'cache' &&
             widget.refresh != null &&
             !_liveRefreshAttempted) {
-          _liveRefreshAttempted = true;
-          _needsLoad = true;
-          _pendingForceRefresh = true;
+          final observedAt = parseCampusInstant(result.generatedAt);
+          if (_coordinator.shouldAutoRefresh(
+            widget.serviceId,
+            observedAt: observedAt,
+          )) {
+            _scheduleStagedLiveRefresh(generation);
+          } else {
+            _liveRefreshAttempted = true;
+          }
         }
       }
     } on RuntimeOperationCancelled catch (error) {
@@ -294,6 +371,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         });
       }
     } on Object catch (error) {
+      _coordinator.recordFailure(widget.serviceId);
       if (mounted && generation == _generation) {
         setState(() {
           _failed = true;
@@ -318,6 +396,8 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   void dispose() {
     _generation++;
     _timer?.cancel();
+    _stagedRefreshTimer?.cancel();
+    _stagedRefreshTimer = null;
     _readScope?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

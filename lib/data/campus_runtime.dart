@@ -7,6 +7,7 @@ import 'package:thudo/src/rust/library_read.dart' as library_api;
 import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'package:path_provider/path_provider.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/src/rust/api/experience.dart' as experience_api;
 import 'package:thudo/src/rust/api/extra_services.dart' as extra_services_api;
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
@@ -1775,13 +1776,22 @@ class FrbCampusRuntimeGateway
   );
 
   @override
-  Future<CampusOverviewFacade?> peekOverview({required String date}) =>
-      _lifecycle.run(
-        () => _runtime.peekOverview(date: date),
-        accountBound: true,
-        coalesceKey: 'overview-snapshot:$date',
-        priority: RuntimeOperationPriority.interactive,
-      );
+  Future<CampusOverviewFacade?> peekOverview({required String date}) async {
+    try {
+      final fast = await runtime_api.peekOverviewFast(date: date);
+      if (fast != null) {
+        return fast;
+      }
+    } catch (_) {
+      // Fall back to the locked runtime snapshot read if fast-lane fails.
+    }
+    return _lifecycle.run(
+      () => _runtime.peekOverview(date: date),
+      accountBound: true,
+      coalesceKey: 'overview-snapshot:$date',
+      priority: RuntimeOperationPriority.interactive,
+    );
+  }
 
   @override
   Future<CampusOverviewFacade> refreshOverview({required String date}) =>
@@ -1976,14 +1986,18 @@ class FrbCampusRuntimeGateway
           generatedAt: pending.generatedAt,
         );
       case 'library':
-        final value = validateLibraryAreaTreeResult(
-          await _lifecycle.run(
-            () => _runtime.loadLibraryAreaTreeResultWithPolicy(policy: policy),
-            accountBound: true,
-            coalesceKey: 'library-areas:${policy.name}',
-            priority: priority,
-          ),
-        );
+        final raw = policy == RuntimeReadPolicy.cacheOnly
+            ? await runtime_api.peekLibraryAreasFast()
+            : await _lifecycle.run(
+                () => _runtime.loadLibraryAreaTreeResultWithPolicy(
+                  policy: policy,
+                ),
+                accountBound: true,
+                coalesceKey: 'library-areas:${policy.name}',
+                priority: priority,
+              );
+        if (raw == null) return null;
+        final value = validateLibraryAreaTreeResult(raw);
         int? totalIn;
         try {
           final traffic = await extra_services_api
@@ -2006,16 +2020,18 @@ class FrbCampusRuntimeGateway
           generatedAt: value.generatedAt,
         );
       case 'classroom':
-        final value = validateClassroomBuildingsResult(
-          await _lifecycle.run(
-            () => _runtime.loadClassroomBuildingsResultWithPolicy(
-              policy: policy,
-            ),
-            accountBound: true,
-            coalesceKey: 'classroom-buildings:${policy.name}',
-            priority: priority,
-          ),
-        );
+        final raw = policy == RuntimeReadPolicy.cacheOnly
+            ? await runtime_api.peekClassroomBuildingsFast()
+            : await _lifecycle.run(
+                () => _runtime.loadClassroomBuildingsResultWithPolicy(
+                  policy: policy,
+                ),
+                accountBound: true,
+                coalesceKey: 'classroom-buildings:${policy.name}',
+                priority: priority,
+              );
+        if (raw == null) return null;
+        final value = validateClassroomBuildingsResult(raw);
         return ServiceGlanceData(
           headline: '${value.buildings.length} 栋教学楼',
           detail: value.buildings.isEmpty
@@ -2026,18 +2042,20 @@ class FrbCampusRuntimeGateway
           generatedAt: value.generatedAt,
         );
       case 'info':
-        final value = validateInfoNewsPage(
-          await _lifecycle.run(
-            () => _runtime.loadInfoNewsWithPolicyApi(
-              page: 1,
-              pageSize: 20,
-              policy: policy,
-            ),
-            accountBound: true,
-            coalesceKey: 'info-news:1:20:${policy.name}',
-            priority: priority,
-          ),
-        );
+        final raw = policy == RuntimeReadPolicy.cacheOnly
+            ? await runtime_api.peekInfoNewsFast(page: 1, pageSize: 20)
+            : await _lifecycle.run(
+                () => _runtime.loadInfoNewsWithPolicyApi(
+                  page: 1,
+                  pageSize: 20,
+                  policy: policy,
+                ),
+                accountBound: true,
+                coalesceKey: 'info-news:1:20:${policy.name}',
+                priority: priority,
+              );
+        if (raw == null) return null;
+        final value = validateInfoNewsPage(raw);
         if (value.source == null ||
             value.status == null ||
             value.generatedAt == null) {
@@ -2051,14 +2069,16 @@ class FrbCampusRuntimeGateway
           generatedAt: value.generatedAt!,
         );
       case 'registrar':
-        final value = registrar.validateRegistrarGradeReport(
-          await _lifecycle.run(
-            () => _runtime.loadGradesWithPolicy(policy: policy),
-            accountBound: true,
-            coalesceKey: 'registrar-grades:${policy.name}',
-            priority: priority,
-          ),
-        );
+        final raw = policy == RuntimeReadPolicy.cacheOnly
+            ? await runtime_api.peekGradesFast()
+            : await _lifecycle.run(
+                () => _runtime.loadGradesWithPolicy(policy: policy),
+                accountBound: true,
+                coalesceKey: 'registrar-grades:${policy.name}',
+                priority: priority,
+              );
+        if (raw == null) return null;
+        final value = registrar.validateRegistrarGradeReport(raw);
         if (value.source == null ||
             value.status == null ||
             value.generatedAt == null) {
@@ -2075,17 +2095,8 @@ class FrbCampusRuntimeGateway
                   graded.length;
         var examSuffix = '';
         try {
-          final examReport = await _lifecycle.run(
-            () => _runtime.loadExamsWithPolicy(
-              startDate: '',
-              endDate: '',
-              policy: RuntimeReadPolicy.cacheOnly,
-            ),
-            accountBound: true,
-            coalesceKey: 'registrar-exams:::cacheOnly',
-            priority: RuntimeOperationPriority.prefetch,
-          );
-          if (examReport.exams.isNotEmpty) {
+          final examReport = await runtime_api.peekExamsFast();
+          if (examReport != null && examReport.exams.isNotEmpty) {
             examSuffix = ' · ${examReport.exams.length} 场考试';
           }
         } catch (_) {
@@ -2104,16 +2115,18 @@ class FrbCampusRuntimeGateway
           generatedAt: value.generatedAt!,
         );
       case 'campus_card':
-        final value = validateCampusCardAccountResult(
-          await _lifecycle.run(
-            () => _runtime.loadCampusCardAccountResultWithPolicy(
-              policy: policy,
-            ),
-            accountBound: true,
-            coalesceKey: 'card-account:${policy.name}',
-            priority: priority,
-          ),
-        );
+        final raw = policy == RuntimeReadPolicy.cacheOnly
+            ? await runtime_api.peekCampusCardAccountFast()
+            : await _lifecycle.run(
+                () => _runtime.loadCampusCardAccountResultWithPolicy(
+                  policy: policy,
+                ),
+                accountBound: true,
+                coalesceKey: 'card-account:${policy.name}',
+                priority: priority,
+              );
+        if (raw == null) return null;
+        final value = validateCampusCardAccountResult(raw);
         return ServiceGlanceData(
           headline: formatCents(value.account.balanceCents),
           detail: value.account.balanceCents < 2000
@@ -2124,16 +2137,18 @@ class FrbCampusRuntimeGateway
           generatedAt: value.generatedAt,
         );
       case 'electricity':
-        final value = validateElectricityRemainderResult(
-          await _lifecycle.run(
-            () => _runtime.loadElectricityRemainderResultWithPolicy(
-              policy: policy,
-            ),
-            accountBound: true,
-            coalesceKey: 'electricity-remainder:${policy.name}',
-            priority: priority,
-          ),
-        );
+        final raw = policy == RuntimeReadPolicy.cacheOnly
+            ? await runtime_api.peekElectricityRemainderFast()
+            : await _lifecycle.run(
+                () => _runtime.loadElectricityRemainderResultWithPolicy(
+                  policy: policy,
+                ),
+                accountBound: true,
+                coalesceKey: 'electricity-remainder:${policy.name}',
+                priority: priority,
+              );
+        if (raw == null) return null;
+        final value = validateElectricityRemainderResult(raw);
         return ServiceGlanceData(
           headline: formatYuanAmount(value.remainder),
           detail: value.remainder < 20
@@ -2683,9 +2698,12 @@ class FrbCampusRuntimeGateway
   );
 
   @override
-  Future<CampusRuntimeStatus> logout() async => validateCampusRuntimeStatus(
-    await _lifecycle.run(() => _runtime.logout(), sessionBoundary: true),
-  );
+  Future<CampusRuntimeStatus> logout() async {
+    ServiceRefreshCoordinator.instance.resetAll();
+    return validateCampusRuntimeStatus(
+      await _lifecycle.run(() => _runtime.logout(), sessionBoundary: true),
+    );
+  }
 
   @override
   Future<CampusAccountSessions> accountSessions() => _runtime.accountSessions();
@@ -3071,6 +3089,11 @@ class FrbCampusRuntimeGateway
   Future<CampusGradeReport> loadRegistrarGradesWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      final fast = await runtime_api.peekGradesFast();
+      if (fast == null) throw StateError('暂无本地缓存');
+      return registrar.validateRegistrarGradeReport(fast);
+    }
     final report = await _lifecycle.run(
       () => _runtime.loadGradesWithPolicy(policy: policy),
       accountBound: true,
@@ -3083,6 +3106,11 @@ class FrbCampusRuntimeGateway
   Future<CampusExamReport> loadRegistrarExamsWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      final fast = await runtime_api.peekExamsFast();
+      if (fast == null) throw StateError('暂无本地缓存');
+      return registrar.validateRegistrarExamReport(fast);
+    }
     final report = await _lifecycle.run(
       () => _runtime.loadExamsWithPolicy(
         startDate: '',
@@ -3138,39 +3166,58 @@ class FrbCampusRuntimeGateway
     String? sourceId,
     String? channelId,
     required RuntimeReadPolicy policy,
-  }) async => validateInfoNewsPage(
-    await _lifecycle.run(
-      () => _runtime.loadInfoNewsWithPolicyApi(
+  }) async {
+    if (policy == RuntimeReadPolicy.cacheOnly &&
+        sourceId == null &&
+        channelId == null) {
+      final fast = await runtime_api.peekInfoNewsFast(
         page: page,
         pageSize: pageSize,
-        sourceId: sourceId,
-        channelId: channelId,
-        policy: policy,
+      );
+      if (fast == null) throw StateError('暂无本地缓存');
+      return validateInfoNewsPage(fast);
+    }
+    return validateInfoNewsPage(
+      await _lifecycle.run(
+        () => _runtime.loadInfoNewsWithPolicyApi(
+          page: page,
+          pageSize: pageSize,
+          sourceId: sourceId,
+          channelId: channelId,
+          policy: policy,
+        ),
+        accountBound: true,
+        coalesceKey: sourceId == null && channelId == null
+            ? 'info-news:$page:$pageSize:${policy.name}'
+            : jsonEncode([
+                'info-news-filtered',
+                page,
+                pageSize,
+                sourceId,
+                channelId,
+                policy.name,
+              ]),
       ),
-      accountBound: true,
-      coalesceKey: sourceId == null && channelId == null
-          ? 'info-news:$page:$pageSize:${policy.name}'
-          : jsonEncode([
-              'info-news-filtered',
-              page,
-              pageSize,
-              sourceId,
-              channelId,
-              policy.name,
-            ]),
-    ),
-  );
+    );
+  }
 
   @override
   Future<CampusCardAccountResult> loadCampusCardAccountWithPolicy(
     RuntimeReadPolicy policy,
-  ) async => validateCampusCardAccountResult(
-    await _lifecycle.run(
-      () => _runtime.loadCampusCardAccountResultWithPolicy(policy: policy),
-      accountBound: true,
-      coalesceKey: 'card-account:${policy.name}',
-    ),
-  );
+  ) async {
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      final fast = await runtime_api.peekCampusCardAccountFast();
+      if (fast == null) throw StateError('暂无本地缓存');
+      return validateCampusCardAccountResult(fast);
+    }
+    return validateCampusCardAccountResult(
+      await _lifecycle.run(
+        () => _runtime.loadCampusCardAccountResultWithPolicy(policy: policy),
+        accountBound: true,
+        coalesceKey: 'card-account:${policy.name}',
+      ),
+    );
+  }
 
   @override
   Future<CampusCardTransactionsResult> loadCampusCardTransactionsWithPolicy({
@@ -3206,13 +3253,20 @@ class FrbCampusRuntimeGateway
   @override
   Future<ElectricityRemainderResult> loadElectricityRemainderWithPolicy(
     RuntimeReadPolicy policy,
-  ) async => validateElectricityRemainderResult(
-    await _lifecycle.run(
-      () => _runtime.loadElectricityRemainderResultWithPolicy(policy: policy),
-      accountBound: true,
-      coalesceKey: 'electricity-remainder:${policy.name}',
-    ),
-  );
+  ) async {
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      final fast = await runtime_api.peekElectricityRemainderFast();
+      if (fast == null) throw StateError('暂无本地缓存');
+      return validateElectricityRemainderResult(fast);
+    }
+    return validateElectricityRemainderResult(
+      await _lifecycle.run(
+        () => _runtime.loadElectricityRemainderResultWithPolicy(policy: policy),
+        accountBound: true,
+        coalesceKey: 'electricity-remainder:${policy.name}',
+      ),
+    );
+  }
 
   @override
   Future<ElectricityPaymentHistoryResult> loadElectricityHistoryWithPolicy(
@@ -3230,24 +3284,38 @@ class FrbCampusRuntimeGateway
   @override
   Future<LibraryAreaTreeResult> loadLibraryAreaTreeWithPolicy(
     RuntimeReadPolicy policy,
-  ) async => validateLibraryAreaTreeResult(
-    await _lifecycle.run(
-      () => _runtime.loadLibraryAreaTreeResultWithPolicy(policy: policy),
-      accountBound: true,
-      coalesceKey: 'library-areas:${policy.name}',
-    ),
-  );
+  ) async {
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      final fast = await runtime_api.peekLibraryAreasFast();
+      if (fast == null) throw StateError('暂无本地缓存');
+      return validateLibraryAreaTreeResult(fast);
+    }
+    return validateLibraryAreaTreeResult(
+      await _lifecycle.run(
+        () => _runtime.loadLibraryAreaTreeResultWithPolicy(policy: policy),
+        accountBound: true,
+        coalesceKey: 'library-areas:${policy.name}',
+      ),
+    );
+  }
 
   @override
   Future<ClassroomBuildingsResult> loadClassroomBuildingsWithPolicy(
     RuntimeReadPolicy policy,
-  ) async => validateClassroomBuildingsResult(
-    await _lifecycle.run(
-      () => _runtime.loadClassroomBuildingsResultWithPolicy(policy: policy),
-      accountBound: true,
-      coalesceKey: 'classroom-buildings:${policy.name}',
-    ),
-  );
+  ) async {
+    if (policy == RuntimeReadPolicy.cacheOnly) {
+      final fast = await runtime_api.peekClassroomBuildingsFast();
+      if (fast == null) throw StateError('暂无本地缓存');
+      return validateClassroomBuildingsResult(fast);
+    }
+    return validateClassroomBuildingsResult(
+      await _lifecycle.run(
+        () => _runtime.loadClassroomBuildingsResultWithPolicy(policy: policy),
+        accountBound: true,
+        coalesceKey: 'classroom-buildings:${policy.name}',
+      ),
+    );
+  }
 }
 
 /// Ask Rust to discover the current Learn semester after authentication. The
