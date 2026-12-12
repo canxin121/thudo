@@ -1,0 +1,454 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/data/thukit_auth_gateway.dart';
+import 'package:thudo/data/thukit_failure.dart';
+import 'package:thudo/state/thukit_auth_controller.dart';
+import 'package:thukit/auth.dart';
+
+AuthStatus _status({
+  AccountState identity = AccountState.signedOut,
+  String? identityUser,
+  AccountState selfService = AccountState.signedOut,
+  String? selfServiceUser,
+}) => AuthStatus(
+  identity: AccountStatus(identity, username: identityUser),
+  selfService: AccountStatus(selfService, username: selfServiceUser),
+);
+
+IdentityLoginResult _interaction({
+  required AuthStatus status,
+  bool requiresInteraction = true,
+  List<SecondFactorMethod> methods = const [SecondFactorMethod.sms],
+  String? maskedPhone,
+}) => IdentityLoginResult(
+  status: status,
+  requiresInteraction: requiresInteraction,
+  methods: methods,
+  maskedPhone: maskedPhone,
+);
+
+class _FakeAuthGateway implements ThuKitAuthGateway {
+  _FakeAuthGateway(this.nextStatus);
+
+  AuthStatus nextStatus;
+  SelfServiceLoginPhase nextPhase = SelfServiceLoginPhase.captchaReady;
+  Object? Function(String operation)? failureFor;
+
+  final logins = <({String username, LoginStage stage, bool trustDevice, bool rememberCredentials})>[];
+  final sentCodes = <SecondFactorMethod>[];
+  final submittedCodes = <({SecondFactorMethod method, String code})>[];
+  final selfServiceStarts = <({String username, bool rememberCredentials})>[];
+  int savedStarts = 0;
+  int captchaRefreshes = 0;
+  final captchaSubmissions = <({String answer, String? smsCode})>[];
+  int cancels = 0;
+  int revalidations = 0;
+  final logouts = <String>[];
+  int statusReads = 0;
+
+  Object? _fail(String operation) => failureFor?.call(operation);
+
+  @override
+  Future<AuthStatus> status() async {
+    statusReads++;
+    final failure = _fail('status');
+    if (failure != null) throw failure;
+    return nextStatus;
+  }
+
+  @override
+  Future<AuthStatus> revalidateRestoredSession() async {
+    revalidations++;
+    final failure = _fail('revalidate');
+    if (failure != null) throw failure;
+    return nextStatus;
+  }
+
+  @override
+  Future<IdentityLoginResult?> currentInteraction() async => null;
+
+  @override
+  Future<LoginStage?> suggestLoginStage(String username) async =>
+      username == '2026000000' ? LoginStage.graduate : null;
+
+  @override
+  Future<IdentityLoginResult> loginIdentity({
+    required String username,
+    required String password,
+    required LoginStage stage,
+    required bool trustDevice,
+    required bool rememberCredentials,
+  }) async {
+    logins.add((
+      username: username,
+      stage: stage,
+      trustDevice: trustDevice,
+      rememberCredentials: rememberCredentials,
+    ));
+    final failure = _fail('login');
+    if (failure != null) throw failure;
+    final interacting =
+        nextStatus.identity.state == AccountState.needsInteraction;
+    return _interaction(
+      status: nextStatus,
+      requiresInteraction: interacting,
+      methods: interacting ? const [SecondFactorMethod.sms] : const [],
+    );
+  }
+
+  @override
+  Future<IdentityLoginResult> sendIdentityCode(SecondFactorMethod method) async {
+    sentCodes.add(method);
+    return _interaction(status: nextStatus);
+  }
+
+  @override
+  Future<IdentityLoginResult> submitIdentityCode({
+    required SecondFactorMethod method,
+    required String code,
+  }) async {
+    submittedCodes.add((method: method, code: code));
+    final failure = _fail('submit');
+    if (failure != null) throw failure;
+    return _interaction(
+      status: nextStatus,
+      requiresInteraction: false,
+      methods: const [],
+    );
+  }
+
+  @override
+  Future<AuthStatus> logoutIdentity() async {
+    logouts.add('identity');
+    return nextStatus;
+  }
+
+  @override
+  Future<AuthStatus> logoutAll() async {
+    logouts.add('all');
+    return nextStatus;
+  }
+
+  @override
+  Future<SelfServiceLoginPhase> selfServiceLoginPhase() async => nextPhase;
+
+  @override
+  Future<SelfServiceCaptcha> startSelfServiceLogin({
+    required String username,
+    required String password,
+    required bool rememberCredentials,
+  }) async {
+    selfServiceStarts.add((
+      username: username,
+      rememberCredentials: rememberCredentials,
+    ));
+    final failure = _fail('selfServiceStart');
+    if (failure != null) throw failure;
+    return _captcha();
+  }
+
+  @override
+  Future<SelfServiceCaptcha> startSavedSelfServiceLogin(String username) async {
+    savedStarts++;
+    return _captcha();
+  }
+
+  @override
+  Future<void> forgetSavedSelfServiceCredentials(String username) async {}
+
+  @override
+  Future<SelfServiceCaptcha> refreshSelfServiceCaptcha() async {
+    captchaRefreshes++;
+    return _captcha();
+  }
+
+  @override
+  Future<SelfServiceLoginResult> submitSelfServiceCaptcha({
+    required String answer,
+    String? smsCode,
+  }) async {
+    captchaSubmissions.add((answer: answer, smsCode: smsCode));
+    final failure = _fail('selfServiceSubmit');
+    if (failure != null) throw failure;
+    return SelfServiceLoginResult(
+      status: nextStatus,
+      requiresInteraction: false,
+      credentialsSaved: false,
+    );
+  }
+
+  @override
+  Future<void> cancelSelfServiceLogin() async {
+    cancels++;
+  }
+
+  @override
+  Future<AuthStatus> logoutSelfService() async {
+    logouts.add('selfService');
+    return nextStatus;
+  }
+
+  SelfServiceCaptcha _captcha() => SelfServiceCaptcha(
+    contentType: 'image/png',
+    bytes: Uint8List.fromList(const [1, 2, 3, 4]),
+  );
+}
+
+ProviderContainer _containerFor(_FakeAuthGateway gateway) {
+  final container = ProviderContainer(
+    overrides: [
+      thuKitAuthGatewayProvider.overrideWith((ref) async => gateway),
+    ],
+  );
+  addTearDown(container.dispose);
+  return container;
+}
+
+void main() {
+  test('build projects both Auth domains from the local status', () async {
+    final gateway = _FakeAuthGateway(
+      _status(
+        identity: AccountState.authenticated,
+        identityUser: 'student',
+        selfService: AccountState.expired,
+        selfServiceUser: 'net-user',
+      ),
+    );
+    final container = _containerFor(gateway);
+
+    final state = await container.read(thuKitAuthProvider.future);
+
+    expect(state.identity.phase, ThuKitAccountPhase.authenticated);
+    expect(state.identity.username, 'student');
+    expect(state.selfService.phase, ThuKitAccountPhase.expired);
+    expect(state.selfService.username, 'net-user');
+    expect(gateway.logins, isEmpty);
+    expect(gateway.logouts, isEmpty);
+  });
+
+  test('login passes an explicit stage choice through once', () async {
+    final gateway = _FakeAuthGateway(
+      _status(identity: AccountState.authenticated, identityUser: 'student'),
+    );
+    final container = _containerFor(gateway);
+    await container.read(thuKitAuthProvider.future);
+
+    await container.read(thuKitAuthProvider.notifier).login(
+      username: ' 2026000000 ',
+      password: 'secret',
+      stage: LoginStage.graduate,
+      trustDevice: true,
+      rememberCredentials: true,
+    );
+
+    expect(gateway.logins, hasLength(1));
+    expect(gateway.logins.single.username, '2026000000');
+    expect(gateway.logins.single.stage, LoginStage.graduate);
+    expect(gateway.logins.single.trustDevice, isTrue);
+    expect(gateway.logins.single.rememberCredentials, isTrue);
+    final state = container.read(thuKitAuthProvider).requireValue;
+    expect(state.identity.phase, ThuKitAccountPhase.authenticated);
+    expect(state.isBusy, isFalse);
+    expect(state.error, isNull);
+  });
+
+  test('an unknown second-factor method is refused before any request', () async {
+    final gateway = _FakeAuthGateway(
+      _status(
+        identity: AccountState.needsInteraction,
+        identityUser: 'student',
+      ),
+    );
+    final container = _containerFor(gateway);
+    await container.read(thuKitAuthProvider.future);
+    final notifier = container.read(thuKitAuthProvider.notifier);
+
+    gateway.nextStatus = _status(
+      identity: AccountState.needsInteraction,
+      identityUser: 'student',
+    );
+    await notifier.login(username: 'student', password: 'secret');
+
+    final interacting = container.read(thuKitAuthProvider).requireValue;
+    expect(interacting.secondFactorMethods, [SecondFactorMethod.sms]);
+
+    await notifier.sendSecondFactorCode(SecondFactorMethod.unknown);
+    expect(gateway.sentCodes, isEmpty);
+    expect(
+      container.read(thuKitAuthProvider).requireValue.error,
+      '未知的验证方式，已停止发送验证码',
+    );
+
+    await notifier.completeSecondFactor(
+      method: SecondFactorMethod.unknown,
+      code: '123456',
+    );
+    expect(gateway.submittedCodes, isEmpty);
+    expect(
+      container.read(thuKitAuthProvider).requireValue.error,
+      '未知的验证方式，已停止提交',
+    );
+
+    await notifier.completeSecondFactor(
+      method: SecondFactorMethod.sms,
+      code: ' 654321 ',
+    );
+    expect(gateway.submittedCodes, hasLength(1));
+    expect(gateway.submittedCodes.single.method, SecondFactorMethod.sms);
+    expect(gateway.submittedCodes.single.code, '654321');
+  });
+
+  test('a failed login keeps the mapped error and re-reads the status', () async {
+    final gateway = _FakeAuthGateway(_status());
+    final container = _containerFor(gateway);
+    await container.read(thuKitAuthProvider.future);
+    gateway.nextStatus = _status();
+    gateway.failureFor = (operation) => operation == 'login'
+        ? const ThuKitFailure(
+            service: 'identity',
+            code: 'authentication_rejected',
+          )
+        : null;
+
+    await container.read(thuKitAuthProvider.notifier).login(
+      username: 'student',
+      password: 'wrong',
+    );
+
+    final state = container.read(thuKitAuthProvider).requireValue;
+    expect(state.error, '用户名或密码错误，请检查后重试');
+    expect(state.identity.phase, ThuKitAccountPhase.signedOut);
+    expect(state.isBusy, isFalse);
+    expect(gateway.statusReads, greaterThanOrEqualTo(2));
+  });
+
+  test('a restored Identity snapshot needs an explicit revalidation', () async {
+    final gateway = _FakeAuthGateway(
+      _status(
+        identity: AccountState.restoredUnverified,
+        identityUser: 'student',
+      ),
+    );
+    final container = _containerFor(gateway);
+    final initial = await container.read(thuKitAuthProvider.future);
+    expect(initial.identity.phase, ThuKitAccountPhase.restoredUnverified);
+    expect(gateway.revalidations, 0);
+
+    gateway.nextStatus = _status(
+      identity: AccountState.authenticated,
+      identityUser: 'student',
+    );
+    await container.read(thuKitAuthProvider.notifier).revalidateRestoredSession();
+    expect(gateway.revalidations, 1);
+    expect(
+      container.read(thuKitAuthProvider).requireValue.identity.phase,
+      ThuKitAccountPhase.authenticated,
+    );
+
+    gateway.nextStatus = _status(
+      identity: AccountState.restoredUnverified,
+      identityUser: 'student',
+    );
+    gateway.failureFor = (operation) => operation == 'revalidate'
+        ? const ThuKitFailure(
+            service: 'identity',
+            code: 'network_unavailable',
+          )
+        : null;
+    await container.read(thuKitAuthProvider.notifier).revalidateRestoredSession();
+    final failed = container.read(thuKitAuthProvider).requireValue;
+    expect(failed.error, '统一认证网络连接失败，请稍后重试');
+    expect(failed.identity.phase, ThuKitAccountPhase.restoredUnverified);
+  });
+
+  test('SelfService captcha flow stays separate and never auto-submits', () async {
+    final gateway = _FakeAuthGateway(_status());
+    final container = _containerFor(gateway);
+    await container.read(thuKitAuthProvider.future);
+    final notifier = container.read(thuKitAuthProvider.notifier);
+
+    final captcha = await notifier.startSelfServiceLogin(
+      username: ' net-user ',
+      password: 'secret',
+      rememberCredentials: true,
+    );
+    expect(captcha, isNotNull);
+    expect(gateway.selfServiceStarts.single.username, 'net-user');
+    expect(gateway.selfServiceStarts.single.rememberCredentials, isTrue);
+    var state = container.read(thuKitAuthProvider).requireValue;
+    expect(state.selfServiceCaptchaPending, isTrue);
+    expect(gateway.captchaSubmissions, isEmpty);
+
+    await notifier.refreshSelfServiceCaptcha();
+    expect(gateway.captchaRefreshes, 1);
+    expect(gateway.selfServiceStarts, hasLength(1));
+
+    gateway.nextStatus = _status(
+      identity: AccountState.signedOut,
+      selfService: AccountState.authenticated,
+      selfServiceUser: 'net-user',
+    );
+    final result = await notifier.submitSelfServiceCaptcha(answer: ' abcd ');
+    expect(result, isNotNull);
+    expect(gateway.captchaSubmissions.single.answer, 'abcd');
+    expect(gateway.captchaSubmissions.single.smsCode, isNull);
+    state = container.read(thuKitAuthProvider).requireValue;
+    expect(state.selfService.phase, ThuKitAccountPhase.authenticated);
+    expect(state.selfService.username, 'net-user');
+    expect(state.identity.phase, ThuKitAccountPhase.signedOut);
+    expect(state.selfServiceCaptchaPending, isFalse);
+  });
+
+  test('a saved SelfService login still returns a captcha to answer', () async {
+    final gateway = _FakeAuthGateway(_status());
+    final container = _containerFor(gateway);
+    await container.read(thuKitAuthProvider.future);
+
+    final captcha = await container
+        .read(thuKitAuthProvider.notifier)
+        .startSavedSelfServiceLogin('net-user');
+
+    expect(captcha, isNotNull);
+    expect(gateway.savedStarts, 1);
+    expect(gateway.captchaSubmissions, isEmpty);
+    expect(
+      container.read(thuKitAuthProvider).requireValue.selfServiceCaptchaPending,
+      isTrue,
+    );
+
+    await container.read(thuKitAuthProvider.notifier).cancelSelfServiceLogin();
+    expect(gateway.cancels, 1);
+    expect(
+      container.read(thuKitAuthProvider).requireValue.selfServiceCaptchaPending,
+      isFalse,
+    );
+  });
+
+  test('logout targets only the requested domain', () async {
+    final gateway = _FakeAuthGateway(_status());
+    final container = _containerFor(gateway);
+    await container.read(thuKitAuthProvider.future);
+    final notifier = container.read(thuKitAuthProvider.notifier);
+
+    await notifier.logout();
+    expect(gateway.logouts, ['identity']);
+    await notifier.logoutSelfService();
+    expect(gateway.logouts, ['identity', 'selfService']);
+    await notifier.logoutAll();
+    expect(gateway.logouts, ['identity', 'selfService', 'all']);
+  });
+
+  test('stage suggestion passes through the SDK rule without a client login',
+      () async {
+    final gateway = _FakeAuthGateway(_status());
+    final container = _containerFor(gateway);
+    await container.read(thuKitAuthProvider.future);
+
+    final notifier = container.read(thuKitAuthProvider.notifier);
+    expect(await notifier.suggestLoginStage('2026000000'), LoginStage.graduate);
+    expect(await notifier.suggestLoginStage('other'), isNull);
+    expect(gateway.logins, isEmpty);
+  });
+}

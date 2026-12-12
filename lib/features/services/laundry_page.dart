@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:tsinghua_kit/laundry.dart' as sdk;
+import 'package:thukit/laundry.dart' as sdk;
 
 import '../../core/widgets/thudo_surface.dart';
 import '../../core/widgets/thudo_responsive.dart';
@@ -9,7 +9,7 @@ import '../../data/campus_clock.dart';
 import '../../data/laundry_read.dart';
 import '../../data/residence_preferences.dart';
 import '../../state/residence_preferences_controller.dart';
-import '../../state/tsinghua_kit_laundry_controller.dart';
+import '../../state/thukit_laundry_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/residence_settings_dialog.dart';
 

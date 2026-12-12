@@ -1,6 +1,6 @@
 # 后端验证中的企业微信验证码获取流程
 
-> 历史运维记录。文中的 THUdo live runner 与命令已退休；当前 Rust 后端验收归 TsinghuaKit 管理，见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。不要按本历史步骤启动旧后端检查器。
+> 历史运维记录。文中的 THUdo live runner 与命令已退休；当前 Rust 后端验收归 ThuKit 管理，见[后端验收指南](../../thukit/docs/backend-check.md)。不要按本历史步骤启动旧后端检查器。
 
 ## 目的与边界（历史）
 
@@ -10,7 +10,7 @@
 
 ## 已退休运行器的历史步骤
 
-以下流程只记录当时的验证方式。相关 THUdo runner 已移除，当前 Rust 后端检查由 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 管理；请勿照抄或执行当年的命令。
+以下流程只记录当时的验证方式。相关 THUdo runner 已移除，当前 Rust 后端检查由 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 管理；请勿照抄或执行当年的命令。
 
 实际验证时：
 
@@ -93,5 +93,5 @@ Rust Runtime 提交一次性验证码
 
 ## 当前入口
 
-- Rust 后端 fixtures、回归与真实只读验收：见 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+- Rust 后端 fixtures、回归与真实只读验收：见 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 - THUdo 保留的离线生命周期入口仅验证 Flutter 契约：`python3 tools/flutter_lifecycle_check.py`。

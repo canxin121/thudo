@@ -1,6 +1,6 @@
 # 后端独立登录与增量验证修复（2026-09-14）
 
-> 历史后端验证记录。文中 THUdo 独立 Rust runner 与命令已退休；当前后端回归及真实只读验收归 TsinghuaKit 管理，见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史后端验证记录。文中 THUdo 独立 Rust runner 与命令已退休；当前后端回归及真实只读验收归 ThuKit 管理，见[后端验收指南](../../thukit/docs/backend-check.md)。
 
 ## 结论与验收边界
 
@@ -61,7 +61,7 @@ identity_execution::tests::backend_repair_service_submission_uses_own_encoding_a
 
 ## 当前工具归属与历史记录
 
-Rust 后端 fixtures、回归、真实只读验收及脱敏报告现统一由 TsinghuaKit 管理；当前入口见[后端验收指南](../../TsinghuaKit/docs/backend-check.md)。本报告所记录的旧 THUdo 操作入口已退役，不应从本文件执行。
+Rust 后端 fixtures、回归、真实只读验收及脱敏报告现统一由 ThuKit 管理；当前入口见[后端验收指南](../../thukit/docs/backend-check.md)。本报告所记录的旧 THUdo 操作入口已退役，不应从本文件执行。
 
 以下路径是本轮历史记录位置，不是当前回归台账：
 

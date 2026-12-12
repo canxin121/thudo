@@ -1,6 +1,6 @@
 # 网络学堂课程资料下载（2026-09-24）
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 对照 `../thu_reference/thu-learn-lib/src/urls.ts` 的 `LEARN_FILE_DOWNLOAD` 和参考 CLI 的 CSRF 参数，THUdo 现在可从课程资料列表选择保存位置下载单份资料。Flutter 只负责调用系统保存面板、显示等待与明确错误；原始文件 ID、固定学生/教师路径、CSRF、Cookie、账号及课程绑定均保留在 Rust。下载复用当前已证明的 Learn 会话与统一 `CampusHttpTransport`，不建立第二个登录 Runtime，也不直接调用 reqwest `send` / `execute`。
 

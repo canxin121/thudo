@@ -45,7 +45,7 @@ import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
 import 'state/thos_controller.dart';
 import 'state/experience_controller.dart';
-import 'state/tsinghua_kit_laundry_controller.dart';
+import 'state/thukit_laundry_controller.dart';
 import 'state/residence_preferences_controller.dart';
 import 'state/service_action_state.dart';
 

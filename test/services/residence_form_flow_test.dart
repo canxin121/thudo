@@ -7,8 +7,8 @@ import 'package:thudo/data/residence_preferences.dart';
 import 'package:thudo/features/overview/widgets/residence_settings_dialog.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
-import 'package:thudo/state/tsinghua_kit_laundry_controller.dart';
-import 'package:tsinghua_kit/laundry.dart' as sdk;
+import 'package:thudo/state/thukit_laundry_controller.dart';
+import 'package:thukit/laundry.dart' as sdk;
 
 import '../support/inspection_rendering.dart';
 
@@ -132,7 +132,7 @@ _openDialog(
     overrides: [
       campusAuthProvider.overrideWith(() => auth),
       residencePreferencesProvider.overrideWith(() => preferences),
-      tsinghuaKitLaundryReadProvider.overrideWith((ref) async => gateway),
+      thuKitLaundryReadProvider.overrideWith((ref) async => gateway),
     ],
   );
   addTearDown(container.dispose);

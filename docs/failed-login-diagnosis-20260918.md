@@ -1,6 +1,6 @@
 # 2026-09-18 真实登录失败诊断
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 ## 实际证据
 
@@ -49,6 +49,6 @@ TUNet 的 `tunet_state_unproven` 是独立问题，不受 Identity 登录是否�
 
 ## 当前验收入口
 
-本文原有的 THUdo 终端操作步骤已退役并删除，不应按历史说明发起认证或校园请求。当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行；本报告的结果只描述当时的诊断状态。
+本文原有的 THUdo 终端操作步骤已退役并删除，不应按历史说明发起认证或校园请求。当前 Rust 后端回归与真实只读验收请按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行；本报告的结果只描述当时的诊断状态。
 
 源代码备份、补丁、实际报告摘要和本地验证结果保存在 `.local/failed-login-diagnosis-20260918/`。

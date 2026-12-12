@@ -1,4 +1,4 @@
-# TsinghuaKit public API and THUdo migration proposal
+# ThuKit public API and THUdo migration proposal
 
 Status: proposed architecture based on the checked-out source on 2026-09-26.
 This is a design and migration plan, not evidence of live campus-account
@@ -16,7 +16,7 @@ composition such as an overview screen.
 
 Do not solve the migration with two live runtimes or an adapter that creates a
 second Client. A temporary `KitCampusRuntimeAdapter` is acceptable only as a
-mechanical transition layer around the one `TsinghuaKitClient`; repositories
+mechanical transition layer around the one `ThuKitClient`; repositories
 must still make every backend call through that Client. Remove the adapter and
 the legacy gateway after the last feature migrates.
 
@@ -28,7 +28,7 @@ the legacy gateway after the last feature migrates.
   concentrated in a large `client.rs` and the root exports nearly every
   client. The module paths and root-level shortcuts need one clear policy.
 - The Flutter public API is exposed through focused entrypoints, but most
-  declarations are `part` files of a single large `tsinghua_kit.dart`
+  declarations are `part` files of a single large `thukit.dart`
   library. This makes domain ownership hard to see and makes the umbrella
   import look like the only supported entrypoint.
 - THUdo still has the old `CampusRuntimeGateway` surface: the migration matrix
@@ -67,7 +67,7 @@ third Auth domain:
   through its shared Rust transport.
 - A `systemWifiEap` profile holds values the user may explicitly fill into an
   operating-system Wi-Fi form. macOS, iOS, Android, or another OS owns the
-  actual EAP connection and its live status. TsinghuaKit must not submit those
+  actual EAP connection and its live status. ThuKit must not submit those
   values to TUNet, claim it connected Wi-Fi, or treat a working EAP network as
   an Auth session.
 - Network usernames and passwords may differ from both Auth accounts,
@@ -77,7 +77,7 @@ third Auth domain:
 ```mermaid
 flowchart TD
   App[THUdo UI and feature repositories]
-  Kit[One TsinghuaKitClient]
+  Kit[One ThuKitClient]
   Rust[One Rust Client and Runtime]
   Identity[Identity Auth slot]
   SelfService[SelfService Auth slot]
@@ -96,7 +96,7 @@ flowchart TD
 
 Keep the existing conceptual entry points and make them the documented,
 reviewed surface. Rust should use `Client::builder()` and domain methods;
-Flutter should use `TsinghuaKit.createClient()` and the same domain concepts.
+Flutter should use `ThuKit.createClient()` and the same domain concepts.
 Generated FRB types, `ClientHandle`, protocol values, URLs, Cookie values,
 CSRF tokens, selectors, and raw backend IDs remain internal.
 
@@ -104,16 +104,16 @@ Recommended Flutter entrypoint ownership:
 
 | Public entrypoint | Exports |
 | --- | --- |
-| `core.dart` | `TsinghuaKit`, `TsinghuaKitClient`, persistence policies, and the stable public exception |
+| `core.dart` | `ThuKit`, `ThuKitClient`, persistence policies, and the stable public exception |
 | `auth.dart` | Auth status, Identity login and second-factor flow, SelfService captcha flow, and Auth persistence policy |
 | `network.dart` | Portal/EAP local profile CRUD and explicit preparation/fill; narrow TUNet Portal observation and actions |
 | `read.dart` | `ReadResult`, source, freshness, coverage, and incomplete-read reasons |
 | `service_hall.dart`, `registrar_calendar.dart`, `news.dart`, `learn.dart`, `self_service.dart`, `library.dart`, `classrooms.dart`, `campus_card.dart`, `electricity.dart` | One domain's client, result models, typed selections, and references |
-| `tsinghua_kit.dart` | Optional convenience umbrella; examples and application code should prefer focused imports |
+| `thukit.dart` | Optional convenience umbrella; examples and application code should prefer focused imports |
 
 Keep the Rust module hierarchy similarly explicit. Either make module paths
-the canonical documented imports (`tsinghua_kit::auth`,
-`tsinghua_kit::network`, and so on) or retain a very small root convenience
+the canonical documented imports (`thukit::auth`,
+`thukit::network`, and so on) or retain a very small root convenience
 surface for `Client`, `ClientBuilder`, `Error`, and `Result`. Do not expose
 internal engine or `ffi_compat` symbols as ordinary public APIs. Split the
 large Dart implementation into ordinary domain libraries where practical;
@@ -154,7 +154,7 @@ reference from an array index, free-form URL, ID, or response text.
 | Business response cache | Rust Client cache; private temporary/memory-backed by default | If persisted, keep it separate from Auth snapshots and network profiles. Every result retains source, freshness, and coverage. |
 | UI preferences, labels, routes, service-card order | THUdo | May use app preferences; must not contain credentials or service proof. |
 
-`TsinghuaKitClient` is created once in the application-scoped provider and
+`ThuKitClient` is created once in the application-scoped provider and
 disposed once at provider teardown. Domain facades are views over this Client,
 not constructors for separate runtimes. All real HTTP still passes through
 Rust `CampusHttpTransport` and its shared admission/Retry-After policy.
@@ -181,7 +181,7 @@ local network profiles consistently.
 ### 1. Establish one Client owner and migrate Auth
 
 Replace `campusRuntimeProvider`'s production factory with one provider that
-creates a single `TsinghuaKitClient` using app-private storage paths and
+creates a single `ThuKitClient` using app-private storage paths and
 independent policies. Tie `client.dispose()` to provider disposal. Adapt
 Identity login stage selection, second factor, status, logout, and explicit
 restored-session validation. Add the independent SelfService captcha flow
@@ -249,7 +249,7 @@ delete profiles or disconnect the OS-managed network.
 
 Once every row in the migration matrix is done, delete the production
 `FrbCampusRuntimeGateway`, old Rust `CampusRuntime` API, duplicate DTOs, and
-THUdo's generated bridge output. Keep generated FRB code inside TsinghuaKit's
+THUdo's generated bridge output. Keep generated FRB code inside ThuKit's
 Flutter plugin only. Keep small fake repository interfaces in tests where
 they help, but make them model public typed results rather than reintroducing
 the old all-in-one gateway contract.
@@ -261,7 +261,7 @@ Runtime fallback or duplicate background request path.
 ## Validation and rollout gates
 
 1. **Public Rust crate:** compile Rustdoc examples and tests using only
-   `tsinghua_kit`, run formatting and crate-specific tests, and verify stable
+   `thukit`, run formatting and crate-specific tests, and verify stable
    errors, references, storage separation, and no secret-bearing Debug output.
 2. **Flutter package:** run `dartdoc`/analysis and consumer tests that import
    only documented package entrypoints. Keep the smoke test construction-only
@@ -272,14 +272,14 @@ Runtime fallback or duplicate background request path.
    provider. Add a static guard that rejects production imports of the old
    bridge after removal.
 4. **Backend verification:** backend regression, live read-only acceptance,
-   and their sanitized records are owned by TsinghuaKit. Follow its
-   [current backend-check guide](../../TsinghuaKit/docs/backend-check.md);
+   and their sanitized records are owned by ThuKit. Follow its
+   [current backend-check guide](../../thukit/docs/backend-check.md);
    THUdo must not invoke a retired local backend checker or treat historical
    reports as current service evidence.
 5. **THUdo App integration:** run focused Flutter/controller/repository tests,
    analyze the App, and build macOS Debug after switching its production
    provider. Any App-run verification is evidence about App integration only,
-   not a substitute for TsinghuaKit backend acceptance.
+   not a substitute for ThuKit backend acceptance.
 6. **Release:** pin THUdo to an exact public SDK commit, run dependency
    resolution and platform builds, merge that reviewed commit to the branch
    that triggers GitHub Pages, then verify the published Rustdoc URL. A
@@ -289,7 +289,7 @@ Runtime fallback or duplicate background request path.
 
 The refactor is complete only when the public package has one documented
 domain-oriented API, the App's production provider owns exactly one
-`TsinghuaKitClient`, every production service operation uses that Client, Auth
+`ThuKitClient`, every production service operation uses that Client, Auth
 and local network profiles remain separate, all applicable gates pass, and
 the old App Runtime/bridge is removed. A pinned dependency, compile smoke,
 successful App build, or old report alone does not meet this definition.

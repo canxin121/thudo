@@ -24,4 +24,4 @@
 
 运行中的应用（macOS，`flutter run -d macos`）经热重启后查看：窗口内 14 个节次、午间/晚间分隔与 24:00 全部可见，课程块贴合真实时段，表头为单行且七天都显示完整日期。合成数据渲染图另见 `.local/flutter-schedule-previews/semester-schedule-desktop.png` 与 `semester-schedule-phone.png`。
 
-本轮只改 Flutter 布局与表头排版：没有新增请求、没有改变 Rust 侧的课表读取、缓存或时区语义，也没有改动桥接文件。真实账号线上验收仍以 TsinghuaKit 的后端验收流程为准。
+本轮只改 Flutter 布局与表头排版：没有新增请求、没有改变 Rust 侧的课表读取、缓存或时区语义，也没有改动桥接文件。真实账号线上验收仍以 ThuKit 的后端验收流程为准。

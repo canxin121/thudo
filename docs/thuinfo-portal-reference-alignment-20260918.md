@@ -1,6 +1,6 @@
 # THUInfo 门户登录/跳转实现逐段对照与修正
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 项目：`/Volumes/Rc20/Projects/thudo`。对应真实运行：`run-20260918T112326Z-ea814b7b5bca43dc912e4fddc029d88f`。
 
@@ -155,4 +155,4 @@ THUInfo 源码某些分支最多尝试两次密码提交，roamingWrapper 也会
 
 本轮没有发起新的校园请求或登录。旧日志不能证明被拒绝 URL 的确切字节，因此不能把“源码/参考一致、本地模型通过”直接等同于学校现网已恢复。原文中的 THUdo 终端复验步骤已退役并删除，不应按历史命令发起登录或请求。
 
-当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行；本历史报告不是当前线上证据。
+当前 Rust 后端回归与真实只读验收请按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行；本历史报告不是当前线上证据。

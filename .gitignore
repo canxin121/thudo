@@ -50,8 +50,8 @@ app.*.map.json
 # intentionally kept outside version control.
 /.local/
 
-# TsinghuaKit is an independent public Git repository checked out as the
-# sibling directory ../TsinghuaKit, outside this working tree; THUdo consumes
+# ThuKit is an independent public Git repository checked out as the
+# sibling directory ../thukit, outside this working tree; THUdo consumes
 # that workspace through a path dependency. Nothing here needs ignoring for it.
 
 # Keep stale pre-extraction build caches out.

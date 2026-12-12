@@ -5,8 +5,8 @@ import 'package:thudo/data/laundry_read.dart';
 import 'package:thudo/data/residence_preferences.dart';
 import 'package:thudo/features/services/laundry_page.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
-import 'package:thudo/state/tsinghua_kit_laundry_controller.dart';
-import 'package:tsinghua_kit/laundry.dart' as sdk;
+import 'package:thudo/state/thukit_laundry_controller.dart';
+import 'package:thukit/laundry.dart' as sdk;
 
 import '../support/inspection_rendering.dart';
 
@@ -111,7 +111,7 @@ void main() {
         ProviderScope(
           overrides: [
             residencePreferencesProvider.overrideWith(() => preferences),
-            tsinghuaKitLaundryReadProvider.overrideWith((ref) async => gateway),
+            thuKitLaundryReadProvider.overrideWith((ref) async => gateway),
           ],
           child: RepaintBoundary(
             key: boundary,

@@ -1,6 +1,6 @@
 # 登录默认保持会话，不再提供自动续接开关
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 ## 产品行为
 
@@ -24,7 +24,7 @@
 
 Rust 增加两项离线 fixture 测试，检查凭证缺失保留真实失败提示，以及退出后恢复标志和缓存账号上下文失效。测试只访问隔离的合成运行时，不读取真实凭据或请求校园接口。
 
-Flutter 生命周期回归仍由 THUdo 的专用工具管理；Rust 后端回归入口已迁至 TsinghuaKit，当前说明见 [后端验收指南](../../TsinghuaKit/docs/backend-check.md)。历史台账只跳过当时已经通过的用例。
+Flutter 生命周期回归仍由 THUdo 的专用工具管理；Rust 后端回归入口已迁至 ThuKit，当前说明见 [后端验收指南](../../thukit/docs/backend-check.md)。历史台账只跳过当时已经通过的用例。
 
 ## 本轮验证
 

@@ -5,7 +5,7 @@ import '../../../data/residence_catalog.dart';
 import '../../../data/residence_preferences.dart';
 import '../../../state/campus_auth_controller.dart';
 import '../../../state/residence_preferences_controller.dart';
-import '../../../state/tsinghua_kit_laundry_controller.dart';
+import '../../../state/thukit_laundry_controller.dart';
 
 class ResidenceSettingsDialog extends ConsumerStatefulWidget {
   const ResidenceSettingsDialog({super.key, required this.initialValue});

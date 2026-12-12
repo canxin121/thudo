@@ -59,7 +59,7 @@ App 自己恢复会话后执行一个串行批次，恢复诊断仍为 `restored
 
 这证明先前的错误漫游已被移除，但也证明“本地会话文件恢复成功”不等于“每个目标系统 Cookie 均已建立”。因此追加 Cookie-only 的门户恢复续接：WebVPN → OAuth → Identity → INFO，逐跳共享原 transport；仅服务器实际提供的严格同源 checkSingle 表单可提交一次，不提供密码参数、不执行页面脚本，不把终点 200 当作认证成功。后续仍必须获取 INFO CSRF 并验证 grjbxx 当前账号。
 
-为避免复测本轮未改动的校园卡接口，调试验证增加 `THYOU_BACKEND_LIVE_CASES`（TsinghuaKit 保留的历史诊断标识）的精确固定 case 名选择；无效 case 列表直接停止，历史 passed 仍然跳过，选择范围不会被写入业务 ledger。该功能不影响正常业务行为。第二批只验证门户恢复及其未通过的依赖，不执行 Identity 旧通过项或校园卡接口。
+为避免复测本轮未改动的校园卡接口，调试验证增加 `THYOU_BACKEND_LIVE_CASES`（ThuKit 保留的历史诊断标识）的精确固定 case 名选择；无效 case 列表直接停止，历史 passed 仍然跳过，选择范围不会被写入业务 ledger。该功能不影响正常业务行为。第二批只验证门户恢复及其未通过的依赖，不执行 Identity 旧通过项或校园卡接口。
 
 
 ## 门户续接后定位到的解析错误

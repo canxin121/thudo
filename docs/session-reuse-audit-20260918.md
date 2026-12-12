@@ -1,6 +1,6 @@
 # 验证码次数、会话复用和可信设备审计
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 项目：`/Volumes/Rc20/Projects/thudo`。
 
@@ -122,4 +122,4 @@ mfa_required          目标实际要求二次认证
 
 ## 当前验收入口
 
-本文原有的 THUdo 终端复验命令已退役，不再提供可执行步骤。此处记录的会话复用结论属于历史结果；当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+本文原有的 THUdo 终端复验命令已退役，不再提供可执行步骤。此处记录的会话复用结论属于历史结果；当前 Rust 后端回归与真实只读验收请按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行。

@@ -1,6 +1,6 @@
 # 校园卡会话探测拒绝后的首次认证恢复
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 项目：`/Volumes/Rc20/Projects/thudo`。
 
@@ -80,4 +80,4 @@ card_probe_after_handoff    目标认证回调之后的账号证明
 
 本文原有的 THUdo 终端复验命令已退役并删除；本轮结论只代表当时的本地回归与历史状态，不是当前线上证据。
 
-当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+当前 Rust 后端回归与真实只读验收请按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行。

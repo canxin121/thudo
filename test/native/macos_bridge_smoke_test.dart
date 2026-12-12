@@ -7,7 +7,7 @@ import 'package:thudo/data/service_catalog_repository.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as campus;
 import 'package:thudo/src/rust/api/service_catalog.dart' as catalog;
 import 'package:thudo/src/rust/frb_generated.dart';
-import 'package:tsinghua_kit/laundry.dart';
+import 'package:thukit/laundry.dart';
 
 /// Opt-in App packaging check. Uses only local, stateless native calls and
 /// creates no campus account/session or business-service request.

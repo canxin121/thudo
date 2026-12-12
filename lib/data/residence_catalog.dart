@@ -1,4 +1,4 @@
-import 'package:tsinghua_kit/laundry.dart' as sdk;
+import 'package:thukit/laundry.dart' as sdk;
 
 /// Location choices, not device snapshots. Source building IDs were read through
 /// the app-owned SDK on 2026-10-04. See docs/residence-catalog.md.

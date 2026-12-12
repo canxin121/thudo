@@ -19,9 +19,9 @@ tools/                  App 构建与 Flutter 契约检查
 docs/                   协议和架构记录
 ```
 
-`TsinghuaKit` 不放在本仓库内部，而是作为同级目录 `../TsinghuaKit` 的独立 public Git checkout 存在；App 当前通过 path 依赖使用同级工作区。
+`ThuKit` 不放在本仓库内部，而是作为同级目录 `../thukit` 的独立 public Git checkout 存在；App 当前通过 path 依赖使用同级工作区。
 
-Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit)。App 通过 `pubspec.yaml` 的 `path: ../TsinghuaKit` 使用本地 SDK；业务协议实现不再复制在本仓库。
+Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [ThuKit](https://github.com/canxin121/thukit)。App 通过 `pubspec.yaml` 的 `path: ../thukit` 使用本地 SDK；业务协议实现不再复制在本仓库。
 
 ## 本地开发
 
@@ -29,11 +29,11 @@ Rust crate 与 Flutter FFI 构建插件已拆分到 public 仓库 [TsinghuaKit](
 
 ```bash
 flutter pub get
-cargo fmt --manifest-path ../TsinghuaKit/rust/Cargo.toml --all -- --check
+cargo fmt --manifest-path ../thukit/rust/Cargo.toml --all -- --check
 flutter run -d macos
 ```
 
-`../TsinghuaKit` 是 THUdo 同级目录下的独立 Git checkout，不在本仓库内部。App 的 SDK 依赖和校园桥接现在都使用这个工作区，包含工作区中尚未提交的后端修复。校园页面仍通过 `CampusRuntimeGateway` 使用一个校园 Runtime；无需校园账号的洗衣页面使用 SDK 的 `Client`。校园桥接 crate `tsinghua-kit-app-bridge` 直接编译 `tsinghua-kit-engine/src/lib.rs`，与 backend check 使用同一份后端源文件。详情见 [桥接与构建说明](docs/tsinghua-kit-extraction.md)。
+`../thukit` 是 THUdo 同级目录下的独立 Git checkout，不在本仓库内部。App 的 SDK 依赖和校园桥接现在都使用这个工作区，包含工作区中尚未提交的后端修复。校园页面仍通过 `CampusRuntimeGateway` 使用一个校园 Runtime；无需校园账号的洗衣页面使用 SDK 的 `Client`。校园桥接 crate `thukit-app-bridge` 直接编译 `thukit-engine/src/lib.rs`，与 backend check 使用同一份后端源文件。详情见 [桥接与构建说明](docs/thukit-extraction.md)。
 
 修改对外 FFI 契约后，使用 2.13.0 生成器在对应目录重新生成，不手改生成文件：
 
@@ -41,7 +41,7 @@ flutter run -d macos
 # THUdo 的 CampusRuntime 页面桥接，在 THUdo 根目录执行
 flutter_rust_bridge_codegen generate
 # SDK 的 Client 桥接，在 SDK 根目录执行
-cd ../TsinghuaKit
+cd ../thukit
 flutter_rust_bridge_codegen generate
 ```
 
@@ -60,12 +60,12 @@ JAVA_HOME=/path/to/jdk-17 flutter build apk --debug
 Rust 层可以独立验证：
 
 ```bash
-cargo fmt --manifest-path ../TsinghuaKit/rust/Cargo.toml --all -- --check
-cargo test --manifest-path ../TsinghuaKit/rust/Cargo.toml --locked --all-targets
-cargo clippy --manifest-path ../TsinghuaKit/rust/Cargo.toml --locked --all-targets --all-features -- -D warnings
+cargo fmt --manifest-path ../thukit/rust/Cargo.toml --all -- --check
+cargo test --manifest-path ../thukit/rust/Cargo.toml --locked --all-targets
+cargo clippy --manifest-path ../thukit/rust/Cargo.toml --locked --all-targets --all-features -- -D warnings
 ```
 
-ForUI 采用与当前 Flutter stable/Dart SDK 兼容的最新稳定版 `0.25.0`。ForUI `0.26.0` 当前要求 Dart `>=3.13.0-0`，升级 Flutter SDK 后再执行 `flutter pub upgrade --major-versions`。`flutter_rust_bridge`、Rust bridge CLI 和 Rust runtime 固定在稳定版 `2.13.0`，生成器与 runtime 必须保持同版本。TsinghuaKit FFI plugin 使用当前 SDK 可解析的 `ffigen 21.0.0`；`ffigen 22.0.0` 依赖的 code assets 链与 Flutter 3.44.4 的 SDK pinned `meta` 不兼容。
+ForUI 采用与当前 Flutter stable/Dart SDK 兼容的最新稳定版 `0.25.0`。ForUI `0.26.0` 当前要求 Dart `>=3.13.0-0`，升级 Flutter SDK 后再执行 `flutter pub upgrade --major-versions`。`flutter_rust_bridge`、Rust bridge CLI 和 Rust runtime 固定在稳定版 `2.13.0`，生成器与 runtime 必须保持同版本。ThuKit FFI plugin 使用当前 SDK 可解析的 `ffigen 21.0.0`；`ffigen 22.0.0` 依赖的 code assets 链与 Flutter 3.44.4 的 SDK pinned `meta` 不兼容。
 
 依赖审计显示 `intl 0.20.3` 虽然兼容当前 Dart SDK，但 Flutter 3.44.4 自带的 `flutter_localizations` 固定 `intl 0.20.2`，因此当前锁文件无法解析到 0.20.3。`flutter_riverpod 3.4.3`、`go_router 18.0.1`、`flutter_lints 6.0.0` 和 Rust 侧直接依赖已是当前 registry 可用的稳定版本；ForUI 0.26.0 和 flutter_rust_bridge 2.14 beta 要等 Flutter/Dart 或 bridge 稳定版升级后再评估。
 
@@ -87,12 +87,12 @@ Rust 请求层目前已经具备通用 GET query、POST form、POST JSON、Cooki
 - 每个校园服务使用独立 adapter，先记录入口、认证流程、请求参数、响应样例和来源，再进入领域模型。
 - 参考实现用于协议和交互研究。MPL-2.0/MIT/BSL/GPL 项目的代码和品牌素材按各自许可证处理；没有明确许可证的仓库只做行为参考，不复制代码。
 - UI 文案保持短而可扫读；解释、协议差异和开发说明放在 `docs/`，不塞进产品页面。
-- 生成的 bridge 文件标记为生成物，Rust 手写逻辑维护在 [TsinghuaKit](https://github.com/canxin121/TsinghuaKit) 的 `rust/crates/tsinghua-kit-engine/src/api/`，Flutter 高层交互放在本仓库的 repository 层。
+- 生成的 bridge 文件标记为生成物，Rust 手写逻辑维护在 [ThuKit](https://github.com/canxin121/thukit) 的 `rust/crates/thukit-engine/src/api/`，Flutter 高层交互放在本仓库的 repository 层。
 
 
 ## Rust 后端验收
 
-Rust 后端 checker、回归测试和真实只读验收统一由 [TsinghuaKit 管理](https://github.com/canxin121/TsinghuaKit/blob/main/docs/backend-check.md)。本仓库不再保留后端验收启动器、Rust 后端回归入口或真实账号验收说明；后端修复与验证请以 TsinghuaKit 的指南为准。
+Rust 后端 checker、回归测试和真实只读验收统一由 [ThuKit 管理](https://github.com/canxin121/thukit/blob/main/docs/backend-check.md)。本仓库不再保留后端验收启动器、Rust 后端回归入口或真实账号验收说明；后端修复与验证请以 ThuKit 的指南为准。
 
 ## Flutter 本地凭证生命周期回归
 
@@ -131,7 +131,7 @@ THUdo 首页默认展示网络学堂、教务、宿舍电费、校园卡、资�
 
 本地凭据与 Cookie 的自动恢复、前台重试和退出隔离说明见 [参考项目登录恢复对齐](docs/reference-session-recovery-20260922.md)。
 
-后端并发验收与测速由 TsinghuaKit 维护，详见其[并发验收与测速说明](https://github.com/canxin121/TsinghuaKit/blob/main/docs/backend-concurrency-timing-20260922.md)。
+后端并发验收与测速由 ThuKit 维护，详见其[并发验收与测速说明](https://github.com/canxin121/thukit/blob/main/docs/backend-concurrency-timing-20260922.md)。
 
 run-040846 慢加载修复：默认取消固定 2/3 秒等待，普通 HTTP 有界派发、认证独占，缓存首屏先于在线恢复。证据与验证见 [243 秒慢加载根因修复](docs/latency-repair-run040846-20260922.md)。
 

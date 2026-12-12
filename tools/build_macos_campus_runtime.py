@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the App bridge from the same TsinghuaKit workspace as backend-check.
+"""Build the App bridge from the same ThuKit workspace as backend-check.
 
 No Runtime is created and no account state is read by this packaging step.
 """
@@ -24,12 +24,12 @@ def output(*args):
 def source_configuration():
     config = ROOT / ".dart_tool/package_config.json"
     package = next(item for item in json.loads(config.read_text())["packages"]
-                   if item["name"] == "tsinghua_kit")
+                   if item["name"] == "thukit")
     sdk = Path(unquote(urlparse(urljoin(config.as_uri(), package["rootUri"])).path)).resolve()
-    if sdk != (ROOT.parent / "TsinghuaKit").resolve():
-        raise RuntimeError("THUdo must resolve TsinghuaKit to the shared local workspace, not an old pub-cache revision")
-    bridge = sdk / "rust/crates/tsinghua-kit-app-bridge"
-    engine = sdk / "rust/crates/tsinghua-kit-engine"
+    if sdk != (ROOT.parent / "thukit").resolve():
+        raise RuntimeError("THUdo must resolve ThuKit to the shared local workspace, not an old pub-cache revision")
+    bridge = sdk / "rust/crates/thukit-app-bridge"
+    engine = sdk / "rust/crates/thukit-engine"
     manifest = (bridge / "Cargo.toml").read_text()
     source_path = re.search(r'^path\s*=\s*"([^"]+)"', manifest, re.M)
     if not source_path or (bridge / source_path[1]).resolve() != (engine / "src/lib.rs").resolve():
@@ -48,7 +48,7 @@ def source_configuration():
         digest.update(b"\0")
         digest.update(path.read_bytes())
     provenance = {
-        "source": "TsinghuaKit workspace",
+        "source": "ThuKit workspace",
         "revision": output("git", "-C", str(sdk), "rev-parse", "HEAD"),
         "engine_and_bridge_sha256": digest.hexdigest(),
         "bridge_content_hash": int(dart_hash[1]),
@@ -66,7 +66,7 @@ def main():
     for architecture in architectures:
         target = targets[architecture]
         subprocess.run([cargo, "build", "--manifest-path", str(sdk / "rust/Cargo.toml"),
-                        "-p", "tsinghua_kit_app_bridge", "--lib", "--release", "--locked",
+                        "-p", "thukit_app_bridge", "--lib", "--release", "--locked",
                         "--target", target, "--target-dir", str(target_root)],
                        check=True, stdout=subprocess.DEVNULL)
         libraries.append(target_root / target / "release" / LIBRARY_NAME)
@@ -102,7 +102,7 @@ def main():
     resources = frameworks.parent / "Resources"
     resources.mkdir(exist_ok=True)
     (resources / "campus-runtime-build.json").write_text(json.dumps(provenance, indent=2) + "\n")
-    print("Bundled campus runtime from current TsinghuaKit engine; generated and native hashes verified")
+    print("Bundled campus runtime from current ThuKit engine; generated and native hashes verified")
 
 
 if __name__ == "__main__":

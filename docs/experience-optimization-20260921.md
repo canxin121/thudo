@@ -1,6 +1,6 @@
 # THUdo即用体验改进（始于 2026-09-21）
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 ## 2026-10-03 界面与默认位置更新
 
@@ -106,7 +106,7 @@ python3 tools/experience_regression.py
 
 结果和原始输出保存在 `.local/experience-regression/`，自动跳过已通过的用例。原有历史 Flutter 测试台账不变。
 
-Rust 新用例按当时的定向本地回归流程验证，不重复已通过的历史用例；当前 Rust 回归工具和台账归 TsinghuaKit 管理，见 [后端验收指南](../../TsinghuaKit/docs/backend-check.md)。桥接必须通过官方 `flutter_rust_bridge_codegen` 生成。内部生命周期结构体显式 `#[frb(ignore)]`，不要把借用字符串、内部时钟等恢复实现细节导出给 Flutter。
+Rust 新用例按当时的定向本地回归流程验证，不重复已通过的历史用例；当前 Rust 回归工具和台账归 ThuKit 管理，见 [后端验收指南](../../thukit/docs/backend-check.md)。桥接必须通过官方 `flutter_rust_bridge_codegen` 生成。内部生命周期结构体显式 `#[frb(ignore)]`，不要把借用字符串、内部时钟等恢复实现细节导出给 Flutter。
 
 静态检查使用 `flutter analyze --no-pub`，构建使用离线依赖的 macOS debug 构建。本次不运行真实校园账号测试，不读取凭据，也不发送真实校园请求。
 

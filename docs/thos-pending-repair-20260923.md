@@ -2,7 +2,7 @@
 
 > 2026-09-24 更新：真实后端定向验收已通过。下面的「此前验证状态」保留首次接入时的历史记录；最新结果见文末「302 续接修复与真实验收」。
 >
-> 工具归属说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 工具归属说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 用户明确本次待办是 THU Info 网上服务大厅的「待我处理」。原 THUdo 首页和「全部待办」读取网络学堂作业，且完整页复用了最多 5 条的概览摘要；这些结果无法表达 THOS 的审批任务和退回修改事项。本次新增独立的 Rust THOS 读取路径，并将 App 的两个入口接入该路径。
 
@@ -42,7 +42,7 @@ THOS 请求固定使用 `https://webvpn.tsinghua.edu.cn/https/77726476706e697374
 
 ## 本地验证
 
-所有 Rust 回归均为本地合成 HTTP fixture；本节只保留当时的验证范围与结果，不再记录 THUdo 旧回归工具的调用方式。当前 Rust 回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+所有 Rust 回归均为本地合成 HTTP fixture；本节只保留当时的验证范围与结果，不再记录 THUdo 旧回归工具的调用方式。当前 Rust 回归与真实只读验收请按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行。
 
 - Rust 新增 15 项分批通过：完整分页/字段别名、退回事项合并、空结果证明、变化与重复页、冲突记录、HTTP/登录分类、禁止重放 POST、续接路径、账号/Cookie 绑定、单次续接、缓存/刷新/重置和 App 内验证入口。
 - 前 14 项记录对应源码 `f5de2b190581dfad96df528356795f0180a56eda1b0f6fef6a27cd90c47464dd`。最后新增的首页 fragment/编码路径边界用例对应最终源码 `ce28450d092745c4206eab50afc6f91dcec473a5f8a62359d1b3227d2cd7d3e6`；该项第一次遇到 loopback `Network` 失败，原源码单项复跑通过，失败尝试仍保留在台账。
@@ -65,7 +65,7 @@ Rust 的 App 内只读验证已经支持 `thos_pending`，要求强制读取并�
 
 原 THUdo 终端验收流程及命令已退役，本节不再提供计划、登录、报告查询或复验步骤。历史记录表明，当时为 `thos_pending` 补充了本地定向用例，并检查过依赖计划；这不能替代当前源码验证，也没有由该文档代用户执行真实登录。
 
-当前 Rust 回归与真实只读验收统一按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+当前 Rust 回归与真实只读验收统一按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行。
 
 ## 2026-09-24：302 续接修复与真实验收
 

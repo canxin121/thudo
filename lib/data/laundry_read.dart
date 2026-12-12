@@ -1,4 +1,4 @@
-import 'package:tsinghua_kit/laundry.dart' as sdk;
+import 'package:thukit/laundry.dart' as sdk;
 
 import 'residence_preferences.dart';
 import 'residence_catalog.dart';
@@ -15,7 +15,7 @@ abstract interface class LaundryReadGateway {
 class ClientLaundryRead implements LaundryReadGateway {
   const ClientLaundryRead(this.client);
 
-  final sdk.TsinghuaKitClient client;
+  final sdk.ThuKitClient client;
 
   @override
   Future<List<sdk.LaundryProviderOption>> providers() =>

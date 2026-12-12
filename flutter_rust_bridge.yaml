@@ -1,5 +1,5 @@
 rust_input: crate::api
-rust_root: ../TsinghuaKit/rust/crates/tsinghua-kit-app-bridge
+rust_root: ../thukit/rust/crates/thukit-app-bridge
 dart_root: .
 dart_output: lib/src/rust
 add_mod_to_lib: false

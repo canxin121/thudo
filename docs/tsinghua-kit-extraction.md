@@ -1,19 +1,19 @@
-# TsinghuaKit 与 THUdo 当前集成方式
+# ThuKit 与 THUdo 当前集成方式
 
 ## 源码与会话
 
-Rust 协议实现、SDK 和 backend check 位于同级独立仓库 `../TsinghuaKit`。THUdo 的 `pubspec.yaml` 当前使用 `path: ../TsinghuaKit`，不再解析到旧 Git revision 的 pub cache。必须将两个仓库放在同一个父目录下。
+Rust 协议实现、SDK 和 backend check 位于同级独立仓库 `../thukit`。THUdo 的 `pubspec.yaml` 当前使用 `path: ../thukit`，不再解析到旧 Git revision 的 pub cache。必须将两个仓库放在同一个父目录下。
 
 此前，SDK 依赖固定在 `d8db976`，校园页面的旧桥更停留在 `46b4461`。因此本地 backend check 的后端修复无法进入 App；只重新构建旧桥不能修复这个差异。
 
-现在 `rust/crates/tsinghua-kit-app-bridge/Cargo.toml` 的 `[lib].path` 直接指向 `../tsinghua-kit-engine/src/lib.rs`。App 桥与 backend check 编译相同的 engine 源文件，包括当前工作区的未提交修改。App 桥的独立 feature 只增加对应的 FFI 表，不复制另一份协议实现。
+现在 `rust/crates/thukit-app-bridge/Cargo.toml` 的 `[lib].path` 直接指向 `../thukit-engine/src/lib.rs`。App 桥与 backend check 编译相同的 engine 源文件，包括当前工作区的未提交修改。App 桥的独立 feature 只增加对应的 FFI 表，不复制另一份协议实现。
 
 生产校园页面仍使用 `campusRuntimeProvider` / `FrbCampusRuntimeGateway` 的一个 Runtime。新 SDK 的账号无关洗衣功能使用 `Client`。账号相关页面逐步迁移至 SDK facade 的工作仍未完成，不允许在迁移期间另建 Runtime 重复登录校园账号。
 
 ## 两套 FFI 表
 
 - SDK `Client` 桥：SDK 自己的生成配置与 `lib/src/rust`，由 SDK 的 Cargokit plugin 构建。
-- App `CampusRuntime` 桥：THUdo 的 `flutter_rust_bridge.yaml`，Dart 输出 `lib/src/rust`；Rust 输出在 SDK 的 `tsinghua-kit-app-bridge/src/frb_generated.rs`。
+- App `CampusRuntime` 桥：THUdo 的 `flutter_rust_bridge.yaml`，Dart 输出 `lib/src/rust`；Rust 输出在 SDK 的 `thukit-app-bridge/src/frb_generated.rs`。
 
 两者的原生符号表和内容 hash 不同。macOS 上，`lib/data/campus_native_bridge.dart` 从当前 App bundle 显式加载 `Contents/Frameworks/libthudo_campus_runtime.dylib`，不能误加载 SDK framework。库路径不依赖启动工作目录。
 
@@ -27,7 +27,7 @@ flutter pub get
 flutter_rust_bridge_codegen generate
 flutter build macos --debug --no-pub
 
-# SDK Client 契约变更时，在 TsinghuaKit 根目录生成 SDK 桥
+# SDK Client 契约变更时，在 ThuKit 根目录生成 SDK 桥
 flutter_rust_bridge_codegen generate
 ```
 
@@ -40,7 +40,7 @@ macOS `Bundle Campus Runtime` build phase 执行 `tools/build_macos_campus_runti
 5. 移除增量构建中的废弃 legacy dylib。
 6. 写入 `Contents/Resources/campus-runtime-build.json`，记录 SDK HEAD、包含未提交修改的 engine/bridge 源码 SHA-256 与内容 hash。
 
-原 `.local/tsinghua-kit-source` 和 `.local/tsinghua-kit-accounts-runtime` 不再作为构建源。旧 legacy lock/patch 方案已经移除。本轮打包修复只在 macOS 实现；其他平台不能据此宣称已经通过新桥验证。
+原 `.local/thukit-source` 和 `.local/thukit-accounts-runtime` 不再作为构建源。旧 legacy lock/patch 方案已经移除。本轮打包修复只在 macOS 实现；其他平台不能据此宣称已经通过新桥验证。
 
 ## 启动与账号管理
 
@@ -62,7 +62,7 @@ App 先渲染界面，再连接校园组件。连接失败在登录页内提供�
 
 App 原生打包检查只验证 FFI 初始化和无状态调用，不是线上业务验证。App 集成读取必须复用运行中 App 的同一个 Runtime；backend check 的通过记录也不能作为 App 页面已通过的证据。
 
-Rust 后端验收遵循 TsinghuaKit 的 `docs/backend-check.md`。THUdo 不保留第二份后端 checker。历史文档中旧源码路径和版本代表当时的记录。
+Rust 后端验收遵循 ThuKit 的 `docs/backend-check.md`。THUdo 不保留第二份后端 checker。历史文档中旧源码路径和版本代表当时的记录。
 
 ## 2026-10-03 App 修复验证记录
 

@@ -1,21 +1,21 @@
 PODS:
   - FlutterMacOS (1.0.0)
-  - tsinghua_kit (0.1.0):
+  - thukit (0.1.0):
     - FlutterMacOS
 
 DEPENDENCIES:
   - FlutterMacOS (from `Flutter/ephemeral`)
-  - tsinghua_kit (from `Flutter/ephemeral/.symlinks/plugins/tsinghua_kit/macos`)
+  - thukit (from `Flutter/ephemeral/.symlinks/plugins/thukit/macos`)
 
 EXTERNAL SOURCES:
   FlutterMacOS:
     :path: Flutter/ephemeral
-  tsinghua_kit:
-    :path: Flutter/ephemeral/.symlinks/plugins/tsinghua_kit/macos
+  thukit:
+    :path: Flutter/ephemeral/.symlinks/plugins/thukit/macos
 
 SPEC CHECKSUMS:
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
-  tsinghua_kit: ba38933a8914430175802d3cd7e2aca341d8228b
+  thukit: ba38933a8914430175802d3cd7e2aca341d8228b
 
 PODFILE CHECKSUM: 13edfb9e70ac3646927b8e6c9a212ad1d0fa29b2
 

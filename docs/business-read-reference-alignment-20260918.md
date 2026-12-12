@@ -1,6 +1,6 @@
 # 门户通过后的业务读取：参考库对照与修复
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 项目：`/Volumes/Rc20/Projects/thudo`。
 
@@ -139,4 +139,4 @@
 
 本文原有的 THUdo 终端执行步骤已退役并删除。该历史计划共 15 项，未测试 TUNet，也排除了已通过的搜索/插座等项目；这不构成当前执行指引。
 
-当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+当前 Rust 后端回归与真实只读验收请按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行。

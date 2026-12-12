@@ -85,9 +85,9 @@ python3 tools/flutter_lifecycle_check.py --status
 python3 tools/flutter_lifecycle_check.py --current
 ```
 
-Rust 生命周期 fixtures 与所有 Rust 后端回归现由 TsinghuaKit 管理；计划、运行和状态命令见 TsinghuaKit 的 `docs/backend-check.md`。两套工具均为离线测试，不替代真实只读验收；后者也不能用历史测试结果冒充当前账号或服务状态。
+Rust 生命周期 fixtures 与所有 Rust 后端回归现由 ThuKit 管理；计划、运行和状态命令见 ThuKit 的 `docs/backend-check.md`。两套工具均为离线测试，不替代真实只读验收；后者也不能用历史测试结果冒充当前账号或服务状态。
 
-本地生命周期 fixtures 不使用真实 App 凭证，不需要交互登录。Rust 测试在 TsinghuaKit 的隔离目录中运行；Flutter 使用合成 Gateway 与实际页面/Controller。已经完成但源码摘要不同的通过项标记为历史证据，默认不重复执行；只有显式 `--current` 才重验源码变化的本地契约。
+本地生命周期 fixtures 不使用真实 App 凭证，不需要交互登录。Rust 测试在 ThuKit 的隔离目录中运行；Flutter 使用合成 Gateway 与实际页面/Controller。已经完成但源码摘要不同的通过项标记为历史证据，默认不重复执行；只有显式 `--current` 才重验源码变化的本地契约。
 
 ## 已验证覆盖
 

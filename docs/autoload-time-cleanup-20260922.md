@@ -1,6 +1,6 @@
 # 自动加载、课表时间与页面精简
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 ## 这轮发现的问题
 
@@ -42,7 +42,7 @@ Rust 同时修复 `end` 为纯时间时忽略显式 `endDate` 的提前返回，
 
 `test/experience/schedule_time_repair_test.dart` 中五项新测试已先在旧代码复现失败，再验证修复。新增 `schedule_time_edges_test.dart` 覆盖跨日区间、逆序时间、其他时区偏移以及真实课表 Widget 的时间展示；`autoload_simplification_test.dart` 覆盖自动读取、权限、失败去重、摘要独立加载、旋转指示和图书馆自动续读。
 
-Rust 新测试位于 `registrar_time_repair_tests.rs` 与 `api/runtime_experience_tests.rs`，只使用合成输入和隔离的临时目录。Rust 后端回归工具已迁至 TsinghuaKit；Flutter/experience 回归记录仍按 THUdo 的 App 专属工作流管理。只执行新增或失败项，不重复历史成功用例。
+Rust 新测试位于 `registrar_time_repair_tests.rs` 与 `api/runtime_experience_tests.rs`，只使用合成输入和隔离的临时目录。Rust 后端回归工具已迁至 ThuKit；Flutter/experience 回归记录仍按 THUdo 的 App 专属工作流管理。只执行新增或失败项，不重复历史成功用例。
 
 本轮不读取真实凭据、不重新登录真实账号、不运行校园线上请求验收。代码机制与本地回归不能代替用户账号下每一条课程记录和每个远端服务的线上验证。
 

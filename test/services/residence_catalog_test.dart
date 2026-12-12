@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/laundry_read.dart';
 import 'package:thudo/data/residence_catalog.dart';
 import 'package:thudo/data/residence_preferences.dart';
-import 'package:tsinghua_kit/laundry.dart' as sdk;
+import 'package:thukit/laundry.dart' as sdk;
 
 const _selection = ResidencePreferences(
   laundryBuilding: LaundryBuildingPreference(

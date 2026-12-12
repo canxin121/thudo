@@ -1,6 +1,6 @@
 # 剩余业务接口：参考行为对齐与验证记录
 
-> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md)。
+> 历史工具说明：本文提及的 THUdo 后端检查命令/脚本已迁移并退休，不是当前指引；Rust 后端回归与真实只读验收请参照 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md)。
 
 项目：`/Volumes/Rc20/Projects/thudo`。
 
@@ -116,7 +116,7 @@ Flutter/Dart 页面和生成桥接没有修改。此前可信设备、终端指�
 
 本文原有的 THUdo 终端复测命令已退役并删除；此处保留的结果只描述当时的测试范围，不能用于当前源码或线上结论。
 
-当前 Rust 后端回归与真实只读验收请按 [TsinghuaKit 后端验收指南](../../TsinghuaKit/docs/backend-check.md) 执行。
+当前 Rust 后端回归与真实只读验收请按 [ThuKit 后端验收指南](../../thukit/docs/backend-check.md) 执行。
 
 当时计划共 14 项，不重复读取已通过的校园卡交易、INFO 搜索、图书馆插座或 TUNet；这仅记录历史范围。该历史计划所需认证由用户当时在本机完成；旧报告或已退出进程的内存会话不代表新的会话凭证。
 
