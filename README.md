@@ -2,7 +2,7 @@
 
 THUdo 是面向清华校园生活的跨平台工作台。Flutter 负责界面与交互，Rust 负责协议请求、数据清洗、聚合和本地业务规则；两层之间通过 `flutter_rust_bridge` 的生成绑定连接。
 
-应用显示名与品牌名为 `THUdo`，Dart 包与项目目录为 `thudo`，各平台应用标识统一为 `com.thudo.thudo`。仓库地址为 [canxin121/thudo](https://github.com/canxin121/thudo)。命名、旧版数据边界和验证记录见 [项目改名说明](docs/thudo-rename-20261212.md)。
+应用显示名与品牌名为 `THUdo`，Dart 包与项目目录为 `thudo`，各平台应用标识统一为 `io.github.canxin121.thudo`。仓库地址为 [canxin121/thudo](https://github.com/canxin121/thudo)。命名、旧版数据边界和验证记录见 [项目改名说明](docs/thudo-rename-20261212.md)。
 
 当前仓库包含第一条可运行的概览垂直切片：统一认证登录、可继续的二次认证、响应式概览页、课程/待办/校园服务卡片、加载与空状态，以及由 Rust runtime 持有的 live 数据源边界。真实校园服务的协议细节不会泄漏到 Flutter 页面。
 

@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.thudo" "\0"
+            VALUE "CompanyName", "Xudong Zhang" "\0"
             VALUE "FileDescription", "THUdo" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "thudo" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.thudo. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Xudong Zhang. All rights reserved." "\0"
             VALUE "OriginalFilename", "thudo.exe" "\0"
             VALUE "ProductName", "THUdo" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

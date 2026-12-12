@@ -25,15 +25,15 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((
     cache: ClientCachePersistence.directory(root: directory('cache')),
     authCredentials: AuthCredentialPersistence.jsonDirectory(
       root: directory('auth-credentials'),
-      namespace: 'com.thudo.thudo',
+      namespace: 'io.github.canxin121.thudo',
     ),
     identitySession: IdentitySessionPersistence.jsonDirectory(
       root: directory('identity-session'),
-      namespace: 'com.thudo.thudo',
+      namespace: 'io.github.canxin121.thudo',
     ),
     networkProfiles: NetworkProfilePersistence.jsonDirectory(
       root: directory('network-profiles'),
-      namespace: 'com.thudo.thudo',
+      namespace: 'io.github.canxin121.thudo',
     ),
   );
   client = created;
