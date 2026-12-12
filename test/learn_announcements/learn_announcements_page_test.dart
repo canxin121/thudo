@@ -1,10 +1,28 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/learn_announcements/learn_announcements_page.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+
+final Uint8List _valid1x1PngBytes = Uint8List.fromList(const <int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x00, 0x00, 0x00, 0x0D,
+  0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01,
+  0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00,
+  0x1F, 0x15, 0xC4, 0x89,
+  0x00, 0x00, 0x00, 0x0A,
+  0x49, 0x44, 0x41, 0x54,
+  0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01,
+  0x0D, 0x0A, 0x2D, 0xB4,
+  0x00, 0x00, 0x00, 0x00,
+  0x49, 0x45, 0x4E, 0x44,
+  0xAE, 0x42, 0x60, 0x82,
+]);
 
 class _FakeLearnGateway implements LearnAnnouncementsRuntimeGateway {
   _FakeLearnGateway({
@@ -49,6 +67,130 @@ class _FakeLearnGateway implements LearnAnnouncementsRuntimeGateway {
       throw error;
     }
     return announcementsByCourse[courseId] ?? const [];
+  }
+}
+
+class _FakeLearnDetailGateway extends _FakeLearnGateway
+    implements LearnAnnouncementDetailRuntimeGateway {
+  _FakeLearnDetailGateway({
+    super.courses,
+    super.announcementsByCourse,
+    this.detailByAnnouncement = const <String, LearnAnnouncementDetail>{},
+    this.imagesBySelector = const <String, LearnAnnouncementImage>{},
+    this.detailError,
+    this.imageError,
+    this.downloadError,
+    this.downloadBytesWritten,
+  });
+
+  Map<String, LearnAnnouncementDetail> detailByAnnouncement;
+  Map<String, LearnAnnouncementImage> imagesBySelector;
+  Object? detailError;
+  Object? imageError;
+  Object? downloadError;
+  Object? favoriteError;
+  BigInt? downloadBytesWritten;
+
+  final List<
+    ({
+      String courseId,
+      String announcementId,
+      String? fallbackBodyHtml,
+      String? fallbackAttachmentName,
+    })
+  >
+  detailRequests = [];
+  final List<String> imageRequests = <String>[];
+  final List<({String selector, String outputPath})> downloadRequests = [];
+  final List<({String courseId, String announcementId, bool favorited})>
+  favoriteRequests = [];
+
+  @override
+  Future<LearnAnnouncementDetail> loadLearnAnnouncementDetail({
+    required String courseId,
+    required String announcementId,
+    String? fallbackBodyHtml,
+    String? fallbackAttachmentName,
+  }) async {
+    detailRequests.add((
+      courseId: courseId,
+      announcementId: announcementId,
+      fallbackBodyHtml: fallbackBodyHtml,
+      fallbackAttachmentName: fallbackAttachmentName,
+    ));
+    final error = detailError;
+    if (error != null) {
+      throw error;
+    }
+    return detailByAnnouncement[announcementId] ??
+        LearnAnnouncementDetail(
+          courseId: courseId,
+          announcementId: announcementId,
+          blocks: const [],
+          attachment: null,
+          markedRead: true,
+        );
+  }
+
+  @override
+  Future<LearnAnnouncementImage> loadLearnAnnouncementImage({
+    required String selector,
+  }) async {
+    imageRequests.add(selector);
+    final error = imageError;
+    if (error != null) {
+      throw error;
+    }
+    return imagesBySelector[selector] ??
+        LearnAnnouncementImage(mimeType: 'image/png', bytes: _valid1x1PngBytes);
+  }
+
+  @override
+  Future<LearnFileDownload> downloadLearnAnnouncementAttachment({
+    required String selector,
+    required String outputPath,
+  }) async {
+    downloadRequests.add((selector: selector, outputPath: outputPath));
+    final error = downloadError;
+    if (error != null) {
+      throw error;
+    }
+    final detail = detailByAnnouncement.values.firstWhere(
+      (item) => item.attachment?.selector == selector,
+      orElse: () => const LearnAnnouncementDetail(
+        courseId: 'course-id-from-rust',
+        announcementId: 'announcement-id-from-rust',
+        blocks: [],
+        attachment: null,
+        markedRead: true,
+      ),
+    );
+    return LearnFileDownload(
+      courseId: detail.courseId,
+      fileId: detail.announcementId,
+      bytesWritten: downloadBytesWritten ?? BigInt.from(2048),
+      generatedAt: '2026-09-20T00:00:00Z',
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<bool> setLearnAnnouncementFavorite({
+    required String courseId,
+    required String announcementId,
+    required bool favorited,
+  }) async {
+    favoriteRequests.add((
+      courseId: courseId,
+      announcementId: announcementId,
+      favorited: favorited,
+    ));
+    final error = favoriteError;
+    if (error != null) {
+      throw error;
+    }
+    return favorited;
   }
 }
 
@@ -230,7 +372,8 @@ void main() {
       find.byKey(const ValueKey<String>('learn-announcements-empty')),
       findsOneWidget,
     );
-    expect(find.text('网络学堂已确认该课程的公告列表为空'), findsOneWidget);
+    expect(find.text('当前课程暂无公告'), findsOneWidget);
+    expect(find.text('该课程暂无公告'), findsOneWidget);
     expect(gateway.requestedCourseIds, [_course.courseId]);
   });
 
@@ -307,11 +450,19 @@ void main() {
 
     await tester.pumpWidget(_host(gateway));
     await tester.pumpAndSettle();
-    expect(find.text('公告列表：已验证缓存'), findsOneWidget);
+    final provenanceTooltip = tester.widget<Tooltip>(
+      find.descendant(
+        of: find.byKey(
+          const ValueKey<String>('learn-announcements-cache-provenance'),
+        ),
+        matching: find.byType(Tooltip),
+      ),
+    );
+    expect(provenanceTooltip.message, '公告列表：已验证缓存');
     await tester.tap(find.text(_cachedAnnouncement.title));
     await tester.pumpAndSettle();
 
-    expect(find.text('当前为已验证缓存，公告正文未持久化；建立网络学堂会话后刷新可查看正文。'), findsOneWidget);
+    expect(find.text('联网后刷新以查看公告正文。'), findsOneWidget);
     expect(find.text('网络学堂没有提供这条公告的正文'), findsNothing);
   });
 
@@ -351,22 +502,458 @@ void main() {
   });
 
   testWidgets(
-    'states that unproven detail and attachment operations are unavailable',
+    'does not show legacy unavailable capabilities placeholder in detail view',
     (tester) async {
       await _setViewport(tester);
-      final gateway = _FakeLearnGateway(
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: LearnAnnouncementDetailDialog(announcement: _announcement),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('learn-announcement-detail')),
+        findsOneWidget,
+      );
+      expect(find.text(_announcement.content!), findsOneWidget);
+      expect(find.text('当前公告支持阅读；收藏、已读和附件功能暂不可用。'), findsNothing);
+    },
+  );
+
+  testWidgets('list card displays attachment badge, favorite star, and unread dot', (
+    tester,
+  ) async {
+    await _setViewport(tester);
+    const richItem = runtime_api.LearnAnnouncementDto(
+      courseId: 'course-id-from-rust',
+      announcementId: 'rich-announcement',
+      title: '带附件和收藏的公告',
+      publisher: '助教',
+      content: '正文',
+      publishedAt: '2026-09-10T08:00:00Z',
+      expiresAt: null,
+      read: false,
+      important: false,
+      favorited: true,
+      expired: false,
+      attachmentName: '课程提纲.pdf',
+    );
+    final gateway = _FakeLearnGateway(
+      courses: const [_course],
+      announcementsByCourse: <String, List<runtime_api.LearnAnnouncementDto>>{
+        _course.courseId: const [richItem, _cachedAnnouncement],
+      },
+    );
+
+    await tester.pumpWidget(_host(gateway));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.attach_file_rounded), findsOneWidget);
+    expect(find.text('课程提纲.pdf'), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey<String>('learn-announcement-unread-rich-announcement'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey<String>(
+          'learn-announcement-unread-cached-announcement',
+        ),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+    'loads live detail with blocks, link copy, inline image zoom, attachment save, and marks read',
+    (tester) async {
+      await _setViewport(tester);
+      final copiedTexts = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              final args = call.arguments as Map<Object?, Object?>?;
+              final text = args?['text'];
+              if (text is String) {
+                copiedTexts.add(text);
+              }
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      const announcementWithAttachment = runtime_api.LearnAnnouncementDto(
+        courseId: 'course-id-from-rust',
+        announcementId: 'detail-announcement',
+        title: '期中安排与课程群二维码',
+        publisher: '课程教师',
+        content: '<p>摘要</p>',
+        publishedAt: '2026-09-10T08:00:00Z',
+        expiresAt: null,
+        read: false,
+        important: true,
+        favorited: false,
+        expired: false,
+        attachmentName: '期中复习提纲.pdf',
+      );
+      const imageSelector = 'img-selector-qr-1';
+      const attachmentSelector = 'att-selector-1';
+      final gateway = _FakeLearnDetailGateway(
+        courses: const [_course],
+        announcementsByCourse: <String, List<runtime_api.LearnAnnouncementDto>>{
+          _course.courseId: const [announcementWithAttachment],
+        },
+        detailByAnnouncement: <String, LearnAnnouncementDetail>{
+          announcementWithAttachment.announcementId: LearnAnnouncementDetail(
+            courseId: _course.courseId,
+            announcementId: announcementWithAttachment.announcementId,
+            markedRead: true,
+            blocks: const [
+              LearnAnnouncementBlock(
+                kind: 'paragraph',
+                spans: [
+                  LearnAnnouncementSpan(kind: 'text', text: '请访问 '),
+                  LearnAnnouncementSpan(
+                    kind: 'link',
+                    text: '课程主页',
+                    url: 'https://learn.tsinghua.edu.cn/course/guide',
+                  ),
+                ],
+              ),
+              LearnAnnouncementBlock(
+                kind: 'list_item',
+                spans: [
+                  LearnAnnouncementSpan(kind: 'text', text: '扫码加入课程群'),
+                ],
+              ),
+              LearnAnnouncementBlock(
+                kind: 'image',
+                spans: [],
+                imageSelector: imageSelector,
+                imageAlt: '课程群二维码',
+              ),
+            ],
+            attachment: const LearnAnnouncementAttachment(
+              selector: attachmentSelector,
+              name: '期中复习提纲.pdf',
+              suggestedFilename: '期中复习提纲.pdf',
+              size: '2.4 MB',
+            ),
+          ),
+        },
+        imagesBySelector: <String, LearnAnnouncementImage>{
+          imageSelector: LearnAnnouncementImage(
+            mimeType: 'image/png',
+            bytes: _valid1x1PngBytes,
+          ),
+        },
+        downloadBytesWritten: BigInt.from(2457600),
+      );
+
+      final pickedSuggestedNames = <String>[];
+      await tester.pumpWidget(
+        _host(
+          gateway,
+          savePathPicker: (suggestedName) async {
+            pickedSuggestedNames.add(suggestedName);
+            return '/tmp/saved-review.pdf';
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'learn-announcement-unread-detail-announcement',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('learn-announcement-detail-announcement'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(gateway.detailRequests, hasLength(1));
+      expect(gateway.detailRequests.single.courseId, _course.courseId);
+      expect(
+        gateway.detailRequests.single.announcementId,
+        announcementWithAttachment.announcementId,
+      );
+      expect(
+        gateway.detailRequests.single.fallbackBodyHtml,
+        announcementWithAttachment.content,
+      );
+      expect(
+        gateway.detailRequests.single.fallbackAttachmentName,
+        announcementWithAttachment.attachmentName,
+      );
+
+      // Read badge updated and structured blocks rendered.
+      expect(find.text('已读'), findsOneWidget);
+      expect(find.textContaining('请访问 课程主页'), findsOneWidget);
+      expect(find.text('•'), findsOneWidget);
+      expect(find.text('扫码加入课程群'), findsOneWidget);
+
+      // Copy safe link via link chip.
+      await tester.tap(find.text('https://learn.tsinghua.edu.cn/course/guide'));
+      await tester.pumpAndSettle();
+      expect(copiedTexts, ['https://learn.tsinghua.edu.cn/course/guide']);
+      expect(find.text('已复制链接'), findsOneWidget);
+
+      // Inline image fetched via opaque selector and rendered with Image.memory.
+      expect(gateway.imageRequests, [imageSelector]);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('课程群二维码'), findsOneWidget);
+
+      // Tap inline image to open InteractiveViewer zoom dialog.
+      await tester.tap(find.text('课程群二维码'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(
+          const ValueKey<String>('learn-announcement-image-zoom-dialog'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭预览'));
+      await tester.pumpAndSettle();
+
+      // Attachment card renders name, size, and download action.
+      final attachmentCard = find.byKey(
+        const ValueKey<String>('learn-announcement-attachment-card'),
+      );
+      expect(attachmentCard, findsOneWidget);
+      expect(
+        find.descendant(of: attachmentCard, matching: find.text('期中复习提纲.pdf')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: attachmentCard, matching: find.text('2.4 MB')),
+        findsOneWidget,
+      );
+      expect(find.text('下载保存'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('下载保存'));
+      await tester.tap(find.text('下载保存'));
+      await tester.pumpAndSettle();
+
+      expect(pickedSuggestedNames, ['期中复习提纲.pdf']);
+      expect(gateway.downloadRequests, [
+        (selector: attachmentSelector, outputPath: '/tmp/saved-review.pdf'),
+      ]);
+      expect(find.textContaining('已保存附件（期中复习提纲.pdf'), findsWidgets);
+
+      // Returning to list reflects auto-marked read state immediately.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'learn-announcement-unread-detail-announcement',
+          ),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'tapping favorite button updates state from Rust and reports server rejection',
+    (tester) async {
+      await _setViewport(tester);
+      final gateway = _FakeLearnDetailGateway(
         courses: const [_course],
         announcementsByCourse: <String, List<runtime_api.LearnAnnouncementDto>>{
           _course.courseId: const [_announcement],
+        },
+        detailByAnnouncement: <String, LearnAnnouncementDetail>{
+          _announcement.announcementId: LearnAnnouncementDetail(
+            courseId: _course.courseId,
+            announcementId: _announcement.announcementId,
+            markedRead: true,
+            blocks: const [
+              LearnAnnouncementBlock(
+                kind: 'paragraph',
+                spans: [LearnAnnouncementSpan(kind: 'text', text: '正文内容')],
+              ),
+            ],
+            attachment: null,
+          ),
         },
       );
 
       await tester.pumpWidget(_host(gateway));
       await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.star_rounded), findsNothing);
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('learn-announcement-announcement-id-from-rust'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+      expect(find.byTooltip('收藏公告'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('收藏公告'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.favoriteRequests, [
+        (
+          courseId: _course.courseId,
+          announcementId: _announcement.announcementId,
+          favorited: true,
+        ),
+      ]);
+      expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+      expect(find.byTooltip('取消收藏'), findsOneWidget);
+
+      // Server rejection keeps state unchanged and surfaces actionable message.
+      gateway.favoriteError = StateError('仅学生角色支持收藏或取消收藏课程公告');
+      await tester.tap(find.byTooltip('取消收藏'));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+      expect(find.text('仅学生角色支持收藏或取消收藏课程公告'), findsWidgets);
+
+      // Navigating back reflects the confirmed favorite star on the list card.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'learn-announcement-favorite-announcement-id-from-rust',
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'detail failure shows explicit error and retry button without fake empty state',
+    (tester) async {
+      await _setViewport(tester);
+      final gateway = _FakeLearnDetailGateway(
+        courses: const [_course],
+        announcementsByCourse: <String, List<runtime_api.LearnAnnouncementDto>>{
+          _course.courseId: const [_cachedAnnouncement],
+        },
+        detailByAnnouncement: <String, LearnAnnouncementDetail>{
+          _cachedAnnouncement.announcementId: LearnAnnouncementDetail(
+            courseId: _course.courseId,
+            announcementId: _cachedAnnouncement.announcementId,
+            markedRead: true,
+            blocks: const [
+              LearnAnnouncementBlock(
+                kind: 'paragraph',
+                spans: [LearnAnnouncementSpan(kind: 'text', text: '重试后的真实正文')],
+              ),
+            ],
+            attachment: null,
+          ),
+        },
+        detailError: StateError('网络学堂公告网络连接失败，请稍后重试'),
+      );
+
+      await tester.pumpWidget(_host(gateway));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_cachedAnnouncement.title));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('learn-announcement-detail-error')),
+        findsOneWidget,
+      );
+      expect(find.text('网络学堂公告网络连接失败，请稍后重试'), findsOneWidget);
+      expect(find.text('重试'), findsOneWidget);
+      expect(find.text('网络学堂没有提供这条公告的正文'), findsNothing);
+
+      gateway.detailError = null;
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.detailRequests, hasLength(2));
+      expect(
+        find.byKey(const ValueKey<String>('learn-announcement-detail-error')),
+        findsNothing,
+      );
+      expect(find.text('重试后的真实正文'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'inline image failure supports retry and attachment download surfaces errors',
+    (tester) async {
+      await _setViewport(tester);
+      const imageSelector = 'img-retry-selector';
+      const attachmentSelector = 'att-error-selector';
+      final gateway = _FakeLearnDetailGateway(
+        courses: const [_course],
+        announcementsByCourse: <String, List<runtime_api.LearnAnnouncementDto>>{
+          _course.courseId: const [_announcement],
+        },
+        detailByAnnouncement: <String, LearnAnnouncementDetail>{
+          _announcement.announcementId: LearnAnnouncementDetail(
+            courseId: _course.courseId,
+            announcementId: _announcement.announcementId,
+            markedRead: true,
+            blocks: const [
+              LearnAnnouncementBlock(
+                kind: 'image',
+                spans: [],
+                imageSelector: imageSelector,
+                imageAlt: '课程二维码',
+              ),
+            ],
+            attachment: const LearnAnnouncementAttachment(
+              selector: attachmentSelector,
+              name: '讲义.pdf',
+              suggestedFilename: '讲义.pdf',
+              size: '512 KB',
+            ),
+          ),
+        },
+        imageError: StateError('公告内嵌图片内容未确认，无法显示'),
+        downloadError: StateError('目标文件已存在，请另选保存位置'),
+      );
+
+      await tester.pumpWidget(
+        _host(gateway, savePathPicker: (_) async => '/tmp/existing.pdf'),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text(_announcement.title));
       await tester.pumpAndSettle();
 
-      expect(find.text('当前公告支持阅读；收藏、已读和附件功能暂不可用。'), findsOneWidget);
+      expect(find.text('公告内嵌图片内容未确认，无法显示'), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+
+      gateway.imageError = null;
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+
+      expect(gateway.imageRequests, [imageSelector, imageSelector]);
+      expect(find.byType(Image), findsOneWidget);
+
+      await tester.ensureVisible(find.text('下载保存'));
+      await tester.tap(find.text('下载保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('目标文件已存在，请另选保存位置'), findsWidgets);
     },
   );
 
@@ -412,8 +999,8 @@ void main() {
       find.byKey(const ValueKey<String>('learn-announcements-error')),
       findsOneWidget,
     );
-    expect(find.text('网络学堂服务会话已过期，请重新建立'), findsOneWidget);
-    expect(find.text('重新建立会话'), findsOneWidget);
+    expect(find.text('登录后继续查看'), findsOneWidget);
+    expect(find.text('登录'), findsWidgets);
 
     gateway.announcementError = null;
     await tester.tap(find.text('重试').first);
@@ -444,7 +1031,7 @@ void main() {
       _host(gateway, onSessionExpired: () => recoveryCalls += 1),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('重新建立会话'));
+    await tester.tap(find.text('登录').first);
     await tester.pumpAndSettle();
 
     expect(recoveryCalls, 1);
@@ -455,11 +1042,13 @@ void main() {
 Widget _host(
   LearnAnnouncementsRuntimeGateway gateway, {
   VoidCallback? onSessionExpired,
+  Future<String?> Function(String suggestedName)? savePathPicker,
 }) {
   return MaterialApp(
     home: LearnAnnouncementsDialog(
       gatewayFuture: Future<LearnAnnouncementsRuntimeGateway>.value(gateway),
       onSessionExpired: onSessionExpired ?? () {},
+      savePathPicker: savePathPicker,
     ),
   );
 }

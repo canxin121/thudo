@@ -1,11 +1,14 @@
-import '../services/widgets/service_feature_frame.dart';
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/core.dart';
 import '../../data/campus_runtime.dart';
 import '../services/widgets/service_action_views.dart';
+import '../services/widgets/service_feature_frame.dart';
 
 /// Converts only the known public Learn failure categories to UI text. Raw FFI
 /// diagnostics are never rendered in the dialog.
@@ -71,12 +74,16 @@ class LearnAnnouncementsDialog extends StatefulWidget {
     required this.onSessionExpired,
     this.onRequestError,
     this.initialCourseId,
+    this.savePathPicker,
   });
 
   final Future<LearnAnnouncementsRuntimeGateway> gatewayFuture;
   final VoidCallback onSessionExpired;
   final void Function(Object error)? onRequestError;
   final String? initialCourseId;
+
+  /// Override only for deterministic widget tests; production uses `file_selector`.
+  final Future<String?> Function(String suggestedName)? savePathPicker;
 
   @override
   State<LearnAnnouncementsDialog> createState() =>
@@ -512,16 +519,72 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     unawaited(_loadSelectedAnnouncements());
   }
 
+  void _applyAnnouncementStateChange(
+    String announcementId, {
+    bool? read,
+    bool? favorited,
+  }) {
+    if (!mounted || (read == null && favorited == null)) {
+      return;
+    }
+    final index = _announcements.indexWhere(
+      (item) => item.announcementId == announcementId,
+    );
+    if (index == -1) {
+      return;
+    }
+    final current = _announcements[index];
+    final nextRead = read ?? current.read;
+    final nextFavorited = favorited ?? current.favorited;
+    if (nextRead == current.read && nextFavorited == current.favorited) {
+      return;
+    }
+    final updated = List<LearnAnnouncement>.of(_announcements);
+    updated[index] = LearnAnnouncement(
+      courseId: current.courseId,
+      announcementId: current.announcementId,
+      title: current.title,
+      publisher: current.publisher,
+      content: current.content,
+      publishedAt: current.publishedAt,
+      expiresAt: current.expiresAt,
+      read: nextRead,
+      important: current.important,
+      favorited: nextFavorited,
+      expired: current.expired,
+      attachmentName: current.attachmentName,
+    );
+    setState(() {
+      _announcements = List<LearnAnnouncement>.unmodifiable(updated);
+    });
+  }
+
   Future<void> _openDetail(LearnAnnouncement announcement) async {
     if (_isBusy) {
       return;
     }
+    final gateway = _gateway;
     await showServicePage<void>(
       context: context,
       builder: (_) => LearnAnnouncementDetailDialog(
         announcement: announcement,
         source: _announcementSource,
         status: _announcementStatus,
+        runtime: gateway is CampusRuntimeGateway
+            ? gateway as CampusRuntimeGateway
+            : null,
+        detailGateway: gateway is LearnAnnouncementDetailRuntimeGateway
+            ? gateway as LearnAnnouncementDetailRuntimeGateway
+            : null,
+        onStateChanged: ({bool? read, bool? favorited}) =>
+            _applyAnnouncementStateChange(
+              announcement.announcementId,
+              read: read,
+              favorited: favorited,
+            ),
+        onSessionExpired: widget.onSessionExpired,
+        onRequestError: widget.onRequestError,
+        savePathPicker: widget.savePathPicker,
       ),
     );
   }
@@ -692,11 +755,19 @@ class _LearnAnnouncementCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final unread = announcement.read == false;
+    final favorited = announcement.favorited == true;
+    final rawAttachment = announcement.attachmentName;
+    final hasAttachment = rawAttachment != null && rawAttachment.isNotEmpty;
+    final attachmentLabel = _trimmed(rawAttachment).isNotEmpty
+        ? _trimmed(rawAttachment)
+        : '附件';
     final accent = announcement.important == true
         ? scheme.error
         : unread
         ? scheme.primary
         : scheme.onSurfaceVariant;
+    final starColor = _favoriteStarColor(context);
+
     return Opacity(
       opacity: enabled ? 1 : 0.6,
       child: ThudoSurface(
@@ -728,13 +799,37 @@ class _LearnAnnouncementCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    announcement.title,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (unread)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, right: 6),
+                          child: DecoratedBox(
+                            key: ValueKey<String>(
+                              'learn-announcement-unread-${announcement.announcementId}',
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const SizedBox.square(dimension: 8),
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          announcement.title,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                fontWeight: unread
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 9),
                   Wrap(
@@ -750,6 +845,15 @@ class _LearnAnnouncementCard extends StatelessWidget {
                         label: _formatDate(announcement.publishedAt),
                         icon: Icons.schedule_outlined,
                       ),
+                      if (hasAttachment)
+                        _LearnAnnouncementPill(
+                          key: ValueKey<String>(
+                            'learn-announcement-attachment-${announcement.announcementId}',
+                          ),
+                          label: attachmentLabel,
+                          icon: Icons.attach_file_rounded,
+                          color: scheme.primary,
+                        ),
                       if (announcement.important == true)
                         _LearnAnnouncementPill(
                           label: '重要',
@@ -768,7 +872,24 @@ class _LearnAnnouncementCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(Icons.arrow_outward_rounded, size: 18, color: accent),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.arrow_outward_rounded, size: 18, color: accent),
+                if (favorited) ...[
+                  const SizedBox(height: 6),
+                  Icon(
+                    Icons.star_rounded,
+                    key: ValueKey<String>(
+                      'learn-announcement-favorite-${announcement.announcementId}',
+                    ),
+                    size: 18,
+                    color: starColor,
+                    semanticLabel: '已收藏',
+                  ),
+                ],
+              ],
+            ),
           ],
         ),
       ),
@@ -778,6 +899,7 @@ class _LearnAnnouncementCard extends StatelessWidget {
 
 class _LearnAnnouncementPill extends StatelessWidget {
   const _LearnAnnouncementPill({
+    super.key,
     required this.label,
     required this.icon,
     this.color,
@@ -801,11 +923,16 @@ class _LearnAnnouncementPill extends StatelessWidget {
         children: [
           Icon(icon, size: 13, color: foreground),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w600,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 260),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -814,24 +941,287 @@ class _LearnAnnouncementPill extends StatelessWidget {
   }
 }
 
-class LearnAnnouncementDetailDialog extends StatelessWidget {
+typedef LearnAnnouncementStateChanged =
+    void Function({bool? read, bool? favorited});
+
+class LearnAnnouncementDetailDialog extends StatefulWidget {
   const LearnAnnouncementDetailDialog({
     super.key,
     required this.announcement,
     this.source,
     this.status,
+    this.runtime,
+    this.detailGateway,
+    this.onStateChanged,
+    this.onSessionExpired,
+    this.onRequestError,
+    this.savePathPicker,
   });
 
   final LearnAnnouncement announcement;
   final String? source;
   final String? status;
+  final CampusRuntimeGateway? runtime;
+  final LearnAnnouncementDetailRuntimeGateway? detailGateway;
+  final LearnAnnouncementStateChanged? onStateChanged;
+  final VoidCallback? onSessionExpired;
+  final void Function(Object error)? onRequestError;
+
+  /// Override only for deterministic widget tests; production uses `file_selector`.
+  final Future<String?> Function(String suggestedName)? savePathPicker;
+
+  @override
+  State<LearnAnnouncementDetailDialog> createState() =>
+      _LearnAnnouncementDetailDialogState();
+}
+
+class _LearnAnnouncementDetailDialogState
+    extends State<LearnAnnouncementDetailDialog> {
+  LearnAnnouncementDetail? _detail;
+  bool _loadingDetail = false;
+  String? _detailError;
+  bool _detailSessionProblem = false;
+  int _detailGeneration = 0;
+
+  bool? _read;
+  bool _favorited = false;
+  bool _togglingFavorite = false;
+  String? _favoriteError;
+
+  bool _downloadingAttachment = false;
+  String? _downloadNotice;
+  String? _downloadError;
+  int _downloadGeneration = 0;
+
+  LearnAnnouncementDetailRuntimeGateway? get _detailGateway {
+    final direct = widget.detailGateway;
+    if (direct != null) {
+      return direct;
+    }
+    final runtime = widget.runtime;
+    if (runtime case final LearnAnnouncementDetailRuntimeGateway gateway) {
+      return gateway;
+    }
+    return null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _read = widget.announcement.read;
+    _favorited = widget.announcement.favorited == true;
+    if (_detailGateway != null) {
+      _loadingDetail = true;
+      unawaited(Future<void>.microtask(_loadDetail));
+    }
+  }
+
+  @override
+  void dispose() {
+    _detailGeneration++;
+    _downloadGeneration++;
+    super.dispose();
+  }
+
+  Future<void> _loadDetail() async {
+    final gateway = _detailGateway;
+    if (gateway == null) {
+      return;
+    }
+    final generation = ++_detailGeneration;
+    if (mounted) {
+      setState(() {
+        _loadingDetail = true;
+        _detailError = null;
+        _detailSessionProblem = false;
+      });
+    }
+    try {
+      final detail = _validateAnnouncementDetail(
+        await gateway.loadLearnAnnouncementDetail(
+          courseId: widget.announcement.courseId,
+          announcementId: widget.announcement.announcementId,
+          fallbackBodyHtml: widget.announcement.content,
+          fallbackAttachmentName: widget.announcement.attachmentName,
+        ),
+        courseId: widget.announcement.courseId,
+        announcementId: widget.announcement.announcementId,
+      );
+      if (!mounted || generation != _detailGeneration) {
+        return;
+      }
+      final markedRead = detail.markedRead;
+      setState(() {
+        _detail = detail;
+        _loadingDetail = false;
+        _detailError = null;
+        _detailSessionProblem = false;
+        if (markedRead) {
+          _read = true;
+        }
+      });
+      if (markedRead) {
+        widget.onStateChanged?.call(read: true);
+      }
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (!mounted || generation != _detailGeneration) {
+        return;
+      }
+      final message = _announcementDetailErrorMessage(
+        error,
+        fallback: '公告详情加载失败，请重试',
+      );
+      setState(() {
+        _loadingDetail = false;
+        _detailError = message;
+        _detailSessionProblem = _isSessionProblemMessage(message);
+      });
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    final gateway = _detailGateway;
+    if (gateway == null || _togglingFavorite) {
+      return;
+    }
+    final desired = !_favorited;
+    setState(() {
+      _togglingFavorite = true;
+      _favoriteError = null;
+    });
+    try {
+      final confirmed = await gateway.setLearnAnnouncementFavorite(
+        courseId: widget.announcement.courseId,
+        announcementId: widget.announcement.announcementId,
+        favorited: desired,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _favorited = confirmed;
+        _togglingFavorite = false;
+        _favoriteError = null;
+      });
+      widget.onStateChanged?.call(favorited: confirmed);
+      _showSnackBar(confirmed ? '已收藏公告' : '已取消收藏');
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (!mounted) {
+        return;
+      }
+      final message = _announcementDetailErrorMessage(
+        error,
+        fallback: '收藏状态更新失败，请重试',
+      );
+      setState(() {
+        _togglingFavorite = false;
+        _favoriteError = message;
+      });
+      _showSnackBar(message, isError: true);
+    }
+  }
+
+  Future<void> _downloadAttachment(
+    LearnAnnouncementAttachment attachment,
+  ) async {
+    final gateway = _detailGateway;
+    if (gateway == null || _downloadingAttachment) {
+      return;
+    }
+    final generation = ++_downloadGeneration;
+    var choosingLocation = true;
+    setState(() {
+      _downloadingAttachment = true;
+      _downloadNotice = null;
+      _downloadError = null;
+    });
+    try {
+      final path = widget.savePathPicker != null
+          ? await widget.savePathPicker!(attachment.suggestedFilename)
+          : (await getSaveLocation(
+              suggestedName: attachment.suggestedFilename,
+            ))?.path;
+      if (!mounted || generation != _downloadGeneration) {
+        return;
+      }
+      if (path == null || path.trim().isEmpty) {
+        setState(() => _downloadingAttachment = false);
+        return;
+      }
+      choosingLocation = false;
+      final result = validateLearnFileDownload(
+        await gateway.downloadLearnAnnouncementAttachment(
+          selector: attachment.selector,
+          outputPath: path,
+        ),
+        courseId: widget.announcement.courseId,
+        fileId: widget.announcement.announcementId,
+      );
+      if (!mounted || generation != _downloadGeneration) {
+        return;
+      }
+      final notice =
+          '已保存附件（${attachment.name} · ${_formatBytes(result.bytesWritten)}）';
+      setState(() {
+        _downloadingAttachment = false;
+        _downloadNotice = notice;
+        _downloadError = null;
+      });
+      _showSnackBar(notice);
+    } on Object catch (error) {
+      if (!mounted || generation != _downloadGeneration) {
+        return;
+      }
+      final message = choosingLocation
+          ? '无法选择保存位置，请重试'
+          : _announcementDetailErrorMessage(error, fallback: '附件下载失败，请重试');
+      widget.onRequestError?.call(
+        choosingLocation ? StateError(message) : error,
+      );
+      setState(() {
+        _downloadingAttachment = false;
+        _downloadError = message;
+      });
+      _showSnackBar(message, isError: true);
+    }
+  }
+
+  Future<void> _copyLink(String url) async {
+    await Clipboard.setData(ClipboardData(text: url));
+    _showSnackBar('已复制链接');
+  }
+
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (!mounted) {
+      return;
+    }
+    if (Scaffold.maybeOf(context) == null) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) {
+      return;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: isError ? scheme.error : null,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final content = _announcementPlainText(announcement.content);
-    final missingContentMessage = source == 'cache'
-        ? (status == 'stale' ? '联网后刷新以查看公告正文。' : '联网后刷新以查看公告正文。')
-        : '网络学堂没有提供这条公告的正文';
+    final announcement = widget.announcement;
+    final scheme = Theme.of(context).colorScheme;
+    final starColor = _favoriteStarColor(context);
+    final hasDetailGateway = _detailGateway != null;
     final metadata = <String>[
       if (_trimmed(announcement.publisher).isNotEmpty)
         '发布者：${_trimmed(announcement.publisher)}',
@@ -839,36 +1229,1093 @@ class LearnAnnouncementDetailDialog extends StatelessWidget {
       if (_trimmed(announcement.expiresAt).isNotEmpty)
         '截止时间：${_formatDate(announcement.expiresAt!)}',
     ];
+
     return ServiceFeatureFrame(
       key: const ValueKey<String>('learn-announcement-detail'),
       title: Text(announcement.title),
+      actions: [
+        if (hasDetailGateway)
+          IconButton(
+            key: const ValueKey<String>('learn-announcement-favorite-button'),
+            tooltip: _favorited ? '取消收藏' : '收藏公告',
+            onPressed: _togglingFavorite ? null : _toggleFavorite,
+            icon: _togglingFavorite
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    _favorited
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    color: _favorited ? starColor : null,
+                  ),
+          ),
+        const ServiceCloseButton(),
+      ],
       content: SizedBox(
-        width: 700,
-        height: 500,
+        width: 720,
+        height: 560,
         child: SingleChildScrollView(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  if (_read == true)
+                    _LearnAnnouncementPill(
+                      label: '已读',
+                      icon: Icons.mark_email_read_outlined,
+                      color: scheme.primary,
+                    )
+                  else if (_read == false)
+                    _LearnAnnouncementPill(
+                      label: '未读',
+                      icon: Icons.markunread_outlined,
+                      color: scheme.tertiary,
+                    ),
+                  if (announcement.important == true)
+                    _LearnAnnouncementPill(
+                      label: '重要',
+                      icon: Icons.priority_high_rounded,
+                      color: scheme.error,
+                    ),
+                  if (announcement.expired)
+                    _LearnAnnouncementPill(
+                      label: '已过期',
+                      icon: Icons.history_outlined,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                ],
+              ),
+              if (_read != null ||
+                  announcement.important == true ||
+                  announcement.expired)
+                const SizedBox(height: 10),
               for (final line in metadata) ...[
                 Text(line, style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 4),
               ],
               if (metadata.isNotEmpty) const Divider(height: 24),
-              Text('正文', style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 8),
-              SelectableText(
-                content.isEmpty ? missingContentMessage : content,
-                key: const ValueKey<String>('learn-announcement-content'),
-              ),
-              const SizedBox(height: 24),
-              const _LearnUnavailableCapabilitiesNotice(),
+              if (_favoriteError != null) ...[
+                _buildInlineErrorBanner(
+                  context,
+                  message: _favoriteError!,
+                  onDismiss: () => setState(() => _favoriteError = null),
+                ),
+                const SizedBox(height: 12),
+              ],
+              _buildBodySection(context),
             ],
           ),
         ),
       ),
-      actions: [const ServiceCloseButton()],
     );
   }
+
+  Widget _buildBodySection(BuildContext context) {
+    final gateway = _detailGateway;
+    final fallbackContent = _trimmed(widget.announcement.content);
+    final fallbackAttachmentName = _trimmed(widget.announcement.attachmentName);
+    final detail = _detail;
+
+    if (gateway == null) {
+      final missingContentMessage = widget.source == 'cache'
+          ? '联网后刷新以查看公告正文。'
+          : '网络学堂没有提供这条公告的正文';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('正文', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          SelectableText(
+            fallbackContent.isEmpty ? missingContentMessage : fallbackContent,
+            key: const ValueKey<String>('learn-announcement-content'),
+          ),
+          if (fallbackAttachmentName.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            _buildAttachmentCard(
+              context,
+              attachment: null,
+              fallbackName: fallbackAttachmentName,
+              statusHint: '请从已登录的网络学堂会话打开详情以下载附件',
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (_loadingDetail && detail == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            key: ValueKey<String>('learn-announcement-detail-loading'),
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: ServiceActionLoadingView(message: '正在读取公告详情…'),
+          ),
+          if (fallbackAttachmentName.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _buildAttachmentCard(
+              context,
+              attachment: null,
+              fallbackName: fallbackAttachmentName,
+              statusHint: '正在读取附件信息…',
+              loadingMetadata: true,
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (_detailError != null && detail == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildInlineErrorBanner(
+            context,
+            key: const ValueKey<String>('learn-announcement-detail-error'),
+            message: _detailError!,
+            onRetry: _loadDetail,
+            onLogin: _detailSessionProblem && widget.onSessionExpired != null
+                ? () => recoverServiceSession(context, widget.onSessionExpired!)
+                : null,
+          ),
+          if (fallbackContent.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              '正文预览（详情与附件未加载）',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              fallbackContent,
+              key: const ValueKey<String>('learn-announcement-content'),
+            ),
+          ],
+          if (fallbackAttachmentName.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _buildAttachmentCard(
+              context,
+              attachment: null,
+              fallbackName: fallbackAttachmentName,
+              statusHint: '详情加载失败，点击上方重试后可下载附件',
+            ),
+          ],
+        ],
+      );
+    }
+
+    final liveDetail = detail!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loadingDetail) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 12),
+        ],
+        if (_detailError != null) ...[
+          _buildInlineErrorBanner(
+            context,
+            key: const ValueKey<String>('learn-announcement-detail-error'),
+            message: _detailError!,
+            onRetry: _loadDetail,
+            onLogin: _detailSessionProblem && widget.onSessionExpired != null
+                ? () => recoverServiceSession(context, widget.onSessionExpired!)
+                : null,
+          ),
+          const SizedBox(height: 12),
+        ],
+        Text('正文', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 10),
+        if (liveDetail.blocks.isEmpty)
+          SelectableText(
+            liveDetail.attachment != null
+                ? '该公告无正文文本，请查看下方附件。'
+                : '网络学堂没有提供这条公告的正文',
+            key: const ValueKey<String>('learn-announcement-content'),
+          )
+        else
+          Column(
+            key: const ValueKey<String>('learn-announcement-content'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < liveDetail.blocks.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _buildBlock(context, liveDetail.blocks[i], gateway),
+              ],
+            ],
+          ),
+        if (liveDetail.attachment != null) ...[
+          const SizedBox(height: 20),
+          _buildAttachmentCard(context, attachment: liveDetail.attachment),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBlock(
+    BuildContext context,
+    LearnAnnouncementBlock block,
+    LearnAnnouncementDetailRuntimeGateway gateway,
+  ) {
+    switch (block.kind) {
+      case 'paragraph':
+        return _AnnouncementRichTextBlock(
+          spans: block.spans,
+          onCopyLink: _copyLink,
+        );
+      case 'list_item':
+        return Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1, right: 8),
+                child: Text(
+                  '•',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Expanded(
+                child: _AnnouncementRichTextBlock(
+                  spans: block.spans,
+                  onCopyLink: _copyLink,
+                ),
+              ),
+            ],
+          ),
+        );
+      case 'image':
+        final selector = block.imageSelector!;
+        return _AnnouncementInlineImage(
+          key: ValueKey<String>('learn-announcement-image-$selector'),
+          gateway: gateway,
+          selector: selector,
+          alt: block.imageAlt,
+          onRequestError: widget.onRequestError,
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  Widget _buildAttachmentCard(
+    BuildContext context, {
+    required LearnAnnouncementAttachment? attachment,
+    String? fallbackName,
+    String? statusHint,
+    bool loadingMetadata = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final displayName = attachment?.name ?? fallbackName ?? '附件';
+    final sizeText = _trimmed(attachment?.size);
+
+    return ThudoSurface(
+      key: const ValueKey<String>('learn-announcement-attachment-card'),
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.12),
+                  borderRadius: ThudoRadius.medium,
+                ),
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Icon(
+                    Icons.attach_file_rounded,
+                    color: scheme.primary,
+                    size: 20,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (sizeText.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        sizeText,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ] else if (statusHint != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        statusHint,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              if (attachment != null)
+                FilledButton.tonalIcon(
+                  key: const ValueKey<String>(
+                    'learn-announcement-attachment-download',
+                  ),
+                  onPressed: _downloadingAttachment
+                      ? null
+                      : () => _downloadAttachment(attachment),
+                  icon: _downloadingAttachment
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.download_rounded, size: 18),
+                  label: Text(_downloadingAttachment ? '保存中…' : '下载保存'),
+                )
+              else if (loadingMetadata)
+                const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+          if (_downloadNotice != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _downloadNotice!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.primary),
+            ),
+          ],
+          if (_downloadError != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _downloadError!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: scheme.error),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInlineErrorBanner(
+    BuildContext context, {
+    Key? key,
+    required String message,
+    VoidCallback? onRetry,
+    VoidCallback? onLogin,
+    VoidCallback? onDismiss,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      key: key,
+      color: scheme.errorContainer.withValues(alpha: 0.45),
+      shape: RoundedRectangleBorder(
+        borderRadius: ThudoRadius.medium,
+        side: BorderSide(color: scheme.error.withValues(alpha: 0.3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, size: 18, color: scheme.error),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ),
+            if (onLogin != null) ...[
+              const SizedBox(width: 6),
+              TextButton(onPressed: onLogin, child: const Text('登录')),
+            ],
+            if (onRetry != null) ...[
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('重试'),
+              ),
+            ],
+            if (onDismiss != null)
+              IconButton(
+                tooltip: '关闭提示',
+                onPressed: onDismiss,
+                icon: const Icon(Icons.close, size: 16),
+                visualDensity: VisualDensity.compact,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnnouncementRichTextBlock extends StatefulWidget {
+  const _AnnouncementRichTextBlock({
+    required this.spans,
+    required this.onCopyLink,
+  });
+
+  final List<LearnAnnouncementSpan> spans;
+  final ValueChanged<String> onCopyLink;
+
+  @override
+  State<_AnnouncementRichTextBlock> createState() =>
+      _AnnouncementRichTextBlockState();
+}
+
+class _AnnouncementRichTextBlockState
+    extends State<_AnnouncementRichTextBlock> {
+  final List<TapGestureRecognizer> _recognizers = <TapGestureRecognizer>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildRecognizers();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnnouncementRichTextBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.spans != widget.spans) {
+      _rebuildRecognizers();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _disposeRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  void _rebuildRecognizers() {
+    _disposeRecognizers();
+    for (final span in widget.spans) {
+      final url = span.url?.trim();
+      if (span.kind == 'link' && url != null && url.isNotEmpty) {
+        final recognizer = TapGestureRecognizer()
+          ..onTap = () => widget.onCopyLink(url);
+        _recognizers.add(recognizer);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bodyStyle = Theme.of(context).textTheme.bodyMedium;
+    final linkStyle = bodyStyle?.copyWith(
+      color: scheme.primary,
+      decoration: TextDecoration.underline,
+      decorationColor: scheme.primary,
+    );
+
+    final textSpans = <InlineSpan>[];
+    final linkEntries = <({String label, String url})>[];
+    final seenUrls = <String>{};
+    var recognizerIndex = 0;
+
+    for (final span in widget.spans) {
+      final url = span.url?.trim();
+      if (span.kind == 'link' && url != null && url.isNotEmpty) {
+        final recognizer = recognizerIndex < _recognizers.length
+            ? _recognizers[recognizerIndex++]
+            : null;
+        textSpans.add(
+          TextSpan(text: span.text, style: linkStyle, recognizer: recognizer),
+        );
+        if (seenUrls.add(url)) {
+          linkEntries.add((label: span.text.trim(), url: url));
+        }
+      } else {
+        textSpans.add(TextSpan(text: span.text));
+      }
+    }
+
+    final plainText = widget.spans.map((span) => span.text).join().trim();
+
+    String linkChipLabel(({String label, String url}) entry) {
+      if (plainText == entry.url) return '复制链接';
+      final isWebVpnMapped = entry.url.contains('webvpn.tsinghua.edu.cn/');
+      if (isWebVpnMapped &&
+          entry.label.isNotEmpty &&
+          entry.label != entry.url) {
+        return '复制「${entry.label}」链接';
+      }
+      return entry.url;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SelectableText.rich(TextSpan(style: bodyStyle, children: textSpans)),
+        if (linkEntries.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final entry in linkEntries)
+                Tooltip(
+                  message: '复制链接：${entry.url}',
+                  child: InkWell(
+                    borderRadius: ThudoRadius.pillRadius,
+                    onTap: () => widget.onCopyLink(entry.url),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.08),
+                        borderRadius: ThudoRadius.pillRadius,
+                        border: Border.all(
+                          color: scheme.primary.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.link_rounded,
+                            size: 14,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 5),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: Text(
+                              linkChipLabel(entry),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(color: scheme.primary),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Icon(
+                            Icons.content_copy_rounded,
+                            size: 12,
+                            color: scheme.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _AnnouncementInlineImage extends StatefulWidget {
+  const _AnnouncementInlineImage({
+    super.key,
+    required this.gateway,
+    required this.selector,
+    this.alt,
+    this.onRequestError,
+  });
+
+  final LearnAnnouncementDetailRuntimeGateway gateway;
+  final String selector;
+  final String? alt;
+  final void Function(Object error)? onRequestError;
+
+  @override
+  State<_AnnouncementInlineImage> createState() =>
+      _AnnouncementInlineImageState();
+}
+
+class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
+  LearnAnnouncementImage? _image;
+  bool _loading = true;
+  String? _error;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(Future<void>.microtask(_load));
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnnouncementInlineImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selector != widget.selector ||
+        oldWidget.gateway != widget.gateway) {
+      unawaited(_load());
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final image = await widget.gateway.loadLearnAnnouncementImage(
+        selector: widget.selector,
+      );
+      if (!mounted || generation != _generation) {
+        return;
+      }
+      if (image.bytes.isEmpty || image.mimeType.trim().isEmpty) {
+        throw StateError('公告内嵌图片内容未确认，无法显示');
+      }
+      setState(() {
+        _image = image;
+        _loading = false;
+        _error = null;
+      });
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (!mounted || generation != _generation) {
+        return;
+      }
+      setState(() {
+        _loading = false;
+        _error = _announcementDetailErrorMessage(
+          error,
+          fallback: '图片加载失败，请重试',
+        );
+      });
+    }
+  }
+
+  Future<void> _openZoomDialog(
+    BuildContext context,
+    LearnAnnouncementImage image,
+  ) async {
+    final alt = _trimmed(widget.alt);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final size = MediaQuery.sizeOf(dialogContext);
+        return Dialog(
+          key: const ValueKey<String>('learn-announcement-image-zoom-dialog'),
+          insetPadding: const EdgeInsets.all(20),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: (size.width - 40).clamp(320.0, 960.0),
+            height: (size.height - 40).clamp(320.0, 760.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          alt.isEmpty ? '图片预览' : alt,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(dialogContext).textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '关闭预览',
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ColoredBox(
+                    color: Colors.white,
+                    child: InteractiveViewer(
+                      minScale: 0.5,
+                      maxScale: 5.0,
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Image.memory(image.bytes, fit: BoxFit.contain),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final alt = _trimmed(widget.alt);
+
+    if (_loading) {
+      return Container(
+        height: 140,
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+          borderRadius: ThudoRadius.medium,
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                alt.isEmpty ? '正在加载图片…' : '正在加载图片：$alt',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final error = _error;
+    final image = _image;
+    if (error != null || image == null) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: scheme.errorContainer.withValues(alpha: 0.35),
+          borderRadius: ThudoRadius.medium,
+          border: Border.all(color: scheme.error.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.broken_image_outlined, color: scheme.error, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                error ?? '图片加载失败，请重试',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('重试'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: ThudoRadius.medium,
+        onTap: () => _openZoomDialog(context, image),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: ThudoRadius.medium,
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Clean white backdrop keeps transparent-background QR codes
+              // crisp and scannable even in dark theme.
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.all(10),
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: Center(
+                  child: Image.memory(
+                    image.bytes,
+                    fit: BoxFit.contain,
+                    semanticLabel: alt.isEmpty ? '公告图片' : alt,
+                    errorBuilder: (_, _, _) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.broken_image_outlined,
+                          color: scheme.error,
+                          size: 24,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '图片无法解码，请重试',
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: scheme.error),
+                        ),
+                        const SizedBox(height: 6),
+                        OutlinedButton(
+                          onPressed: _load,
+                          child: const Text('重试'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        alt.isEmpty ? '公告图片' : alt,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.zoom_in_rounded,
+                      size: 14,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '点击放大',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.labelSmall?.copyWith(color: scheme.primary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Color _favoriteStarColor(BuildContext context) {
+  return Theme.of(context).brightness == Brightness.dark
+      ? Colors.amber.shade400
+      : Colors.amber.shade700;
+}
+
+const _knownSafeAnnouncementErrors = <String>[
+  '仅学生角色支持收藏或取消收藏课程公告',
+  '目标文件已存在，请另选保存位置',
+  '所选保存位置无法写入，请重新选择',
+  '网络学堂公告附件保存路径无效，请重新选择',
+  '公告内嵌图片超过 12 MB 大小上限',
+  '公告内嵌图片内容未确认，无法显示',
+  '公告附件超过 512 MB 下载上限',
+  '网络学堂公告附件返回内容未确认，已停止保存',
+  '公告图片选择无效，请重新打开公告详情',
+  '公告附件选择无效，请重新打开公告详情',
+  '公告图片链接已过期，请重新打开公告详情',
+  '公告附件链接已过期，请重新打开公告详情',
+  '网络学堂账号会话已变更，请重新打开公告详情',
+  '网络学堂账号会话未确认，请重新登录',
+  '网络学堂拒绝了本次公告收藏操作',
+  '网络学堂公告收藏结果未确认，请刷新后查看',
+  '网络学堂公告收藏来源路径未确认，已停止操作',
+  '网络学堂公告收藏网络连接失败，请稍后重试',
+  '网络学堂公告收藏请求失败，请稍后重试',
+  '网络学堂课程不在当前真实课程列表中',
+  '网络学堂公告来源路径未确认，已停止读取',
+  '网络学堂公告响应来源未确认，已停止读取',
+  '网络学堂公告数据格式未确认，请稍后重试',
+  '网络学堂公告网络连接失败，请稍后重试',
+  '网络学堂公告请求失败，请稍后重试',
+  '网络学堂资料下载结果未确认，请检查所选文件',
+  '学习平台 CSRF 未确认，请重新建立会话',
+];
+
+bool _isSessionProblemMessage(String message) =>
+    message.contains('服务会话已过期') ||
+    message.contains('服务会话未建立') ||
+    message.contains('重新建立会话') ||
+    message.contains('重新登录');
+
+String _announcementDetailErrorMessage(
+  Object error, {
+  required String fallback,
+}) {
+  final message = error.toString();
+  final normalized = message.toLowerCase();
+  for (final known in _knownSafeAnnouncementErrors) {
+    if (message.contains(known)) {
+      return known;
+    }
+  }
+  if (normalized.contains('session has expired') ||
+      normalized.contains('session expired') ||
+      message.contains('服务会话已过期') ||
+      message.contains('会话已过期')) {
+    return '网络学堂服务会话已过期，请重新建立';
+  }
+  if (message.contains('服务会话未建立') ||
+      message.contains('请先完成登录') ||
+      normalized.contains('session is not established') ||
+      normalized.contains('session not established')) {
+    return '网络学堂服务会话未建立，请重新建立';
+  }
+  if (normalized.contains('network') ||
+      normalized.contains('transport') ||
+      normalized.contains('http request failed') ||
+      message.contains('网络连接失败')) {
+    return '网络学堂网络连接失败，请稍后重试';
+  }
+  return fallback;
+}
+
+LearnAnnouncementDetail _validateAnnouncementDetail(
+  LearnAnnouncementDetail detail, {
+  required String courseId,
+  required String announcementId,
+}) {
+  if (detail.courseId.trim() != courseId.trim() ||
+      detail.announcementId.trim() != announcementId.trim()) {
+    throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+  }
+  for (final block in detail.blocks) {
+    if (!const {'paragraph', 'list_item', 'image'}.contains(block.kind)) {
+      throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+    }
+    if (block.kind == 'image') {
+      final selector = block.imageSelector?.trim();
+      if (selector == null || selector.isEmpty || !_isSafeText(selector)) {
+        throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+      }
+      final alt = block.imageAlt;
+      if (alt != null && !_isSafeMultilineText(alt)) {
+        throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+      }
+    } else {
+      for (final span in block.spans) {
+        if (!const {'text', 'link'}.contains(span.kind)) {
+          throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+        }
+        if (!_isSafeMultilineText(span.text)) {
+          throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+        }
+        if (span.kind == 'link') {
+          final url = span.url?.trim();
+          if (url == null || url.isEmpty || !_isSafeAnnouncementUrl(url)) {
+            throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+          }
+        }
+      }
+    }
+  }
+  final attachment = detail.attachment;
+  if (attachment != null) {
+    final selector = attachment.selector.trim();
+    final name = attachment.name.trim();
+    final suggested = attachment.suggestedFilename.trim();
+    if (selector.isEmpty ||
+        name.isEmpty ||
+        suggested.isEmpty ||
+        suggested == '.' ||
+        suggested == '..' ||
+        suggested.contains(RegExp(r'[/\\]')) ||
+        !_isSafeText(selector, name, suggested) ||
+        (attachment.size != null && !_isSafeText(attachment.size!))) {
+      throw StateError('网络学堂公告数据格式未确认，请稍后重试');
+    }
+  }
+  return detail;
+}
+
+bool _isSafeAnnouncementUrl(String url) {
+  if (!_isSafeText(url)) {
+    return false;
+  }
+  final uri = Uri.tryParse(url);
+  if (uri == null) {
+    return false;
+  }
+  final scheme = uri.scheme.toLowerCase();
+  if (scheme == 'http' || scheme == 'https') {
+    return uri.host.isNotEmpty;
+  }
+  if (scheme == 'mailto') {
+    return uri.path.trim().isNotEmpty;
+  }
+  return false;
+}
+
+bool _isSafeMultilineText(String value) {
+  return !value.contains(
+    RegExp(r'[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]'),
+  );
+}
+
+String _formatBytes(BigInt bytes) {
+  final value = bytes.toDouble();
+  if (value < 1024) {
+    return '$bytes B';
+  }
+  if (value < 1024 * 1024) {
+    return '${(value / 1024).toStringAsFixed(1)} KB';
+  }
+  return '${(value / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
 String _trimmed(String? value) => value?.trim() ?? '';
@@ -881,23 +2328,6 @@ String _formatDate(String value) {
   String twoDigits(int number) => number.toString().padLeft(2, '0');
   return '${parsed.year}-${twoDigits(parsed.month)}-${twoDigits(parsed.day)} '
       '${twoDigits(parsed.hour)}:${twoDigits(parsed.minute)}';
-}
-
-String _announcementPlainText(String? value) {
-  final source = _trimmed(value);
-  if (source.isEmpty) {
-    return '';
-  }
-  return source
-      .replaceAll(RegExp(r'<\s*br\s*/?\s*>', caseSensitive: false), '\n')
-      .replaceAll(RegExp(r'</\s*p\s*>', caseSensitive: false), '\n\n')
-      .replaceAll(RegExp(r'<[^>]*>'), '')
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .trim();
 }
 
 List<LearnCourse> _validatedCourses(Iterable<LearnCourse> values) {
@@ -928,6 +2358,7 @@ List<LearnAnnouncement> _validatedAnnouncements(
     final title = announcement.title.trim();
     final publishedAt = announcement.publishedAt.trim();
     final expiresAt = announcement.expiresAt?.trim();
+    final attachmentName = announcement.attachmentName?.trim();
     if (announcement.courseId.trim() != courseId ||
         announcementId.isEmpty ||
         title.isEmpty ||
@@ -936,7 +2367,10 @@ List<LearnAnnouncement> _validatedAnnouncements(
         (expiresAt != null &&
             expiresAt.isNotEmpty &&
             DateTime.tryParse(expiresAt) == null) ||
-        !_isSafeText(announcementId, title, publishedAt)) {
+        !_isSafeText(announcementId, title, publishedAt) ||
+        (attachmentName != null &&
+            attachmentName.isNotEmpty &&
+            !_isSafeText(attachmentName))) {
       throw StateError('网络学堂公告响应未确认，请稍后重试');
     }
     if (!ids.add(announcementId)) {
@@ -951,38 +2385,4 @@ bool _isSafeText(String first, [String? second, String? third]) {
   return [first, second, third].whereType<String>().every(
     (value) => !value.contains(RegExp(r'[\u0000-\u001F\u007F]')),
   );
-}
-
-class _LearnUnavailableCapabilitiesNotice extends StatelessWidget {
-  const _LearnUnavailableCapabilitiesNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.info_outline,
-              size: 18,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '当前公告支持阅读；收藏、已读和附件功能暂不可用。',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
