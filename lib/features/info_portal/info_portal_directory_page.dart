@@ -2066,10 +2066,13 @@ class _PortalAppDescriptionDialogState
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final categoryName = widget.app.categoryName?.trim() ?? '';
+    final accentColor = _categoryAccentColor(context, categoryName);
+    final categoryTone = _categoryStatusTone(categoryName);
 
     return Dialog(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
+        constraints: const BoxConstraints(maxWidth: 500),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -2077,19 +2080,53 @@ class _PortalAppDescriptionDialogState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    size: 20,
-                    color: colors.primary,
+                  _SoftMonogramBadge(
+                    label: widget.app.name,
+                    fallbackIcon: Icons.apps_rounded,
+                    accentColor: accentColor,
+                    size: 40,
+                    highlighted: true,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      widget.app.name.isNotEmpty ? widget.app.name : '应用详情说明',
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.app.name.isNotEmpty
+                              ? widget.app.name
+                              : '应用详情说明',
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                          ),
+                        ),
+                        if (categoryName.isNotEmpty ||
+                            widget.app.mobileFriendly) ...[
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              if (categoryName.isNotEmpty)
+                                ThudoStatusPill(
+                                  label: categoryName,
+                                  tone: categoryTone,
+                                  compact: true,
+                                ),
+                              if (widget.app.mobileFriendly)
+                                const ThudoStatusPill(
+                                  icon: Icons.smartphone_rounded,
+                                  label: '适配移动端',
+                                  tone: ThudoStatusTone.success,
+                                  compact: true,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   ThudoIconButton(
@@ -2099,14 +2136,19 @@ class _PortalAppDescriptionDialogState
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               FutureBuilder<InfoPortalAppDescription>(
                 future: _future,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Row(
+                    return overview.ThudoSurface(
+                      tone: overview.ThudoSurfaceTone.subtle,
+                      leadingAccentColor: accentColor,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 16,
+                      ),
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           ThudoActivityIndicator(size: 16),
@@ -2117,10 +2159,15 @@ class _PortalAppDescriptionDialogState
                     );
                   }
                   if (snapshot.hasError) {
-                    return Text(
-                      infoPortalFailureMessage(snapshot.error!),
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colors.danger,
+                    return overview.ThudoSurface(
+                      tone: overview.ThudoSurfaceTone.subtle,
+                      leadingAccentColor: colors.danger,
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        infoPortalFailureMessage(snapshot.error!),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.danger,
+                        ),
                       ),
                     );
                   }
@@ -2132,38 +2179,46 @@ class _PortalAppDescriptionDialogState
                       : (widget.app.departmentName?.trim() ?? '');
                   final contact = detail?.contact?.trim() ?? '';
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (department.isNotEmpty || contact.isNotEmpty) ...[
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            if (department.isNotEmpty)
-                              ThudoStatusPill(
-                                label: '负责部门：$department',
-                                tone: ThudoStatusTone.primary,
-                                compact: true,
-                              ),
-                            if (contact.isNotEmpty)
-                              ThudoStatusPill(
-                                label: '联系方式：$contact',
-                                tone: ThudoStatusTone.neutral,
-                                compact: true,
-                              ),
-                          ],
+                  return overview.ThudoSurface(
+                    tone: overview.ThudoSurfaceTone.subtle,
+                    leadingAccentColor: accentColor,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (department.isNotEmpty || contact.isNotEmpty) ...[
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (department.isNotEmpty)
+                                ThudoStatusPill(
+                                  icon: Icons.apartment_rounded,
+                                  label: '负责部门：$department',
+                                  tone: ThudoStatusTone.primary,
+                                  compact: true,
+                                ),
+                              if (contact.isNotEmpty)
+                                ThudoStatusPill(
+                                  icon: Icons.call_outlined,
+                                  label: '联系方式：$contact',
+                                  tone: ThudoStatusTone.info,
+                                  compact: true,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        Text(
+                          desc.isNotEmpty ? desc : '暂无应用详情说明。',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: desc.isNotEmpty ? colors.ink : colors.muted,
+                            height: 1.55,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                        const SizedBox(height: 12),
                       ],
-                      Text(
-                        desc.isNotEmpty ? desc : '暂无应用详情说明。',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: desc.isNotEmpty ? colors.ink : colors.muted,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
+                    ),
                   );
                 },
               ),

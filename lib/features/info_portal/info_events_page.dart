@@ -9,6 +9,7 @@ import 'package:thukit/info_portal.dart';
 import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 const String _infoEventsWebUrl =
     'https://info.tsinghua.edu.cn/f/info/hdrc_fg/student/index';
@@ -1696,16 +1697,20 @@ class _EventSubscriptionRulesDialogState
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final rulesAsync = ref.watch(infoEventSubscriptionRulesProvider);
     final categories =
         widget.filters?.categories ?? const <InfoEventCategoryOption>[];
     final departments =
         widget.filters?.departments ?? const <InfoEventDepartmentOption>[];
+    final ruleCount = rulesAsync.asData?.value.length;
 
     return Dialog(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 640),
+        constraints: const BoxConstraints(maxWidth: 580, maxHeight: 660),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -1714,14 +1719,51 @@ class _EventSubscriptionRulesDialogState
             children: [
               Row(
                 children: [
-                  Icon(Icons.tune_rounded, size: 20, color: colors.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '订阅规则管理',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(
+                        alpha: isDark ? 0.24 : 0.12,
                       ),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: colors.primary.withValues(
+                          alpha: isDark ? 0.40 : 0.22,
+                        ),
+                        width: 0.85,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.tune_rounded,
+                      size: 18,
+                      color: colors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '订阅规则管理',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                          ),
+                        ),
+                        if (ruleCount != null)
+                          ThudoStatusPill(
+                            label: '$ruleCount 条规则',
+                            tone: ruleCount > 0
+                                ? ThudoStatusTone.primary
+                                : ThudoStatusTone.neutral,
+                            compact: true,
+                          ),
+                      ],
                     ),
                   ),
                   ThudoIconButton(
@@ -1731,7 +1773,7 @@ class _EventSubscriptionRulesDialogState
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
@@ -1739,15 +1781,20 @@ class _EventSubscriptionRulesDialogState
                     children: [
                       Text(
                         '已有订阅规则',
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink,
                         ),
                       ),
                       const SizedBox(height: 8),
                       rulesAsync.when(
-                        loading: () => const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Row(
+                        loading: () => overview.ThudoSurface(
+                          tone: overview.ThudoSurfaceTone.subtle,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
+                          child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               ThudoActivityIndicator(size: 16),
@@ -1756,54 +1803,85 @@ class _EventSubscriptionRulesDialogState
                             ],
                           ),
                         ),
-                        error: (error, _) => Text(
-                          infoPortalFailureMessage(error),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.danger),
+                        error: (error, _) => overview.ThudoSurface(
+                          tone: overview.ThudoSurfaceTone.subtle,
+                          leadingAccentColor: colors.danger,
+                          padding: const EdgeInsets.all(14),
+                          child: Text(
+                            infoPortalFailureMessage(error),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.danger,
+                            ),
+                          ),
                         ),
                         data: (rules) {
                           if (rules.isEmpty) {
-                            return Text(
-                              '暂无订阅规则，可在下方按分类、部门或关键词添加。',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colors.muted),
+                            return overview.ThudoSurface(
+                              tone: overview.ThudoSurfaceTone.subtle,
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.notifications_none_rounded,
+                                    size: 18,
+                                    color: colors.muted,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '暂无订阅规则，可在下方按分类、部门或关键词添加。',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(color: colors.muted),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             );
                           }
                           return Column(
                             children: [
-                              for (final rule in rules) ...[
-                                ThudoSurface(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
+                              for (var i = 0; i < rules.length; i++) ...[
+                                overview.ThudoSurface(
+                                  tone: overview.ThudoSurfaceTone.subtle,
+                                  leadingAccentColor: colors.primary,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    10,
+                                    10,
+                                    10,
                                   ),
                                   child: Row(
                                     children: [
                                       Expanded(
                                         child: Wrap(
                                           spacing: 6,
-                                          runSpacing: 4,
+                                          runSpacing: 6,
                                           children: [
-                                            for (final cat in rule.categories)
+                                            for (final cat
+                                                in rules[i].categories)
                                               ThudoStatusPill(
+                                                icon: Icons.category_outlined,
                                                 label: '分类：$cat',
                                                 tone: ThudoStatusTone.primary,
                                                 compact: true,
                                               ),
-                                            for (final dept in rule.departments)
+                                            for (final dept
+                                                in rules[i].departments)
                                               ThudoStatusPill(
+                                                icon: Icons.apartment_rounded,
                                                 label: '部门：$dept',
                                                 tone: ThudoStatusTone.info,
                                                 compact: true,
                                               ),
-                                            if (rule.keyword
+                                            if (rules[i].keyword
                                                     ?.trim()
                                                     .isNotEmpty ??
                                                 false)
                                               ThudoStatusPill(
+                                                icon: Icons.search_rounded,
                                                 label:
-                                                    '关键词：${rule.keyword!.trim()}',
-                                                tone: ThudoStatusTone.neutral,
+                                                    '关键词：${rules[i].keyword!.trim()}',
+                                                tone: ThudoStatusTone.warning,
                                                 compact: true,
                                               ),
                                           ],
@@ -1811,14 +1889,19 @@ class _EventSubscriptionRulesDialogState
                                       ),
                                       ThudoIconButton(
                                         key: Key(
-                                          'info_events_delete_rule_${rule.id}',
+                                          'info_events_delete_rule_${rules[i].id}',
                                         ),
                                         tooltip: '删除规则',
                                         onPressed:
-                                            _deletingRuleIds.contains(rule.id)
+                                            _deletingRuleIds.contains(
+                                              rules[i].id,
+                                            )
                                             ? null
-                                            : () => _deleteRule(rule.id),
-                                        icon: _deletingRuleIds.contains(rule.id)
+                                            : () => _deleteRule(rules[i].id),
+                                        icon:
+                                            _deletingRuleIds.contains(
+                                              rules[i].id,
+                                            )
                                             ? const ThudoActivityIndicator(
                                                 size: 14,
                                               )
@@ -1838,76 +1921,89 @@ class _EventSubscriptionRulesDialogState
                         },
                       ),
                       const SizedBox(height: 14),
-                      Text(
-                        '新增订阅规则',
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ThudoTextField(
-                        key: const Key('info_events_rule_keyword_field'),
-                        controller: _keywordController,
-                        hint: '订阅关键词（可选，如：人工智能、讲座）',
-                      ),
-                      if (categories.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
+                      overview.ThudoSurface(
+                        tone: overview.ThudoSurfaceTone.subtle,
+                        leadingAccentColor: tokens.info,
+                        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final cat in categories)
-                              ThudoFilterPill(
-                                key: Key(
-                                  'info_events_rule_cat_${cat.code}',
-                                ),
-                                label: cat.name,
-                                selected: _selectedCategoryCode == cat.code,
-                                onPressed: () => setState(() {
-                                  _selectedCategoryCode =
-                                      _selectedCategoryCode == cat.code
-                                      ? null
-                                      : cat.code;
-                                }),
+                            Text(
+                              '新增订阅规则',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.ink,
                               ),
-                          ],
-                        ),
-                      ],
-                      if (departments.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final dept in departments)
-                              ThudoFilterPill(
-                                key: Key(
-                                  'info_events_rule_dept_${dept.code}',
-                                ),
-                                label: dept.name,
-                                selected: _selectedDepartmentCode == dept.code,
-                                onPressed: () => setState(() {
-                                  _selectedDepartmentCode =
-                                      _selectedDepartmentCode == dept.code
-                                      ? null
-                                      : dept.code;
-                                }),
+                            ),
+                            const SizedBox(height: 10),
+                            ThudoTextField(
+                              key: const Key('info_events_rule_keyword_field'),
+                              controller: _keywordController,
+                              hint: '订阅关键词（可选，如：人工智能、讲座）',
+                            ),
+                            if (categories.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final cat in categories)
+                                    ThudoFilterPill(
+                                      key: Key(
+                                        'info_events_rule_cat_${cat.code}',
+                                      ),
+                                      label: cat.name,
+                                      selected:
+                                          _selectedCategoryCode == cat.code,
+                                      onPressed: () => setState(() {
+                                        _selectedCategoryCode =
+                                            _selectedCategoryCode == cat.code
+                                            ? null
+                                            : cat.code;
+                                      }),
+                                    ),
+                                ],
                               ),
+                            ],
+                            if (departments.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final dept in departments)
+                                    ThudoFilterPill(
+                                      key: Key(
+                                        'info_events_rule_dept_${dept.code}',
+                                      ),
+                                      label: dept.name,
+                                      selected:
+                                          _selectedDepartmentCode == dept.code,
+                                      onPressed: () => setState(() {
+                                        _selectedDepartmentCode =
+                                            _selectedDepartmentCode == dept.code
+                                            ? null
+                                            : dept.code;
+                                      }),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 14),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: ThudoButton(
+                                key: const Key('info_events_add_rule_button'),
+                                variant: FButtonVariant.primary,
+                                size: FButtonSizeVariant.sm,
+                                onPress: _submitting ? null : _addRule,
+                                prefix: _submitting
+                                    ? const ThudoActivityIndicator(size: 14)
+                                    : const Icon(Icons.add_rounded, size: 16),
+                                child: Text(_submitting ? '添加中…' : '添加订阅规则'),
+                              ),
+                            ),
                           ],
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: ThudoButton(
-                          key: const Key('info_events_add_rule_button'),
-                          variant: FButtonVariant.primary,
-                          size: FButtonSizeVariant.sm,
-                          onPress: _submitting ? null : _addRule,
-                          prefix: _submitting
-                              ? const ThudoActivityIndicator(size: 14)
-                              : const Icon(Icons.add_rounded, size: 16),
-                          child: Text(_submitting ? '添加中…' : '添加订阅规则'),
                         ),
                       ),
                     ],

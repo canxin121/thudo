@@ -10,6 +10,7 @@ import 'package:thukit/read.dart' as provenance;
 
 import '../../core/core.dart';
 import '../../state/thukit_news_controller.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 import '../services/widgets/service_feature_frame.dart';
 
 enum _NewsTab { feed, favorites, subscriptions }
@@ -248,11 +249,18 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
       data: (result) {
         final articles = result.data.articles;
         if (articles.isEmpty) {
-          return const Center(child: Text('暂无通知公告'));
+          return const Center(
+            child: ThudoEmptyStateCard(
+              icon: Icons.campaign_outlined,
+              title: '暂无通知公告',
+              subtitle: '当前没有可展示的信息门户公告，可点击右上角刷新重试。',
+              compact: true,
+            ),
+          );
         }
         return ListView.separated(
           itemCount: articles.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) => _buildArticleCard(articles[index], index),
         );
       },
@@ -270,11 +278,18 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
       data: (result) {
         final articles = result.data.articles;
         if (articles.isEmpty) {
-          return const Center(child: Text('暂无收藏通知'));
+          return const Center(
+            child: ThudoEmptyStateCard(
+              icon: Icons.star_outline_rounded,
+              title: '暂无收藏通知',
+              subtitle: '点击任意公告右侧星标即可加入收藏列表。',
+              compact: true,
+            ),
+          );
         }
         return ListView.separated(
           itemCount: articles.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) => _buildArticleCard(articles[index], index),
         );
       },
@@ -283,6 +298,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
 
   Widget _buildSubscriptionsTab() {
     final asyncSubs = ref.watch(thuKitNewsSubscriptionsProvider);
+    final scheme = Theme.of(context).colorScheme;
     return asyncSubs.when(
       loading: () => const Center(child: ThudoActivityIndicator()),
       error: (error, _) => _ErrorRetry(
@@ -293,53 +309,88 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
         final rules = result.data.rules;
         if (rules.isEmpty) {
           return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('尚未配置订阅规则'),
-                const SizedBox(height: 12),
-                _foruiButton(
-                  context,
-                  variant: FButtonVariant.secondary,
-                  onPress: _openAddSubscriptionDialog,
-                  prefix: const Icon(Icons.add, size: 16),
-                  child: const Text('添加订阅'),
-                ),
-              ],
+            child: ThudoEmptyStateCard(
+              icon: Icons.notifications_active_outlined,
+              title: '尚未配置订阅规则',
+              subtitle: '按栏目、发布单位或关键词定制你的信息门户通知提醒。',
+              actionLabel: '添加订阅',
+              onAction: _openAddSubscriptionDialog,
+              compact: true,
             ),
           );
         }
         return ListView.separated(
           itemCount: rules.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) {
             final rule = rules[index];
             final busy = _busySubscriptionHashes.contains(
               identityHashCode(rule.reference),
             );
-            final details = <String>[
-              if (rule.channels.isNotEmpty) '栏目：${rule.channels.join('、')}',
-              if (rule.sources.isNotEmpty) '发布单位：${rule.sources.join('、')}',
-              if (rule.keyword.trim().isNotEmpty) '关键词：${rule.keyword.trim()}',
-            ];
-            return ThudoSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            final ruleAccent = _newsChannelAccentColor(
+              context,
+              rule.channels.isNotEmpty ? rule.channels.first : rule.title,
+            );
+            final hasPills =
+                rule.channels.isNotEmpty ||
+                rule.sources.isNotEmpty ||
+                rule.keyword.trim().isNotEmpty;
+            return overview.ThudoSurface(
+              leadingAccentColor: ruleAccent,
+              padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          rule.title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                rule.title,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const ThudoStatusPill(
+                              icon: Icons.notifications_active_outlined,
+                              label: '已订阅',
+                              tone: ThudoStatusTone.primary,
+                              compact: true,
+                            ),
+                          ],
                         ),
-                        if (details.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            details.join(' · '),
-                            style: Theme.of(context).textTheme.bodySmall,
+                        if (hasPills) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final ch in rule.channels)
+                                ThudoStatusPill(
+                                  icon: Icons.tag_rounded,
+                                  label: '栏目：$ch',
+                                  tone: ThudoStatusTone.primary,
+                                  compact: true,
+                                ),
+                              for (final src in rule.sources)
+                                ThudoStatusPill(
+                                  icon: Icons.apartment_rounded,
+                                  label: '发布单位：$src',
+                                  tone: ThudoStatusTone.info,
+                                  compact: true,
+                                ),
+                              if (rule.keyword.trim().isNotEmpty)
+                                ThudoStatusPill(
+                                  icon: Icons.search_rounded,
+                                  label: '关键词：${rule.keyword.trim()}',
+                                  tone: ThudoStatusTone.warning,
+                                  compact: true,
+                                ),
+                            ],
                           ),
                         ],
                       ],
@@ -352,7 +403,10 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                     onPressed: busy ? null : () => _removeSubscription(rule),
                     icon: busy
                         ? const ThudoActivityIndicator(size: 16)
-                        : const Icon(Icons.delete_outline),
+                        : Icon(
+                            Icons.delete_outline,
+                            color: scheme.error,
+                          ),
                   ),
                 ],
               ),
@@ -366,61 +420,118 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
   Widget _buildArticleCard(sdk.NewsArticle article, int index) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final busy = _busyFavoriteHashes.contains(
       identityHashCode(article.reference),
     );
-    final meta = <String>[
-      if (article.source.trim().isNotEmpty) article.source.trim(),
-      if (article.channel.trim().isNotEmpty) article.channel.trim(),
-      if (article.publishedAt.trim().isNotEmpty) article.publishedAt.trim(),
-    ];
-    return ThudoSurface(
-      padding: EdgeInsets.zero,
-      child: ThudoTappable(
-        onTap: () => unawaited(_openArticleDetail(article)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final channel = article.channel.trim();
+    final source = article.source.trim();
+    final publishedAt = article.publishedAt.trim();
+    final parsedDate = _parseNewsDate(publishedAt);
+    final isRecent = _isRecentNewsDate(publishedAt, parsedDate);
+    final channelTone = _newsChannelTone(channel);
+    final accentColor = article.favorited
+        ? tokens.warning
+        : _newsChannelAccentColor(context, channel.isNotEmpty ? channel : source);
+
+    return overview.ThudoSurface(
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      onTap: () => unawaited(_openArticleDetail(article)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (parsedDate != null) ...[
+            ThudoTearOffDateBadge(
+              topLabel: '${parsedDate.month}月',
+              dayText: parsedDate.day.toString().padLeft(2, '0'),
+              bottomLabel: parsedDate.year != null ? '${parsedDate.year}' : null,
+              accentColor: accentColor,
+              width: 46,
+              compact: true,
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      article.title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (meta.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        meta.join(' · '),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                    if (isRecent) ...[
+                      ThudoPulseDot(color: accentColor, size: 6),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Text(
+                        article.title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              ThudoIconButton(
-                key: ValueKey('news-favorite-toggle-$index'),
-                tooltip: article.favorited ? '取消收藏' : '收藏',
-                onPressed: busy ? null : () => _toggleFavorite(article),
-                icon: busy
-                    ? const ThudoActivityIndicator(size: 16)
-                    : Icon(
-                        article.favorited
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
-                        color: article.favorited ? scheme.primary : null,
-                      ),
-              ),
-            ],
+                if (channel.isNotEmpty ||
+                    source.isNotEmpty ||
+                    publishedAt.isNotEmpty ||
+                    article.favorited) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (channel.isNotEmpty)
+                        ThudoStatusPill(
+                          label: channel,
+                          tone: channelTone,
+                          compact: true,
+                        ),
+                      if (source.isNotEmpty)
+                        ThudoStatusPill(
+                          icon: Icons.apartment_rounded,
+                          label: source,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
+                        ),
+                      if (article.favorited)
+                        const ThudoStatusPill(
+                          icon: Icons.star_rounded,
+                          label: '已收藏',
+                          tone: ThudoStatusTone.warning,
+                          compact: true,
+                        ),
+                      if (publishedAt.isNotEmpty)
+                        Text(
+                          publishedAt,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: 6),
+          ThudoIconButton(
+            key: ValueKey('news-favorite-toggle-$index'),
+            tooltip: article.favorited ? '取消收藏' : '收藏',
+            onPressed: busy ? null : () => _toggleFavorite(article),
+            icon: busy
+                ? const ThudoActivityIndicator(size: 16)
+                : Icon(
+                    article.favorited
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    color: article.favorited ? tokens.warning : null,
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -608,9 +719,27 @@ class _ThuKitNewsDetailDialogState
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final channel = widget.article.channel.trim();
+    final source = widget.article.source.trim();
+    final publishedAt = widget.article.publishedAt.trim();
+    final channelTone = _newsChannelTone(channel);
+    final accentColor = _favorited
+        ? tokens.warning
+        : _newsChannelAccentColor(context, channel.isNotEmpty ? channel : source);
+    final hasMeta =
+        channel.isNotEmpty ||
+        source.isNotEmpty ||
+        publishedAt.isNotEmpty ||
+        _favorited ||
+        _liked == true;
+
     return ServiceFeatureFrame(
-      title: Text(detail?.title.isNotEmpty == true ? detail!.title : widget.article.title),
+      title: Text(
+        detail?.title.isNotEmpty == true ? detail!.title : widget.article.title,
+      ),
       actions: [
         if (_resolvedXxid != null)
           ThudoIconButton(
@@ -638,7 +767,7 @@ class _ThuKitNewsDetailDialogState
             },
             icon: Icon(
               _favorited ? Icons.star_rounded : Icons.star_outline_rounded,
-              color: _favorited ? scheme.primary : null,
+              color: _favorited ? tokens.warning : null,
             ),
           ),
         const ServiceCloseButton(),
@@ -652,21 +781,106 @@ class _ThuKitNewsDetailDialogState
             ? _ErrorRetry(message: _error!, onRetry: _load)
             : SingleChildScrollView(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SelectableText(
-                      detail!.summary.isNotEmpty
-                          ? detail.summary
-                          : detail.contentHtml.replaceAll(
-                              RegExp(r'<[^>]*>'),
-                              '',
-                            ),
+                    if (hasMeta) ...[
+                      overview.ThudoSurface(
+                        tone: overview.ThudoSurfaceTone.subtle,
+                        leadingAccentColor: accentColor,
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (channel.isNotEmpty)
+                              ThudoStatusPill(
+                                label: channel,
+                                tone: channelTone,
+                                compact: true,
+                              ),
+                            if (source.isNotEmpty)
+                              ThudoStatusPill(
+                                icon: Icons.apartment_rounded,
+                                label: source,
+                                tone: ThudoStatusTone.neutral,
+                                compact: true,
+                              ),
+                            if (publishedAt.isNotEmpty)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 13,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    publishedAt,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            if (_favorited)
+                              const ThudoStatusPill(
+                                icon: Icons.star_rounded,
+                                label: '已收藏',
+                                tone: ThudoStatusTone.warning,
+                                compact: true,
+                              ),
+                            if (_liked == true)
+                              const ThudoStatusPill(
+                                icon: Icons.thumb_up_rounded,
+                                label: '已点赞',
+                                tone: ThudoStatusTone.primary,
+                                compact: true,
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    overview.ThudoSurface(
+                      tone: overview.ThudoSurfaceTone.raised,
+                      padding: const EdgeInsets.all(16),
+                      child: SelectableText(
+                        detail!.summary.isNotEmpty
+                            ? detail.summary
+                            : detail.contentHtml.replaceAll(
+                                RegExp(r'<[^>]*>'),
+                                '',
+                              ),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          height: 1.6,
+                        ),
+                      ),
                     ),
                     if (detail.attachments.isNotEmpty) ...[
                       const SizedBox(height: 16),
-                      Text(
-                        '附件（${detail.attachments.length}）',
-                        style: Theme.of(context).textTheme.titleSmall,
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.attach_file_rounded,
+                            size: 16,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '附件（${detail.attachments.length}）',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       for (var i = 0; i < detail.attachments.length; i++)
@@ -682,17 +896,45 @@ class _ThuKitNewsDetailDialogState
                                 _downloadingAttachments.contains(i);
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: ThudoSurface(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
+                              child: overview.ThudoSurface(
+                                tone: overview.ThudoSurfaceTone.subtle,
+                                leadingAccentColor: scheme.primary,
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  10,
+                                  12,
+                                  10,
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.attach_file, size: 16),
-                                    const SizedBox(width: 8),
-                                    Expanded(child: Text(att.name)),
-                                    if (fileId != null)
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: scheme.primary.withValues(
+                                          alpha: 0.12,
+                                        ),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Icon(
+                                        Icons.description_outlined,
+                                        size: 16,
+                                        color: scheme.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        att.name,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                      ),
+                                    ),
+                                    if (fileId != null) ...[
+                                      const SizedBox(width: 8),
                                       _foruiButton(
                                         context,
                                         key: ValueKey(
@@ -716,6 +958,7 @@ class _ThuKitNewsDetailDialogState
                                               ),
                                         child: const Text('下载附件'),
                                       ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -753,50 +996,119 @@ class _AddSubscriptionDialogState extends State<_AddSubscriptionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final keyword = _keywordCtrl.text.trim();
     final canSubmit =
-        _channel != null ||
-        _source != null ||
-        _keywordCtrl.text.trim().isNotEmpty;
+        _channel != null || _source != null || keyword.isNotEmpty;
     return AlertDialog(
-      title: const Text('添加订阅规则'),
+      title: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: scheme.primary.withValues(alpha: 0.22),
+                width: 0.85,
+              ),
+            ),
+            child: Icon(
+              Icons.notifications_active_outlined,
+              size: 18,
+              color: scheme.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('添加订阅规则')),
+        ],
+      ),
       content: SizedBox(
-        width: 420,
+        width: 440,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.catalog.channels.isNotEmpty) ...[
-              DropdownButtonFormField<sdk.NewsChannel>(
-                initialValue: _channel,
-                decoration: const InputDecoration(labelText: '选择栏目（可选）'),
-                items: widget.catalog.channels
-                    .map(
-                      (c) => DropdownMenuItem(value: c, child: Text(c.title)),
-                    )
-                    .toList(growable: false),
-                onChanged: (v) => setState(() => _channel = v),
+            overview.ThudoSurface(
+              tone: overview.ThudoSurfaceTone.subtle,
+              leadingAccentColor: scheme.primary,
+              padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.catalog.channels.isNotEmpty) ...[
+                    DropdownButtonFormField<sdk.NewsChannel>(
+                      initialValue: _channel,
+                      decoration: const InputDecoration(labelText: '选择栏目（可选）'),
+                      items: widget.catalog.channels
+                          .map(
+                            (c) =>
+                                DropdownMenuItem(value: c, child: Text(c.title)),
+                          )
+                          .toList(growable: false),
+                      onChanged: (v) => setState(() => _channel = v),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (widget.catalog.sources.isNotEmpty) ...[
+                    DropdownButtonFormField<sdk.NewsSource>(
+                      initialValue: _source,
+                      decoration: const InputDecoration(
+                        labelText: '选择发布单位（可选）',
+                      ),
+                      items: widget.catalog.sources
+                          .map(
+                            (s) =>
+                                DropdownMenuItem(value: s, child: Text(s.name)),
+                          )
+                          .toList(growable: false),
+                      onChanged: (v) => setState(() => _source = v),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  ThudoTextField(
+                    key: const ValueKey('news-subscription-keyword-field'),
+                    controller: _keywordCtrl,
+                    onChanged: (_) => setState(() {}),
+                    label: const Text('关键词（可选）'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-            ],
-            if (widget.catalog.sources.isNotEmpty) ...[
-              DropdownButtonFormField<sdk.NewsSource>(
-                initialValue: _source,
-                decoration: const InputDecoration(labelText: '选择发布单位（可选）'),
-                items: widget.catalog.sources
-                    .map(
-                      (s) => DropdownMenuItem(value: s, child: Text(s.name)),
-                    )
-                    .toList(growable: false),
-                onChanged: (v) => setState(() => _source = v),
-              ),
-              const SizedBox(height: 12),
-            ],
-            ThudoTextField(
-              key: const ValueKey('news-subscription-keyword-field'),
-              controller: _keywordCtrl,
-              onChanged: (_) => setState(() {}),
-              label: const Text('关键词（可选）'),
             ),
+            if (canSubmit) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (_channel != null)
+                    ThudoStatusPill(
+                      icon: Icons.tag_rounded,
+                      label: '栏目：${_channel!.title}',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                  if (_source != null)
+                    ThudoStatusPill(
+                      icon: Icons.apartment_rounded,
+                      label: '发布单位：${_source!.name}',
+                      tone: ThudoStatusTone.info,
+                      compact: true,
+                    ),
+                  if (keyword.isNotEmpty)
+                    ThudoStatusPill(
+                      icon: Icons.search_rounded,
+                      label: '关键词：$keyword',
+                      tone: ThudoStatusTone.warning,
+                      compact: true,
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -811,7 +1123,7 @@ class _AddSubscriptionDialogState extends State<_AddSubscriptionDialog> {
               ? () => Navigator.of(context).pop((
                   channel: _channel,
                   source: _source,
-                  keyword: _keywordCtrl.text.trim(),
+                  keyword: keyword,
                 ))
               : null,
           child: const Text('保存订阅'),
@@ -830,25 +1142,95 @@ class _ErrorRetry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            message,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-          const SizedBox(height: 12),
-          _foruiButton(
-            context,
-            variant: FButtonVariant.outline,
-            onPress: onRetry,
-            prefix: const Icon(Icons.refresh, size: 16),
-            child: const Text('重试'),
-          ),
-        ],
+      child: ThudoErrorStateCard(
+        title: message,
+        actionLabel: '重试',
+        onAction: onRetry,
+        compact: true,
       ),
     );
   }
+}
+
+({int? year, int month, int day})? _parseNewsDate(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final full = RegExp(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})').firstMatch(
+    trimmed,
+  );
+  if (full != null) {
+    final year = int.tryParse(full.group(1)!);
+    final month = int.tryParse(full.group(2)!);
+    final day = int.tryParse(full.group(3)!);
+    if (month != null &&
+        day != null &&
+        month >= 1 &&
+        month <= 12 &&
+        day >= 1 &&
+        day <= 31) {
+      return (year: year, month: month, day: day);
+    }
+  }
+  final short = RegExp(r'(?<!\d)(\d{1,2})[-/.](\d{1,2})(?!\d)').firstMatch(
+    trimmed,
+  );
+  if (short != null) {
+    final month = int.tryParse(short.group(1)!);
+    final day = int.tryParse(short.group(2)!);
+    if (month != null &&
+        day != null &&
+        month >= 1 &&
+        month <= 12 &&
+        day >= 1 &&
+        day <= 31) {
+      return (year: null, month: month, day: day);
+    }
+  }
+  return null;
+}
+
+bool _isRecentNewsDate(
+  String raw,
+  ({int? year, int month, int day})? parsed,
+) {
+  final trimmed = raw.trim();
+  if (trimmed.contains('今天') ||
+      trimmed.contains('刚刚') ||
+      trimmed.contains('小时前') ||
+      trimmed.contains('分钟前')) {
+    return true;
+  }
+  if (parsed == null) return false;
+  final now = DateTime.now();
+  final target = DateTime(parsed.year ?? now.year, parsed.month, parsed.day);
+  final today = DateTime(now.year, now.month, now.day);
+  final diffDays = today.difference(target).inDays;
+  return diffDays >= 0 && diffDays <= 3;
+}
+
+ThudoStatusTone _newsChannelTone(String label) {
+  final trimmed = label.trim();
+  if (trimmed.isEmpty) return ThudoStatusTone.primary;
+  const tones = <ThudoStatusTone>[
+    ThudoStatusTone.primary,
+    ThudoStatusTone.info,
+    ThudoStatusTone.success,
+    ThudoStatusTone.warning,
+  ];
+  return tones[trimmed.hashCode.abs() % tones.length];
+}
+
+Color _newsChannelAccentColor(BuildContext context, String label) {
+  final scheme = Theme.of(context).colorScheme;
+  final tokens = ThudoThemeExtension.of(context);
+  return switch (_newsChannelTone(label)) {
+    ThudoStatusTone.primary => scheme.primary,
+    ThudoStatusTone.info => tokens.info,
+    ThudoStatusTone.success => tokens.success,
+    ThudoStatusTone.warning => tokens.warning,
+    ThudoStatusTone.danger => tokens.danger,
+    ThudoStatusTone.neutral => scheme.onSurfaceVariant,
+  };
 }
 
 Widget _foruiButton(

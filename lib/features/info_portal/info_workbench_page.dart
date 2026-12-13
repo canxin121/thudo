@@ -383,37 +383,58 @@ class _UserProfileCompactHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final textTheme = theme.textTheme;
     final displayName = (profile.name?.trim().isNotEmpty ?? false)
         ? profile.name!.trim()
         : (profile.userId.trim().isNotEmpty ? profile.userId.trim() : '门户用户');
-    final metaParts = <String>[
-      if (profile.userId.trim().isNotEmpty &&
-          profile.userId.trim() != displayName)
-        profile.userId.trim(),
-      if (profile.unitName?.trim().isNotEmpty ?? false)
-        profile.unitName!.trim(),
-      if (profile.email?.trim().isNotEmpty ?? false) profile.email!.trim(),
+    final monogram = displayName.isNotEmpty
+        ? String.fromCharCode(displayName.runes.first).toUpperCase()
+        : '';
+    final userId = profile.userId.trim();
+    final showUserId = userId.isNotEmpty && userId != displayName;
+    final unitName = profile.unitName?.trim() ?? '';
+    final email = profile.email?.trim() ?? '';
+    final secondaryMeta = <String>[
+      if (unitName.isNotEmpty) unitName,
+      if (email.isNotEmpty) email,
     ];
 
-    return ThudoSurface(
+    return overview.ThudoSurface(
       key: const Key('info_workbench_user_profile_header'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      leadingAccentColor: colors.primary,
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
       child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: colors.primarySoft,
-              borderRadius: BorderRadius.circular(10),
+              color: colors.primary.withValues(alpha: isDark ? 0.24 : 0.12),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: colors.primary.withValues(alpha: isDark ? 0.40 : 0.24),
+                width: 0.9,
+              ),
             ),
-            child: Icon(
-              Icons.badge_outlined,
-              size: 19,
-              color: colors.primary,
-            ),
+            child: monogram.isNotEmpty
+                ? Text(
+                    monogram,
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    style: textTheme.titleMedium?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Icon(
+                    Icons.badge_outlined,
+                    size: 19,
+                    color: colors.primary,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -445,13 +466,32 @@ class _UserProfileCompactHeader extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (metaParts.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    metaParts.join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                if (showUserId || secondaryMeta.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (showUserId)
+                        Text(
+                          userId,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.ink,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      if (secondaryMeta.isNotEmpty)
+                        Text(
+                          secondaryMeta.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ],
@@ -1968,6 +2008,20 @@ class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
                       children: [
                         if (_savingFavoriteSort) ...[
                           const ThudoActivityIndicator(size: 14),
+                          const SizedBox(width: 6),
+                          const ThudoStatusPill(
+                            label: '保存排序中…',
+                            tone: ThudoStatusTone.warning,
+                            compact: true,
+                          ),
+                          const SizedBox(width: 8),
+                        ] else if (favoriteApps.length > 1) ...[
+                          const ThudoStatusPill(
+                            icon: Icons.swap_vert_rounded,
+                            label: '支持排序',
+                            tone: ThudoStatusTone.neutral,
+                            compact: true,
+                          ),
                           const SizedBox(width: 8),
                         ],
                         _CountBadge(
@@ -2084,30 +2138,51 @@ class _AppTileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-    final subtitleParts = <String>[
-      if (app.department.trim().isNotEmpty) app.department.trim(),
-      if (app.category.trim().isNotEmpty) app.category.trim(),
-    ];
+    final textTheme = theme.textTheme;
+    final appName = app.name.trim().isNotEmpty ? app.name.trim() : '未命名应用';
+    final monogram = appName.isNotEmpty
+        ? String.fromCharCode(appName.runes.first).toUpperCase()
+        : '';
+    final accentColor = isFavorite ? colors.amber : colors.primary;
+    final department = app.department.trim();
+    final category = app.category.trim();
 
-    return ThudoSurface(
-      padding: const EdgeInsets.all(14),
+    return overview.ThudoSurface(
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       onTap: onTap,
       child: Row(
         children: [
           Container(
             width: 38,
             height: 38,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isFavorite ? colors.amberSoft : colors.primarySoft,
+              color: accentColor.withValues(alpha: isDark ? 0.24 : 0.12),
               borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: accentColor.withValues(alpha: isDark ? 0.40 : 0.24),
+                width: 0.85,
+              ),
             ),
-            child: Icon(
-              isFavorite ? Icons.star_rounded : Icons.apps_rounded,
-              size: 20,
-              color: isFavorite ? colors.amber : colors.primary,
-            ),
+            child: monogram.isNotEmpty
+                ? Text(
+                    monogram,
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    style: textTheme.titleSmall?.copyWith(
+                      color: accentColor,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : Icon(
+                    isFavorite ? Icons.star_rounded : Icons.apps_rounded,
+                    size: 19,
+                    color: accentColor,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -2118,7 +2193,7 @@ class _AppTileCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        app.name.isNotEmpty ? app.name : '未命名应用',
+                        appName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: textTheme.titleSmall?.copyWith(
@@ -2140,13 +2215,31 @@ class _AppTileCard extends StatelessWidget {
                     ],
                   ],
                 ),
-                if (subtitleParts.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitleParts.join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                if (category.isNotEmpty || department.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (category.isNotEmpty)
+                        ThudoStatusPill(
+                          label: category,
+                          tone: isFavorite
+                              ? ThudoStatusTone.warning
+                              : ThudoStatusTone.primary,
+                          compact: true,
+                        ),
+                      if (department.isNotEmpty)
+                        Text(
+                          department,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ],
