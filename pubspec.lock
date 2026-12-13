@@ -781,10 +781,12 @@ packages:
   thukit:
     dependency: "direct main"
     description:
-      path: "../thukit"
-      relative: true
-    source: path
-    version: "0.2.0-alpha.1"
+      path: "."
+      ref: main
+      resolved-ref: "589e10f2f854b23d975059e8caca1f8ff1d3cb5f"
+      url: "https://github.com/canxin121/thukit.git"
+    source: git
+    version: "0.1.0"
   typed_data:
     dependency: transitive
     description:

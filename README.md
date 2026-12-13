@@ -31,12 +31,10 @@ THUdo 是一款为清华大学师生打造的跨平台校园日常工作台，�
 
 ## 从源码运行
 
-需要本地已安装 Flutter 与 Rust 工具链，并将 `thudo` 与 `thukit` 克隆在同一父目录下：
+需要本地已安装 Flutter 与 Rust 工具链，`flutter pub get` 会自动从 GitHub 拉取 `thukit` 依赖：
 
 ```bash
 git clone https://github.com/canxin121/thudo.git
-git clone https://github.com/canxin121/thukit.git
-
 cd thudo
 flutter pub get
 flutter run
