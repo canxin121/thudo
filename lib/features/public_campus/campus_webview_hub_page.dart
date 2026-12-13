@@ -9,6 +9,7 @@ import 'package:thukit/webview.dart';
 import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 /// Callback for opening a WebView destination or 93001 portal link.
 typedef CampusWebViewUrlOpener =
@@ -382,7 +383,9 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
 
   Widget _buildPortalQuickLinksSection(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     if (_loadingPortalLinks) {
       return const _HubStatusCard(
@@ -401,17 +404,45 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
       return const SizedBox.shrink();
     }
 
-    return ThudoSurface(
-      padding: const EdgeInsets.all(14),
+    final accent = tokens.info;
+    return overview.ThudoSurface(
+      leadingAccentColor: accent,
+      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '93001 快捷直达',
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: colors.ink,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.20 : 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
+                    width: 0.75,
+                  ),
+                ),
+                child: Icon(Icons.link_rounded, size: 16, color: accent),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '93001 快捷直达',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              ThudoStatusPill(
+                icon: Icons.public_rounded,
+                label: '${_portalLinks.length} 项直达',
+                tone: ThudoStatusTone.info,
+                compact: true,
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -442,7 +473,9 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
 
   Widget _buildLogisticsNoticesSection(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     if (_loadingNotices) {
       return const _HubStatusCard(
@@ -469,61 +502,89 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final notice in _notices) ...[
-          ThudoSurface(
+          overview.ThudoSurface(
+            leadingAccentColor: tokens.warning,
             padding: EdgeInsets.zero,
             child: ThudoTappable(
               key: Key('logistics_notice_${notice.id}'),
               onTap: () => unawaited(_showNoticeDetail(notice)),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(18, 15, 16, 15),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            notice.title,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: colors.ink,
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: tokens.warning.withValues(
+                              alpha: isDark ? 0.20 : 0.12,
                             ),
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: tokens.warning.withValues(
+                                alpha: isDark ? 0.30 : 0.20,
+                              ),
+                              width: 0.75,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.campaign_rounded,
+                            size: 18,
+                            color: tokens.warning,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                notice.title,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.ink,
+                                ),
+                              ),
+                              if (notice.publishTime != null &&
+                                  notice.publishTime!.trim().isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.schedule_rounded,
+                                      size: 13,
+                                      color: colors.muted,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      notice.publishTime!.trim(),
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: colors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         if (notice.noticeType != null &&
                             notice.noticeType!.trim().isNotEmpty) ...[
                           const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.primarySoft,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              notice.noticeType!.trim(),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                          ThudoStatusPill(
+                            icon: Icons.notifications_active_outlined,
+                            label: notice.noticeType!.trim(),
+                            tone: ThudoStatusTone.warning,
+                            compact: true,
                           ),
                         ],
                       ],
                     ),
-                    if (notice.publishTime != null &&
-                        notice.publishTime!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        notice.publishTime!.trim(),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.muted,
-                        ),
-                      ),
-                    ],
                     if (notice.content != null &&
                         notice.content!.trim().isNotEmpty) ...[
                       const SizedBox(height: 8),
@@ -563,16 +624,19 @@ class _HighRiskWebViewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final host = Uri.tryParse(entry.url)?.host ?? entry.url;
 
-    return ThudoSurface(
+    return overview.ThudoSurface(
+      leadingAccentColor: tokens.warning,
       padding: EdgeInsets.zero,
       child: ThudoTappable(
         key: Key('webview_entry_${entry.key}'),
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -580,16 +644,24 @@ class _HighRiskWebViewCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      color: colors.primarySoft,
+                      color: tokens.warning.withValues(
+                        alpha: isDark ? 0.20 : 0.12,
+                      ),
                       borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: tokens.warning.withValues(
+                          alpha: isDark ? 0.32 : 0.22,
+                        ),
+                        width: 0.75,
+                      ),
                     ),
                     child: Icon(
                       _iconForEntry(entry),
                       size: 19,
-                      color: colors.primary,
+                      color: tokens.warning,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -621,35 +693,26 @@ class _HighRiskWebViewCard extends StatelessWidget {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.amberSoft,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
-                        Icon(
-                          Icons.shield_outlined,
-                          size: 13,
-                          color: colors.amber,
+                        const ThudoStatusPill(
+                          icon: Icons.shield_outlined,
+                          label: 'WebView 安全跳转',
+                          tone: ThudoStatusTone.warning,
+                          compact: true,
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'WebView 安全跳转',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.amber,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        ThudoStatusPill(
+                          label: groupLabel,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                       ],
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Icon(
                     Icons.open_in_new_rounded,
                     size: 16,
@@ -755,16 +818,33 @@ class _HubStatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final theme = Theme.of(context);
-    return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = loading ? tokens.info : colors.borderStrong;
+
+    return overview.ThudoSurface(
+      leadingAccentColor: accent,
+      padding: const EdgeInsets.fromLTRB(22, 22, 20, 22),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (loading)
-            const ThudoActivityIndicator()
-          else
-            Icon(icon, size: 26, color: colors.muted),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.20 : 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
+                width: 0.75,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: loading
+                ? const ThudoActivityIndicator(size: 20)
+                : Icon(icon, size: 22, color: colors.muted),
+          ),
           const SizedBox(height: 10),
           Text(
             title,
@@ -799,16 +879,61 @@ class _HubErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThudoSurface(
-      padding: const EdgeInsets.all(16),
+    final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return overview.ThudoSurface(
+      leadingAccentColor: tokens.danger,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ThudoAlertBanner(
-            destructive: true,
-            icon: const Icon(Icons.error_outline_rounded, size: 18),
-            title: const Text('加载失败'),
-            subtitle: Text(message),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: tokens.danger.withValues(alpha: isDark ? 0.20 : 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: tokens.danger.withValues(
+                      alpha: isDark ? 0.32 : 0.22,
+                    ),
+                    width: 0.75,
+                  ),
+                ),
+                child: Icon(
+                  Icons.error_outline_rounded,
+                  size: 19,
+                  color: tokens.danger,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const ThudoStatusPill(
+                      icon: Icons.warning_amber_rounded,
+                      label: '加载失败',
+                      tone: ThudoStatusTone.danger,
+                      compact: true,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      message,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           ThudoButton(

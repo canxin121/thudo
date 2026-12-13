@@ -9,6 +9,7 @@ import 'package:thukit/public_campus.dart';
 import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 const String _phonebookWebUrl = 'https://93001.tsinghua.edu.cn/';
 
@@ -373,6 +374,45 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     return unit.companyType.trim().isNotEmpty ? unit.companyType.trim() : '其他';
   }
 
+  ({Color accent, ThudoStatusTone tone}) _categoryVisualForUnit(
+    BuildContext context,
+    OverviewColors colors,
+    PhonebookTopUnit unit,
+  ) {
+    final tokens = ThudoThemeExtension.of(context);
+    final code = unit.companyTypeCode.trim();
+    final type = unit.companyType.trim().toLowerCase();
+    if (code == '1' || type == 'department' || type == '部门') {
+      return (accent: colors.primary, tone: ThudoStatusTone.primary);
+    }
+    if (code == '2' ||
+        type == 'school_or_faculty' ||
+        type == 'schoolorfaculty' ||
+        type == '院系') {
+      return (accent: tokens.info, tone: ThudoStatusTone.info);
+    }
+    if (code == '4' ||
+        type == 'life_service' ||
+        type == 'lifeservice' ||
+        type == '生活服务') {
+      return (accent: tokens.success, tone: ThudoStatusTone.success);
+    }
+    return (accent: colors.muted, tone: ThudoStatusTone.neutral);
+  }
+
+  Color _accentForLabel(BuildContext context, OverviewColors colors, String s) {
+    final tokens = ThudoThemeExtension.of(context);
+    final palette = <Color>[
+      colors.primary,
+      colors.violet,
+      tokens.info,
+      tokens.success,
+      colors.amber,
+    ];
+    final hash = s.runes.fold<int>(0, (acc, r) => acc * 31 + r);
+    return palette[hash.abs() % palette.length];
+  }
+
   void _refreshCurrentView() {
     if (_activeKeyword.isNotEmpty) {
       unawaited(_submitSearch());
@@ -458,8 +498,9 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     BuildContext context,
     OverviewColors colors,
   ) {
-    return ThudoSurface(
-      padding: const EdgeInsets.all(14),
+    return overview.ThudoSurface(
+      leadingAccentColor: colors.primary,
+      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -557,8 +598,10 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     bool inEntriesView,
   ) {
     final topUnit = _selectedTopUnit!;
-    return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    final tokens = ThudoThemeExtension.of(context);
+    return overview.ThudoSurface(
+      leadingAccentColor: tokens.info,
+      padding: const EdgeInsets.fromLTRB(18, 10, 14, 10),
       child: Wrap(
         spacing: 6,
         runSpacing: 6,
@@ -574,35 +617,32 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
           ),
           Icon(Icons.chevron_right_rounded, size: 16, color: colors.muted),
           if (inEntriesView && _subUnits.isNotEmpty)
-            ThudoButton(
+            ThudoStatusPill(
               key: const Key('phonebook_back_subunits'),
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.xs,
-              onPress: _backToSubUnits,
-              child: Text(topUnit.name),
+              icon: Icons.apartment_rounded,
+              label: topUnit.name,
+              tone: ThudoStatusTone.neutral,
+              onTap: _backToSubUnits,
             )
           else
-            Text(
-              topUnit.name,
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(color: colors.ink),
+            ThudoStatusPill(
+              icon: Icons.apartment_rounded,
+              label: topUnit.name,
+              tone: ThudoStatusTone.primary,
             ),
           if (_selectedSubUnitName != null) ...[
             Icon(Icons.chevron_right_rounded, size: 16, color: colors.muted),
-            Text(
-              _selectedSubUnitName!,
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(color: colors.primary),
+            ThudoStatusPill(
+              icon: Icons.meeting_room_outlined,
+              label: _selectedSubUnitName!,
+              tone: ThudoStatusTone.primary,
             ),
           ] else if (_showingAllEntriesForTopUnit && _subUnits.isNotEmpty) ...[
             Icon(Icons.chevron_right_rounded, size: 16, color: colors.muted),
-            Text(
-              '全部电话',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(color: colors.primary),
+            const ThudoStatusPill(
+              icon: Icons.list_alt_rounded,
+              label: '全部电话',
+              tone: ThudoStatusTone.primary,
             ),
           ],
         ],
@@ -648,32 +688,44 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
           ),
         ),
         for (final unit in units) ...[
-          ThudoSurface(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 4,
-              ),
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: colors.primarySoft,
-                foregroundColor: colors.primary,
-                child: const Icon(Icons.apartment_rounded, size: 18),
-              ),
-              title: Text(
-                unit.name,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              subtitle: Text(
-                _categoryLabelForUnit(unit),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: colors.muted),
-              ),
-              trailing: Icon(Icons.chevron_right_rounded, color: colors.muted),
-              onTap: () => _selectTopUnit(unit),
-            ),
+          Builder(
+            builder: (context) {
+              final visual = _categoryVisualForUnit(context, colors, unit);
+              return overview.ThudoSurface(
+                leadingAccentColor: visual.accent,
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
+                  leading: _SoftMonogramBadge(
+                    label: unit.name,
+                    accentColor: visual.accent,
+                  ),
+                  title: Text(
+                    unit.name,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.ink,
+                    ),
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ThudoStatusPill(
+                        label: _categoryLabelForUnit(unit),
+                        tone: visual.tone,
+                        compact: true,
+                      ),
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.muted,
+                  ),
+                  onTap: () => _selectTopUnit(unit),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 8),
         ],
@@ -697,28 +749,40 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       );
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ThudoSurface(
+        overview.ThudoSurface(
+          leadingAccentColor: colors.primary,
           padding: EdgeInsets.zero,
           child: ListTile(
             key: const Key('phonebook_view_all_in_top_unit'),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 4,
-            ),
-            leading: CircleAvatar(
-              radius: 18,
-              backgroundColor: colors.violetSoft,
-              foregroundColor: colors.violet,
-              child: const Icon(Icons.list_alt_rounded, size: 18),
+            contentPadding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
+            leading: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: isDark ? 0.20 : 0.12),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: colors.primary.withValues(alpha: isDark ? 0.30 : 0.22),
+                  width: 0.8,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.list_alt_rounded,
+                size: 18,
+                color: colors.primary,
+              ),
             ),
             title: Text(
               '查看「${_selectedTopUnit!.name}」全部电话',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(color: colors.primary),
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             trailing: Icon(Icons.chevron_right_rounded, color: colors.muted),
             onTap: () => _selectSubUnit(null),
@@ -726,26 +790,33 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
         ),
         const SizedBox(height: 10),
         for (final sub in _subUnits) ...[
-          ThudoSurface(
-            padding: EdgeInsets.zero,
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 4,
-              ),
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: colors.surfaceSubtle,
-                foregroundColor: colors.ink,
-                child: const Icon(Icons.meeting_room_outlined, size: 18),
-              ),
-              title: Text(
-                sub.name,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              trailing: Icon(Icons.chevron_right_rounded, color: colors.muted),
-              onTap: () => _selectSubUnit(sub.name),
-            ),
+          Builder(
+            builder: (context) {
+              final subAccent = _accentForLabel(context, colors, sub.name);
+              return overview.ThudoSurface(
+                leadingAccentColor: subAccent,
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
+                  leading: _SoftMonogramBadge(
+                    label: sub.name,
+                    accentColor: subAccent,
+                  ),
+                  title: Text(
+                    sub.name,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.ink,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: colors.muted,
+                  ),
+                  onTap: () => _selectSubUnit(sub.name),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 8),
         ],
@@ -845,12 +916,6 @@ class _PhonebookEntryCard extends StatelessWidget {
     return palette[hash.abs() % palette.length];
   }
 
-  String get _unitInitial {
-    final title = _displayTitle.trim();
-    if (title.isEmpty) return '电';
-    return String.fromCharCode(title.runes.first);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -865,33 +930,19 @@ class _PhonebookEntryCard extends StatelessWidget {
     final matters = entry.handlingMatters?.trim() ?? '';
     final avatarColor = _avatarAccent(context);
 
-    return ThudoSurface(
-      padding: const EdgeInsets.all(15),
+    return overview.ThudoSurface(
+      leadingAccentColor: avatarColor,
+      padding: const EdgeInsets.fromLTRB(18, 15, 16, 15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: avatarColor.withValues(alpha: 0.13),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: avatarColor.withValues(alpha: 0.25),
-                    width: 0.8,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  _unitInitial,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: avatarColor,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              _SoftMonogramBadge(
+                label: _displayTitle,
+                accentColor: avatarColor,
+                fallbackChar: '电',
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -906,12 +957,12 @@ class _PhonebookEntryCard extends StatelessWidget {
                       ),
                     ),
                     if (_unitBreadcrumb != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        _unitBreadcrumb!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.muted,
-                        ),
+                      const SizedBox(height: 5),
+                      ThudoStatusPill(
+                        icon: Icons.apartment_rounded,
+                        label: _unitBreadcrumb!,
+                        tone: ThudoStatusTone.neutral,
+                        compact: true,
                       ),
                     ],
                   ],
@@ -926,10 +977,19 @@ class _PhonebookEntryCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final phone in phones)
-                  _PhoneActionBar(
-                    phone: phone,
-                    colors: colors,
-                    onTap: () => onCopyPhone(phone),
+                  Tooltip(
+                    message: '点击复制号码',
+                    child: DefaultTextStyle.merge(
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                      child: ThudoStatusPill(
+                        icon: Icons.phone_rounded,
+                        label: phone,
+                        tone: ThudoStatusTone.primary,
+                        onTap: () => onCopyPhone(phone),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -995,62 +1055,44 @@ class _PhonebookEntryCard extends StatelessWidget {
   }
 }
 
-class _PhoneActionBar extends StatelessWidget {
-  const _PhoneActionBar({
-    required this.phone,
-    required this.colors,
-    required this.onTap,
+class _SoftMonogramBadge extends StatelessWidget {
+  const _SoftMonogramBadge({
+    required this.label,
+    required this.accentColor,
+    this.fallbackChar = '单',
   });
 
-  final String phone;
-  final OverviewColors colors;
-  final VoidCallback onTap;
+  final String label;
+  final Color accentColor;
+  final String fallbackChar;
+
+  String get _initial {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) return fallbackChar;
+    return String.fromCharCode(trimmed.runes.first);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final radius = BorderRadius.circular(10);
-    return Material(
-      color: Colors.transparent,
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(
-          color: colors.primarySoft,
-          borderRadius: radius,
-          border: Border.all(
-            color: colors.primary.withValues(alpha: 0.24),
-            width: 0.85,
-          ),
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: isDark ? 0.20 : 0.12),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: accentColor.withValues(alpha: isDark ? 0.32 : 0.24),
+          width: 0.8,
         ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.phone_rounded, size: 15, color: colors.primary),
-                const SizedBox(width: 7),
-                Text(
-                  phone,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontFamily: 'monospace',
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.copy_rounded,
-                  size: 13,
-                  color: colors.primary.withValues(alpha: 0.78),
-                ),
-              ],
-            ),
-          ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        _initial,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: accentColor,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -1109,14 +1151,31 @@ class _PhonebookStatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    return ThudoSurface(
-      padding: const EdgeInsets.all(24),
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = loading ? tokens.info : colors.borderStrong;
+
+    return overview.ThudoSurface(
+      leadingAccentColor: accent,
+      padding: const EdgeInsets.fromLTRB(24, 24, 22, 24),
       child: Column(
         children: [
-          if (loading)
-            const ThudoActivityIndicator(size: 24)
-          else
-            Icon(icon, size: 30, color: colors.muted),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.20 : 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
+                width: 0.75,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: loading
+                ? const ThudoActivityIndicator(size: 20)
+                : Icon(icon, size: 22, color: colors.muted),
+          ),
           const SizedBox(height: 10),
           Text(
             title,
@@ -1152,11 +1211,39 @@ class _PhonebookErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThudoSurface(
-      padding: const EdgeInsets.all(22),
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return overview.ThudoSurface(
+      leadingAccentColor: tokens.danger,
+      padding: const EdgeInsets.fromLTRB(22, 22, 20, 22),
       child: Column(
         children: [
-          const Icon(Icons.cloud_off_outlined, size: 30),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: tokens.danger.withValues(alpha: isDark ? 0.20 : 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: tokens.danger.withValues(alpha: isDark ? 0.30 : 0.20),
+                width: 0.75,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.cloud_off_outlined,
+              size: 22,
+              color: tokens.danger,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const ThudoStatusPill(
+            icon: Icons.warning_amber_rounded,
+            label: '加载异常',
+            tone: ThudoStatusTone.danger,
+            compact: true,
+          ),
           const SizedBox(height: 8),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 14),
