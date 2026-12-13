@@ -52,11 +52,13 @@ class OverviewSidebar extends StatelessWidget {
     required this.selectedIndex,
     this.accountLabel,
     required this.onSelected,
+    this.onProfileTap,
   });
 
   final int selectedIndex;
   final String? accountLabel;
   final ValueChanged<int> onSelected;
+  final VoidCallback? onProfileTap;
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +100,160 @@ class OverviewSidebar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                _ProfileTile(accountLabel: accountLabel),
+                _ProfileTile(
+                  accountLabel: accountLabel,
+                  onTap: onProfileTap,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class OverviewNavigationRail extends StatelessWidget {
+  const OverviewNavigationRail({
+    super.key,
+    required this.selectedIndex,
+    this.accountLabel,
+    required this.onSelected,
+    this.onProfileTap,
+  });
+
+  final int selectedIndex;
+  final String? accountLabel;
+  final ValueChanged<int> onSelected;
+  final VoidCallback? onProfileTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(right: BorderSide(color: colors.border)),
+      ),
+      child: SizedBox(
+        width: 76,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
+            child: Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: Image.asset(
+                    AppBrand.iconAsset,
+                    width: 36,
+                    height: 36,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Expanded(
+                  child: FocusTraversalGroup(
+                    child: ListView.separated(
+                      padding: EdgeInsets.zero,
+                      itemCount: overviewDestinations.length,
+                      separatorBuilder: (_, index) =>
+                          SizedBox(height: index == 3 ? 16 : 6),
+                      itemBuilder: (context, index) {
+                        final destination = overviewDestinations[index];
+                        final selected = index == selectedIndex;
+                        final foreground = selected
+                            ? colors.primary
+                            : colors.muted;
+                        return Semantics(
+                          container: true,
+                          button: true,
+                          enabled: true,
+                          focusable: true,
+                          selected: selected,
+                          label: destination.label,
+                          hint: '切换到${destination.label}',
+                          onTap: () => onSelected(index),
+                          child: ExcludeSemantics(
+                            child: Tooltip(
+                              message: destination.label,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: ThudoTappable(
+                                  onTap: () => onSelected(index),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 9,
+                                      horizontal: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: selected
+                                          ? colors.primarySoft
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          selected
+                                              ? destination.selectedIcon
+                                              : destination.icon,
+                                          color: foreground,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          destination.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: foreground,
+                                                fontWeight: selected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Tooltip(
+                  message: accountLabel?.trim().isNotEmpty == true
+                      ? accountLabel!.trim()
+                      : '我的空间',
+                  child: ClipOval(
+                    child: ThudoTappable(
+                      onTap: onProfileTap,
+                      child: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: scheme.primaryContainer,
+                        child: Text(
+                          AppBrand.monogram,
+                          style: TextStyle(
+                            color: scheme.onPrimaryContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -130,10 +285,14 @@ class OverviewBottomNavigation extends StatelessWidget {
       index: effectiveIndex,
       onChange: onSelected,
       children: [
-        for (final destination in overviewDestinations)
+        for (var i = 0; i < overviewDestinations.length; i++)
           FBottomNavigationBarItem(
-            icon: Icon(destination.icon),
-            label: Text(destination.label),
+            icon: Icon(
+              i == effectiveIndex
+                  ? overviewDestinations[i].selectedIcon
+                  : overviewDestinations[i].icon,
+            ),
+            label: Text(overviewDestinations[i].label),
           ),
       ],
     );
@@ -238,50 +397,61 @@ class _SidebarDestination extends StatelessWidget {
 }
 
 class _ProfileTile extends StatelessWidget {
-  const _ProfileTile({this.accountLabel});
+  const _ProfileTile({this.accountLabel, this.onTap});
 
   final String? accountLabel;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ThudoSurface(
-      tone: ThudoSurfaceTone.subtle,
-      radius: ThudoMetrics.controlRadius,
-      padding: const EdgeInsets.all(11),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-            child: Text(
-              AppBrand.monogram,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onPrimaryContainer,
-                fontWeight: FontWeight.w700,
+    final label = accountLabel?.trim().isNotEmpty == true
+        ? accountLabel!.trim()
+        : '统一认证账户';
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      label: '我的空间，$label',
+      child: ThudoSurface(
+        tone: ThudoSurfaceTone.subtle,
+        radius: ThudoMetrics.controlRadius,
+        onTap: onTap,
+        padding: const EdgeInsets.all(11),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+              child: Text(
+                AppBrand.monogram,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('我的空间', style: Theme.of(context).textTheme.labelLarge),
-                Text(
-                  accountLabel?.trim().isNotEmpty == true
-                      ? accountLabel!.trim()
-                      : '统一认证账户',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('我的空间', style: Theme.of(context).textTheme.labelLarge),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ],
+              ),
             ),
-          ),
-          Icon(
-            Icons.more_horiz,
-            color: ThudoColors.of(context).muted,
-            size: 19,
-          ),
-        ],
+            if (onTap != null)
+              Icon(
+                Icons.chevron_right_rounded,
+                color: ThudoColors.of(context).muted,
+                size: 19,
+              ),
+          ],
+        ),
       ),
     );
   }

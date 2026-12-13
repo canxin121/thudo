@@ -14,7 +14,6 @@ import 'service_models.dart';
 import 'widgets/service_card.dart';
 import 'widgets/service_category_filter.dart';
 import 'widgets/service_state_views.dart';
-import 'widgets/unified_extra_services_section.dart';
 
 class ServiceCatalogPage extends StatefulWidget {
   const ServiceCatalogPage({
@@ -178,12 +177,23 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
           return service.matchesSearch(query);
         })
         .toList(growable: false);
+    final allowedPortalGroups = _portalGroupsForCategory(selectedCategory);
     final hasMatchingPortalServices =
         widget.showPortalServices &&
-        allInfoPortalServices.any((spec) => spec.matchesQuery(query));
+        allInfoPortalServices.any(
+          (spec) =>
+              (allowedPortalGroups == null ||
+                  allowedPortalGroups.contains(spec.group)) &&
+              spec.matchesQuery(query),
+        );
     final matchingEnhancedEntries = widget.showPortalServices
         ? _infoPortalEnhancedEntries
-              .where((entry) => entry.matchesQuery(query))
+              .where(
+                (entry) =>
+                    (selectedCategory == null ||
+                        entry.categories.contains(selectedCategory)) &&
+                    entry.matchesQuery(query),
+              )
               .toList(growable: false)
         : const <_InfoPortalEnhancedEntry>[];
     final hasMatchingEnhancedPortal = matchingEnhancedEntries.isNotEmpty;
@@ -281,11 +291,12 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                   ),
                 ],
                 if (widget.showPortalServices &&
-                    (query.isEmpty || hasMatchingPortalServices)) ...[
+                    hasMatchingPortalServices) ...[
                   const SizedBox(height: ThudoSpacing.xxl),
-                  InfoPortalServicesSection(
+                  _LinkedInfoPortalSection(
                     key: const ValueKey<String>('info-portal-services-section'),
                     searchQuery: _searchQuery,
+                    allowedGroups: allowedPortalGroups,
                     onOpen: widget.onPortalServiceTap,
                   ),
                 ],
@@ -566,12 +577,38 @@ class _StateSurface extends StatelessWidget {
   }
 }
 
+Set<InfoPortalGroup>? _portalGroupsForCategory(ServiceCategory? category) {
+  if (category == null) return null;
+  return switch (category) {
+    ServiceCategory.academics => const {InfoPortalGroup.academics},
+    ServiceCategory.administration => const {InfoPortalGroup.finance},
+    ServiceCategory.life => const {InfoPortalGroup.campusLife},
+    ServiceCategory.campus => const {
+      InfoPortalGroup.campusLife,
+      InfoPortalGroup.digitalAndResearch,
+    },
+    ServiceCategory.connectivity => const {InfoPortalGroup.digitalAndResearch},
+    ServiceCategory.library || ServiceCategory.other => const {},
+  };
+}
+
+/// Info Portal web shortcuts that also have a dedicated native page in Thudo.
+const Set<String> _nativeDuplicatedPortalIds = <String>{
+  'campus_mailbox',
+  'campus_cloud_drive',
+  'rain_classroom',
+  'grad_course_selection',
+  'undergrad_course_selection',
+  'campus_events',
+};
+
 class _InfoPortalEnhancedEntry {
   const _InfoPortalEnhancedEntry({
     required this.id,
     required this.title,
     required this.subtitle,
     required this.icon,
+    required this.categories,
     required this.keywords,
     required this.pageBuilder,
   });
@@ -580,6 +617,7 @@ class _InfoPortalEnhancedEntry {
   final String title;
   final String subtitle;
   final IconData icon;
+  final Set<ServiceCategory> categories;
   final List<String> keywords;
   final WidgetBuilder pageBuilder;
 
@@ -599,6 +637,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     title: '工作台与消息',
     subtitle: '信息门户工作台、跨系统待办与站内消息',
     icon: Icons.dashboard_customize_outlined,
+    categories: const {ServiceCategory.administration, ServiceCategory.campus},
     keywords: const ['工作台', '消息', '站内消息', '待办', '倒计时', '信息门户', 'workbench'],
     pageBuilder: (_) => const InfoWorkbenchPage(),
   ),
@@ -607,6 +646,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     title: '活动日程',
     subtitle: '校园活动日程（原生）、讲座与答辩收藏',
     icon: Icons.event_note_outlined,
+    categories: const {ServiceCategory.campus, ServiceCategory.academics},
     keywords: const ['活动', '日程', '校园活动', '讲座', '答辩', '收藏', 'events', 'hdrc'],
     pageBuilder: (_) => const InfoEventsPage(),
   ),
@@ -615,6 +655,11 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     title: '应用导航与通讯录',
     subtitle: '全量 308 项应用导航与院系服务电话查询',
     icon: Icons.apps_outage_outlined,
+    categories: const {
+      ServiceCategory.campus,
+      ServiceCategory.administration,
+      ServiceCategory.connectivity,
+    },
     keywords: const [
       '应用导航',
       '应用目录',
@@ -629,6 +674,346 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     pageBuilder: (_) => const InfoPortalDirectoryPage(),
   ),
 ];
+
+class _LinkedInfoPortalSection extends StatefulWidget {
+  const _LinkedInfoPortalSection({
+    super.key,
+    this.searchQuery = '',
+    this.allowedGroups,
+    this.onOpen,
+  });
+
+  final String searchQuery;
+  final Set<InfoPortalGroup>? allowedGroups;
+  final ValueChanged<InfoPortalServiceSpec>? onOpen;
+
+  @override
+  State<_LinkedInfoPortalSection> createState() =>
+      _LinkedInfoPortalSectionState();
+}
+
+class _LinkedInfoPortalSectionState extends State<_LinkedInfoPortalSection> {
+  InfoPortalGroup? _selectedGroup = InfoPortalGroup.academics;
+  InfoPortalGroup? _searchScopedGroup;
+  bool _hasExplicitSearchGroup = false;
+
+  @override
+  void didUpdateWidget(covariant _LinkedInfoPortalSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldTrimmed = oldWidget.searchQuery.trim();
+    final newTrimmed = widget.searchQuery.trim();
+    if (oldTrimmed != newTrimmed && newTrimmed.isEmpty) {
+      _hasExplicitSearchGroup = false;
+      _searchScopedGroup = null;
+    }
+    final allowed = widget.allowedGroups;
+    if (allowed != null &&
+        _selectedGroup != null &&
+        !allowed.contains(_selectedGroup)) {
+      _selectedGroup = allowed.length == 1 ? allowed.first : null;
+    }
+  }
+
+  List<InfoPortalGroup> get _visibleGroups {
+    final allowed = widget.allowedGroups;
+    if (allowed == null) return InfoPortalGroup.values;
+    return [
+      for (final group in InfoPortalGroup.values)
+        if (allowed.contains(group)) group,
+    ];
+  }
+
+  InfoPortalGroup? get _effectiveGroup {
+    final visible = _visibleGroups;
+    if (visible.length == 1) {
+      return visible.first;
+    }
+    if (widget.searchQuery.trim().isNotEmpty) {
+      final candidate = _hasExplicitSearchGroup ? _searchScopedGroup : null;
+      return candidate != null && visible.contains(candidate)
+          ? candidate
+          : null;
+    }
+    return _selectedGroup != null && visible.contains(_selectedGroup)
+        ? _selectedGroup
+        : null;
+  }
+
+  void _selectGroup(InfoPortalGroup? group) {
+    setState(() {
+      if (widget.searchQuery.trim().isNotEmpty) {
+        _hasExplicitSearchGroup = true;
+        _searchScopedGroup = group;
+      } else {
+        _selectedGroup = group;
+      }
+    });
+  }
+
+  void _handleOpen(InfoPortalServiceSpec spec) {
+    final customOpen = widget.onOpen;
+    if (customOpen != null) {
+      customOpen(spec);
+      return;
+    }
+    openInfoPortalService(context, spec);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleGroups = _visibleGroups;
+    if (visibleGroups.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final normalizedQuery = widget.searchQuery.trim().toLowerCase();
+    final scopedAll = allInfoPortalServices
+        .where(
+          (spec) =>
+              visibleGroups.contains(spec.group) &&
+              spec.matchesQuery(normalizedQuery),
+        )
+        .toList(growable: false);
+    if (scopedAll.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final activeGroup = _effectiveGroup;
+    final entries = activeGroup == null
+        ? scopedAll
+        : scopedAll
+              .where((spec) => spec.group == activeGroup)
+              .toList(growable: false);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.public_rounded, size: 18, color: colors.primary),
+            const SizedBox(width: ThudoSpacing.xs),
+            Text(
+              '信息门户免登录直达',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: ThudoSpacing.xs),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ThudoSpacing.xs,
+                vertical: 2,
+              ),
+              decoration: BoxDecoration(
+                color: colors.secondaryContainer.withValues(alpha: 0.7),
+                borderRadius: ThudoRadius.pillRadius,
+              ),
+              child: Text(
+                '${entries.length}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSecondaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '清华信息门户官方高频入口，自动同步校园登录态直达全屏安全页',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        if (visibleGroups.length > 1) ...[
+          const SizedBox(height: ThudoSpacing.md),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ThudoButton(
+                  key: const ValueKey<String>('portal-group-all'),
+                  variant: activeGroup == null
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  selected: activeGroup == null,
+                  onPress: () => _selectGroup(null),
+                  prefix: const Icon(Icons.apps_rounded, size: 16),
+                  child: const Text('全部'),
+                ),
+                for (final group in visibleGroups) ...[
+                  const SizedBox(width: 8),
+                  ThudoButton(
+                    key: ValueKey<String>('portal-group-${group.name}'),
+                    variant: activeGroup == group
+                        ? FButtonVariant.primary
+                        : FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    selected: activeGroup == group,
+                    onPress: () => _selectGroup(group),
+                    prefix: Icon(group.icon, size: 16),
+                    child: Text(group.label),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: ThudoSpacing.md),
+        if (entries.isEmpty)
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.symmetric(
+              horizontal: ThudoSpacing.md,
+              vertical: ThudoSpacing.md,
+            ),
+            child: Text(
+              '当前分类下暂无匹配的门户入口，可切换到“全部”查看其余结果',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          )
+        else
+          ThudoCardGrid(
+            minCardWidth: 230,
+            gap: ThudoSpacing.sm,
+            equalHeights: true,
+            children: [
+              for (final spec in entries)
+                _LinkedPortalServiceTile(
+                  key: ValueKey<String>('portal-service-${spec.destinationId}'),
+                  spec: spec,
+                  showWebBadge: _nativeDuplicatedPortalIds.contains(
+                    spec.destinationId,
+                  ),
+                  onTap: () => _handleOpen(spec),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _LinkedPortalServiceTile extends StatelessWidget {
+  const _LinkedPortalServiceTile({
+    super.key,
+    required this.spec,
+    required this.showWebBadge,
+    required this.onTap,
+  });
+
+  final InfoPortalServiceSpec spec;
+  final bool showWebBadge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = serviceCategoryAccent(context, spec.group.accentCategory);
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: showWebBadge ? '${spec.title}（网页版）' : spec.title,
+      child: ThudoSurface(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(
+          horizontal: ThudoSpacing.md,
+          vertical: ThudoSpacing.sm,
+        ),
+        borderRadius: ThudoRadius.medium,
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.12),
+                borderRadius: ThudoRadius.small,
+              ),
+              alignment: Alignment.center,
+              child: Icon(spec.icon, size: 18, color: accent),
+            ),
+            const SizedBox(width: ThudoSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          spec.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (showWebBadge) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerHighest.withValues(
+                              alpha: 0.85,
+                            ),
+                            borderRadius: ThudoRadius.pillRadius,
+                            border: Border.all(
+                              color: colors.outlineVariant.withValues(
+                                alpha: 0.7,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            '网页版',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10,
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    spec.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: ThudoSpacing.xs),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 16,
+              color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _InfoPortalEnhancedSection extends StatelessWidget {
   const _InfoPortalEnhancedSection({super.key, required this.entries});

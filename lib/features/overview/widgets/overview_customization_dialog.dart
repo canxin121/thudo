@@ -489,6 +489,38 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
     setState(() => _draft = _draft.copyWith(pinnedServices: pins));
   }
 
+  Future<void> _confirmResetDefaults() async {
+    if (_saving) return;
+    final confirmed = await showThudoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ThudoDialog(
+        title: const Text('恢复默认首页设置？'),
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 420),
+        body: const Text('将重置模块顺序、显示状态、已固定的校园服务卡片及布局选项。此操作在点击「保存」后生效。'),
+        actions: [
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
+            onPress: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FButton(
+            key: const ValueKey('confirm-reset-overview-defaults'),
+            variant: FButtonVariant.destructive,
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
+            onPress: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('恢复默认'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      setState(() => _draft = const DashboardPreferences());
+    }
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     setState(() {
@@ -767,9 +799,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
             mainAxisSize: MainAxisSize.min,
-            onPress: _saving
-                ? null
-                : () => setState(() => _draft = const DashboardPreferences()),
+            onPress: _saving ? null : _confirmResetDefaults,
             child: const Text('恢复默认'),
           ),
           FButton(

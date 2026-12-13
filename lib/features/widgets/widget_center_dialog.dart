@@ -117,11 +117,22 @@ class _ThudoWidgetCenterDialogState
       now: now,
     );
 
+    final screenSize = MediaQuery.sizeOf(context);
+    final isWide = screenSize.width >= 860;
+    final dialogMaxWidth = (screenSize.width - 32).clamp(
+      300.0,
+      isWide ? 940.0 : 640.0,
+    );
+    final dialogMaxHeight = (screenSize.height - 48).clamp(420.0, 760.0);
+    final bodyWidth = (dialogMaxWidth - 48).clamp(260.0, 892.0);
+    final bodyHeight = (dialogMaxHeight - 200).clamp(280.0, 560.0);
+    final settingsTabIndex = _activeTabIndex > 1 ? 1 : _activeTabIndex;
+
     return ThudoDialog(
-      constraints: const BoxConstraints(
-        minWidth: 320,
-        maxWidth: 680,
-        maxHeight: 720,
+      constraints: BoxConstraints(
+        minWidth: 300,
+        maxWidth: dialogMaxWidth,
+        maxHeight: dialogMaxHeight,
       ),
       title: Row(
         children: [
@@ -141,43 +152,126 @@ class _ThudoWidgetCenterDialogState
             : '10 款小组件实时预览、外观隐私与刷新策略管理',
       ),
       body: SizedBox(
-        width: 600,
-        height: 480,
-        child: ThudoTabs(
-          index: _activeTabIndex,
-          onChanged: (idx) => setState(() => _activeTabIndex = idx),
-          expands: true,
-          tabs: [
-            ThudoTabItem(
-              label: '组件预览',
-              icon: Icons.grid_view_rounded,
-              child: _buildPreviewTab(
-                context: context,
-                coordinatorState: coordinatorState,
-                snapshot: snapshot,
-                now: now,
+        width: bodyWidth,
+        height: bodyHeight,
+        child: isWide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 11,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.grid_view_rounded,
+                              size: 16,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: ThudoSpacing.xs),
+                            Text(
+                              '组件预览',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: ThudoSpacing.xs),
+                            Text(
+                              '实时联动右侧配置',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: ThudoSpacing.xs),
+                        Expanded(
+                          child: _buildPreviewTab(
+                            context: context,
+                            coordinatorState: coordinatorState,
+                            snapshot: snapshot,
+                            now: now,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: ThudoSpacing.md,
+                    ),
+                    child: VerticalDivider(
+                      width: 1,
+                      color: theme.colorScheme.outlineVariant,
+                    ),
+                  ),
+                  Expanded(
+                    flex: 9,
+                    child: ThudoTabs(
+                      index: settingsTabIndex,
+                      onChanged: (idx) => setState(() => _activeTabIndex = idx),
+                      expands: true,
+                      tabs: [
+                        ThudoTabItem(
+                          label: '外观与隐私',
+                          icon: Icons.palette_outlined,
+                          child: _buildAppearanceTab(
+                            context: context,
+                            config: config,
+                            notifier: configNotifier,
+                          ),
+                        ),
+                        ThudoTabItem(
+                          label: '内容与刷新',
+                          icon: Icons.tune_rounded,
+                          child: _buildContentTab(
+                            context: context,
+                            config: config,
+                            notifier: configNotifier,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            : ThudoTabs(
+                index: _activeTabIndex,
+                onChanged: (idx) => setState(() => _activeTabIndex = idx),
+                expands: true,
+                tabs: [
+                  ThudoTabItem(
+                    label: '组件预览',
+                    icon: Icons.grid_view_rounded,
+                    child: _buildPreviewTab(
+                      context: context,
+                      coordinatorState: coordinatorState,
+                      snapshot: snapshot,
+                      now: now,
+                    ),
+                  ),
+                  ThudoTabItem(
+                    label: '外观与隐私',
+                    icon: Icons.palette_outlined,
+                    child: _buildAppearanceTab(
+                      context: context,
+                      config: config,
+                      notifier: configNotifier,
+                    ),
+                  ),
+                  ThudoTabItem(
+                    label: '内容与刷新',
+                    icon: Icons.tune_rounded,
+                    child: _buildContentTab(
+                      context: context,
+                      config: config,
+                      notifier: configNotifier,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            ThudoTabItem(
-              label: '外观与隐私',
-              icon: Icons.palette_outlined,
-              child: _buildAppearanceTab(
-                context: context,
-                config: config,
-                notifier: configNotifier,
-              ),
-            ),
-            ThudoTabItem(
-              label: '内容与刷新',
-              icon: Icons.tune_rounded,
-              child: _buildContentTab(
-                context: context,
-                config: config,
-                notifier: configNotifier,
-              ),
-            ),
-          ],
-        ),
       ),
       actions: [
         ThudoButton(

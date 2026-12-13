@@ -601,20 +601,101 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           style: theme.textTheme.bodySmall,
         );
       }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value!.headline,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleMedium?.copyWith(
+      final isBalanceService = const {
+        'campus_card',
+        'electricity',
+        'usereg',
+      }.contains(widget.serviceId);
+      final isMetricCountService = const {
+        'laundry',
+        'library',
+        'extra_library_traffic',
+        'classroom',
+        'learn',
+        'thos',
+        'tunet',
+        'registrar',
+      }.contains(widget.serviceId);
+      final microBar = _resolveGlanceMicroBar(
+        serviceId: widget.serviceId,
+        headline: value!.headline,
+        detail: value.detail,
+        isLowBalance: isLowBalance,
+        accent: accent,
+        scheme: scheme,
+      );
+      final headlineStyle = isBalanceService
+          ? theme.textTheme.titleLarge?.copyWith(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              height: 1.18,
+              color: isLowBalance ? scheme.error : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            )
+          : isMetricCountService
+          ? theme.textTheme.titleMedium?.copyWith(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              height: 1.22,
+              color: isLowBalance ? scheme.error : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            )
+          : theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
               height: 1.25,
               color: isLowBalance ? scheme.error : null,
               fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  value.headline,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: headlineStyle,
+                ),
+              ),
+              if (isLowBalance) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.error.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: scheme.error.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    '预警',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.error,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
+          if (microBar != null) ...[
+            const SizedBox(height: 6),
+            _GlanceMicroBar(
+              ratio: microBar.ratio,
+              color: microBar.color,
+              trackColor: scheme.surfaceContainerHighest.withValues(
+                alpha: 0.75,
+              ),
+            ),
+          ],
           if (value.detail.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -712,6 +793,185 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           ),
         );
       },
+    );
+  }
+}
+
+({double ratio, Color color})? _resolveGlanceMicroBar({
+  required String serviceId,
+  required String headline,
+  required String detail,
+  required bool isLowBalance,
+  required Color accent,
+  required ColorScheme scheme,
+}) {
+  final combined = '$headline $detail';
+  final fractionMatch = RegExp(r'(\d+)\s*/\s*(\d+)').firstMatch(combined);
+  if (fractionMatch != null) {
+    final numerator = double.tryParse(fractionMatch.group(1) ?? '');
+    final denominator = double.tryParse(fractionMatch.group(2) ?? '');
+    if (numerator != null && denominator != null && denominator > 0) {
+      final ratio = (numerator / denominator).clamp(0.0, 1.0);
+      final color = ratio <= 0.01
+          ? scheme.error
+          : (ratio < 0.25 ? scheme.tertiary : accent);
+      return (ratio: ratio.clamp(0.06, 1.0), color: color);
+    }
+  }
+  switch (serviceId) {
+    case 'campus_card':
+    case 'electricity':
+    case 'usereg':
+      if (isLowBalance) {
+        return (ratio: 0.16, color: scheme.error);
+      }
+      final numMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(headline);
+      final value = numMatch == null ? null : double.tryParse(numMatch.group(1)!);
+      if (value != null) {
+        final baseline = serviceId == 'usereg' ? 50.0 : 100.0;
+        final ratio = (value / baseline).clamp(0.12, 1.0);
+        final color = value < (serviceId == 'usereg' ? 10 : 20)
+            ? scheme.error
+            : accent;
+        return (ratio: ratio, color: color);
+      }
+      return null;
+    case 'laundry':
+    case 'library':
+    case 'extra_library_traffic':
+    case 'classroom':
+      final numMatch = RegExp(r'(\d+)').firstMatch(headline);
+      final count = numMatch == null ? null : int.tryParse(numMatch.group(1)!);
+      if (count == null) return null;
+      if (count == 0) {
+        return (ratio: 0.08, color: scheme.error);
+      }
+      final ratio = (count / (serviceId == 'laundry' ? 8.0 : 30.0)).clamp(
+        0.18,
+        1.0,
+      );
+      return (ratio: ratio, color: accent);
+    case 'tunet':
+      final offline =
+          headline.contains('未连接') ||
+          headline.contains('离线') ||
+          headline.contains('断开');
+      return (
+        ratio: offline ? 0.18 : 1.0,
+        color: offline ? scheme.error : accent,
+      );
+    case 'thos':
+      final numMatch = RegExp(r'(\d+)').firstMatch(headline);
+      final count = numMatch == null ? null : int.tryParse(numMatch.group(1)!);
+      if (count == null) return null;
+      return (
+        ratio: count == 0 ? 1.0 : (count / 5.0).clamp(0.25, 1.0),
+        color: count > 0 ? scheme.tertiary : accent,
+      );
+    default:
+      return null;
+  }
+}
+
+class _GlanceMicroBar extends StatelessWidget {
+  const _GlanceMicroBar({
+    required this.ratio,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final double ratio;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: SizedBox(
+        height: 3.5,
+        width: double.infinity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: trackColor),
+            FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: ratio.clamp(0.05, 1.0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Clear action chip shown on the laundry card when no dormitory/laundry
+/// building has been configured yet.
+class LaundryBindLocationChip extends StatelessWidget {
+  const LaundryBindLocationChip({
+    super.key,
+    this.message,
+    this.accent,
+  });
+
+  final String? message;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (message != null && message!.trim().isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(
+          message!,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    final chipAccent = accent ?? scheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          key: const ValueKey('laundry-bind-location-chip'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: chipAccent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: chipAccent.withValues(alpha: 0.34)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.location_on_outlined, size: 14, color: chipAccent),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  '去绑定宿舍楼 →',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: chipAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

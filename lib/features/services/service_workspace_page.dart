@@ -450,35 +450,12 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       showBack: !widget.embedded,
       onLogin: () => unawaited(_connect()),
       readRefreshRevision: _readerRefreshRevision,
-      actions: [
-        if (widget.serviceId == 'learn' && _features.length > 1)
-          ThudoPopoverMenu<String>(
-            tooltip: '更多课程功能',
-            icon: Icons.more_horiz,
-            onSelected: _select,
-            triggerBuilder: (context, toggle) => ThudoIconButton(
-              icon: const Icon(Icons.more_horiz),
-              tooltip: '更多课程功能',
-              onPressed: (!_loading && !_connecting) ? toggle : null,
-            ),
-            items: [
-              for (final feature in _features)
-                if (feature.key != _selected)
-                  ThudoMenuItem<String>(
-                    value: feature.key,
-                    label: feature.title,
-                    icon: feature.icon,
-                    enabled: !_loading && !_connecting,
-                  ),
-            ],
-          ),
-      ],
       child: SafeArea(
         top: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.serviceId != 'learn' && _features.length > 1)
+            if (_features.length > 1)
               _WorkspaceFeatureNav(
                 features: _features,
                 selected: _selected,

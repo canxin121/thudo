@@ -21,7 +21,6 @@ import '../overview_data.dart';
 import '../overview_theme.dart';
 import 'overview_components.dart';
 import 'overview_freshness.dart';
-import 'overview_glance_strip.dart' show overviewProvenance;
 import 'overview_states.dart';
 
 /// Filter options for campus todos across all sources.
@@ -274,6 +273,53 @@ class CustomTodosController extends Notifier<List<CustomTodoItem>> {
     await ref.read(customTodoStoreProvider).save(next);
   }
 
+  Future<void> update({
+    required String id,
+    required String title,
+    DateTime? dueAt,
+    bool clearDueAt = false,
+    String? note,
+    bool clearNote = false,
+  }) async {
+    final normalizedTitle = title.trim();
+    if (normalizedTitle.isEmpty) {
+      throw ArgumentError.value(title, 'title', '待办标题不能为空');
+    }
+    final idx = state.indexWhere((item) => item.id == id);
+    if (idx < 0) return;
+    final normalizedNote = note?.trim();
+    _mutationVersion++;
+    final updated = [
+      for (final item in state)
+        if (item.id == id)
+          item.copyWith(
+            title: normalizedTitle,
+            dueAt: dueAt,
+            clearDueAt: clearDueAt,
+            note: normalizedNote == null || normalizedNote.isEmpty
+                ? null
+                : normalizedNote,
+            clearNote:
+                clearNote ||
+                normalizedNote == null ||
+                normalizedNote.isEmpty,
+          )
+        else
+          item,
+    ];
+    final next = List<CustomTodoItem>.unmodifiable(_sorted(updated));
+    state = next;
+    await ref.read(customTodoStoreProvider).save(next);
+  }
+
+  Future<void> restore(CustomTodoItem item) async {
+    if (state.any((existing) => existing.id == item.id)) return;
+    _mutationVersion++;
+    final next = List<CustomTodoItem>.unmodifiable(_sorted([...state, item]));
+    state = next;
+    await ref.read(customTodoStoreProvider).save(next);
+  }
+
   Future<void> remove(String id) async {
     final updated = [
       for (final item in state)
@@ -325,6 +371,33 @@ Future<CustomTodoItem?> showCreateCustomTodoDialog(
       );
 }
 
+/// Opens a [ThudoDialog] to edit an existing custom personal todo.
+Future<void> showEditCustomTodoDialog(
+  BuildContext context,
+  WidgetRef ref,
+  CustomTodoItem item, {
+  DateTime? now,
+}) async {
+  final result = await showThudoDialog<_CreateCustomTodoDraft>(
+    context: context,
+    builder: (context) => _CreateCustomTodoDialog(
+      initialItem: item,
+      now: now,
+    ),
+  );
+  if (result == null) return;
+  await ref
+      .read(customTodosProvider.notifier)
+      .update(
+        id: item.id,
+        title: result.title,
+        dueAt: result.dueAt,
+        clearDueAt: result.dueAt == null,
+        note: result.note,
+        clearNote: result.note == null,
+      );
+}
+
 class _CreateCustomTodoDraft {
   const _CreateCustomTodoDraft({
     required this.title,
@@ -338,8 +411,9 @@ class _CreateCustomTodoDraft {
 }
 
 class _CreateCustomTodoDialog extends StatefulWidget {
-  const _CreateCustomTodoDialog({this.now});
+  const _CreateCustomTodoDialog({this.initialItem, this.now});
 
+  final CustomTodoItem? initialItem;
   final DateTime? now;
 
   @override
@@ -348,10 +422,21 @@ class _CreateCustomTodoDialog extends StatefulWidget {
 }
 
 class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
-  final _titleController = TextEditingController();
-  final _noteController = TextEditingController();
+  late final TextEditingController _titleController;
+  late final TextEditingController _noteController;
   DateTime? _dueAt;
   String? _validationError;
+
+  bool get _isEditing => widget.initialItem != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialItem;
+    _titleController = TextEditingController(text: initial?.title ?? '');
+    _noteController = TextEditingController(text: initial?.note ?? '');
+    _dueAt = initial?.dueAt?.toLocal();
+  }
 
   @override
   void dispose() {
@@ -370,8 +455,31 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
       lastDate: DateTime(anchor.year + 5),
     );
     if (picked == null || !mounted) return;
+    final hour = _dueAt?.hour ?? 23;
+    final minute = _dueAt?.minute ?? 59;
     setState(() {
-      _dueAt = DateTime(picked.year, picked.month, picked.day, 23, 59);
+      _dueAt = DateTime(picked.year, picked.month, picked.day, hour, minute);
+    });
+  }
+
+  Future<void> _pickDueTime() async {
+    final base = _dueAt ?? widget.now ?? DateTime.now();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: _dueAt?.hour ?? 23,
+        minute: _dueAt?.minute ?? 59,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _dueAt = DateTime(
+        base.year,
+        base.month,
+        base.day,
+        picked.hour,
+        picked.minute,
+      );
     });
   }
 
@@ -396,8 +504,11 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
     final dueLabel = _dueAt == null
         ? '未设置截止日期'
         : DateFormat('yyyy年M月d日').format(_dueAt!);
+    final timeLabel = _dueAt == null
+        ? '23:59'
+        : DateFormat('HH:mm').format(_dueAt!);
     return ThudoDialog(
-      title: const Text('新建待办'),
+      title: Text(_isEditing ? '编辑待办' : '新建待办'),
       constraints: const BoxConstraints(minWidth: 300, maxWidth: 440),
       body: SingleChildScrollView(
         child: Column(
@@ -437,9 +548,22 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
                   ),
                 ),
                 if (_dueAt != null) ...[
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
+                  _foruiSafe(
+                    context,
+                    FButton(
+                      key: CampusTodoCard.customTodoDueTimeButtonKey,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: _pickDueTime,
+                      prefix: const Icon(Icons.schedule_outlined, size: 15),
+                      child: Text(timeLabel),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
                   ThudoIconButton(
-                    tooltip: '清除截止日期',
+                    tooltip: '清除截止时间',
                     onPressed: () => setState(() => _dueAt = null),
                     icon: const Icon(Icons.close, size: 18),
                   ),
@@ -535,6 +659,7 @@ class CampusTodoCard extends ConsumerStatefulWidget {
   static const Key customTodoTitleFieldKey = Key('custom_todo_title_field');
   static const Key customTodoNoteFieldKey = Key('custom_todo_note_field');
   static const Key customTodoDueDateButtonKey = Key('custom_todo_due_button');
+  static const Key customTodoDueTimeButtonKey = Key('custom_todo_time_button');
   static const Key customTodoSubmitButtonKey = Key('custom_todo_submit_button');
 
   static Key filterChipKey(CampusTodoSourceFilter filter) =>
@@ -876,12 +1001,39 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                 onToggle: () => ref
                     .read(customTodosProvider.notifier)
                     .toggleCompleted(item.id),
-                onDelete: () =>
+                onEdit: () =>
+                    showEditCustomTodoDialog(context, ref, item, now: widget.now),
+                onDelete: () {
+                  unawaited(
                     ref.read(customTodosProvider.notifier).remove(item.id),
+                  );
+                  final messenger = ScaffoldMessenger.maybeOf(context);
+                  if (messenger != null) {
+                    messenger
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text('已删除「${item.title}」'),
+                          duration: const Duration(seconds: 4),
+                          action: SnackBarAction(
+                            label: '撤销',
+                            onPressed: () {
+                              unawaited(
+                                ref
+                                    .read(customTodosProvider.notifier)
+                                    .restore(item),
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                  }
+                },
               ),
             for (final item in homeworkRows)
               _HomeworkTodoRow(
                 item: item,
+                now: widget.now,
                 onTap: widget.onHomeworkTap == null
                     ? null
                     : () => widget.onHomeworkTap!(item),
@@ -927,41 +1079,51 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             if (!widget.preview && visibleOverdueHomework.isNotEmpty)
               _OverdueHomeworkSection(
                 items: visibleOverdueHomework,
+                now: widget.now,
                 onHomeworkTap: widget.onHomeworkTap,
               ),
-            if ((showHomework && data != null) ||
-                (widget.preview &&
-                    showCustom &&
-                    customTodos.length > CampusTodoCard._customPreviewLimit)) ...[
-              const SizedBox(height: 8),
-              Text(
-                [
-                  if (widget.preview &&
-                      showHomework &&
-                      homeworkError == null &&
-                      upcomingHomework.length >
-                          CampusTodoCard._homeworkPreviewLimit)
-                    '作业显示前 ${CampusTodoCard._homeworkPreviewLimit} 项，共 ${upcomingHomework.length} 项',
-                  if (widget.preview &&
-                      showHall &&
-                      hallError == null &&
-                      hall.length > CampusTodoCard._hallPreviewLimit)
-                    '服务大厅显示前 ${CampusTodoCard._hallPreviewLimit} 项，共 ${hall.length} 项',
-                  if (widget.preview &&
-                      showCustom &&
-                      customTodos.length > CampusTodoCard._customPreviewLimit)
-                    '自定义显示前 ${CampusTodoCard._customPreviewLimit} 项，共 ${customTodos.length} 项',
-                  if (showHomework && data != null) overviewProvenance(data),
-                  if (showHomework && data?.isRefreshing == true) '正在更新',
-                  if (showHomework && data?.refreshError != null)
-                    data!.refreshError!
-                  else if (showHomework &&
-                      data?.freshness == OverviewFreshness.stale)
-                    '正在显示上次记录，内容可能已有变化',
-                ].join(' · '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+            ...() {
+              final hiddenCount =
+                  (widget.preview &&
+                          showHomework &&
+                          homeworkError == null &&
+                          upcomingHomework.length >
+                              CampusTodoCard._homeworkPreviewLimit
+                      ? upcomingHomework.length -
+                            CampusTodoCard._homeworkPreviewLimit
+                      : 0) +
+                  (widget.preview &&
+                          showHall &&
+                          hallError == null &&
+                          hall.length > CampusTodoCard._hallPreviewLimit
+                      ? hall.length - CampusTodoCard._hallPreviewLimit
+                      : 0) +
+                  (widget.preview &&
+                          showCustom &&
+                          customTodos.length >
+                              CampusTodoCard._customPreviewLimit
+                      ? customTodos.length - CampusTodoCard._customPreviewLimit
+                      : 0);
+              final footerParts = <String>[
+                if (hiddenCount > 0) '另有 $hiddenCount 项待办未展开',
+                if (showHomework && data?.isRefreshing == true) '正在同步…',
+                if (showHomework && data?.refreshError != null)
+                  data!.refreshError!
+                else if (showHomework &&
+                    data?.freshness == OverviewFreshness.stale)
+                  '上次同步记录，内容可能已更新',
+              ];
+              if (footerParts.isEmpty) return const <Widget>[];
+              return <Widget>[
+                const SizedBox(height: 8),
+                Text(
+                  footerParts.join(' · '),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: ThudoColors.of(context).muted,
+                  ),
+                ),
+              ];
+            }(),
           ],
         ],
       ),
@@ -1137,17 +1299,126 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
+class _TodoSourcePill extends StatelessWidget {
+  const _TodoSourcePill({required this.label, required this.color});
+
+  const _TodoSourcePill.homework(this.color) : label = '作业';
+
+  const _TodoSourcePill.hall(this.color) : label = '办事';
+
+  const _TodoSourcePill.custom(this.color) : label = '自定义';
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontSize: 10.5,
+          color: color,
+          fontWeight: FontWeight.w600,
+          height: 1.2,
+        ),
+      ),
+    );
+  }
+}
+
+class _TodoCountdownBadge extends StatelessWidget {
+  const _TodoCountdownBadge({
+    required this.dueAt,
+    required this.now,
+    this.completed = false,
+  });
+
+  final DateTime? dueAt;
+  final DateTime now;
+  final bool completed;
+
+  static String? formatRemaining(DateTime dueAt, DateTime now) {
+    final diff = dueAt.difference(now);
+    if (diff.isNegative) {
+      return '已过期';
+    }
+    if (diff.inMinutes < 60) {
+      return '剩 ${diff.inMinutes.clamp(1, 59)} 分钟';
+    }
+    if (diff.inHours < 24) {
+      return '剩 ${diff.inHours} 小时';
+    }
+    if (diff.inDays < 3) {
+      return '剩 ${diff.inDays} 天';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (completed || dueAt == null) return const SizedBox.shrink();
+    final label = formatRemaining(dueAt!, now);
+    if (label == null) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final diff = dueAt!.difference(now);
+    final bool critical = diff.isNegative || diff.inHours < 6;
+    final bool urgent = !critical && diff.inHours < 24;
+    final Color warningTint = isDark
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFFD97706);
+    final Color tint = critical
+        ? colors.danger
+        : urgent
+        ? warningTint
+        : colors.muted;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: (critical || urgent)
+            ? Border.all(color: tint.withValues(alpha: isDark ? 0.45 : 0.30))
+            : null,
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontSize: 10.5,
+          color: tint,
+          fontWeight: (critical || urgent) ? FontWeight.w700 : FontWeight.w500,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          height: 1.2,
+        ),
+      ),
+    );
+  }
+}
+
 class _CustomTodoRow extends StatelessWidget {
   const _CustomTodoRow({
     required this.item,
     required this.onToggle,
     required this.onDelete,
+    this.onEdit,
     this.now,
   });
 
   final CustomTodoItem item;
   final VoidCallback onToggle;
   final VoidCallback onDelete;
+  final VoidCallback? onEdit;
   final DateTime? now;
 
   @override
@@ -1155,15 +1426,62 @@ class _CustomTodoRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
     final referenceNow = now ?? DateTime.now();
+    final localDue = item.dueAt?.toLocal();
     final isOverdue =
         !item.completed &&
-        item.dueAt != null &&
-        item.dueAt!.isBefore(referenceNow);
-    final dueText = item.dueAt == null
+        localDue != null &&
+        localDue.isBefore(referenceNow);
+    final dueText = localDue == null
         ? null
-        : (isOverdue
-              ? '已过期 · 截止 ${DateFormat('M月d日').format(item.dueAt!.toLocal())}'
-              : '截止 ${DateFormat('M月d日').format(item.dueAt!.toLocal())}');
+        : DateFormat('M月d日 HH:mm').format(localDue);
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            decoration: item.completed ? TextDecoration.lineThrough : null,
+            color: item.completed ? colors.muted : null,
+          ),
+        ),
+        if (item.note != null && item.note!.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            item.note!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+          ),
+        ],
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _TodoSourcePill.custom(theme.colorScheme.secondary),
+            _TodoCountdownBadge(
+              dueAt: localDue,
+              now: referenceNow,
+              completed: item.completed,
+            ),
+            if (dueText != null)
+              Text(
+                '截止 $dueText',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: isOverdue ? colors.danger : colors.muted,
+                  fontWeight: isOverdue ? FontWeight.w600 : null,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+
     return Padding(
       padding: const EdgeInsets.only(top: 6, bottom: 2),
       child: Row(
@@ -1182,41 +1500,22 @@ class _CustomTodoRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    decoration: item.completed
-                        ? TextDecoration.lineThrough
-                        : null,
-                    color: item.completed ? colors.muted : null,
-                  ),
-                ),
-                if (item.note != null && item.note!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    item.note!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
+            child: onEdit == null
+                ? body
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: ThudoTappable(
+                      key: ValueKey<String>('custom-todo-edit-${item.id}'),
+                      onTap: onEdit,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                          vertical: 1,
+                        ),
+                        child: body,
+                      ),
                     ),
                   ),
-                ],
-                const SizedBox(height: 2),
-                Text(
-                  ['自定义待办', ?dueText].join(' · '),
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: isOverdue ? colors.danger : colors.muted,
-                    fontWeight: isOverdue ? FontWeight.w600 : null,
-                  ),
-                ),
-              ],
-            ),
           ),
           ThudoIconButton(
             key: ValueKey<String>('custom-todo-delete-${item.id}'),
@@ -1279,9 +1578,14 @@ class _OverdueCountBadge extends StatelessWidget {
 }
 
 class _OverdueHomeworkSection extends StatefulWidget {
-  const _OverdueHomeworkSection({required this.items, this.onHomeworkTap});
+  const _OverdueHomeworkSection({
+    required this.items,
+    this.now,
+    this.onHomeworkTap,
+  });
 
   final List<TodoItem> items;
+  final DateTime? now;
   final ValueChanged<TodoItem>? onHomeworkTap;
 
   @override
@@ -1367,6 +1671,7 @@ class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
                       _HomeworkTodoRow(
                         item: item,
                         overdue: true,
+                        now: widget.now,
                         onTap: widget.onHomeworkTap == null
                             ? null
                             : () => widget.onHomeworkTap!(item),
@@ -1385,20 +1690,23 @@ class _HomeworkTodoRow extends StatelessWidget {
   const _HomeworkTodoRow({
     required this.item,
     this.overdue = false,
+    this.now,
     this.onTap,
   });
 
   final TodoItem item;
   final bool overdue;
+  final DateTime? now;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
+    final referenceNow = (now ?? DateTime.now()).toUtc();
     final deadlineText = item.dueAtUtc == null
         ? item.dueLabel
-        : (overdue ? '已过期 · 截止 ${item.dueLabel}' : '截止 ${item.dueLabel}');
+        : '截止 ${item.dueLabel}';
     final row = Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 2),
       child: Row(
@@ -1425,15 +1733,36 @@ class _HomeworkTodoRow extends StatelessWidget {
                 ),
                 if (item.description != null) ...[
                   const SizedBox(height: 2),
-                  Text(item.description!, style: theme.textTheme.bodySmall),
-                ],
-                const SizedBox(height: 3),
-                Text(
-                  deadlineText,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: overdue ? colors.danger : colors.muted,
-                    fontWeight: overdue ? FontWeight.w600 : null,
+                  Text(
+                    item.description!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
                   ),
+                ],
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _TodoSourcePill.homework(theme.colorScheme.primary),
+                    if (item.dueAtUtc != null)
+                      _TodoCountdownBadge(
+                        dueAt: item.dueAtUtc,
+                        now: referenceNow,
+                      ),
+                    Text(
+                      deadlineText,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: overdue ? colors.danger : colors.muted,
+                        fontWeight: overdue ? FontWeight.w600 : null,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1472,6 +1801,7 @@ class _HallTodoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
     final returned = task.status == '退回修改';
     final subtitle = [
       task.status,
@@ -1503,12 +1833,27 @@ class _HallTodoRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyLarge,
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: ThudoColors.of(context).muted,
-                  ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _TodoSourcePill.hall(
+                      returned
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.tertiary,
+                    ),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: returned
+                            ? theme.colorScheme.error
+                            : colors.muted,
+                        fontWeight: returned ? FontWeight.w600 : null,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1517,7 +1862,7 @@ class _HallTodoRow extends StatelessWidget {
             Icon(
               Icons.chevron_right,
               size: 16,
-              color: ThudoColors.of(context).faint,
+              color: colors.faint,
             ),
         ],
       ),

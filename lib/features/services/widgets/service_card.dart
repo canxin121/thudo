@@ -31,6 +31,30 @@ int serviceGridColumnCount(double width) {
   return 1;
 }
 
+/// Returns a domain-specific quick action label for peer/non-glance cards.
+String serviceQuickActionLabel(ServiceItem service) {
+  return switch (service.id) {
+    'campus_mail' => '进入收件箱',
+    'academic_yuketang' => '查看课程回放',
+    'sports_availability' => '查询空闲场馆',
+    'sports_my_records' => '查看预约记录',
+    'academic_assessment' => '查看待评课程',
+    'academic_program' => '查看修读进度',
+    'academic_physical_exam' => '查询体测记录',
+    'academic_course_score' => '按课号速查',
+    'academic_course_selection' => '查看选课目录',
+    'finance_graduate_income' => '查看发放明细',
+    'finance_bank_ledger' => '核对银行流水',
+    'finance_invoices' => '查看电子票据',
+    'campus_reserves' => '检索电子教参',
+    'campus_library_rooms' => '预约研讨间',
+    'campus_water' => '查看订水余量',
+    'extra_discover' => '检索馆藏文献',
+    'extra_discover_library_account' => '查看借阅账户',
+    _ => '点开查看',
+  };
+}
+
 /// Returns the user-facing display title for a service card by ID.
 ///
 /// The `thos` card surfaces pending tasks from 网上服务大厅, so naming the card
@@ -141,105 +165,125 @@ class ServiceCard extends StatelessWidget {
         padding: EdgeInsets.all(compact ? 12 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: !editMode && preview == null
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.start,
           children: [
-            if (!previewHandlesHeader)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(service.resolvedIcon, color: accent, size: 19),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: compact
-                          ? theme.textTheme.titleSmall
-                          : theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  if (editMode)
-                    ThudoCardHeaderIconButton(
-                      tooltip: '移除$displayTitle',
-                      onPressed: onRemove,
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 16,
-                        color: onRemove == null
-                            ? theme.colorScheme.onSurfaceVariant.withValues(
-                                alpha: 0.35,
-                              )
-                            : theme.colorScheme.error,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!previewHandlesHeader)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(service.resolvedIcon, color: accent, size: 19),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: compact
+                              ? theme.textTheme.titleSmall
+                              : theme.textTheme.titleMedium,
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            if (preview != null)
-              if (previewHandlesHeader)
-                ServiceCardHeaderContext(
-                  icon: service.resolvedIcon,
-                  title: displayTitle,
-                  accent: accent,
-                  compact: compact,
-                  child: preview!,
-                )
-              else
-                preview!
-            else ...[
-              const SizedBox(height: 8),
-              if (hasSummary) ...[
-                Text(
-                  summaryText,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                      if (editMode)
+                        ThudoCardHeaderIconButton(
+                          tooltip: '移除$displayTitle',
+                          onPressed: onRemove,
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: onRemove == null
+                                ? theme.colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.35,
+                                  )
+                                : theme.colorScheme.error,
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-                if (!editMode) ...[
-                  const SizedBox(height: 6),
-                  if (service.id != 'laundry' && !service.canRead)
+                if (preview != null)
+                  if (previewHandlesHeader)
+                    ServiceCardHeaderContext(
+                      icon: service.resolvedIcon,
+                      title: displayTitle,
+                      accent: accent,
+                      compact: compact,
+                      child: preview!,
+                    )
+                  else
+                    preview!
+                else ...[
+                  const SizedBox(height: 8),
+                  if (hasSummary)
                     Text(
-                      service.resolvedStatusLabel,
-                      maxLines: 1,
+                      summaryText,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: accent,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     )
                   else
-                    Row(
+                    Text(
+                      service.id == 'laundry'
+                          ? '去绑定宿舍楼 →'
+                          : service.canRead
+                          ? serviceQuickActionLabel(service)
+                          : service.resolvedStatusLabel,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: service.canRead || service.id == 'laundry'
+                            ? theme.colorScheme.onSurfaceVariant
+                            : accent,
+                      ),
+                    ),
+                ],
+              ],
+            ),
+            if (preview == null && hasSummary && !editMode) ...[
+              const SizedBox(height: 10),
+              if (service.id != 'laundry' && !service.canRead)
+                Text(
+                  service.resolvedStatusLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(color: accent),
+                )
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '点开查看',
+                          serviceQuickActionLabel(service),
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: accent.withValues(alpha: 0.88),
-                            fontWeight: FontWeight.w500,
+                            color: accent,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(width: 2),
                         Icon(
                           Icons.chevron_right_rounded,
                           size: 14,
-                          color: accent.withValues(alpha: 0.88),
+                          color: accent,
                         ),
                       ],
                     ),
-                ],
-              ] else
-                Text(
-                  service.id == 'laundry'
-                      ? '选择宿舍楼栋'
-                      : service.canRead
-                      ? '点开查看'
-                      : service.resolvedStatusLabel,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: service.canRead || service.id == 'laundry'
-                        ? theme.colorScheme.onSurfaceVariant
-                        : accent,
                   ),
                 ),
             ],

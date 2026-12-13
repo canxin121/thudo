@@ -34,6 +34,8 @@ import 'widgets/service_glance_preview.dart';
 import '../services/widgets/service_card.dart';
 
 const _overviewStackBreakpoint = 840.0;
+const _overviewScheduleGridStackBreakpoint = 680.0;
+const _overviewRailBreakpoint = 760.0;
 const _overviewSidebarBreakpoint = 1100.0;
 
 class OverviewPage extends StatefulWidget {
@@ -526,6 +528,9 @@ class _OverviewPageState extends State<OverviewPage>
     return LayoutBuilder(
       builder: (context, constraints) {
         final showSidebar = constraints.maxWidth >= _overviewSidebarBreakpoint;
+        final showRail =
+            !showSidebar && constraints.maxWidth >= _overviewRailBreakpoint;
+        final hasSideNav = showSidebar || showRail;
         final visibleIndex =
             _selectedIndex >= 0 && _selectedIndex < overviewDestinations.length
             ? _selectedIndex
@@ -549,7 +554,7 @@ class _OverviewPageState extends State<OverviewPage>
                 scaffoldStyle: FScaffoldStyleDelta.delta(
                   backgroundColor: ThudoColors.of(context).background,
                 ),
-                footer: showSidebar
+                footer: hasSideNav
                     ? null
                     : OverviewBottomNavigation(
                         selectedIndex: visibleIndex,
@@ -564,11 +569,19 @@ class _OverviewPageState extends State<OverviewPage>
                       selectedIndex: visibleIndex,
                       accountLabel: widget.accountLabel,
                       onSelected: _selectDestination,
+                      onProfileTap: () => _selectDestination(4),
+                    )
+                  else if (showRail)
+                    OverviewNavigationRail(
+                      selectedIndex: visibleIndex,
+                      accountLabel: widget.accountLabel,
+                      onSelected: _selectDestination,
+                      onProfileTap: () => _selectDestination(4),
                     ),
                   Expanded(
                     child: SafeArea(
                       top: true,
-                      bottom: showSidebar,
+                      bottom: hasSideNav,
                       child: IndexedStack(
                         index: visibleIndex,
                         children: [
@@ -767,12 +780,9 @@ class _OverviewPageState extends State<OverviewPage>
           ? '正在读取宿舍设置…'
           : widget.residencePreferencesError;
       if (message != null || !widget.residencePreferences.hasLaundryBuilding) {
-        return Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Text(
-            message ?? '选择宿舍楼栋',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+        return LaundryBindLocationChip(
+          message: message,
+          accent: serviceCategoryAccent(context, service.category),
         );
       }
       if (load == null) return null;
@@ -960,6 +970,7 @@ class _OverviewContent extends StatelessWidget {
       onRetry: onRetry,
       onRefresh: refreshOverview,
       onViewAll: onSchedule,
+      onCourseTap: onCourseTap,
     );
     final todos =
         todosSection ??
@@ -1020,6 +1031,8 @@ class _OverviewContent extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < _overviewStackBreakpoint;
+        final stackScheduleGrid =
+            constraints.maxWidth < _overviewScheduleGridStackBreakpoint;
         final spacing = narrow || preferences.compact ? 10.0 : 16.0;
         final order = preferences.sectionOrder
             .where((id) => !preferences.hiddenSections.contains(id))
@@ -1031,10 +1044,10 @@ class _OverviewContent extends StatelessWidget {
               {id, order[i + 1]}.containsAll({'schedule', 'todos'})) {
             sections.add(
               ThudoCardGrid(
-                minColumns: 2,
-                maxColumns: 2,
+                minColumns: stackScheduleGrid ? 1 : 2,
+                maxColumns: stackScheduleGrid ? 1 : 2,
                 gap: spacing,
-                equalHeights: true,
+                equalHeights: !stackScheduleGrid,
                 children: [modules[id]!, modules[order[++i]]!],
               ),
             );
@@ -1263,16 +1276,12 @@ class _OverviewHeader extends StatelessWidget {
                       size: 20,
                     ),
                   ),
-              if (onCustomize != null ||
-                  onNotifications != null ||
-                  onLogout != null)
+              if (onNotifications != null || onLogout != null)
                 ThudoPopoverMenu<String>(
                   tooltip: '概览操作',
                   icon: Icons.more_horiz,
                   onSelected: (value) {
                     switch (value) {
-                      case 'customize':
-                        onCustomize?.call();
                       case 'notifications':
                         onNotifications?.call();
                       case 'logout':
@@ -1280,11 +1289,6 @@ class _OverviewHeader extends StatelessWidget {
                     }
                   },
                   items: [
-                    if (onCustomize != null)
-                      const ThudoMenuItem(
-                        value: 'customize',
-                        label: '定制首页',
-                      ),
                     if (onNotifications != null)
                       const ThudoMenuItem(
                         value: 'notifications',
