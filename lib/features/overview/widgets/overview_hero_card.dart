@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/core.dart' show ThudoTappable;
-
+import '../../../core/core.dart'
+    show ThudoProgressRing, ThudoPulseDot, ThudoTappable, ThudoThemeExtension;
+import '../../../core/course_color.dart';
+import '../../../data/campus_clock.dart';
 import '../overview_data.dart';
 import '../overview_theme.dart';
 
@@ -110,37 +112,224 @@ class OverviewHeroCard extends StatelessWidget {
   }
 
   Widget _buildScheduleSlot(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final reference = campusWallTime(now ?? DateTime.now());
+
     final upcoming = upcomingCourses(data.courses, now: now);
     final Course? nextCourse = upcoming.isNotEmpty ? upcoming.first : null;
 
-    final String statusLabel;
-    final bool isActive;
-    final String title;
-    final String subtitle;
-
     if (nextCourse != null) {
-      statusLabel = '今日待上';
-      isActive = true;
-      title = nextCourse.title;
-      subtitle = _formatCourseMeta(nextCourse);
-    } else if (data.courses.isNotEmpty) {
-      statusLabel = '今日已完课';
-      isActive = false;
-      title = '今日课程已全部结束';
-      subtitle = '点击查看完整课表';
-    } else {
-      statusLabel = '今日无课';
-      isActive = false;
-      title = '今日暂无课程安排';
-      subtitle = '点击查看本周课表';
+      final accent = nextCourse.isExam
+          ? tokens.danger
+          : courseAccentColor(
+              title: nextCourse.title,
+              courseId: nextCourse.courseId,
+              brightness: theme.brightness,
+            );
+      final timeRange = _formatTimeRange(nextCourse);
+      final detail = parseScheduleDetailInfo(
+        location: nextCourse.location,
+        description: nextCourse.description,
+      );
+
+      final Widget badge;
+      double? elapsedProgress;
+      Color? leadingBarColor;
+      Color? slotTint;
+      Color? slotBorderOverride;
+
+      if (nextCourse.isCurrent) {
+        final remainingMins = _remainingMinutes(nextCourse, reference);
+        final liveLabel = remainingMins != null
+            ? '进行中 · 剩 $remainingMins 分钟'
+            : '进行中';
+        elapsedProgress = _courseElapsedProgress(nextCourse, reference);
+        leadingBarColor = accent;
+        slotTint = accent.withValues(alpha: isDark ? 0.14 : 0.08);
+        slotBorderOverride = accent.withValues(alpha: isDark ? 0.42 : 0.30);
+        badge = Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: isDark ? 0.24 : 0.14),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: accent.withValues(alpha: isDark ? 0.44 : 0.28),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThudoPulseDot(color: accent, size: 7),
+              const SizedBox(width: 5),
+              Text(
+                liveLabel,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        );
+      } else if (nextCourse.isExam) {
+        leadingBarColor = tokens.danger;
+        slotTint = tokens.danger.withValues(alpha: isDark ? 0.12 : 0.06);
+        slotBorderOverride = tokens.danger.withValues(
+          alpha: isDark ? 0.40 : 0.28,
+        );
+        badge = _HeroPill(
+          label: '考试',
+          backgroundColor: tokens.danger.withValues(
+            alpha: isDark ? 0.22 : 0.12,
+          ),
+          foregroundColor: tokens.danger,
+          borderColor: tokens.danger.withValues(alpha: isDark ? 0.42 : 0.28),
+          bold: true,
+        );
+      } else {
+        final minsUntilStart = _minutesUntilStart(nextCourse, reference);
+        final countdownLabel = minsUntilStart != null
+            ? '$minsUntilStart 分钟后'
+            : '今日待上';
+        badge = _HeroPill(
+          label: countdownLabel,
+          backgroundColor: minsUntilStart != null
+              ? tokens.warning.withValues(alpha: isDark ? 0.22 : 0.13)
+              : scheme.primaryContainer,
+          foregroundColor: minsUntilStart != null
+              ? tokens.warning
+              : scheme.onPrimaryContainer,
+          borderColor: minsUntilStart != null
+              ? tokens.warning.withValues(alpha: isDark ? 0.42 : 0.28)
+              : null,
+          tabular: minsUntilStart != null,
+          bold: minsUntilStart != null,
+        );
+      }
+
+      final Widget metaWidget;
+      if (nextCourse.isExam) {
+        metaWidget = Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (timeRange.isNotEmpty)
+              _HeroMetaChip(
+                icon: Icons.schedule_rounded,
+                label: timeRange,
+                accent: tokens.danger,
+                monospace: true,
+              ),
+            if (detail.room != null && detail.room!.isNotEmpty)
+              _HeroMetaChip(
+                icon: Icons.place_outlined,
+                label: detail.room!,
+                accent: scheme.onSurfaceVariant,
+              ),
+            if (detail.seat != null && detail.seat!.isNotEmpty)
+              _HeroMetaChip(
+                label: '座 ${detail.seat!}',
+                accent: tokens.danger,
+                highlighted: true,
+              ),
+          ],
+        );
+      } else {
+        final location = nextCourse.location.trim();
+        if (timeRange.isEmpty && location.isEmpty) {
+          metaWidget = Text(
+            '点击查看课程详情',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          );
+        } else {
+          metaWidget = Text.rich(
+            TextSpan(
+              children: [
+                if (timeRange.isNotEmpty)
+                  TextSpan(
+                    text: timeRange,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                if (timeRange.isNotEmpty && location.isNotEmpty)
+                  TextSpan(
+                    text: ' · ',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
+                    ),
+                  ),
+                if (location.isNotEmpty)
+                  TextSpan(
+                    text: location,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
+        }
+      }
+
+      return _HeroFocusSlot(
+        key: scheduleSlotKey,
+        icon: nextCourse.isExam
+            ? Icons.edit_note_rounded
+            : Icons.schedule_rounded,
+        iconAccent: nextCourse.isExam
+            ? tokens.danger
+            : nextCourse.isCurrent
+            ? accent
+            : null,
+        sectionLabel: '下一节课程',
+        badges: [badge],
+        title: nextCourse.title,
+        subtitleWidget: metaWidget,
+        leadingAccentColor: leadingBarColor,
+        surfaceTint: slotTint,
+        borderColorOverride: slotBorderOverride,
+        bottomProgress: elapsedProgress,
+        bottomProgressColor: accent,
+        onTap: onOpenSchedule,
+      );
     }
+
+    final bool allFinished = data.courses.isNotEmpty;
+    final statusLabel = allFinished ? '今日已完课' : '今日无课';
+    final title = allFinished ? '今日课程已全部结束' : '今日暂无课程安排';
+    final subtitle = allFinished ? '点击查看完整课表' : '点击查看本周课表';
 
     return _HeroFocusSlot(
       key: scheduleSlotKey,
-      icon: Icons.schedule_rounded,
+      icon: allFinished
+          ? Icons.check_circle_outline_rounded
+          : Icons.event_available_rounded,
+      iconAccent: tokens.success,
       sectionLabel: '下一节课程',
-      badgeLabel: statusLabel,
-      badgeActive: isActive,
+      badges: [
+        _HeroPill(
+          label: statusLabel,
+          backgroundColor: tokens.success.withValues(
+            alpha: isDark ? 0.22 : 0.12,
+          ),
+          foregroundColor: tokens.success,
+          borderColor: tokens.success.withValues(alpha: isDark ? 0.36 : 0.22),
+        ),
+      ],
       title: title,
       subtitle: subtitle,
       onTap: onOpenSchedule,
@@ -148,6 +337,12 @@ class OverviewHeroCard extends StatelessWidget {
   }
 
   Widget _buildTodoSlot(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final referenceUtc = (now ?? DateTime.now()).toUtc();
+
     final effectiveTodos = <TodoItem>[
       for (var i = 0; i < data.todos.length; i++)
         if (!_isTodoCompleted(i))
@@ -165,38 +360,187 @@ class OverviewHeroCard extends StatelessWidget {
     final TodoItem? focusTodo = upcoming.isNotEmpty ? upcoming.first : null;
     final overdueCount = overdue.length;
 
-    final String? badgeLabel;
-    final bool badgeActive;
+    final badges = <Widget>[];
     final String title;
-    final String subtitle;
+    Widget? subtitleWidget;
+    String? subtitle;
+    final Widget trailingMeter;
 
     if (focusTodo != null) {
-      badgeLabel = '剩余 ${upcoming.length} 项';
-      badgeActive = true;
+      final urgency = _todoUrgency(
+        dueAtUtc: focusTodo.dueAtUtc,
+        referenceUtc: referenceUtc,
+        scheme: scheme,
+        tokens: tokens,
+      );
+      badges.add(
+        _HeroPill(
+          label: '剩余 ${upcoming.length} 项',
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.onPrimaryContainer,
+          tabular: true,
+        ),
+      );
       title = focusTodo.title;
-      subtitle = _formatTodoMeta(focusTodo);
+
+      final courseName = extractCourseTitleFromTodoDescription(
+        focusTodo.description,
+      );
+      final courseColor = courseName == null
+          ? null
+          : courseAccentColor(
+              title: courseName,
+              brightness: theme.brightness,
+            );
+      final due = focusTodo.dueLabel.trim();
+      final desc = focusTodo.description?.trim() ?? '';
+
+      if (due.isEmpty && desc.isEmpty) {
+        subtitle = '点击查看待办详情';
+      } else {
+        final richMeta = Text.rich(
+          TextSpan(
+            children: [
+              if (due.isNotEmpty)
+                TextSpan(
+                  text: due,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: focusTodo.dueAtUtc != null
+                        ? urgency.color
+                        : scheme.onSurfaceVariant,
+                    fontWeight: focusTodo.dueAtUtc != null
+                        ? FontWeight.w600
+                        : null,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              if (due.isNotEmpty && desc.isNotEmpty)
+                TextSpan(
+                  text: ' · ',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
+                  ),
+                ),
+              if (desc.isNotEmpty)
+                TextSpan(
+                  text: desc,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: courseColor ?? scheme.onSurfaceVariant,
+                    fontWeight: courseColor != null ? FontWeight.w600 : null,
+                  ),
+                ),
+            ],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+        subtitleWidget = courseColor == null
+            ? richMeta
+            : Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: courseColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(child: richMeta),
+                ],
+              );
+      }
+
+      trailingMeter = ThudoProgressRing(
+        value: urgency.fill,
+        size: 36,
+        strokeWidth: 3.5,
+        activeColor: urgency.color,
+        centerText: '${upcoming.length}',
+        centerTextStyle: theme.textTheme.labelSmall?.copyWith(
+          color: urgency.color,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      );
     } else if (overdueCount > 0) {
-      badgeLabel = null;
-      badgeActive = false;
       title = '暂无未过期待办';
       subtitle = '点击查看全部待办事项';
+      trailingMeter = ThudoProgressRing(
+        value: 1.0,
+        size: 36,
+        strokeWidth: 3.5,
+        activeColor: tokens.danger,
+        centerText: '$overdueCount',
+        centerTextStyle: theme.textTheme.labelSmall?.copyWith(
+          color: tokens.danger,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      );
     } else {
-      badgeLabel = '0 项待办';
-      badgeActive = false;
+      badges.add(
+        _HeroPill(
+          label: '0 项待办',
+          backgroundColor: tokens.success.withValues(
+            alpha: isDark ? 0.22 : 0.12,
+          ),
+          foregroundColor: tokens.success,
+          borderColor: tokens.success.withValues(alpha: isDark ? 0.36 : 0.22),
+          tabular: true,
+        ),
+      );
       title = '待办已全部完成';
       subtitle = data.todos.isEmpty ? '当前没有待办事项' : '做得不错，点击查看全部待办';
+      trailingMeter = ThudoProgressRing(
+        value: 1.0,
+        size: 36,
+        strokeWidth: 3.5,
+        activeColor: tokens.success,
+        center: Icon(Icons.check_rounded, size: 16, color: tokens.success),
+      );
+    }
+
+    if (overdueCount > 0) {
+      final danger = ThudoColors.of(context).danger;
+      badges.add(
+        Container(
+          key: OverviewHeroCard.overdueBadgeKey,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: danger.withValues(alpha: isDark ? 0.22 : 0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: danger.withValues(alpha: isDark ? 0.45 : 0.28),
+            ),
+          ),
+          child: Text(
+            '已过期 $overdueCount',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: danger,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      );
     }
 
     return _HeroFocusSlot(
       key: todoSlotKey,
       icon: Icons.task_alt_rounded,
+      iconAccent: focusTodo == null && overdueCount == 0
+          ? tokens.success
+          : overdueCount > 0 && focusTodo == null
+          ? tokens.danger
+          : null,
       sectionLabel: '近期焦点待办',
-      badgeLabel: badgeLabel,
-      badgeActive: badgeActive,
-      overdueCount: overdueCount,
-      useTabularFigures: true,
+      badges: badges,
       title: title,
       subtitle: subtitle,
+      subtitleWidget: subtitleWidget,
+      trailingWidget: trailingMeter,
       onTap: onOpenTodos,
     );
   }
@@ -208,31 +552,194 @@ class OverviewHeroCard extends StatelessWidget {
     return data.todos[index].isCompleted;
   }
 
-  String _formatCourseMeta(Course course) {
+  static String _formatTimeRange(Course course) {
     final start = course.startTime.trim();
     final end = course.endTime.trim();
-    final time = switch ((start.isNotEmpty, end.isNotEmpty)) {
+    return switch ((start.isNotEmpty, end.isNotEmpty)) {
       (true, true) => '$start–$end',
       (true, false) => start,
       (false, true) => end,
       (false, false) => '',
     };
-    final location = course.location.trim();
-    final parts = <String>[
-      if (time.isNotEmpty) time,
-      if (location.isNotEmpty) location,
-    ];
-    return parts.isEmpty ? '点击查看课程详情' : parts.join(' · ');
   }
 
-  String _formatTodoMeta(TodoItem item) {
-    final due = item.dueLabel.trim();
-    final desc = item.description?.trim() ?? '';
-    final parts = <String>[
-      if (due.isNotEmpty) due,
-      if (desc.isNotEmpty) desc,
-    ];
-    return parts.isEmpty ? '点击查看待办详情' : parts.join(' · ');
+  static int? _parseMinutesOfDay(String raw) {
+    final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw.trim());
+    if (match == null) return null;
+    final h = int.tryParse(match.group(1)!);
+    final m = int.tryParse(match.group(2)!);
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+      return null;
+    }
+    return h * 60 + m;
+  }
+
+  static int? _remainingMinutes(Course course, DateTime reference) {
+    final endsAt = course.endsAt;
+    if (endsAt == null) return null;
+    final diff = endsAt.difference(reference).inMinutes;
+    if (diff <= 0) return 1;
+    return diff;
+  }
+
+  static double _courseElapsedProgress(Course course, DateTime reference) {
+    final startMin = _parseMinutesOfDay(course.startTime);
+    final endMin = _parseMinutesOfDay(course.endTime);
+    if (startMin != null && endMin != null && endMin > startMin) {
+      final total = endMin - startMin;
+      final remaining = _remainingMinutes(course, reference);
+      if (remaining != null) {
+        final elapsed = (total - remaining).clamp(0, total);
+        return (elapsed / total).clamp(0.06, 1.0);
+      }
+      final nowMin = reference.hour * 60 + reference.minute;
+      final elapsed = (nowMin - startMin).clamp(0, total);
+      return (elapsed / total).clamp(0.06, 1.0);
+    }
+    return 0.5;
+  }
+
+  static int? _minutesUntilStart(Course course, DateTime reference) {
+    final endsAt = course.endsAt;
+    if (endsAt == null) return null;
+    if (endsAt.year != reference.year ||
+        endsAt.month != reference.month ||
+        endsAt.day != reference.day) {
+      return null;
+    }
+    final startMin = _parseMinutesOfDay(course.startTime);
+    if (startMin == null) return null;
+    final startAt = DateTime.utc(
+      endsAt.year,
+      endsAt.month,
+      endsAt.day,
+      startMin ~/ 60,
+      startMin % 60,
+    );
+    final diff = startAt.difference(reference).inMinutes;
+    if (diff > 0 && diff <= 60) {
+      return diff;
+    }
+    return null;
+  }
+
+  static ({Color color, double fill}) _todoUrgency({
+    required DateTime? dueAtUtc,
+    required DateTime referenceUtc,
+    required ColorScheme scheme,
+    required ThudoThemeExtension tokens,
+  }) {
+    if (dueAtUtc == null) {
+      return (color: scheme.primary, fill: 0.25);
+    }
+    final diff = dueAtUtc.difference(referenceUtc);
+    if (diff.inHours < 6) {
+      return (color: tokens.danger, fill: 0.92);
+    }
+    if (diff.inHours < 24) {
+      return (color: tokens.warning, fill: 0.72);
+    }
+    if (diff.inDays < 3) {
+      return (color: tokens.info, fill: 0.48);
+    }
+    return (color: scheme.primary, fill: 0.28);
+  }
+}
+
+class _HeroPill extends StatelessWidget {
+  const _HeroPill({
+    required this.label,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    this.borderColor,
+    this.tabular = false,
+    this.bold = false,
+  });
+
+  final String label;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final Color? borderColor;
+  final bool tabular;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+        border: borderColor == null ? null : Border.all(color: borderColor!),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: foregroundColor,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+          fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroMetaChip extends StatelessWidget {
+  const _HeroMetaChip({
+    required this.label,
+    required this.accent,
+    this.icon,
+    this.monospace = false,
+    this.highlighted = false,
+  });
+
+  final String label;
+  final Color accent;
+  final IconData? icon;
+  final bool monospace;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
+            : theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: isDark ? 0.50 : 0.65,
+              ),
+        borderRadius: BorderRadius.circular(6),
+        border: highlighted
+            ? Border.all(color: accent.withValues(alpha: isDark ? 0.42 : 0.28))
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: accent),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: highlighted ? accent : theme.colorScheme.onSurfaceVariant,
+              fontWeight: highlighted || monospace
+                  ? FontWeight.w600
+                  : FontWeight.w500,
+              fontFeatures: monospace
+                  ? const [FontFeature.tabularFigures()]
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -240,24 +747,34 @@ class _HeroFocusSlot extends StatelessWidget {
   const _HeroFocusSlot({
     super.key,
     required this.icon,
+    this.iconAccent,
     required this.sectionLabel,
-    required this.badgeLabel,
-    required this.badgeActive,
+    required this.badges,
     required this.title,
-    required this.subtitle,
-    this.overdueCount = 0,
-    this.useTabularFigures = false,
+    this.subtitle,
+    this.subtitleWidget,
+    this.trailingWidget,
+    this.leadingAccentColor,
+    this.surfaceTint,
+    this.borderColorOverride,
+    this.bottomProgress,
+    this.bottomProgressColor,
     this.onTap,
   });
 
   final IconData icon;
+  final Color? iconAccent;
   final String sectionLabel;
-  final String? badgeLabel;
-  final bool badgeActive;
-  final int overdueCount;
+  final List<Widget> badges;
   final String title;
-  final String subtitle;
-  final bool useTabularFigures;
+  final String? subtitle;
+  final Widget? subtitleWidget;
+  final Widget? trailingWidget;
+  final Color? leadingAccentColor;
+  final Color? surfaceTint;
+  final Color? borderColorOverride;
+  final double? bottomProgress;
+  final Color? bottomProgressColor;
   final VoidCallback? onTap;
 
   @override
@@ -265,62 +782,149 @@ class _HeroFocusSlot extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final danger = ThudoColors.of(context).danger;
+    final resolvedIconAccent = iconAccent ?? scheme.primary;
 
-    final tileSurface = isDark
+    final baseSurface = isDark
         ? scheme.surface.withValues(alpha: 0.52)
         : scheme.surface.withValues(alpha: 0.84);
-    final tileBorder = scheme.outlineVariant.withValues(
-      alpha: isDark ? 0.45 : 0.65,
+    final tileSurface = surfaceTint == null
+        ? baseSurface
+        : Color.alphaBlend(surfaceTint!, baseSurface);
+    final tileBorder =
+        borderColorOverride ??
+        scheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65);
+
+    final bodyContent = Padding(
+      padding: EdgeInsets.fromLTRB(
+        leadingAccentColor != null ? 16 : 14,
+        12,
+        14,
+        bottomProgress != null ? 10 : 12,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: resolvedIconAccent.withValues(
+                          alpha: isDark ? 0.22 : 0.11,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(icon, size: 15, color: resolvedIconAccent),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        sectionLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (badges.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: badges,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child:
+                              subtitleWidget ??
+                              Text(
+                                subtitle ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                        ),
+                        if (onTap != null && trailingWidget == null) ...[
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 12,
+                            color: scheme.primary.withValues(alpha: 0.72),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (trailingWidget != null) ...[
+                const SizedBox(width: 10),
+                trailingWidget!,
+              ],
+            ],
+          ),
+          if (bottomProgress != null) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: Container(
+                height: 4,
+                color: (bottomProgressColor ?? scheme.primary).withValues(
+                  alpha: isDark ? 0.22 : 0.14,
+                ),
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: bottomProgress!.clamp(0.0, 1.0),
+                  child: ColoredBox(
+                    color: bottomProgressColor ?? scheme.primary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
-    final badgeBackground = badgeActive
-        ? scheme.primaryContainer
-        : scheme.surfaceContainerHighest;
-    final badgeForeground = badgeActive
-        ? scheme.onPrimaryContainer
-        : scheme.onSurfaceVariant;
-
-    final primaryBadge = badgeLabel == null
-        ? null
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(
-              color: badgeBackground,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              badgeLabel!,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: badgeForeground,
-                fontWeight: FontWeight.w600,
-                fontFeatures: useTabularFigures
-                    ? const [FontFeature.tabularFigures()]
-                    : null,
-              ),
-            ),
-          );
-
-    final overdueBadge = overdueCount > 0
-        ? Container(
-            key: OverviewHeroCard.overdueBadgeKey,
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(
-              color: danger.withValues(alpha: isDark ? 0.22 : 0.12),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: danger.withValues(alpha: isDark ? 0.45 : 0.28),
-              ),
-            ),
-            child: Text(
-              '已过期 $overdueCount',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: danger,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          )
-        : null;
 
     return Material(
       color: tileSurface,
@@ -331,96 +935,20 @@ class _HeroFocusSlot extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ThudoTappable(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                            color: scheme.primary.withValues(
-                              alpha: isDark ? 0.22 : 0.11,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(icon, size: 15, color: scheme.primary),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            sectionLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        ?primaryBadge,
-                        ?overdueBadge,
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
+        child: leadingAccentColor == null
+            ? bodyContent
+            : Stack(
                 children: [
-                  Expanded(
-                    child: Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                  bodyContent,
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 3,
+                    child: ColoredBox(color: leadingAccentColor!),
                   ),
-                  if (onTap != null) ...[
-                    const SizedBox(width: 6),
-                    Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 12,
-                      color: scheme.primary.withValues(alpha: 0.72),
-                    ),
-                  ],
                 ],
               ),
-            ],
-          ),
-        ),
       ),
     );
   }

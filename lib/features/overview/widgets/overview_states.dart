@@ -10,25 +10,65 @@ class OverviewInlineEmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.message,
+    this.accentColor,
   });
 
   final IconData icon;
   final String message;
+  final Color? accentColor;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: ThudoColors.of(context).muted),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(message, style: Theme.of(context).textTheme.bodySmall),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final accent = accentColor ?? theme.colorScheme.primary;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: isDark ? 0.14 : 0.09),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: accent.withValues(alpha: isDark ? 0.24 : 0.16),
+                  width: 1,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.24 : 0.15),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 12, color: accent),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 OverviewSectionStatus? resolveOverviewSectionStatus({

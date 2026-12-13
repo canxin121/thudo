@@ -959,6 +959,13 @@ class _OverviewContent extends StatelessWidget {
     final schedule = TodayCoursesCard(
       recordDate: recordDate,
       courses: preferences.compact ? dayCourses.take(3).toList() : dayCourses,
+      totalCount: recordDate == null ? data.courses.length : null,
+      completedCount: recordDate == null
+          ? (data.courses.length - dayCourses.length).clamp(
+              0,
+              data.courses.length,
+            )
+          : null,
       allFinished:
           recordDate == null && dayCourses.isEmpty && data.courses.isNotEmpty,
       source: data.source,
@@ -1154,10 +1161,59 @@ class _OverviewHeader extends StatelessWidget {
   final bool isLoading;
   final VoidCallback? onNotifications, onLogout, onRefresh, onCustomize;
 
+  void _showStatusDialog(BuildContext context) {
+    int? resolvedWeek = data.currentWeek;
+    int? resolvedWeekCount = data.weekCount;
+    if ((resolvedWeek == null || resolvedWeek <= 0) &&
+        context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+            null) {
+      final schedule = ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(thuKitSemesterScheduleProvider).asData?.value.data;
+      if (schedule != null && schedule.currentWeek > 0) {
+        resolvedWeek = schedule.currentWeek;
+        resolvedWeekCount = schedule.weekCount;
+      }
+    }
+    showThudoDialog<void>(
+      context: context,
+      builder: (context) => ThudoDialog(
+        title: const Text('概览数据状态'),
+        body: Text(
+          [
+            data.semesterLabel,
+            if (resolvedWeek != null && resolvedWeek > 0)
+              resolvedWeekCount != null && resolvedWeekCount >= resolvedWeek
+                  ? '当前教学周：第 $resolvedWeek / $resolvedWeekCount 周'
+                  : '当前教学周：第 $resolvedWeek 周',
+            overviewProvenance(data),
+            if (data.date != null) '课程记录日期：${data.date}',
+            if (data.refreshError != null)
+              data.refreshError!
+            else if (data.freshness == OverviewFreshness.stale)
+              '正在显示上次记录，内容可能已有变化',
+          ].join('\n'),
+        ),
+        actions: [
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
+            onPress: () => Navigator.of(context).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final showEditLabel = constraints.maxWidth >= 460;
+      final showFreshnessBadge =
+          data.source != OverviewSource.unknown && constraints.maxWidth >= 520;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1169,8 +1225,7 @@ class _OverviewHeader extends StatelessWidget {
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
               ),
-              if (data.source != OverviewSource.unknown &&
-                  constraints.maxWidth >= 520)
+              if (showFreshnessBadge)
                 Padding(
                   padding: const EdgeInsets.only(right: 4),
                   child: OverviewFreshnessBadge(
@@ -1178,70 +1233,27 @@ class _OverviewHeader extends StatelessWidget {
                     source: data.source,
                     freshness: data.freshness,
                     generatedAt: data.generatedAt,
+                    hasError: data.refreshError != null,
+                    tooltip: '概览数据状态',
+                    onTap: () => _showStatusDialog(context),
+                  ),
+                )
+              else
+                ThudoIconButton(
+                  tooltip: '概览数据状态',
+                  onPressed: () => _showStatusDialog(context),
+                  icon: Icon(
+                    data.refreshError != null
+                        ? Icons.error_outline
+                        : Icons.info_outline,
+                    size: 20,
+                    color:
+                        data.refreshError != null ||
+                            data.freshness == OverviewFreshness.stale
+                        ? Theme.of(context).colorScheme.tertiary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ThudoIconButton(
-                tooltip: '概览数据状态',
-                onPressed: () {
-                  int? resolvedWeek = data.currentWeek;
-                  int? resolvedWeekCount = data.weekCount;
-                  if ((resolvedWeek == null || resolvedWeek <= 0) &&
-                      context.findAncestorWidgetOfExactType<
-                              UncontrolledProviderScope>() !=
-                          null) {
-                    final schedule = ProviderScope.containerOf(
-                      context,
-                      listen: false,
-                    ).read(thuKitSemesterScheduleProvider).asData?.value.data;
-                    if (schedule != null && schedule.currentWeek > 0) {
-                      resolvedWeek = schedule.currentWeek;
-                      resolvedWeekCount = schedule.weekCount;
-                    }
-                  }
-                  showThudoDialog<void>(
-                    context: context,
-                    builder: (context) => ThudoDialog(
-                      title: const Text('概览数据状态'),
-                      body: Text(
-                        [
-                          data.semesterLabel,
-                          if (resolvedWeek != null && resolvedWeek > 0)
-                            resolvedWeekCount != null &&
-                                    resolvedWeekCount >= resolvedWeek
-                                ? '当前教学周：第 $resolvedWeek / $resolvedWeekCount 周'
-                                : '当前教学周：第 $resolvedWeek 周',
-                          overviewProvenance(data),
-                          if (data.date != null) '课程记录日期：${data.date}',
-                          if (data.refreshError != null)
-                            data.refreshError!
-                          else if (data.freshness == OverviewFreshness.stale)
-                            '正在显示上次记录，内容可能已有变化',
-                        ].join('\n'),
-                      ),
-                      actions: [
-                        FButton(
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.min,
-                          onPress: () => Navigator.of(context).pop(),
-                          child: const Text('关闭'),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-                icon: Icon(
-                  data.refreshError != null
-                      ? Icons.error_outline
-                      : Icons.info_outline,
-                  size: 20,
-                  color:
-                      data.refreshError != null ||
-                          data.freshness == OverviewFreshness.stale
-                      ? Theme.of(context).colorScheme.tertiary
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
               ThudoIconButton(
                 tooltip: '更新概览',
                 onPressed: isLoading || data.isRefreshing ? null : onRefresh,
@@ -1395,36 +1407,68 @@ class _WeekChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final hasTotal = weekCount != null && weekCount! > 0;
     final label = weekCount != null && weekCount! >= currentWeek
         ? '第 $currentWeek / $weekCount 周'
         : '第 $currentWeek 周';
+    final progress = hasTotal
+        ? (currentWeek / weekCount!).clamp(0.0, 1.0)
+        : null;
+
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.calendar_view_week_rounded,
+          size: 13,
+          color: scheme.onPrimaryContainer,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onPrimaryContainer,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+
     return Container(
       key: const ValueKey('overview-current-week-badge'),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: EdgeInsets.fromLTRB(8, hasTotal ? 3 : 2, 8, hasTotal ? 4 : 2),
       decoration: BoxDecoration(
         color: scheme.primaryContainer.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(hasTotal ? 10 : 999),
         border: Border.all(color: scheme.primary.withValues(alpha: 0.22)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.calendar_view_week_rounded,
-            size: 13,
-            color: scheme.onPrimaryContainer,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: scheme.onPrimaryContainer,
-              fontWeight: FontWeight.w600,
+      child: progress == null
+          ? row
+          : IntrinsicWidth(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  row,
+                  const SizedBox(height: 3),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: Container(
+                      height: 2.5,
+                      color: scheme.primary.withValues(alpha: 0.16),
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: progress,
+                        child: ColoredBox(color: scheme.primary),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
     );
   }
 }

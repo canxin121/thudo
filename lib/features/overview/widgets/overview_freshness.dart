@@ -2,7 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/core.dart'
-    show ThudoCardHeaderInfoIcon, ThudoCardHeaderStatusPill;
+    show
+        ThudoCardHeaderInfoIcon,
+        ThudoCardHeaderStatusPill,
+        ThudoIconButton,
+        ThudoTappable;
 import '../../../data/campus_clock.dart';
 import '../overview_data.dart';
 
@@ -77,6 +81,9 @@ class OverviewFreshnessBadge extends StatelessWidget {
     this.generatedAt,
     this.now,
     this.showTag = true,
+    this.hasError = false,
+    this.onTap,
+    this.tooltip,
   });
 
   /// Names the data this marker describes, for example `课程` or `作业`.
@@ -86,15 +93,17 @@ class OverviewFreshnessBadge extends StatelessWidget {
   final DateTime? generatedAt;
   final DateTime? now;
   final bool showTag;
+  final bool hasError;
+  final VoidCallback? onTap;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final recency = overviewRecency(generatedAt, now: now);
     final stale = freshness == OverviewFreshness.stale;
-    final accent = stale || overviewRecencyIsAged(recency)
-        ? scheme.tertiary
-        : scheme.onSurfaceVariant;
+    final alert = hasError || stale || overviewRecencyIsAged(recency);
+    final accent = alert ? scheme.tertiary : scheme.onSurfaceVariant;
     final tag = showTag ? overviewRecencyTag(recency) : null;
     final detail = overviewFreshnessDetail(
       scope: scope,
@@ -103,24 +112,63 @@ class OverviewFreshnessBadge extends StatelessWidget {
       generatedAt: generatedAt,
       now: now,
     );
+    final statusIconData = (hasError || stale)
+        ? Icons.error_outline
+        : switch (source) {
+            OverviewSource.cache => Icons.history,
+            OverviewSource.live => Icons.info_outline,
+            OverviewSource.unknown => Icons.help_outline,
+          };
+
+    if (onTap != null) {
+      final resolvedTooltip = tooltip ?? detail;
+      if (tag == null) {
+        return ThudoIconButton(
+          tooltip: resolvedTooltip,
+          onPressed: onTap,
+          icon: Icon(statusIconData, size: 18, color: accent),
+        );
+      }
+      final dotColor = alert
+          ? scheme.tertiary
+          : source == OverviewSource.live
+          ? scheme.primary
+          : scheme.onSurfaceVariant.withValues(alpha: 0.5);
+      return Tooltip(
+        message: resolvedTooltip,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: ThudoTappable(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  ThudoCardHeaderStatusPill(
+                    label: tag,
+                    dotColor: dotColor,
+                    textColor: accent,
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(statusIconData, size: 15, color: accent),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final infoIcon = ThudoCardHeaderInfoIcon(
       message: detail,
-      icon: Icon(
-        stale
-            ? Icons.error_outline
-            : switch (source) {
-                OverviewSource.cache => Icons.history,
-                OverviewSource.live => Icons.info_outline,
-                OverviewSource.unknown => Icons.help_outline,
-              },
-        size: 15,
-        color: accent,
-      ),
+      icon: Icon(statusIconData, size: 15, color: accent),
     );
     if (tag == null) {
       return infoIcon;
     }
-    final dotColor = stale || overviewRecencyIsAged(recency)
+    final dotColor = alert
         ? scheme.tertiary
         : source == OverviewSource.live
         ? scheme.primary

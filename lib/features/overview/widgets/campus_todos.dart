@@ -5,12 +5,30 @@ import 'dart:io';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/core.dart' show ThudoBreakpoints, ThudoCheckbox, ThudoDialog, ThudoDivider, ThudoIconButton, ThudoMenuItem, ThudoPageScaffold, ThudoPopoverMenu, ThudoTappable, ThudoTextField, hasForuiTheme, showThudoDialog;
+import '../../../core/core.dart'
+    show
+        ThudoBreakpoints,
+        ThudoCheckbox,
+        ThudoDialog,
+        ThudoDivider,
+        ThudoIconButton,
+        ThudoMenuItem,
+        ThudoPageScaffold,
+        ThudoPopoverMenu,
+        ThudoSegment,
+        ThudoSegmentedBar,
+        ThudoStatusPill,
+        ThudoStatusTone,
+        ThudoTappable,
+        ThudoTextField,
+        ThudoThemeExtension,
+        hasForuiTheme,
+        showThudoDialog;
+import '../../../core/course_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../data/app_storage_layout.dart';
-import '../../../data/campus_clock.dart';
 import '../../../data/campus_runtime.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../../state/overview_controller.dart';
@@ -19,7 +37,7 @@ import '../../../state/thos_controller.dart';
 import '../../thos/thos_pending.dart';
 import '../overview_data.dart';
 import '../overview_theme.dart';
-import 'overview_components.dart';
+import 'overview_components.dart' hide ThudoStatusPill;
 import 'overview_freshness.dart';
 import 'overview_states.dart';
 
@@ -815,27 +833,10 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       }
     }
 
-    final countParts = <String>[
-      if (!verifiedEmpty &&
-          !allHomeworkOverdueOnly &&
-          showHomework &&
-          data != null &&
-          homeworkError == null)
-        '作业 ${upcomingHomework.length} 项',
-      if (!verifiedEmpty &&
-          !allHomeworkOverdueOnly &&
-          showHall &&
-          thosData != null &&
-          hallError == null)
-        thosData.complete
-            ? '服务大厅 ${hall.length} 项待处理'
-            : '服务大厅已读取 ${hall.length} 项',
-      if (!verifiedEmpty &&
-          !allHomeworkOverdueOnly &&
-          showCustom &&
-          customTodos.isNotEmpty)
-        '自定义 $pendingCustomCount 项',
-    ];
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+
     final showSummaryOverdueChip =
         !verifiedEmpty &&
         !allHomeworkOverdueOnly &&
@@ -844,19 +845,50 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         homeworkError == null &&
         visibleOverdueHomework.isNotEmpty;
 
-    Widget buildHallTooltip(ThosPending pending) => Tooltip(
-      message:
-          '服务大厅 · '
-          '${pending.source == 'cache' ? '上次读取' : '更新于'} '
-          '${DateFormat('M月d日 HH:mm').format(campusWallTime(DateTime.parse(pending.generatedAt)))}'
-          '${pending.error == null ? '' : '\n${pending.error}'}',
-      triggerMode: TooltipTriggerMode.tap,
-      child: Icon(
-        pending.error == null ? Icons.info_outline : Icons.error_outline,
-        size: 16,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    );
+    final segments = <ThudoSegment>[
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
+          showHomework &&
+          data != null &&
+          homeworkError == null &&
+          upcomingHomework.isNotEmpty)
+        ThudoSegment(
+          value: upcomingHomework.length.toDouble(),
+          color: scheme.primary,
+          label: '作业 ${upcomingHomework.length}',
+          onTap: () => setState(() => _filter = CampusTodoSourceFilter.homework),
+        ),
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
+          showHall &&
+          thosData != null &&
+          hallError == null &&
+          hall.isNotEmpty)
+        ThudoSegment(
+          value: hall.length.toDouble(),
+          color: tokens.info,
+          label: thosData.complete
+              ? '服务大厅 ${hall.length}'
+              : '服务大厅已读 ${hall.length}',
+          onTap: () => setState(() => _filter = CampusTodoSourceFilter.thos),
+        ),
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
+          showCustom &&
+          pendingCustomCount > 0)
+        ThudoSegment(
+          value: pendingCustomCount.toDouble(),
+          color: tokens.success,
+          label: '自定义 $pendingCustomCount',
+          onTap: () => setState(() => _filter = CampusTodoSourceFilter.custom),
+        ),
+      if (showSummaryOverdueChip)
+        ThudoSegment(
+          value: visibleOverdueHomework.length.toDouble(),
+          color: tokens.danger,
+          onTap: widget.preview ? widget.onViewAll : null,
+        ),
+    ];
 
     final emptyMessage = switch (_filter) {
       CampusTodoSourceFilter.all => '暂无待办',
@@ -906,93 +938,71 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             OverviewInlineEmptyState(
               icon: Icons.task_alt,
               message: emptyMessage,
+              accentColor: tokens.success,
             )
           else ...[
             if (allHomeworkOverdueOnly)
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 260;
-                  final theme = Theme.of(context);
-                  final colors = ThudoColors.of(context);
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Row(
-                      children: [
-                        Icon(Icons.task_alt, size: 18, color: colors.muted),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '暂无未过期作业',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: colors.muted,
-                                ),
-                              ),
-                              _OverdueCountBadge(
-                                key: CampusTodoCard.overdueCountBadgeKey,
-                                count: visibleOverdueHomework.length,
-                                onTap: widget.onViewAll,
-                              ),
-                            ],
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.task_alt,
+                      size: 18,
+                      color: ThudoColors.of(context).muted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '暂无未过期作业',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: ThudoColors.of(context).muted,
+                            ),
+                          ),
+                          _OverdueCountBadge(
+                            key: CampusTodoCard.overdueCountBadgeKey,
+                            count: visibleOverdueHomework.length,
+                            onTap: widget.onViewAll,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (segments.isNotEmpty || showSummaryOverdueChip)
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (segments.isNotEmpty)
+                      ThudoSegmentedBar(
+                        segments: segments,
+                        height: 6,
+                        gap: 2,
+                        borderRadius: 3,
+                        showLegend: true,
+                      ),
+                    if (showSummaryOverdueChip)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: _OverdueCountBadge(
+                            key: CampusTodoCard.overdueCountBadgeKey,
+                            count: visibleOverdueHomework.length,
+                            onTap: widget.preview ? widget.onViewAll : null,
                           ),
                         ),
-                        OverviewFreshnessBadge(
-                          scope: '作业',
-                          source: data.source,
-                          freshness: data.freshness,
-                          generatedAt: data.generatedAt,
-                          showTag: !compact,
-                        ),
-                        if (showHall && thosData != null)
-                          buildHallTooltip(thosData),
-                      ],
-                    ),
-                  );
-                },
-              )
-            else if (countParts.isNotEmpty || showSummaryOverdueChip)
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 260;
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (countParts.isNotEmpty)
-                              Text(
-                                countParts.join(' · '),
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                            if (showSummaryOverdueChip)
-                              _OverdueCountBadge(
-                                key: CampusTodoCard.overdueCountBadgeKey,
-                                count: visibleOverdueHomework.length,
-                                onTap: widget.preview ? widget.onViewAll : null,
-                              ),
-                          ],
-                        ),
                       ),
-                      if (showHomework && data != null && homeworkError == null)
-                        OverviewFreshnessBadge(
-                          scope: '作业',
-                          source: data.source,
-                          freshness: data.freshness,
-                          generatedAt: data.generatedAt,
-                          showTag: !compact,
-                        ),
-                      if (showHall && thosData != null)
-                        buildHallTooltip(thosData),
-                    ],
-                  );
-                },
+                  ],
+                ),
               ),
             for (final item in customRows)
               _CustomTodoRow(
@@ -1104,8 +1114,7 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                               CampusTodoCard._customPreviewLimit
                       ? customTodos.length - CampusTodoCard._customPreviewLimit
                       : 0);
-              final footerParts = <String>[
-                if (hiddenCount > 0) '另有 $hiddenCount 项待办未展开',
+              final statusParts = <String>[
                 if (showHomework && data?.isRefreshing == true) '正在同步…',
                 if (showHomework && data?.refreshError != null)
                   data!.refreshError!
@@ -1113,14 +1122,57 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                     data?.freshness == OverviewFreshness.stale)
                   '上次同步记录，内容可能已更新',
               ];
-              if (footerParts.isEmpty) return const <Widget>[];
+              if (hiddenCount <= 0 && statusParts.isEmpty) {
+                return const <Widget>[];
+              }
               return <Widget>[
                 const SizedBox(height: 8),
-                Text(
-                  footerParts.join(' · '),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: ThudoColors.of(context).muted,
-                  ),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (hiddenCount > 0)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: ThudoTappable(
+                          onTap: widget.onViewAll,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '另有 $hiddenCount 项待办未展开',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (widget.onViewAll != null) ...[
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 15,
+                                    color: scheme.primary,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (statusParts.isNotEmpty)
+                      Text(
+                        statusParts.join(' · '),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: ThudoColors.of(context).muted,
+                        ),
+                      ),
+                  ],
                 ),
               ];
             }(),
@@ -1152,20 +1204,25 @@ class _TodoToolbar extends StatelessWidget {
         key: CampusTodoCard.addCustomTodoButtonKey,
         onTap: onAddCustomTodo,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: scheme.primaryContainer.withValues(alpha: 0.65),
+            color: scheme.primaryContainer.withValues(alpha: 0.78),
             borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: scheme.primary.withValues(alpha: 0.22),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Icon(
                 Icons.add_rounded,
-                size: 13,
+                size: 14,
                 color: scheme.onPrimaryContainer,
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 3),
               Text(
                 '新建待办',
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -1198,33 +1255,38 @@ class _TodoToolbar extends StatelessWidget {
                   ],
                   triggerBuilder: (context, toggle) => Tooltip(
                     message: '筛选待办来源',
-                    child: ThudoTappable(
-                      onTap: toggle,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              selectedFilter.label,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.onSecondaryContainer,
-                                fontWeight: FontWeight.w600,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: ThudoTappable(
+                        onTap: toggle,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 30),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.secondaryContainer,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Text(
+                                selectedFilter.label,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSecondaryContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            Icon(
-                              Icons.arrow_drop_down_rounded,
-                              size: 14,
-                              color: scheme.onSecondaryContainer,
-                            ),
-                          ],
+                              Icon(
+                                Icons.arrow_drop_down_rounded,
+                                size: 15,
+                                color: scheme.onSecondaryContainer,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1235,18 +1297,26 @@ class _TodoToolbar extends StatelessWidget {
               ],
             );
           }
-          return Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              for (final filter in CampusTodoSourceFilter.values)
-                _FilterPill(
-                  key: CampusTodoCard.filterChipKey(filter),
-                  label: filter.label,
-                  selected: filter == selectedFilter,
-                  onTap: () => onFilterChanged(filter),
+              Expanded(
+                child: Wrap(
+                  spacing: 5,
+                  runSpacing: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final filter in CampusTodoSourceFilter.values)
+                      _FilterPill(
+                        key: CampusTodoCard.filterChipKey(filter),
+                        label: filter.label,
+                        selected: filter == selectedFilter,
+                        onTap: () => onFilterChanged(filter),
+                      ),
+                  ],
                 ),
+              ),
+              const SizedBox(width: 8),
               addButton,
             ],
           );
@@ -1277,20 +1347,25 @@ class _FilterPill extends StatelessWidget {
       child: ThudoTappable(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: selected
                 ? scheme.secondaryContainer
                 : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
             borderRadius: BorderRadius.circular(999),
           ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: selected
-                  ? scheme.onSecondaryContainer
-                  : scheme.onSurfaceVariant,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: selected
+                    ? scheme.onSecondaryContainer
+                    : scheme.onSurfaceVariant,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
             ),
           ),
         ),
@@ -1370,17 +1445,15 @@ class _TodoCountdownBadge extends StatelessWidget {
 
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final diff = dueAt!.difference(now);
     final bool critical = diff.isNegative || diff.inHours < 6;
     final bool urgent = !critical && diff.inHours < 24;
-    final Color warningTint = isDark
-        ? const Color(0xFFF59E0B)
-        : const Color(0xFFD97706);
     final Color tint = critical
-        ? colors.danger
+        ? tokens.danger
         : urgent
-        ? warningTint
+        ? tokens.warning
         : colors.muted;
 
     return Container(
@@ -1442,9 +1515,11 @@ class _CustomTodoRow extends StatelessWidget {
           item.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyLarge?.copyWith(
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
             decoration: item.completed ? TextDecoration.lineThrough : null,
-            color: item.completed ? colors.muted : null,
+            color: item.completed ? colors.muted : theme.colorScheme.onSurface,
           ),
         ),
         if (item.note != null && item.note!.isNotEmpty) ...[
@@ -1707,6 +1782,10 @@ class _HomeworkTodoRow extends StatelessWidget {
     final deadlineText = item.dueAtUtc == null
         ? item.dueLabel
         : '截止 ${item.dueLabel}';
+    final courseTitle = extractCourseTitleFromTodoDescription(item.description);
+    final courseDotColor = courseTitle == null
+        ? null
+        : courseAccentColor(title: courseTitle, brightness: theme.brightness);
     final row = Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 2),
       child: Row(
@@ -1729,17 +1808,41 @@ class _HomeworkTodoRow extends StatelessWidget {
                   item.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
                 if (item.description != null) ...[
                   const SizedBox(height: 2),
-                  Text(
-                    item.description!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
-                    ),
+                  Row(
+                    children: [
+                      if (courseDotColor != null) ...[
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: courseDotColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                      ],
+                      Expanded(
+                        child: Text(
+                          item.description!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: courseDotColor ?? colors.muted,
+                            fontWeight: courseDotColor != null
+                                ? FontWeight.w500
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
                 const SizedBox(height: 4),
@@ -1802,11 +1905,8 @@ class _HallTodoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final returned = task.status == '退回修改';
-    final subtitle = [
-      task.status,
-      if (task.node.isNotEmpty) task.node,
-    ].join(' · ');
     final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -1817,9 +1917,7 @@ class _HallTodoRow extends StatelessWidget {
                 ? Icons.assignment_return_outlined
                 : Icons.pending_actions_outlined,
             size: 18,
-            color: returned
-                ? theme.colorScheme.error
-                : theme.colorScheme.tertiary,
+            color: returned ? tokens.danger : tokens.info,
             semanticLabel: '服务大厅',
           ),
           const SizedBox(width: 10),
@@ -1831,7 +1929,11 @@ class _HallTodoRow extends StatelessWidget {
                   task.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Wrap(
@@ -1840,19 +1942,23 @@ class _HallTodoRow extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _TodoSourcePill.hall(
-                      returned
-                          ? theme.colorScheme.error
-                          : theme.colorScheme.tertiary,
+                      returned ? tokens.danger : tokens.info,
                     ),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: returned
-                            ? theme.colorScheme.error
-                            : colors.muted,
-                        fontWeight: returned ? FontWeight.w600 : null,
+                    if (task.status.trim().isNotEmpty)
+                      ThudoStatusPill(
+                        label: task.status,
+                        tone: returned
+                            ? ThudoStatusTone.danger
+                            : ThudoStatusTone.warning,
+                        compact: true,
                       ),
-                    ),
+                    if (task.node.isNotEmpty)
+                      Text(
+                        task.node,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
                   ],
                 ),
               ],
