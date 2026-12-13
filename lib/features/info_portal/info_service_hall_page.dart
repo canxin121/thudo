@@ -8,6 +8,7 @@ import 'package:thukit/info_portal.dart' hide InfoServiceHallPage;
 import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 const String _roamingAppBaseUrl =
     'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=';
@@ -583,18 +584,21 @@ class _ServiceHallStatsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final count = countState.asData?.value;
 
-    return ThudoSurface(
+    return overview.ThudoSurface(
       key: const Key('info_service_hall_stats_bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      leadingAccentColor: colors.primary,
+      padding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
       child: Row(
         children: [
           Expanded(
             child: _StatMetricTile(
               label: '可线上办理',
               value: count != null ? '${count.onlineCount}' : '—',
-              accentColor: colors.primary,
+              accentColor: tokens.success,
+              showPulse: count != null && count.onlineCount > 0,
             ),
           ),
           Container(
@@ -606,7 +610,7 @@ class _ServiceHallStatsBar extends StatelessWidget {
             child: _StatMetricTile(
               label: '服务项目',
               value: count != null ? '${count.totalItems}' : '—',
-              accentColor: colors.ink,
+              accentColor: colors.primary,
             ),
           ),
           Container(
@@ -632,11 +636,13 @@ class _StatMetricTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.accentColor,
+    this.showPulse = false,
   });
 
   final String label;
   final String value;
   final Color accentColor;
+  final bool showPulse;
 
   @override
   Widget build(BuildContext context) {
@@ -644,14 +650,26 @@ class _StatMetricTile extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: accentColor,
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showPulse) ...[
+              ThudoPulseDot(color: accentColor, size: 6),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: accentColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 2),
         Text(
@@ -685,19 +703,32 @@ class _ServiceHallItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final department = item.department?.trim() ?? '';
     final handlingMode = item.handlingMode?.trim() ?? '';
     final windowLocation = item.windowLocation?.trim() ?? '';
+    final isOnline =
+        onOpenApply != null ||
+        handlingMode.contains('线上') ||
+        handlingMode.contains('网上') ||
+        handlingMode.contains('在线');
+    final accentColor = isOnline ? tokens.success : colors.primary;
 
-    return ThudoSurface(
+    return overview.ThudoSurface(
       key: Key('info_service_hall_item_${item.sxid}'),
-      padding: const EdgeInsets.all(15),
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(18, 15, 15, 15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (isOnline)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3, right: 6),
+                  child: ThudoPulseDot(color: tokens.success, size: 6),
+                ),
               Expanded(
                 child: Text(
                   item.name.isNotEmpty ? item.name : '未命名事项',
@@ -709,37 +740,55 @@ class _ServiceHallItemCard extends StatelessWidget {
               ),
               if (handlingMode.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    handlingMode,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                ThudoStatusPill(
+                  icon: isOnline
+                      ? Icons.bolt_rounded
+                      : Icons.storefront_outlined,
+                  label: handlingMode,
+                  tone: isOnline
+                      ? ThudoStatusTone.success
+                      : ThudoStatusTone.primary,
+                  compact: true,
                 ),
               ],
             ],
           ),
+          if (department.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ThudoStatusPill(
+                  icon: Icons.apartment_outlined,
+                  label: department,
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
+                ),
+                if (isOnline && handlingMode.isEmpty)
+                  const ThudoStatusPill(
+                    icon: Icons.bolt_rounded,
+                    label: '在线办理',
+                    tone: ThudoStatusTone.success,
+                    compact: true,
+                  ),
+              ],
+            ),
+          ] else if (isOnline && handlingMode.isEmpty) ...[
+            const SizedBox(height: 8),
+            const ThudoStatusPill(
+              icon: Icons.bolt_rounded,
+              label: '在线办理',
+              tone: ThudoStatusTone.success,
+              compact: true,
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 12,
             runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (department.isNotEmpty)
-                _MetaTag(
-                  icon: Icons.apartment_outlined,
-                  label: department,
-                  color: colors.primary,
-                ),
               if (windowLocation.isNotEmpty)
                 _MetaTag(
                   icon: Icons.storefront_outlined,
@@ -754,6 +803,8 @@ class _ServiceHallItemCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          const ThudoDivider(),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
