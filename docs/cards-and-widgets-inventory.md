@@ -1,6 +1,6 @@
 # THUdo 全量卡片与桌面小组件清单（表面直显内容全览）
 
-> 同步基准：2026-12-14（已同步一期（`5d3916e`..`82240af`）及二期全量长尾页（`d5d3518`..`ddb6a55`）视觉底座、首页概览、16 张 Glance 微图、Bento 服务目录、原生小组件、Widget Studio 与全部业务子页卡片升级；配套设计规范见 [`docs/cards-visual-optimization-plan.md`](./cards-visual-optimization-plan.md)）。
+> 同步基准：2026-12-14（已同步一期（`5d3916e`..`82240af`）、二期长尾页（`d5d3518`..`ddb6a55`）及三期全库收官（`57b019d`..`e86e972`）视觉底座、首页概览、16 张 Glance 微图、Bento 服务目录、原生小组件、Widget Studio 与全部业务子页卡片升级；配套设计规范见 [`docs/cards-visual-optimization-plan.md`](./cards-visual-optimization-plan.md)）。
 
 > 核查基准：本地代码库 `/home/canxin/Git/thudo_research/thudo`（2026-12-14）。  
 > 本文档聚焦**“无需点进详情，直接在卡片表面就能看到的内容”**，完整覆盖四大层级：
