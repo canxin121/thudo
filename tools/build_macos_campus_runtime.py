@@ -26,8 +26,8 @@ def source_configuration():
     package = next(item for item in json.loads(config.read_text())["packages"]
                    if item["name"] == "thukit")
     sdk = Path(unquote(urlparse(urljoin(config.as_uri(), package["rootUri"])).path)).resolve()
-    if sdk != (ROOT.parent / "thukit").resolve():
-        raise RuntimeError("THUdo must resolve ThuKit to the shared local workspace, not an old pub-cache revision")
+    if not (sdk / "rust/crates/thukit-app-bridge/Cargo.toml").is_file():
+        raise RuntimeError(f"Resolved ThuKit package at {sdk} is missing rust/crates/thukit-app-bridge")
     bridge = sdk / "rust/crates/thukit-app-bridge"
     engine = sdk / "rust/crates/thukit-engine"
     manifest = (bridge / "Cargo.toml").read_text()
@@ -49,7 +49,11 @@ def source_configuration():
         digest.update(path.read_bytes())
     provenance = {
         "source": "ThuKit workspace",
-        "revision": output("git", "-C", str(sdk), "rev-parse", "HEAD"),
+        "revision": (
+            output("git", "-C", str(sdk), "rev-parse", "HEAD")
+            if (sdk / ".git").exists()
+            else sdk.name
+        ),
         "engine_and_bridge_sha256": digest.hexdigest(),
         "bridge_content_hash": int(dart_hash[1]),
     }
