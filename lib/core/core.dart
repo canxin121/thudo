@@ -12,6 +12,7 @@ export 'widgets/thudo_surface.dart';
 
 export 'widgets/thudo_activity_indicator.dart';
 export 'widgets/thudo_forui_primitives.dart';
+export 'widgets/thudo_visual_primitives.dart';
 
 export 'swr_resource.dart';
 

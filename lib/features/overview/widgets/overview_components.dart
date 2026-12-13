@@ -18,6 +18,8 @@ class ThudoSurface extends StatelessWidget {
     this.borderColor,
     this.radius = ThudoMetrics.cardRadius,
     this.onTap,
+    this.leadingAccentColor,
+    this.leadingAccentWidth = 3.5,
   });
 
   final Widget child;
@@ -26,22 +28,53 @@ class ThudoSurface extends StatelessWidget {
   final Color? borderColor;
   final double radius;
   final VoidCallback? onTap;
+  final Color? leadingAccentColor;
+  final double leadingAccentWidth;
 
   @override
   Widget build(BuildContext context) {
+    final coreTone = switch (tone) {
+      ThudoSurfaceTone.canvas => core_surface.ThudoSurfaceTone.canvas,
+      ThudoSurfaceTone.subtle => core_surface.ThudoSurfaceTone.subtle,
+      ThudoSurfaceTone.raised => core_surface.ThudoSurfaceTone.raised,
+    };
+    final borderRadius = BorderRadius.circular(radius);
+    final borderSide = BorderSide(
+      color: borderColor ?? ThudoColors.of(context).border,
+    );
+
+    if (leadingAccentColor == null) {
+      return core_surface.ThudoSurface(
+        tone: coreTone,
+        padding: padding,
+        borderRadius: borderRadius,
+        border: borderSide,
+        onTap: onTap,
+        child: child,
+      );
+    }
+
     return core_surface.ThudoSurface(
-      tone: switch (tone) {
-        ThudoSurfaceTone.canvas => core_surface.ThudoSurfaceTone.canvas,
-        ThudoSurfaceTone.subtle => core_surface.ThudoSurfaceTone.subtle,
-        ThudoSurfaceTone.raised => core_surface.ThudoSurfaceTone.raised,
-      },
-      padding: padding,
-      borderRadius: BorderRadius.circular(radius),
-      border: BorderSide(
-        color: borderColor ?? ThudoColors.of(context).border,
-      ),
+      tone: coreTone,
+      padding: EdgeInsets.zero,
+      borderRadius: borderRadius,
+      border: borderSide,
       onTap: onTap,
-      child: child,
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: Stack(
+          children: [
+            Padding(padding: padding, child: child),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: leadingAccentWidth,
+              child: ColoredBox(color: leadingAccentColor!),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

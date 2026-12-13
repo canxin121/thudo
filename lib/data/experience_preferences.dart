@@ -57,8 +57,156 @@ abstract interface class WorkspacePrefetchRuntimeGateway {
   void cancelQueuedPrefetch();
 }
 
+@immutable
+sealed class GlanceVisualSpec {
+  const GlanceVisualSpec();
+}
+
+@immutable
+final class GlanceSparklineSpec extends GlanceVisualSpec {
+  const GlanceSparklineSpec({
+    required this.points,
+    this.warningThreshold,
+    required this.isWarning,
+  });
+
+  final List<double> points;
+  final double? warningThreshold;
+  final bool isWarning;
+}
+
+@immutable
+final class GlanceThresholdBarSpec extends GlanceVisualSpec {
+  const GlanceThresholdBarSpec({
+    required this.value,
+    required this.maxValue,
+    required this.warningThreshold,
+    this.cautionThreshold,
+    required this.isWarning,
+  });
+
+  final double value;
+  final double maxValue;
+  final double warningThreshold;
+  final double? cautionThreshold;
+  final bool isWarning;
+}
+
+@immutable
+final class GlanceDonutSpec extends GlanceVisualSpec {
+  const GlanceDonutSpec({
+    required this.ratio,
+    required this.centerLabel,
+    this.tone,
+  });
+
+  final double ratio;
+  final String centerLabel;
+
+  /// Optional semantic tone string: `'success'`, `'warning'`, `'danger'`,
+  /// `'primary'`, `'info'`, or `'neutral'`.
+  final String? tone;
+}
+
+@immutable
+final class GlanceBarItem {
+  const GlanceBarItem({
+    required this.label,
+    required this.ratio,
+    required this.valueLabel,
+  });
+
+  final String label;
+  final double ratio;
+  final String valueLabel;
+}
+
+@immutable
+final class GlanceMultiBarSpec extends GlanceVisualSpec {
+  const GlanceMultiBarSpec({required this.items, this.badgeText});
+
+  final List<GlanceBarItem> items;
+  final String? badgeText;
+}
+
+@immutable
+final class GlanceDotMatrixSpec extends GlanceVisualSpec {
+  const GlanceDotMatrixSpec({required this.states, this.legendText});
+
+  /// Machine or slot states: `'idle'`, `'working'`, `'error'`, `'offline'`.
+  final List<String> states;
+  final String? legendText;
+}
+
+@immutable
+final class GlanceArcGaugeSpec extends GlanceVisualSpec {
+  const GlanceArcGaugeSpec({
+    required this.value,
+    required this.maxValue,
+    required this.centerText,
+    this.chipText,
+    this.chipWarning = false,
+  });
+
+  final double value;
+  final double maxValue;
+  final String centerText;
+  final String? chipText;
+  final bool chipWarning;
+}
+
+@immutable
+final class GlanceCourseDotsSpec extends GlanceVisualSpec {
+  const GlanceCourseDotsSpec({
+    required this.courseKeys,
+    this.extraCount = 0,
+    this.badgeText,
+  });
+
+  final List<String> courseKeys;
+  final int extraCount;
+  final String? badgeText;
+}
+
+@immutable
+final class GlancePulseSpec extends GlanceVisualSpec {
+  const GlancePulseSpec({
+    required this.online,
+    required this.statusLabel,
+    this.ratio,
+  });
+
+  final bool online;
+  final String statusLabel;
+  final double? ratio;
+}
+
+@immutable
+final class GlanceEventBadgeSpec extends GlanceVisualSpec {
+  const GlanceEventBadgeSpec({
+    required this.topLabel,
+    required this.mainLabel,
+    this.chipLabel,
+    this.highlight = false,
+  });
+
+  final String topLabel;
+  final String mainLabel;
+  final String? chipLabel;
+  final bool highlight;
+}
+
+@immutable
+final class GlanceChipsSpec extends GlanceVisualSpec {
+  const GlanceChipsSpec({required this.chips, this.headerChip});
+
+  final List<String> chips;
+  final String? headerChip;
+}
+
 /// Small presentation projection of a validated Rust response. No separate
 /// business-data cache is created here; original provenance travels with it.
+@immutable
 class ServiceGlanceData {
   const ServiceGlanceData({
     required this.headline,
@@ -66,12 +214,30 @@ class ServiceGlanceData {
     required this.source,
     required this.status,
     required this.generatedAt,
+    this.visualSpec,
   });
   final String headline;
   final String detail;
   final String source;
   final String status;
   final String generatedAt;
+  final GlanceVisualSpec? visualSpec;
+
+  ServiceGlanceData copyWith({
+    String? headline,
+    String? detail,
+    String? source,
+    String? status,
+    String? generatedAt,
+    GlanceVisualSpec? visualSpec,
+  }) => ServiceGlanceData(
+    headline: headline ?? this.headline,
+    detail: detail ?? this.detail,
+    source: source ?? this.source,
+    status: status ?? this.status,
+    generatedAt: generatedAt ?? this.generatedAt,
+    visualSpec: visualSpec ?? this.visualSpec,
+  );
 }
 
 abstract interface class HomepageGlanceRuntimeGateway {
