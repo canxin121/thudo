@@ -4,13 +4,16 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'p2_campus_read_views.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thukit_client_provider.dart';
 import 'package:thukit/extra_services.dart' as extra_sdk;
+
+import '../overview/widgets/overview_components.dart'
+    show ThudoSurface, ThudoSurfaceTone;
 
 /// Public campus services backed by ThuKit extra-services endpoints.
 enum PublicCampusServiceKind {
@@ -556,6 +559,7 @@ class _PublicCampusServicePageState
   Widget _buildLibraryTrafficBody(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final ctrl = _trafficCtrl!;
     return ListenableBuilder(
       listenable: ctrl,
@@ -565,6 +569,13 @@ class _PublicCampusServicePageState
         final occupancy = data != null && data.totalSeats > 0
             ? (data.usedSeats / data.totalSeats).clamp(0.0, 1.0)
             : null;
+        final (occupancyColor, occupancyTone) = occupancy == null
+            ? (scheme.primary, ThudoStatusTone.primary)
+            : occupancy >= 0.85
+            ? (tokens.danger, ThudoStatusTone.danger)
+            : occupancy >= 0.65
+            ? (tokens.warning, ThudoStatusTone.warning)
+            : (tokens.success, ThudoStatusTone.success);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -589,6 +600,7 @@ class _PublicCampusServicePageState
             else ...[
               ThudoSurface(
                 padding: const EdgeInsets.all(16),
+                leadingAccentColor: occupancyColor,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -597,15 +609,23 @@ class _PublicCampusServicePageState
                         Icon(
                           Icons.local_library_outlined,
                           size: 18,
-                          color: scheme.primary,
+                          color: occupancyColor,
                         ),
                         const SizedBox(width: 7),
-                        Text(
-                          '实时在馆概况',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                        Expanded(
+                          child: Text(
+                            '实时在馆概况',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
+                        if (occupancy != null)
+                          ThudoStatusPill(
+                            label: '占用 ${(occupancy * 100).round()}%',
+                            tone: occupancyTone,
+                            compact: true,
+                          ),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -613,6 +633,7 @@ class _PublicCampusServicePageState
                       '当前在馆 ${data.inLibraryCount} 人',
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -620,6 +641,7 @@ class _PublicCampusServicePageState
                       '座位已用 ${data.usedSeats}/${data.totalSeats}（剩余 ${data.availableSeats}）',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     if (occupancy != null) ...[
@@ -629,6 +651,9 @@ class _PublicCampusServicePageState
                         child: LinearProgressIndicator(
                           value: occupancy,
                           minHeight: 8,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            occupancyColor,
+                          ),
                         ),
                       ),
                     ],
@@ -642,9 +667,21 @@ class _PublicCampusServicePageState
                 gap: 10,
                 equalHeights: true,
                 children: [
-                  _MetricTile(label: '已用座位', value: '${data.usedSeats}'),
-                  _MetricTile(label: '剩余座位', value: '${data.availableSeats}'),
-                  _MetricTile(label: '总座位数', value: '${data.totalSeats}'),
+                  _MetricTile(
+                    label: '已用座位',
+                    value: '${data.usedSeats}',
+                    accentColor: occupancyColor,
+                  ),
+                  _MetricTile(
+                    label: '剩余座位',
+                    value: '${data.availableSeats}',
+                    accentColor: tokens.success,
+                  ),
+                  _MetricTile(
+                    label: '总座位数',
+                    value: '${data.totalSeats}',
+                    accentColor: scheme.primary,
+                  ),
                 ],
               ),
             ],
@@ -659,6 +696,7 @@ class _PublicCampusServicePageState
     final scheme = theme.colorScheme;
     return ThudoSurface(
       padding: const EdgeInsets.all(16),
+      leadingAccentColor: scheme.primary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -670,11 +708,18 @@ class _PublicCampusServicePageState
                 color: scheme.primary,
               ),
               const SizedBox(width: 7),
-              Text(
-                '在线文件管理',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  '在线文件管理',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+              ),
+              const ThudoStatusPill(
+                label: '免登录直达',
+                tone: ThudoStatusTone.primary,
+                compact: true,
               ),
             ],
           ),
@@ -707,6 +752,7 @@ class _PublicCampusServicePageState
   Widget _buildCloudBody(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final ctrl = _cloudCtrl!;
     return ListenableBuilder(
       listenable: ctrl,
@@ -746,6 +792,7 @@ class _PublicCampusServicePageState
                 builder: (context, constraints) {
                   final serverInfoCard = ThudoSurface(
                     padding: const EdgeInsets.all(16),
+                    leadingAccentColor: tokens.info,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -754,7 +801,7 @@ class _PublicCampusServicePageState
                             Icon(
                               Icons.cloud_outlined,
                               size: 18,
-                              color: scheme.primary,
+                              color: tokens.info,
                             ),
                             const SizedBox(width: 7),
                             Text(
@@ -770,6 +817,7 @@ class _PublicCampusServicePageState
                           'Seafile ${data.version}',
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -777,6 +825,7 @@ class _PublicCampusServicePageState
                           '已启用特性：${data.features.length} 项',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -808,14 +857,26 @@ class _PublicCampusServicePageState
                 const SizedBox(height: 12),
                 ThudoSurface(
                   padding: const EdgeInsets.all(14),
+                  leadingAccentColor: tokens.success,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '已启用特性',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '已启用特性',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          ThudoStatusPill(
+                            label: '${data.features.length} 项',
+                            tone: ThudoStatusTone.success,
+                            compact: true,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 10),
                       Wrap(
@@ -823,20 +884,10 @@ class _PublicCampusServicePageState
                         runSpacing: 8,
                         children: [
                           for (final feature in data.features)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.surfaceContainerHighest
-                                    .withValues(alpha: 0.65),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                feature,
-                                style: theme.textTheme.bodySmall,
-                              ),
+                            ThudoStatusPill(
+                              label: feature,
+                              tone: ThudoStatusTone.neutral,
+                              compact: true,
                             ),
                         ],
                       ),
@@ -897,6 +948,7 @@ class _PublicCampusServicePageState
                     horizontal: 14,
                     vertical: 11,
                   ),
+                  leadingAccentColor: scheme.primary,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -915,7 +967,9 @@ class _PublicCampusServicePageState
                                 Expanded(
                                   child: Text(
                                     events[i].title,
-                                    style: theme.textTheme.titleSmall,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                                 if (events[i].id.trim().isNotEmpty)
@@ -946,6 +1000,9 @@ class _PublicCampusServicePageState
                                 ].join(' · '),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: scheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1027,6 +1084,7 @@ class _PublicCampusServicePageState
                     horizontal: 14,
                     vertical: 11,
                   ),
+                  leadingAccentColor: ThudoThemeExtension.of(context).info,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1034,6 +1092,7 @@ class _PublicCampusServicePageState
                         rawText: talks[i].time,
                         fallbackTop: '今日',
                         fallbackBottom: '宣讲',
+                        accentColor: ThudoThemeExtension.of(context).info,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -1042,7 +1101,9 @@ class _PublicCampusServicePageState
                           children: [
                             Text(
                               talks[i].title,
-                              style: theme.textTheme.titleSmall,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             if (talks[i].time.isNotEmpty ||
                                 talks[i].location.isNotEmpty) ...[
@@ -1055,6 +1116,9 @@ class _PublicCampusServicePageState
                                 ].join(' · '),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: scheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ],
@@ -1101,6 +1165,7 @@ class _PublicCampusServicePageState
 
     return ThudoSurface(
       padding: const EdgeInsets.all(14),
+      leadingAccentColor: scheme.primary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1127,11 +1192,10 @@ class _PublicCampusServicePageState
                   ),
                   if (_myLoansResult != null) ...[
                     const SizedBox(width: 8),
-                    Text(
-                      '${loans.length} 本在借',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    ThudoStatusPill(
+                      label: '${loans.length} 本在借',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
                     ),
                   ],
                 ],
@@ -1278,6 +1342,16 @@ class _PublicCampusServicePageState
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        if (_tryParseTearOffDate(loan.dueDate) case final parsed?) ...[
+          ThudoTearOffDateBadge(
+            topLabel: parsed.$1,
+            dayText: parsed.$2,
+            accentColor: dueUrgency?.$2 ?? scheme.primary,
+            width: 44,
+            compact: true,
+          ),
+          const SizedBox(width: 10),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1287,27 +1361,18 @@ class _PublicCampusServicePageState
                   Expanded(
                     child: Text(
                       loan.title,
-                      style: theme.textTheme.titleSmall,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                   if (dueUrgency != null) ...[
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dueUrgency.$2.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        dueUrgency.$1,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: dueUrgency.$2,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                    ThudoStatusPill(
+                      icon: Icons.schedule_rounded,
+                      label: dueUrgency.$1,
+                      tone: dueUrgency.$3,
+                      compact: true,
                     ),
                   ],
                 ],
@@ -1319,6 +1384,7 @@ class _PublicCampusServicePageState
                   color: dueUrgency != null
                       ? dueUrgency.$2
                       : scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -1358,6 +1424,7 @@ class _PublicCampusServicePageState
             const SizedBox(height: 12),
             ThudoSurface(
               padding: const EdgeInsets.all(14),
+              leadingAccentColor: scheme.primary,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1442,25 +1509,43 @@ class _PublicCampusServicePageState
                     horizontal: 14,
                     vertical: 11,
                   ),
+                  leadingAccentColor: scheme.primary,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(hits[i].title, style: theme.textTheme.titleSmall),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              hits[i].title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (hits[i].materialType.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            ThudoStatusPill(
+                              label: hits[i].materialType,
+                              tone: ThudoStatusTone.neutral,
+                              compact: true,
+                            ),
+                          ],
+                        ],
+                      ),
                       if (hits[i].author.isNotEmpty ||
                           hits[i].publisher.isNotEmpty ||
-                          hits[i].year.isNotEmpty ||
-                          hits[i].materialType.isNotEmpty) ...[
+                          hits[i].year.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
                           [
-                            if (hits[i].materialType.isNotEmpty)
-                              hits[i].materialType,
                             if (hits[i].author.isNotEmpty) hits[i].author,
                             if (hits[i].publisher.isNotEmpty) hits[i].publisher,
                             if (hits[i].year.isNotEmpty) hits[i].year,
                           ].join(' · '),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -1478,6 +1563,7 @@ class _PublicCampusServicePageState
   Widget _buildBusBody(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final ctrl = _busCtrl!;
     return ListenableBuilder(
       listenable: ctrl,
@@ -1508,6 +1594,7 @@ class _PublicCampusServicePageState
             else ...[
               ThudoSurface(
                 tone: ThudoSurfaceTone.subtle,
+                leadingAccentColor: tokens.info,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
                   vertical: 11,
@@ -1518,19 +1605,27 @@ class _PublicCampusServicePageState
                     Icon(
                       Icons.schedule_outlined,
                       size: 18,
-                      color: scheme.primary,
+                      color: tokens.info,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('运营时间', style: theme.textTheme.titleSmall),
+                          Text(
+                            '运营时间',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           const SizedBox(height: 3),
                           Text(
                             '工作日：${bus.weekdayHours}\n周末及节假日：${bus.weekendHours}',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -1550,6 +1645,7 @@ class _PublicCampusServicePageState
               for (final route in bus.routes) ...[
                 const SizedBox(height: 8),
                 ThudoSurface(
+                  leadingAccentColor: scheme.primary,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
@@ -1573,6 +1669,14 @@ class _PublicCampusServicePageState
                               ),
                             ),
                           ),
+                          if (route.stops.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            ThudoStatusPill(
+                              label: '${route.stops.length} 站',
+                              tone: ThudoStatusTone.primary,
+                              compact: true,
+                            ),
+                          ],
                         ],
                       ),
                       if (route.departure.isNotEmpty ||
@@ -1587,6 +1691,7 @@ class _PublicCampusServicePageState
                           ].join(' · '),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -1602,6 +1707,7 @@ class _PublicCampusServicePageState
                 const SizedBox(height: 8),
                 ThudoSurface(
                   tone: ThudoSurfaceTone.subtle,
+                  leadingAccentColor: tokens.warning,
                   padding: const EdgeInsets.all(12),
                   child: Text(notice, style: theme.textTheme.bodySmall),
                 ),
@@ -1614,7 +1720,10 @@ class _PublicCampusServicePageState
   }
 }
 
-(String, Color)? _loanDueUrgency(BuildContext context, String? rawDueDate) {
+(String, Color, ThudoStatusTone)? _loanDueUrgency(
+  BuildContext context,
+  String? rawDueDate,
+) {
   final raw = rawDueDate?.trim() ?? '';
   if (raw.isEmpty) return null;
   DateTime? parsed;
@@ -1638,16 +1747,36 @@ class _PublicCampusServicePageState
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final diff = parsed.difference(today).inDays;
-  final scheme = Theme.of(context).colorScheme;
   final tokens = ThudoThemeExtension.of(context);
   if (diff < 0) {
-    return ('已逾期 ${-diff} 天', scheme.error);
+    return ('已逾期 ${-diff} 天', tokens.danger, ThudoStatusTone.danger);
   }
   if (diff == 0) {
-    return ('今日到期', scheme.error);
+    return ('今日到期', tokens.danger, ThudoStatusTone.danger);
   }
   if (diff <= 3) {
-    return ('$diff 天后到期', tokens.warning);
+    return ('$diff 天后到期', tokens.warning, ThudoStatusTone.warning);
+  }
+  return null;
+}
+
+(String, String)? _tryParseTearOffDate(String? rawDate) {
+  final text = rawDate?.trim() ?? '';
+  if (text.isEmpty) return null;
+  final ymd = RegExp(r'(?:\d{4}[-/.])?(\d{1,2})[-/.月](\d{1,2})').firstMatch(text);
+  if (ymd != null) {
+    final month = int.tryParse(ymd.group(1)!) ?? 0;
+    final day = ymd.group(2)!.padLeft(2, '0');
+    if (month >= 1 && month <= 12) {
+      return ('$month月', day);
+    }
+  }
+  if (RegExp(r'^\d{8}$').hasMatch(text)) {
+    final month = int.tryParse(text.substring(4, 6)) ?? 0;
+    final day = text.substring(6, 8);
+    if (month >= 1 && month <= 12) {
+      return ('$month月', day);
+    }
   }
   return null;
 }
@@ -1657,22 +1786,18 @@ class _ExtraDateCalendarBlock extends StatelessWidget {
     required this.rawText,
     required this.fallbackTop,
     required this.fallbackBottom,
+    this.accentColor,
   });
 
   final String rawText;
   final String fallbackTop;
   final String fallbackBottom;
+  final Color? accentColor;
 
   (String, String) _parse() {
+    final parsedDate = _tryParseTearOffDate(rawText);
+    if (parsedDate != null) return parsedDate;
     final text = rawText.trim();
-    final ymd = RegExp(r'(?:\d{4}[-/.])?(\d{1,2})[-/.月](\d{1,2})').firstMatch(text);
-    if (ymd != null) {
-      final month = int.tryParse(ymd.group(1)!) ?? 0;
-      final day = ymd.group(2)!.padLeft(2, '0');
-      if (month >= 1 && month <= 12) {
-        return ('$month月', day);
-      }
-    }
     final hm = RegExp(r'(\d{1,2}:\d{2})').firstMatch(text);
     if (hm != null) {
       return (fallbackTop, hm.group(1)!);
@@ -1682,48 +1807,14 @@ class _ExtraDateCalendarBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final (top, bottom) = _parse();
-    return Container(
+    return ThudoTearOffDateBadge(
+      topLabel: top,
+      dayText: bottom,
+      accentColor: accentColor ?? scheme.primary,
       width: 52,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            color: scheme.primary.withValues(alpha: 0.14),
-            alignment: Alignment.center,
-            child: Text(
-              top,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-            child: Text(
-              bottom,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
+      compact: true,
     );
   }
 }
@@ -1736,24 +1827,10 @@ class _ExtraPillTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: highlighted
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: highlighted
-              ? scheme.onPrimaryContainer
-              : scheme.onSurfaceVariant,
-          fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
-        ),
-      ),
+    return ThudoStatusPill(
+      label: label,
+      tone: highlighted ? ThudoStatusTone.primary : ThudoStatusTone.neutral,
+      compact: true,
     );
   }
 }
@@ -1835,10 +1912,15 @@ class _ShuttleRouteStopBar extends StatelessWidget {
 }
 
 class _MetricTile extends StatelessWidget {
-  const _MetricTile({required this.label, required this.value});
+  const _MetricTile({
+    required this.label,
+    required this.value,
+    this.accentColor,
+  });
 
   final String label;
   final String value;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1846,6 +1928,7 @@ class _MetricTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
+      leadingAccentColor: accentColor,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1862,6 +1945,7 @@ class _MetricTile extends StatelessWidget {
             value,
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -1898,11 +1982,10 @@ class _ExtraSectionSummary extends StatelessWidget {
           ),
         ),
         if (trailing != null)
-          Text(
-            trailing!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+          ThudoStatusPill(
+            label: trailing!,
+            tone: ThudoStatusTone.neutral,
+            compact: true,
           ),
       ],
     );
@@ -1951,6 +2034,7 @@ class _ExtraCompactError extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ThudoSurface(
+      leadingAccentColor: ThudoThemeExtension.of(context).danger,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Row(
         children: [
@@ -2307,6 +2391,7 @@ class _CourseSelectionReadDialogState
           children: [
             ThudoSurface(
               tone: ThudoSurfaceTone.subtle,
+              leadingAccentColor: scheme.primary,
               padding: const EdgeInsets.all(10),
               child: Wrap(
                 spacing: 10,
@@ -2370,6 +2455,7 @@ class _CourseSelectionReadDialogState
 
   Widget _buildCatalogSearchBar({required bool switchToCatalogTab}) {
     return ThudoSurface(
+      leadingAccentColor: Theme.of(context).colorScheme.primary,
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
@@ -2507,6 +2593,7 @@ class _CourseSelectionReadDialogState
         else if (_wishListUnsupported)
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
+            leadingAccentColor: ThudoThemeExtension.of(context).info,
             padding: const EdgeInsets.all(14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2514,7 +2601,7 @@ class _CourseSelectionReadDialogState
                 Icon(
                   Icons.info_outline_rounded,
                   size: 18,
-                  color: scheme.primary,
+                  color: ThudoThemeExtension.of(context).info,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -2567,6 +2654,13 @@ class _CourseSelectionReadDialogState
     final code = course.courseSequence.isNotEmpty
         ? '${course.courseCode}-${course.courseSequence}'
         : course.courseCode;
+    final statusTrimmed = course.status.trim();
+    final priorityTrimmed = course.priorityTier?.trim() ?? '';
+    final (accentColor, statusTone) = _resolveCourseStatusVisual(
+      context,
+      statusTrimmed,
+      hasPriority: priorityTrimmed.isNotEmpty,
+    );
     final meta = [
       if (code.isNotEmpty) code,
       if (course.credits != null) '${course.credits} 学分',
@@ -2581,6 +2675,7 @@ class _CourseSelectionReadDialogState
     ];
 
     return ThudoSurface(
+      leadingAccentColor: accentColor,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2590,46 +2685,25 @@ class _CourseSelectionReadDialogState
               Expanded(
                 child: Text(
                   course.courseName,
-                  style: theme.textTheme.titleSmall,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              if (course.priorityTier != null &&
-                  course.priorityTier!.trim().isNotEmpty) ...[
+              if (priorityTrimmed.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer.withValues(alpha: 0.8),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    course.priorityTier!.trim(),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSecondaryContainer,
-                    ),
-                  ),
+                ThudoStatusPill(
+                  label: priorityTrimmed,
+                  tone: ThudoStatusTone.info,
+                  compact: true,
                 ),
               ],
-              if (course.status.trim().isNotEmpty) ...[
+              if (statusTrimmed.isNotEmpty) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    course.status.trim(),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
+                ThudoStatusPill(
+                  label: statusTrimmed,
+                  tone: statusTone,
+                  compact: true,
                 ),
               ],
             ],
@@ -2640,12 +2714,45 @@ class _CourseSelectionReadDialogState
               meta.join(' · '),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
         ],
       ),
     );
+  }
+
+  (Color, ThudoStatusTone) _resolveCourseStatusVisual(
+    BuildContext context,
+    String status, {
+    required bool hasPriority,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final lower = status.toLowerCase();
+    if (status.contains('待抽签') ||
+        status.contains('候选') ||
+        status.contains('等待') ||
+        lower.contains('pending')) {
+      return (tokens.warning, ThudoStatusTone.warning);
+    }
+    if (status.contains('退') ||
+        status.contains('未中') ||
+        status.contains('失败') ||
+        lower.contains('drop') ||
+        lower.contains('fail')) {
+      return (tokens.danger, ThudoStatusTone.danger);
+    }
+    if (status.contains('已选') ||
+        status.contains('已中') ||
+        lower.contains('selected')) {
+      return (tokens.success, ThudoStatusTone.success);
+    }
+    if (hasPriority) {
+      return (tokens.info, ThudoStatusTone.info);
+    }
+    return (scheme.primary, ThudoStatusTone.primary);
   }
 
   Widget _buildCatalogEntryCard(
@@ -2679,15 +2786,16 @@ class _CourseSelectionReadDialogState
         ? (remainingSeats / capacity).clamp(0.0, 1.0)
         : 0.0;
     final tokens = ThudoThemeExtension.of(context);
-    final barColor = !hasRatio
-        ? scheme.primary
+    final (barColor, seatTone) = !hasRatio
+        ? (scheme.primary, ThudoStatusTone.primary)
         : remainingSeats == 0
-        ? scheme.error
+        ? (tokens.danger, ThudoStatusTone.danger)
         : remainingRatio <= 0.2
-        ? tokens.warning
-        : tokens.success;
+        ? (tokens.warning, ThudoStatusTone.warning)
+        : (tokens.success, ThudoStatusTone.success);
 
     return ThudoSurface(
+      leadingAccentColor: barColor,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2697,7 +2805,9 @@ class _CourseSelectionReadDialogState
               Expanded(
                 child: Text(
                   entry.courseName,
-                  style: theme.textTheme.titleSmall,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               if (seatInfo != null) ...[
@@ -2705,12 +2815,10 @@ class _CourseSelectionReadDialogState
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      seatInfo,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: barColor,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    ThudoStatusPill(
+                      label: seatInfo,
+                      tone: seatTone,
+                      compact: true,
                     ),
                     if (hasRatio) ...[
                       const SizedBox(height: 4),
@@ -2738,6 +2846,7 @@ class _CourseSelectionReadDialogState
               meta.join(' · '),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -3241,32 +3350,35 @@ class _DiscoverLibraryAccountDialogState
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                 child: ThudoSurface(
                   tone: ThudoSurfaceTone.subtle,
+                  leadingAccentColor: counters.fines > BigInt.zero
+                      ? ThudoThemeExtension.of(context).danger
+                      : scheme.primary,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 10,
                   ),
                   child: Wrap(
-                    spacing: 16,
+                    spacing: 10,
                     runSpacing: 8,
                     children: [
-                      Text(
-                        '在借 ${counters.loans} 本',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      ThudoStatusPill(
+                        icon: Icons.menu_book_outlined,
+                        label: '在借 ${counters.loans} 本',
+                        tone: ThudoStatusTone.primary,
                       ),
-                      Text(
-                        '预约 ${counters.requests} 本',
-                        style: theme.textTheme.labelLarge,
+                      ThudoStatusPill(
+                        icon: Icons.bookmark_added_outlined,
+                        label: '预约 ${counters.requests} 本',
+                        tone: counters.requests > BigInt.zero
+                            ? ThudoStatusTone.info
+                            : ThudoStatusTone.neutral,
                       ),
-                      Text(
-                        '欠费 ${counters.fines} 条',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: counters.fines > BigInt.zero
-                              ? scheme.error
-                              : scheme.onSurfaceVariant,
-                        ),
+                      ThudoStatusPill(
+                        icon: Icons.receipt_long_outlined,
+                        label: '欠费 ${counters.fines} 条',
+                        tone: counters.fines > BigInt.zero
+                            ? ThudoStatusTone.danger
+                            : ThudoStatusTone.neutral,
                       ),
                     ],
                   ),
@@ -3311,6 +3423,7 @@ class _DiscoverLibraryAccountDialogState
   Widget _buildCurrentLoansTab(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final loans =
         _loansResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
     final renewableIds = [
@@ -3333,6 +3446,7 @@ class _DiscoverLibraryAccountDialogState
                 '当前借阅（${loans.length} 本）',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
@@ -3363,53 +3477,110 @@ class _DiscoverLibraryAccountDialogState
         else
           for (var i = 0; i < loans.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            ThudoSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(loans[i].title, style: theme.textTheme.titleSmall),
-                        const SizedBox(height: 3),
-                        Text(
-                          [
-                            if ((loans[i].dueDate ?? '').trim().isNotEmpty)
-                              '应还：${loans[i].dueDate!.trim()}',
-                            if ((loans[i].location ?? '').trim().isNotEmpty)
-                              loans[i].location!.trim(),
-                            if ((loans[i].callNumber ?? '').trim().isNotEmpty)
-                              loans[i].callNumber!.trim(),
-                            loans[i].renewed == true
-                                ? '已续借'
-                                : (loans[i].loanStatus?.trim().isNotEmpty ==
-                                      true)
-                                ? loans[i].loanStatus!.trim()
-                                : (loans[i].renewable ? '可续借' : '不可续借'),
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+            Builder(
+              builder: (context) {
+                final loan = loans[i];
+                final dueUrgency = _loanDueUrgency(context, loan.dueDate);
+                final statusText = loan.renewed == true
+                    ? '已续借'
+                    : (loan.loanStatus?.trim().isNotEmpty == true)
+                    ? loan.loanStatus!.trim()
+                    : (loan.renewable ? '可续借' : '不可续借');
+                final statusTone = loan.renewed == true
+                    ? ThudoStatusTone.success
+                    : loan.renewable
+                    ? ThudoStatusTone.primary
+                    : ThudoStatusTone.neutral;
+                final accentColor =
+                    dueUrgency?.$2 ??
+                    (loan.renewed == true ? tokens.success : scheme.primary);
+                final parsedDue = _tryParseTearOffDate(loan.dueDate);
+                return ThudoSurface(
+                  leadingAccentColor: accentColor,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      if (parsedDue != null) ...[
+                        ThudoTearOffDateBadge(
+                          topLabel: parsedDue.$1,
+                          dayText: parsedDue.$2,
+                          accentColor: accentColor,
+                          width: 44,
+                          compact: true,
                         ),
+                        const SizedBox(width: 10),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _foruiButton(
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  loan.title,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (dueUrgency != null)
+                                  ThudoStatusPill(
+                                    icon: Icons.schedule_rounded,
+                                    label: dueUrgency.$1,
+                                    tone: dueUrgency.$3,
+                                    compact: true,
+                                  ),
+                                ThudoStatusPill(
+                                  label: statusText,
+                                  tone: statusTone,
+                                  compact: true,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              [
+                                if ((loan.dueDate ?? '').trim().isNotEmpty)
+                                  '应还：${loan.dueDate!.trim()}',
+                                if ((loan.location ?? '').trim().isNotEmpty)
+                                  loan.location!.trim(),
+                                if ((loan.callNumber ?? '').trim().isNotEmpty)
+                                  loan.callNumber!.trim(),
+                              ].join(' · '),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: dueUrgency != null
+                                    ? dueUrgency.$2
+                                    : scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _foruiButton(
           context,
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress:
-                        (!loans[i].renewable ||
-                            _renewingAllLoans ||
-                            _renewingLoanIds.contains(loans[i].loanId))
-                        ? null
-                        : () => unawaited(_renewLoans([loans[i].loanId])),
-                    child: const Text('续借'),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress:
+                            (!loan.renewable ||
+                                _renewingAllLoans ||
+                                _renewingLoanIds.contains(loan.loanId))
+                            ? null
+                            : () => unawaited(_renewLoans([loan.loanId])),
+                        child: const Text('续借'),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ],
       ],
@@ -3419,6 +3590,7 @@ class _DiscoverLibraryAccountDialogState
   Widget _buildHistoryTab(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final items =
         _historyResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
     return ListView(
@@ -3436,30 +3608,83 @@ class _DiscoverLibraryAccountDialogState
         else
           for (var i = 0; i < items.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            ThudoSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(items[i].title, style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 3),
-                  Text(
-                    [
-                      if ((items[i].author ?? '').trim().isNotEmpty)
-                        items[i].author!.trim(),
-                      if ((items[i].loanDate ?? '').trim().isNotEmpty)
-                        '借阅：${items[i].loanDate!.trim()}',
-                      if ((items[i].returnTime ?? '').trim().isNotEmpty)
-                        '归还：${items[i].returnTime!.trim()}',
-                      if ((items[i].location ?? '').trim().isNotEmpty)
-                        items[i].location!.trim(),
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+            Builder(
+              builder: (context) {
+                final item = items[i];
+                final parsedDate =
+                    _tryParseTearOffDate(item.returnTime) ??
+                    _tryParseTearOffDate(item.loanDate);
+                final statusLabel =
+                    (item.loanStatus ?? '').trim().isNotEmpty
+                    ? item.loanStatus!.trim()
+                    : '已归还';
+                return ThudoSurface(
+                  leadingAccentColor: tokens.info,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
                   ),
-                ],
-              ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (parsedDate != null) ...[
+                        ThudoTearOffDateBadge(
+                          topLabel: parsedDate.$1,
+                          dayText: parsedDate.$2,
+                          accentColor: tokens.info,
+                          width: 44,
+                          compact: true,
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item.title,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ThudoStatusPill(
+                                  label: statusLabel,
+                                  tone: ThudoStatusTone.neutral,
+                                  compact: true,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              [
+                                if ((item.author ?? '').trim().isNotEmpty)
+                                  item.author!.trim(),
+                                if ((item.loanDate ?? '').trim().isNotEmpty)
+                                  '借阅：${item.loanDate!.trim()}',
+                                if ((item.returnTime ?? '').trim().isNotEmpty)
+                                  '归还：${item.returnTime!.trim()}',
+                                if ((item.location ?? '').trim().isNotEmpty)
+                                  item.location!.trim(),
+                              ].join(' · '),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
           ],
       ],
@@ -3469,6 +3694,7 @@ class _DiscoverLibraryAccountDialogState
   Widget _buildHoldsTab(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final holds =
         _holdsResult?.holds ?? const <runtime_api.DiscoverHoldRecordDto>[];
     return ListView(
@@ -3486,50 +3712,100 @@ class _DiscoverLibraryAccountDialogState
         else
           for (var i = 0; i < holds.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            ThudoSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(holds[i].title, style: theme.textTheme.titleSmall),
-                        const SizedBox(height: 3),
-                        Text(
-                          [
-                            if ((holds[i].author ?? '').trim().isNotEmpty)
-                              holds[i].author!.trim(),
-                            if ((holds[i].holdStatus ?? '').trim().isNotEmpty)
-                              holds[i].holdStatus!.trim(),
-                            if ((holds[i].pickupLocation ?? '')
-                                .trim()
-                                .isNotEmpty)
-                              '取书点：${holds[i].pickupLocation!.trim()}',
-                            if ((holds[i].requestDate ?? '').trim().isNotEmpty)
-                              holds[i].requestDate!.trim(),
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+            Builder(
+              builder: (context) {
+                final hold = holds[i];
+                final statusTrimmed = (hold.holdStatus ?? '').trim();
+                final isReady =
+                    statusTrimmed.contains('可取') ||
+                    statusTrimmed.contains('到馆') ||
+                    statusTrimmed.toLowerCase().contains('ready');
+                final holdAccent = isReady ? tokens.success : tokens.info;
+                final holdTone =
+                    isReady ? ThudoStatusTone.success : ThudoStatusTone.info;
+                final parsedDate = _tryParseTearOffDate(hold.requestDate);
+                return ThudoSurface(
+                  leadingAccentColor: holdAccent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      if (parsedDate != null) ...[
+                        ThudoTearOffDateBadge(
+                          topLabel: parsedDate.$1,
+                          dayText: parsedDate.$2,
+                          accentColor: holdAccent,
+                          width: 44,
+                          compact: true,
                         ),
+                        const SizedBox(width: 10),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _foruiButton(
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  hold.title,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (statusTrimmed.isNotEmpty)
+                                  ThudoStatusPill(
+                                    label: statusTrimmed,
+                                    tone: holdTone,
+                                    compact: true,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              [
+                                if ((hold.author ?? '').trim().isNotEmpty)
+                                  hold.author!.trim(),
+                                if ((hold.pickupLocation ?? '')
+                                    .trim()
+                                    .isNotEmpty)
+                                  '取书点：${hold.pickupLocation!.trim()}',
+                                if ((hold.requestDate ?? '').trim().isNotEmpty)
+                                  hold.requestDate!.trim(),
+                              ].join(' · '),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _foruiButton(
           context,
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress: _cancellingHoldIds.contains(holds[i].requestId)
-                        ? null
-                        : () => unawaited(_confirmAndCancelHold(holds[i])),
-                    child: _cancellingHoldIds.contains(holds[i].requestId)
-                        ? const ThudoActivityIndicator(size: 14, label: '正在取消预约')
-                        : const Text('取消预约'),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _cancellingHoldIds.contains(hold.requestId)
+                            ? null
+                            : () => unawaited(_confirmAndCancelHold(hold)),
+                        child: _cancellingHoldIds.contains(hold.requestId)
+                            ? const ThudoActivityIndicator(
+                                size: 14,
+                                label: '正在取消预约',
+                              )
+                            : const Text('取消预约'),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ],
       ],
@@ -3539,6 +3815,7 @@ class _DiscoverLibraryAccountDialogState
   Widget _buildFinesTab(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final fines =
         _finesResult?.fines ?? const <runtime_api.DiscoverFineRecordDto>[];
     return ListView(
@@ -3556,49 +3833,95 @@ class _DiscoverLibraryAccountDialogState
         else
           for (var i = 0; i < fines.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            ThudoSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          (fines[i].title ?? '').trim().isNotEmpty
-                              ? fines[i].title!.trim()
-                              : ((fines[i].description ?? '').trim().isNotEmpty
-                                    ? fines[i].description!.trim()
-                                    : '图书馆欠费记录'),
-                          style: theme.textTheme.titleSmall,
+            Builder(
+              builder: (context) {
+                final fine = fines[i];
+                final parsedDate = _tryParseTearOffDate(fine.fineDate);
+                final statusTrimmed = (fine.fineStatus ?? '').trim();
+                final isSettled =
+                    statusTrimmed.contains('已缴') ||
+                    statusTrimmed.contains('已结');
+                final fineAccent = isSettled ? tokens.success : tokens.danger;
+                return ThudoSurface(
+                  leadingAccentColor: fineAccent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      if (parsedDate != null) ...[
+                        ThudoTearOffDateBadge(
+                          topLabel: parsedDate.$1,
+                          dayText: parsedDate.$2,
+                          accentColor: fineAccent,
+                          width: 44,
+                          compact: true,
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          [
-                            if ((fines[i].description ?? '').trim().isNotEmpty)
-                              fines[i].description!.trim(),
-                            if ((fines[i].fineDate ?? '').trim().isNotEmpty)
-                              fines[i].fineDate!.trim(),
-                            if ((fines[i].fineStatus ?? '').trim().isNotEmpty)
-                              fines[i].fineStatus!.trim(),
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
+                        const SizedBox(width: 10),
                       ],
-                    ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  (fine.title ?? '').trim().isNotEmpty
+                                      ? fine.title!.trim()
+                                      : ((fine.description ?? '')
+                                                .trim()
+                                                .isNotEmpty
+                                            ? fine.description!.trim()
+                                            : '图书馆欠费记录'),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (statusTrimmed.isNotEmpty)
+                                  ThudoStatusPill(
+                                    label: statusTrimmed,
+                                    tone: isSettled
+                                        ? ThudoStatusTone.success
+                                        : ThudoStatusTone.danger,
+                                    compact: true,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              [
+                                if ((fine.description ?? '').trim().isNotEmpty)
+                                  fine.description!.trim(),
+                                if ((fine.fineDate ?? '').trim().isNotEmpty)
+                                  fine.fineDate!.trim(),
+                              ].join(' · '),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        fine.amount,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: fineAccent,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    fines[i].amount,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: scheme.error,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ],
       ],
@@ -3608,12 +3931,14 @@ class _DiscoverLibraryAccountDialogState
   Widget _buildCatalogTab(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final hits =
         _catalogResult?.hits ?? const <runtime_api.DiscoverBookHitDto>[];
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       children: [
         ThudoSurface(
+          leadingAccentColor: scheme.primary,
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
@@ -3658,59 +3983,102 @@ class _DiscoverLibraryAccountDialogState
               '共 ${_catalogResult?.total ?? BigInt.from(hits.length)} 条馆藏结果',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
           for (var i = 0; i < hits.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            ThudoSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(hits[i].title, style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 3),
-                  Text(
-                    [
-                      if (hits[i].creators.isNotEmpty)
-                        hits[i].creators.join(' / '),
-                      if ((hits[i].publisher ?? '').trim().isNotEmpty)
-                        hits[i].publisher!.trim(),
-                      if ((hits[i].creationDate ?? '').trim().isNotEmpty)
-                        hits[i].creationDate!.trim(),
-                      if ((hits[i].callNumber ?? '').trim().isNotEmpty)
-                        hits[i].callNumber!.trim(),
-                      if ((hits[i].location ?? '').trim().isNotEmpty)
-                        hits[i].location!.trim(),
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+            Builder(
+              builder: (context) {
+                final hit = hits[i];
+                final hasAvailable =
+                    hit.holdings.any(
+                      (h) =>
+                          h.availabilityStatus.contains('在架') ||
+                          h.availabilityStatus.contains('可借'),
+                    ) ||
+                    hit.availability.any(
+                      (a) => a.contains('在架') || a.contains('可借'),
+                    );
+                final hitAccent = hasAvailable ? tokens.success : scheme.primary;
+                return ThudoSurface(
+                  leadingAccentColor: hitAccent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
                   ),
-                  if (hits[i].holdings.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      hits[i].holdings
-                          .map(
-                            (h) =>
-                                '${h.mainLocation} ${h.subLocation} · ${h.callNumber} · ${h.availabilityStatus}',
-                          )
-                          .join('；'),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.primary,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              hit.title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (hit.availability.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            ThudoStatusPill(
+                              label: hit.availability.first,
+                              tone: hasAvailable
+                                  ? ThudoStatusTone.success
+                                  : ThudoStatusTone.neutral,
+                              compact: true,
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ] else if (hits[i].availability.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      hits[i].availability.join(' · '),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.primary,
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          if (hit.creators.isNotEmpty)
+                            hit.creators.join(' / '),
+                          if ((hit.publisher ?? '').trim().isNotEmpty)
+                            hit.publisher!.trim(),
+                          if ((hit.creationDate ?? '').trim().isNotEmpty)
+                            hit.creationDate!.trim(),
+                          if ((hit.callNumber ?? '').trim().isNotEmpty)
+                            hit.callNumber!.trim(),
+                          if ((hit.location ?? '').trim().isNotEmpty)
+                            hit.location!.trim(),
+                        ].join(' · '),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
+                      if (hit.holdings.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          hit.holdings
+                              .map(
+                                (h) =>
+                                    '${h.mainLocation} ${h.subLocation} · ${h.callNumber} · ${h.availabilityStatus}',
+                              )
+                              .join('；'),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: hitAccent,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ] else if (hit.availability.length > 1) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          hit.availability.join(' · '),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: hitAccent,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
             ),
           ],
         ],

@@ -549,6 +549,60 @@ Widget _workspaceFeature(
   );
 }
 
+class _WorkspaceAccentSurface extends StatelessWidget {
+  const _WorkspaceAccentSurface({
+    super.key,
+    required this.child,
+    required this.leadingAccentColor,
+    this.padding = ThudoSpacing.card,
+    this.onTap,
+  });
+
+  final Widget child;
+  final Color leadingAccentColor;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      borderRadius: ThudoRadius.large,
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: ThudoRadius.large,
+        child: Stack(
+          children: [
+            Padding(padding: padding, child: child),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 3.5,
+              child: ColoredBox(color: leadingAccentColor),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+({String topLabel, String dayText})? _parseNewsDateBadge(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final full = RegExp(
+    r'(?:20\d{2}[-/.年])?(\d{1,2})[-/.月](\d{1,2})',
+  ).firstMatch(trimmed);
+  if (full == null) return null;
+  final month = int.tryParse(full.group(1) ?? '');
+  final day = int.tryParse(full.group(2) ?? '');
+  if (month == null || day == null || month < 1 || month > 12 || day < 1 || day > 31) {
+    return null;
+  }
+  return (topLabel: '$month月', dayText: day.toString().padLeft(2, '0'));
+}
+
 class _WorkspaceFacts extends StatelessWidget {
   const _WorkspaceFacts({
     required this.headline,
@@ -567,16 +621,23 @@ class _WorkspaceFacts extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final hasStatus = statusLabel?.trim().isNotEmpty == true;
+    final positive = hasStatus && _isPositiveStatus(statusLabel!);
+    final accentColor = hasStatus
+        ? (positive ? tokens.success : tokens.warning)
+        : scheme.primary;
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+        _WorkspaceAccentSurface(
+          leadingAccentColor: accentColor,
+          padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Text(
@@ -586,32 +647,38 @@ class _WorkspaceFacts extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (statusLabel?.trim().isNotEmpty == true) ...[
+                  if (hasStatus) ...[
                     const SizedBox(width: 8),
-                    _WorkspaceStatusPill(
+                    ThudoStatusPill(
                       label: _displayWireStatus(statusLabel!.trim()),
-                      positive: _isPositiveStatus(statusLabel!),
-                      warning: !_isPositiveStatus(statusLabel!),
+                      tone: positive
+                          ? ThudoStatusTone.success
+                          : ThudoStatusTone.warning,
+                      icon: positive
+                          ? Icons.check_circle_outline
+                          : Icons.info_outline,
                     ),
                   ],
                 ],
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 6),
               SelectableText(
                 headline,
                 style: theme.textTheme.displaySmall?.copyWith(
                   color: scheme.onSurface,
                   fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               if (supportingLabel?.trim().isNotEmpty == true) ...[
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   supportingLabel!.trim(),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -734,6 +801,7 @@ class _FactTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyLarge?.copyWith(
               fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -764,8 +832,6 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final courses = widget.courses
         .where(
           (course) =>
@@ -788,23 +854,9 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
               ),
             ),
             const SizedBox(width: 12),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: ThudoRadius.pillRadius,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                child: Text(
-                  '${courses.length}/${widget.courses.length}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
-              ),
+            ThudoStatusPill(
+              label: '${courses.length}/${widget.courses.length}',
+              tone: ThudoStatusTone.primary,
             ),
           ],
         ),
@@ -869,40 +921,23 @@ class _WorkspaceCourseCard extends StatelessWidget {
       scheme.secondary,
       scheme.tertiary,
     ][course.courseId.hashCode.abs() % 3];
-    final reference = [
-      if (course.courseCode?.trim().isNotEmpty == true) course.courseCode!,
-      if (course.semester?.trim().isNotEmpty == true) course.semester!,
-    ].join(' · ');
-    return ThudoSurface(
+    final courseCode = course.courseCode?.trim() ?? '';
+    final semester = course.semester?.trim() ?? '';
+    return _WorkspaceAccentSurface(
+      leadingAccentColor: accent,
       onTap: onOpen,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 3,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: ThudoRadius.pillRadius,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Tooltip(
-                  message: course.title,
-                  child: Text(
-                    course.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-              ),
-            ],
+          Tooltip(
+            message: course.title,
+            child: Text(
+              course.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
           ),
           const SizedBox(height: 8),
           if (course.instructor?.trim().isNotEmpty == true)
@@ -910,8 +945,29 @@ class _WorkspaceCourseCard extends StatelessWidget {
               icon: Icons.person_outline,
               text: course.instructor!,
             ),
-          if (reference.isNotEmpty)
-            _CourseMetaLine(icon: Icons.tag_outlined, text: reference),
+          if (courseCode.isNotEmpty || semester.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (courseCode.isNotEmpty)
+                  ThudoStatusPill(
+                    icon: Icons.tag_outlined,
+                    label: courseCode,
+                    tone: ThudoStatusTone.neutral,
+                    compact: true,
+                  ),
+                if (semester.isNotEmpty)
+                  ThudoStatusPill(
+                    icon: Icons.calendar_today_outlined,
+                    label: semester,
+                    tone: ThudoStatusTone.primary,
+                    compact: true,
+                  ),
+              ],
+            ),
+          ],
           if (onOpen != null ||
               onFiles != null ||
               onHomework != null ||
@@ -969,7 +1025,9 @@ class _CourseMetaLine extends StatelessWidget {
               text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -2889,11 +2947,12 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
           title: '在线设备',
           trailing: countLabel == null
               ? null
-              : Text(
-                  countLabel,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+              : ThudoStatusPill(
+                  label: countLabel,
+                  tone: devices != null && devices.isNotEmpty
+                      ? ThudoStatusTone.success
+                      : ThudoStatusTone.neutral,
+                  compact: true,
                 ),
         ),
         const SizedBox(height: 10),
@@ -2939,36 +2998,105 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
             if (index > 0) const SizedBox(height: 9),
             Builder(
               builder: (context) {
+                final theme = Theme.of(context);
+                final scheme = theme.colorScheme;
+                final tokens = ThudoThemeExtension.of(context);
                 final device = devices[index];
                 final ip4 = _trimmedText(device.ip4);
                 final ip6 = _trimmedText(device.ip6);
                 final address = ip4.isEmpty ? ip6 : ip4;
-                final metadata = [
-                  if (address.isNotEmpty) address,
-                  if (_trimmedText(device.loggedAt).isNotEmpty)
-                    _trimmedText(device.loggedAt),
-                  if (_trimmedText(device.authPermission).isNotEmpty)
-                    _trimmedText(device.authPermission),
-                  if (_trimmedText(device.macSuffix).isNotEmpty)
-                    'MAC · ${_trimmedText(device.macSuffix)}',
+                final loggedAt = _trimmedText(device.loggedAt);
+                final authPermission = _trimmedText(device.authPermission);
+                final macSuffix = _trimmedText(device.macSuffix);
+                final secondaryDetails = [
+                  if (ip4.isNotEmpty && ip6.isNotEmpty) ip6,
+                  if (loggedAt.isNotEmpty) loggedAt,
+                  if (macSuffix.isNotEmpty) 'MAC · $macSuffix',
                 ].join(' · ');
-                return _WorkspaceRecordCard(
-                  icon: Icons.devices_other_outlined,
-                  title: '设备 ${device.index + 1}',
-                  subtitle: metadata.isEmpty ? '在线设备' : metadata,
-                  trailing: '',
-                  badge: const _WorkspaceStatusPill(
-                    label: '在线',
-                    positive: true,
-                    icon: Icons.wifi_rounded,
-                  ),
-                  trailingWidget: ThudoButton(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    onPress: _disconnecting
-                        ? null
-                        : () => _disconnect(device),
-                    child: const Text('断开'),
+                return _WorkspaceAccentSurface(
+                  leadingAccentColor: tokens.success,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          ThudoPulseDot(color: tokens.success, size: 8),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.devices_other_outlined,
+                            size: 17,
+                            color: tokens.success,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '设备 ${device.index + 1}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const ThudoStatusPill(
+                            label: '在线',
+                            tone: ThudoStatusTone.success,
+                            icon: Icons.wifi_rounded,
+                            compact: true,
+                          ),
+                          const Spacer(),
+                          ThudoButton(
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: _disconnecting
+                                ? null
+                                : () => _disconnect(device),
+                            child: const Text('断开'),
+                          ),
+                        ],
+                      ),
+                      if (address.isNotEmpty || authPermission.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (address.isNotEmpty)
+                              ThudoStatusPill(
+                                label: address,
+                                icon: Icons.lan_outlined,
+                                tone: ThudoStatusTone.info,
+                                compact: true,
+                              ),
+                            if (authPermission.isNotEmpty)
+                              ThudoStatusPill(
+                                label: authPermission,
+                                icon: Icons.verified_user_outlined,
+                                tone: ThudoStatusTone.neutral,
+                                compact: true,
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (secondaryDetails.isNotEmpty ||
+                          (address.isEmpty && authPermission.isEmpty)) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          secondaryDetails.isEmpty ? '在线设备' : secondaryDetails,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 );
               },
@@ -5789,29 +5917,141 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   }
 
   Widget _buildNewsItemRow(InfoNewsItem item) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final favorited = _isFavorited(item);
     final pending = _pendingFavoriteIds.contains(item.id);
-    return _WorkspaceNewsCard(
-      item: item,
+    final source = _trimmedText(item.source);
+    final channel = _trimmedText(item.channel);
+    final date = _trimmedText(item.publishedAt);
+    final badgeDate = _parseNewsDateBadge(date);
+    final accentColor = item.topped
+        ? tokens.warning
+        : favorited
+        ? tokens.success
+        : scheme.primary;
+
+    return _WorkspaceAccentSurface(
+      leadingAccentColor: accentColor,
       onTap: () => unawaited(_openDetail(item)),
-      trailingAction: _mutationGateway == null
-          ? null
-          : SizedBox(
-              width: 28,
-              height: 28,
-              child: ThudoIconButton(
-                key: ValueKey('info-favorite-toggle-${item.id}'),
-                tooltip: favorited ? '取消收藏' : '收藏',
-                onPressed: pending ? null : () => unawaited(_toggleFavorite(item)),
-                icon: Icon(
-                  favorited ? Icons.star_rounded : Icons.star_border_rounded,
-                  size: 18,
-                  color: favorited
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+      padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (badgeDate != null) ...[
+            ThudoTearOffDateBadge(
+              topLabel: badgeDate.topLabel,
+              dayText: badgeDate.dayText,
+              accentColor: accentColor,
+              width: 44,
+              compact: true,
             ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.title.trim(),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.32,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (_mutationGateway != null) ...[
+                      SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: ThudoIconButton(
+                          key: ValueKey('info-favorite-toggle-${item.id}'),
+                          tooltip: favorited ? '取消收藏' : '收藏',
+                          onPressed: pending
+                              ? null
+                              : () => unawaited(_toggleFavorite(item)),
+                          icon: Icon(
+                            favorited
+                                ? Icons.star_rounded
+                                : Icons.star_border_rounded,
+                            size: 18,
+                            color: favorited
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (item.topped ||
+                    channel.isNotEmpty ||
+                    source.isNotEmpty ||
+                    date.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (item.topped)
+                        const ThudoStatusPill(
+                          label: '置顶',
+                          icon: Icons.push_pin_rounded,
+                          tone: ThudoStatusTone.warning,
+                          compact: true,
+                        ),
+                      if (channel.isNotEmpty)
+                        ThudoStatusPill(
+                          label: channel,
+                          icon: Icons.label_outline_rounded,
+                          tone: ThudoStatusTone.primary,
+                          compact: true,
+                        ),
+                      if (source.isNotEmpty)
+                        ThudoStatusPill(
+                          label: source,
+                          icon: Icons.apartment_outlined,
+                          tone: ThudoStatusTone.info,
+                          compact: true,
+                        ),
+                      if (date.isNotEmpty)
+                        ThudoStatusPill(
+                          label: date,
+                          icon: Icons.schedule_rounded,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -6024,18 +6264,46 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                         '来源：${rule.sources.join('、')}',
                       if (rule.keyword.trim().isNotEmpty) '关键词：${rule.keyword}',
                     ];
-                    return ThudoSurface(
-                      padding: const EdgeInsets.all(16),
+                    return _WorkspaceAccentSurface(
+                      leadingAccentColor: Theme.of(context).colorScheme.primary,
+                      padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             rule.title,
-                            style: Theme.of(context).textTheme.titleMedium,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
-                          for (final description in descriptions) ...[
-                            const SizedBox(height: 5),
-                            Text(description),
+                          if (descriptions.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                if (rule.channels.isNotEmpty)
+                                  ThudoStatusPill(
+                                    icon: Icons.label_outline_rounded,
+                                    label: '栏目：${rule.channels.join('、')}',
+                                    tone: ThudoStatusTone.primary,
+                                    compact: true,
+                                  ),
+                                if (rule.sources.isNotEmpty)
+                                  ThudoStatusPill(
+                                    icon: Icons.apartment_outlined,
+                                    label: '来源：${rule.sources.join('、')}',
+                                    tone: ThudoStatusTone.info,
+                                    compact: true,
+                                  ),
+                                if (rule.keyword.trim().isNotEmpty)
+                                  ThudoStatusPill(
+                                    icon: Icons.search_rounded,
+                                    label: '关键词：${rule.keyword}',
+                                    tone: ThudoStatusTone.neutral,
+                                    compact: true,
+                                  ),
+                              ],
+                            ),
                           ],
                           const SizedBox(height: 8),
                           Wrap(
@@ -6749,75 +7017,116 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
-    return Row(
+    final periodSegments = <ThudoSegment>[];
+    for (var period = 1; period <= 6; period++) {
+      final slot = classroomStatusForPeriod(classroom.statuses, now, period);
+      final isFree = slot != null
+          ? _classroomLooksAvailable([slot])
+          : classroomIsFreeInPeriod(classroom.statuses, now, period);
+      final isUnknown = slot == null && classroom.statuses.isEmpty;
+      periodSegments.add(
+        ThudoSegment(
+          value: 1,
+          color: isUnknown
+              ? tokens.warning.withValues(alpha: 0.45)
+              : isFree
+              ? tokens.success
+              : scheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var period = 1; period <= 6; period++) ...[
-          if (period > 1) const SizedBox(width: 6),
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                final slot = classroomStatusForPeriod(
-                  classroom.statuses,
-                  now,
-                  period,
-                );
-                final isFree = slot != null
-                    ? _classroomLooksAvailable([slot])
-                    : classroomIsFreeInPeriod(classroom.statuses, now, period);
-                final isUnknown = slot == null && classroom.statuses.isEmpty;
-                final isCurrent =
-                    period == currentPeriod || period == _selectedPeriodFilter;
-                final bgColor = isFree
-                    ? tokens.success.withValues(alpha: 0.16)
-                    : scheme.surfaceContainerHighest;
-                final fgColor = isFree
-                    ? tokens.success
-                    : scheme.onSurfaceVariant;
-                final borderColor = isCurrent
-                    ? scheme.primary
-                    : isFree
-                    ? tokens.success.withValues(alpha: 0.45)
-                    : scheme.outlineVariant;
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 6,
-                    horizontal: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: bgColor,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: borderColor,
-                      width: isCurrent ? 2 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '第$period节',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: isCurrent ? scheme.primary : scheme.onSurface,
-                          fontWeight: isCurrent
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+        ThudoSegmentedBar(
+          segments: periodSegments,
+          height: 5,
+          gap: 3,
+          borderRadius: 3,
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (var period = 1; period <= 6; period++) ...[
+              if (period > 1) const SizedBox(width: 6),
+              Expanded(
+                child: Builder(
+                  builder: (context) {
+                    final slot = classroomStatusForPeriod(
+                      classroom.statuses,
+                      now,
+                      period,
+                    );
+                    final isFree = slot != null
+                        ? _classroomLooksAvailable([slot])
+                        : classroomIsFreeInPeriod(
+                            classroom.statuses,
+                            now,
+                            period,
+                          );
+                    final isUnknown = slot == null && classroom.statuses.isEmpty;
+                    final isCurrent =
+                        period == currentPeriod ||
+                        period == _selectedPeriodFilter;
+                    final bgColor = isFree
+                        ? tokens.success.withValues(alpha: 0.16)
+                        : scheme.surfaceContainerHighest;
+                    final fgColor = isFree
+                        ? tokens.success
+                        : scheme.onSurfaceVariant;
+                    final borderColor = isCurrent
+                        ? scheme.primary
+                        : isFree
+                        ? tokens.success.withValues(alpha: 0.45)
+                        : scheme.outlineVariant;
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 6,
+                        horizontal: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: bgColor,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: borderColor,
+                          width: isCurrent ? 2 : 1,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        isUnknown ? '未知' : (isFree ? '空闲' : '已占'),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: fgColor,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '第$period节',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: isCurrent
+                                  ? scheme.primary
+                                  : scheme.onSurface,
+                              fontWeight: isCurrent
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isUnknown ? '未知' : (isFree ? '空闲' : '已占'),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: fgColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }
@@ -6874,6 +7183,10 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
     final hasActiveFilter =
         _onlyFreeNow || _selectedPeriodFilter != null || query.isNotEmpty;
 
+    final totalCount = result.classroomStates.length;
+    final occupiedCount = (totalCount - availableCount).clamp(0, totalCount);
+    final buildingName = _selectedBuilding?.name.trim() ?? '';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -6881,7 +7194,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
           items: [
             _WorkspaceMetricData(
               label: '教室总数',
-              value: '${result.classroomStates.length}',
+              value: '$totalCount',
               icon: Icons.meeting_room_outlined,
             ),
             _WorkspaceMetricData(
@@ -6896,6 +7209,67 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
               icon: Icons.calendar_view_week_outlined,
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        _WorkspaceAccentSurface(
+          leadingAccentColor: availableCount > 0
+              ? tokens.success
+              : tokens.warning,
+          padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (buildingName.isNotEmpty)
+                    ThudoStatusPill(
+                      icon: Icons.apartment_rounded,
+                      label: buildingName,
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                  ThudoStatusPill(
+                    icon: Icons.check_circle_outline,
+                    label: '可用 $availableCount / $totalCount',
+                    tone: availableCount > 0
+                        ? ThudoStatusTone.success
+                        : ThudoStatusTone.warning,
+                    compact: true,
+                  ),
+                  if (currentPeriod != null)
+                    ThudoStatusPill(
+                      icon: Icons.schedule_rounded,
+                      label: '此刻空闲 ${freeNowList.length} 间',
+                      tone: freeNowList.isNotEmpty
+                          ? ThudoStatusTone.info
+                          : ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ThudoSegmentedBar(
+                height: 7,
+                gap: 3,
+                borderRadius: 4,
+                showLegend: true,
+                segments: [
+                  ThudoSegment(
+                    value: availableCount.toDouble(),
+                    color: tokens.success,
+                    label: '可用 $availableCount',
+                  ),
+                  ThudoSegment(
+                    value: occupiedCount.toDouble(),
+                    color: scheme.outlineVariant.withValues(alpha: 0.55),
+                    label: '已占 $occupiedCount',
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 10),
         Row(
@@ -7001,8 +7375,14 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                         ? _classroomStateLabel([targetSlot])
                         : _classroomStateLabel(classroom.statuses);
                     final isExpanded = _expandedRooms.contains(classroom.name);
-                    return ThudoSurface(
-                      padding: const EdgeInsets.all(12),
+                    final cardAccent = available
+                        ? tokens.success
+                        : stateLabel == '未知'
+                        ? tokens.warning
+                        : scheme.outlineVariant;
+                    return _WorkspaceAccentSurface(
+                      leadingAccentColor: cardAccent,
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -7011,7 +7391,9 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                               Icon(
                                 Icons.meeting_room_outlined,
                                 size: 18,
-                                color: scheme.primary,
+                                color: available
+                                    ? tokens.success
+                                    : scheme.primary,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
@@ -7019,10 +7401,13 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                                   classroom.name,
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                               ),
-                              _WorkspaceStatusPill(
+                              ThudoStatusPill(
                                 label: available
                                     ? (_selectedPeriodFilter != null
                                           ? '第$_selectedPeriodFilter大节空闲'
@@ -7032,13 +7417,17 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                                     : stateLabel == '未知'
                                     ? '状态未知'
                                     : '已有安排',
-                                positive: available,
-                                warning: !available && stateLabel == '未知',
+                                tone: available
+                                    ? ThudoStatusTone.success
+                                    : stateLabel == '未知'
+                                    ? ThudoStatusTone.warning
+                                    : ThudoStatusTone.neutral,
                                 icon: available
                                     ? Icons.check_circle_outline
                                     : stateLabel == '未知'
                                     ? Icons.help_outline
                                     : Icons.event_busy_outlined,
+                                compact: true,
                               ),
                               const SizedBox(width: 6),
                               ThudoButton(
@@ -7085,30 +7474,12 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                                 runSpacing: 6,
                                 children: [
                                   for (final slot in classroom.statuses)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: _classroomLooksAvailable([slot])
-                                            ? tokens.success.withValues(
-                                                alpha: 0.12,
-                                              )
-                                            : scheme.surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        _classroomSlotDisplayLabel(slot),
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color: _classroomLooksAvailable([
-                                                slot,
-                                              ])
-                                                  ? tokens.success
-                                                  : scheme.onSurfaceVariant,
-                                            ),
-                                      ),
+                                    ThudoStatusPill(
+                                      label: _classroomSlotDisplayLabel(slot),
+                                      tone: _classroomLooksAvailable([slot])
+                                          ? ThudoStatusTone.success
+                                          : ThudoStatusTone.neutral,
+                                      compact: true,
                                     ),
                                 ],
                               ),
@@ -7313,18 +7684,29 @@ class _WorkspaceNetworkGlanceCardState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final glance = _glance;
     final serviceLabel = widget.serviceId == 'tunet' ? 'TUNet' : '网络自助';
+    final hasGlanceStatus =
+        glance != null && glance.status.trim().isNotEmpty;
+    final statusPositive =
+        hasGlanceStatus && _isPositiveStatus(glance.status);
+    final accentColor = _error != null && glance == null
+        ? scheme.error
+        : hasGlanceStatus
+        ? (statusPositive ? tokens.success : tokens.warning)
+        : scheme.primary;
 
-    return ThudoSurface(
+    return _WorkspaceAccentSurface(
       key: ValueKey('network-glance-card-${widget.serviceId}'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.wifi_tethering_rounded, size: 18, color: scheme.primary),
+              Icon(Icons.wifi_tethering_rounded, size: 18, color: accentColor),
               const SizedBox(width: 8),
               Text(
                 widget.title,
@@ -7333,17 +7715,19 @@ class _WorkspaceNetworkGlanceCardState
                 ),
               ),
               const SizedBox(width: 8),
-              _WorkspaceStatusPill(
+              ThudoStatusPill(
                 label: serviceLabel,
-                positive: true,
-                warning: false,
+                tone: ThudoStatusTone.primary,
+                compact: true,
               ),
-              if (glance != null && glance.status.trim().isNotEmpty) ...[
+              if (hasGlanceStatus) ...[
                 const SizedBox(width: 6),
-                _WorkspaceStatusPill(
+                ThudoStatusPill(
                   label: _displayWireStatus(glance.status.trim()),
-                  positive: _isPositiveStatus(glance.status),
-                  warning: !_isPositiveStatus(glance.status),
+                  tone: statusPositive
+                      ? ThudoStatusTone.success
+                      : ThudoStatusTone.warning,
+                  compact: true,
                 ),
               ],
               const Spacer(),
@@ -7389,6 +7773,7 @@ class _WorkspaceNetworkGlanceCardState
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: scheme.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             if (glance.detail.trim().isNotEmpty) ...[
@@ -7397,6 +7782,7 @@ class _WorkspaceNetworkGlanceCardState
                 glance.detail.trim(),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],

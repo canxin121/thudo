@@ -751,12 +751,10 @@ class _WorkspaceNewsCard extends StatelessWidget {
   const _WorkspaceNewsCard({
     required this.item,
     required this.onTap,
-    this.trailingAction,
   });
 
   final InfoNewsItem item;
   final VoidCallback onTap;
-  final Widget? trailingAction;
 
   @override
   Widget build(BuildContext context) {
@@ -810,10 +808,6 @@ class _WorkspaceNewsCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        if (trailingAction != null) ...[
-                          trailingAction!,
-                          const SizedBox(width: 4),
-                        ],
                         DecoratedBox(
                           decoration: BoxDecoration(
                             color: scheme.surfaceContainerHigh,

@@ -675,10 +675,7 @@ class _RecentlyUsedStrip extends StatelessWidget {
                   ThudoStatusPill(
                     icon: services[i].resolvedIcon,
                     label: serviceCardDisplayTitle(services[i]),
-                    customColor: serviceCategoryAccent(
-                      context,
-                      services[i].category,
-                    ),
+                    customColor: _domainAccentForService(context, services[i]),
                     variant: ThudoPillVariant.tonal,
                     compact: true,
                     onTap: tapHandlerFor(services[i]),
@@ -801,10 +798,7 @@ class _CompactNativeBentoSection extends StatelessWidget {
     }
 
     Widget buildTileForEnhanced(_InfoPortalEnhancedEntry entry) {
-      final category = entry.categories.isNotEmpty
-          ? entry.categories.first
-          : ServiceCategory.campus;
-      final accent = serviceCategoryAccent(context, category);
+      final accent = _domainAccentForEntry(context, entry);
       return _CompactNativeBentoTile(
         key: ValueKey<String>('info-portal-enhanced-${entry.id}'),
         icon: entry.icon,
@@ -837,18 +831,39 @@ class _CompactNativeBentoSection extends StatelessWidget {
       for (final category in ServiceCategory.values) {
         final tiles = byCategory[category];
         if (tiles == null || tiles.isEmpty) continue;
+        final categoryAccent = _domainAccentForCategory(context, category);
         if (groupedBlocks.isNotEmpty) {
           groupedBlocks.add(const SizedBox(height: ThudoSpacing.md));
         }
         groupedBlocks.add(
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              category.label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: categoryAccent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  category.label,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                ThudoStatusPill(
+                  label: '${tiles.length}',
+                  customColor: categoryAccent,
+                  variant: ThudoPillVariant.tonal,
+                  compact: true,
+                ),
+              ],
             ),
           ),
         );
@@ -929,15 +944,11 @@ class _CompactNativeBentoTile extends StatelessWidget {
         borderRadius: ThudoRadius.medium,
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.12),
-                borderRadius: ThudoRadius.small,
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, size: 18, color: accent),
+            _DomainIconBadge(
+              icon: icon,
+              accent: accent,
+              size: 36,
+              iconSize: 18,
             ),
             const SizedBox(width: ThudoSpacing.sm),
             Expanded(
@@ -961,7 +972,8 @@ class _CompactNativeBentoTile extends StatelessWidget {
                         const SizedBox(width: 6),
                         ThudoStatusPill(
                           label: badgeLabel!,
-                          tone: ThudoStatusTone.primary,
+                          customColor: accent,
+                          variant: ThudoPillVariant.tonal,
                           compact: true,
                         ),
                       ],
@@ -1514,14 +1526,14 @@ class _LinkedPortalServiceTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final accent = serviceCategoryAccent(context, spec.group.accentCategory);
+    final accent = _domainAccentForPortalGroup(context, spec.group);
 
     return Semantics(
       container: true,
       button: true,
       label: showWebBadge ? '${spec.title}（已有原生页）' : spec.title,
       child: Material(
-        color: colors.surface.withValues(alpha: isDark ? 0.12 : 0.25),
+        color: colors.surface.withValues(alpha: isDark ? 0.14 : 0.30),
         shape: RoundedRectangleBorder(
           borderRadius: ThudoRadius.medium,
           side: BorderSide(
@@ -1539,19 +1551,11 @@ class _LinkedPortalServiceTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.08),
-                    borderRadius: ThudoRadius.small,
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.20),
-                      width: 0.75,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(spec.icon, size: 17, color: accent),
+                _DomainIconBadge(
+                  icon: spec.icon,
+                  accent: accent,
+                  size: 36,
+                  iconSize: 18,
                 ),
                 const SizedBox(width: ThudoSpacing.sm),
                 Expanded(
@@ -1571,15 +1575,28 @@ class _LinkedPortalServiceTile extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (showWebBadge) ...[
-                            const SizedBox(width: 6),
+                          const SizedBox(width: 6),
+                          if (showWebBadge)
                             const ThudoStatusPill(
                               label: '已有原生页',
                               tone: ThudoStatusTone.neutral,
                               variant: ThudoPillVariant.outlined,
                               compact: true,
+                            )
+                          else if (spec.isSsoRoaming)
+                            ThudoStatusPill(
+                              label: '免登录',
+                              customColor: accent,
+                              variant: ThudoPillVariant.tonal,
+                              compact: true,
+                            )
+                          else
+                            ThudoStatusPill(
+                              label: '网页',
+                              customColor: accent,
+                              variant: ThudoPillVariant.outlined,
+                              compact: true,
                             ),
-                          ],
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -1599,10 +1616,10 @@ class _LinkedPortalServiceTile extends StatelessWidget {
                   width: 22,
                   height: 22,
                   decoration: BoxDecoration(
-                    color: colors.surfaceContainerHigh.withValues(alpha: 0.65),
+                    color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
                     borderRadius: ThudoRadius.pillRadius,
                     border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.55),
+                      color: accent.withValues(alpha: isDark ? 0.30 : 0.22),
                       width: 0.75,
                     ),
                   ),
@@ -1610,7 +1627,7 @@ class _LinkedPortalServiceTile extends StatelessWidget {
                   child: Icon(
                     Icons.north_east_rounded,
                     size: 12.5,
-                    color: colors.onSurfaceVariant,
+                    color: accent,
                   ),
                 ),
               ],
@@ -1660,22 +1677,16 @@ class _InfoPortalEnhancedSection extends StatelessWidget {
               ),
             ),
             const SizedBox(width: ThudoSpacing.xs),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: ThudoSpacing.xs,
-                vertical: 2,
-              ),
-              decoration: BoxDecoration(
-                color: colors.primaryContainer.withValues(alpha: 0.7),
-                borderRadius: ThudoRadius.pillRadius,
-              ),
-              child: Text(
-                badgeLabel,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            ThudoStatusPill(
+              label: '${entries.length}',
+              tone: ThudoStatusTone.neutral,
+              compact: true,
+            ),
+            const SizedBox(width: 6),
+            ThudoStatusPill(
+              label: badgeLabel,
+              tone: ThudoStatusTone.primary,
+              compact: true,
             ),
           ],
         ),
@@ -1694,75 +1705,204 @@ class _InfoPortalEnhancedSection extends StatelessWidget {
           equalHeights: true,
           children: [
             for (final entry in entries)
-              Semantics(
-                container: true,
-                button: true,
-                label: entry.title,
-                child: ThudoSurface(
-                  key: ValueKey<String>('$entryKeyPrefix${entry.id}'),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: entry.pageBuilder),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ThudoSpacing.md,
-                    vertical: ThudoSpacing.sm,
-                  ),
-                  borderRadius: ThudoRadius.medium,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: colors.primary.withValues(alpha: 0.12),
-                          borderRadius: ThudoRadius.small,
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          entry.icon,
-                          size: 20,
-                          color: colors.primary,
-                        ),
+              Builder(
+                builder: (context) {
+                  final accent = _domainAccentForEntry(context, entry);
+                  return Semantics(
+                    container: true,
+                    button: true,
+                    label: entry.title,
+                    child: ThudoSurface(
+                      key: ValueKey<String>('$entryKeyPrefix${entry.id}'),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: entry.pageBuilder),
                       ),
-                      const SizedBox(width: ThudoSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              entry.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: ThudoSpacing.md,
+                        vertical: ThudoSpacing.sm,
+                      ),
+                      borderRadius: ThudoRadius.medium,
+                      child: Row(
+                        children: [
+                          _DomainIconBadge(
+                            icon: entry.icon,
+                            accent: accent,
+                            size: 38,
+                            iconSize: 20,
+                          ),
+                          const SizedBox(width: ThudoSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        entry.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    ThudoStatusPill(
+                                      label: badgeLabel,
+                                      customColor: accent,
+                                      variant: ThudoPillVariant.tonal,
+                                      compact: true,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  entry.subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              entry.subtitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
+                          ),
+                          const SizedBox(width: ThudoSpacing.xs),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: colors.onSurfaceVariant.withValues(
+                              alpha: 0.7,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: ThudoSpacing.xs),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: colors.onSurfaceVariant.withValues(alpha: 0.7),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
           ],
         ),
       ],
+    );
+  }
+}
+
+Color _domainAccentForCategory(BuildContext context, ServiceCategory category) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return switch (category) {
+    // Teaching purple/indigo
+    ServiceCategory.academics =>
+      isDark ? const Color(0xFFA794FF) : const Color(0xFF6B4EFF),
+    // Life emerald
+    ServiceCategory.life =>
+      isDark ? const Color(0xFF4ADE80) : const Color(0xFF0E9F6E),
+    // Research/library info blue
+    ServiceCategory.library || ServiceCategory.connectivity =>
+      isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+    // Administration slate/teal
+    ServiceCategory.administration || ServiceCategory.campus =>
+      isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488),
+    ServiceCategory.other =>
+      isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+  };
+}
+
+Color _domainAccentForService(BuildContext context, ServiceItem service) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  if (service.id.startsWith('finance_') || service.id == 'campus_card') {
+    // Finance amber
+    return isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+  }
+  return _domainAccentForCategory(context, service.category);
+}
+
+Color _domainAccentForEntry(
+  BuildContext context,
+  _InfoPortalEnhancedEntry entry,
+) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return switch (entry.id) {
+    // Teaching purple/indigo
+    'events' => isDark ? const Color(0xFFA794FF) : const Color(0xFF6B4EFF),
+    // Life emerald
+    'hospital-medicine' =>
+      isDark ? const Color(0xFF4ADE80) : const Color(0xFF0E9F6E),
+    // Finance amber
+    'campus-webview-hub' =>
+      isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+    // Research/library info blue
+    'ecollection' || 'directory' || 'info-news' =>
+      isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+    // Administration slate/teal
+    'workbench' || 'service-hall' || 'phonebook' =>
+      isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488),
+    _ => _domainAccentForCategory(
+      context,
+      entry.categories.isNotEmpty
+          ? entry.categories.first
+          : ServiceCategory.campus,
+    ),
+  };
+}
+
+Color _domainAccentForPortalGroup(BuildContext context, InfoPortalGroup group) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return switch (group) {
+    // Teaching purple/indigo
+    InfoPortalGroup.academics =>
+      isDark ? const Color(0xFFA794FF) : const Color(0xFF6B4EFF),
+    // Finance amber
+    InfoPortalGroup.finance =>
+      isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+    // Life emerald
+    InfoPortalGroup.campusLife =>
+      isDark ? const Color(0xFF4ADE80) : const Color(0xFF0E9F6E),
+    // Research/library info blue
+    InfoPortalGroup.digitalAndResearch =>
+      isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+  };
+}
+
+class _DomainIconBadge extends StatelessWidget {
+  const _DomainIconBadge({
+    required this.icon,
+    required this.accent,
+    this.size = 36,
+    this.iconSize = 18,
+  });
+
+  final IconData icon;
+  final Color accent;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: isDark ? 0.26 : 0.16),
+            accent.withValues(alpha: isDark ? 0.12 : 0.07),
+          ],
+        ),
+        borderRadius: ThudoRadius.small,
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.34 : 0.22),
+          width: 0.9,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, size: iconSize, color: accent),
     );
   }
 }

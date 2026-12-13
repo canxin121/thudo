@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface;
 import 'package:thudo/state/service_action_state.dart';
 
+import '../overview/widgets/overview_components.dart' show ThudoSurface;
 import 'service_detail_mapping.dart';
 import 'service_models.dart';
 import 'widgets/service_state_views.dart';
-import 'widgets/service_status_badge.dart';
 import 'widgets/service_card.dart';
 
 class ServiceDetailPage extends StatelessWidget {
@@ -100,6 +100,7 @@ class _DetailStateContent extends StatelessWidget {
     }
     if (state case ServiceDetailErrorState(:final message)) {
       return _StateSurface(
+        leadingAccentColor: ThudoThemeExtension.of(context).danger,
         child: ServiceErrorState(
           message: message.trim().isEmpty ? '请稍后再试' : message,
           onRetry: onRetry,
@@ -127,6 +128,7 @@ class _ServiceDetailContent extends StatelessWidget {
     final actions = onAction == null
         ? const <ServiceAction>[]
         : _effectiveActions(data);
+    final accent = serviceCategoryAccent(context, data.service.category);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,12 +136,20 @@ class _ServiceDetailContent extends StatelessWidget {
         _ServiceHero(data: data, actions: actions, onAction: onAction),
         if (data.facts.isNotEmpty) ...[
           const SizedBox(height: ThudoSpacing.lg),
-          _DetailEntriesCard(title: '信息', entries: data.facts),
+          _DetailEntriesCard(
+            title: '信息',
+            entries: data.facts,
+            leadingAccentColor: accent,
+          ),
         ],
         for (final section in data.sections)
           if (section.entries.isNotEmpty) ...[
             const SizedBox(height: ThudoSpacing.lg),
-            _DetailEntriesCard(title: section.title, entries: section.entries),
+            _DetailEntriesCard(
+              title: section.title,
+              entries: section.entries,
+              leadingAccentColor: accent,
+            ),
           ],
       ],
     );
@@ -283,9 +293,28 @@ class _ServiceHero extends StatelessWidget {
     final theme = Theme.of(context);
     final service = data.service;
     final accent = serviceCategoryAccent(context, service.category);
+    final (statusTone, statusIcon) = switch (service.status) {
+      ServiceStatus.available => (
+        ThudoStatusTone.success,
+        Icons.check_circle_outline_rounded,
+      ),
+      ServiceStatus.degraded => (
+        ThudoStatusTone.warning,
+        Icons.warning_amber_rounded,
+      ),
+      ServiceStatus.unavailable => (
+        ThudoStatusTone.danger,
+        Icons.error_outline_rounded,
+      ),
+      ServiceStatus.unknown => (
+        ThudoStatusTone.neutral,
+        Icons.help_outline_rounded,
+      ),
+    };
 
     return ThudoSurface(
       padding: ThudoSpacing.card,
+      leadingAccentColor: accent,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 560;
@@ -296,6 +325,10 @@ class _ServiceHero extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: ThudoRadius.large,
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.22),
+                    width: 1,
+                  ),
                 ),
                 child: SizedBox.square(
                   dimension: compact ? 56 : 64,
@@ -311,32 +344,42 @@ class _ServiceHero extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(service.title, style: theme.textTheme.headlineSmall),
-                    const SizedBox(height: ThudoSpacing.xs),
                     Text(
-                      service.category.label,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      service.title,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    if (data.updatedLabel case final label?
-                        when label.trim().isNotEmpty) ...[
-                      const SizedBox(height: ThudoSpacing.xs),
-                      Text(
-                        label,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                    const SizedBox(height: ThudoSpacing.sm),
+                    Wrap(
+                      spacing: ThudoSpacing.xs,
+                      runSpacing: ThudoSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ThudoStatusPill(
+                          label: service.category.label,
+                          customColor: accent,
+                          compact: true,
                         ),
-                      ),
-                    ],
+                        if (data.updatedLabel case final label?
+                            when label.trim().isNotEmpty)
+                          ThudoStatusPill(
+                            icon: Icons.schedule_rounded,
+                            label: label,
+                            tone: ThudoStatusTone.neutral,
+                            compact: true,
+                          ),
+                      ],
+                    ),
                   ],
                 ),
               ),
             ],
           );
-          final status = ServiceStatusBadge(
-            status: service.status,
+          final status = ThudoStatusPill(
+            icon: statusIcon,
             label: service.resolvedStatusLabel,
+            tone: statusTone,
           );
 
           return Column(
@@ -408,20 +451,44 @@ class _ServiceHero extends StatelessWidget {
 }
 
 class _DetailEntriesCard extends StatelessWidget {
-  const _DetailEntriesCard({required this.title, required this.entries});
+  const _DetailEntriesCard({
+    required this.title,
+    required this.entries,
+    this.leadingAccentColor,
+  });
 
   final String title;
   final List<ServiceDetailEntry> entries;
+  final Color? leadingAccentColor;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final accent = leadingAccentColor ?? theme.colorScheme.primary;
     return ThudoSurface(
       padding: ThudoSpacing.card,
+      leadingAccentColor: accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: theme.textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: ThudoSpacing.sm),
+              ThudoStatusPill(
+                label: '${entries.length} 项',
+                tone: ThudoStatusTone.neutral,
+                compact: true,
+              ),
+            ],
+          ),
           const SizedBox(height: ThudoSpacing.md),
           for (var index = 0; index < entries.length; index++) ...[
             if (index > 0) ...[
@@ -457,7 +524,11 @@ class _DetailEntryRow extends StatelessWidget {
         final value = Text(
           entry.value,
           textAlign: compact ? TextAlign.start : TextAlign.end,
-          style: theme.textTheme.bodyMedium,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w500,
+            color: theme.colorScheme.onSurface,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         );
 
         if (compact) {
@@ -480,12 +551,20 @@ class _DetailEntryRow extends StatelessWidget {
 }
 
 class _StateSurface extends StatelessWidget {
-  const _StateSurface({required this.child});
+  const _StateSurface({
+    required this.child,
+    this.leadingAccentColor,
+  });
 
   final Widget child;
+  final Color? leadingAccentColor;
 
   @override
   Widget build(BuildContext context) {
-    return ThudoSurface(padding: EdgeInsets.zero, child: child);
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      leadingAccentColor: leadingAccentColor,
+      child: child,
+    );
   }
 }
