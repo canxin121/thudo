@@ -2064,6 +2064,8 @@ class _RegistrarExamCourseLookupDialogState
             const SizedBox(height: 14),
             if (report.exams.isEmpty)
               ThudoSurface(
+                leadingAccentColor: cs.outlineVariant,
+                leadingAccentWidth: 3.5,
                 padding: const EdgeInsets.all(14),
                 child: Text(
                   '未查询到该课程的考试安排',
@@ -2079,43 +2081,76 @@ class _RegistrarExamCourseLookupDialogState
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final exam = report.exams[index];
+                    final weekdayText = _weekdayLabel(exam.weekday);
                     final dateText =
-                        '${exam.month}月${exam.day}日（${_weekdayLabel(exam.weekday)}）';
+                        '${exam.month}月${exam.day}日（$weekdayText）';
                     return ThudoSurface(
+                      leadingAccentColor: cs.primary,
+                      leadingAccentWidth: 3.5,
                       padding: const EdgeInsets.all(12),
-                      child: Column(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '${exam.courseName}（${exam.courseCode}-${exam.courseSequence}）',
-                            style: textTheme.titleSmall?.copyWith(
-                              color: cs.onSurface,
-                              fontWeight: FontWeight.w700,
+                          ThudoTearOffDateBadge(
+                            topLabel: '${exam.month}月',
+                            dayText: '${exam.day}',
+                            bottomLabel: weekdayText,
+                            accentColor: cs.primary,
+                            compact: true,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${exam.courseName}（${exam.courseCode}-${exam.courseSequence}）',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    color: cs.onSurface,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '$dateText · ${exam.scheduleLabel}',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: cs.primary,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    ThudoStatusPill(
+                                      icon: Icons.location_on_outlined,
+                                      label:
+                                          '考场：${exam.location.isEmpty ? "待定" : exam.location}',
+                                      tone: exam.location.isEmpty
+                                          ? ThudoStatusTone.warning
+                                          : ThudoStatusTone.info,
+                                      compact: true,
+                                    ),
+                                    if (exam.instructor != null &&
+                                        exam.instructor!.trim().isNotEmpty)
+                                      ThudoStatusPill(
+                                        icon: Icons.person_outline_rounded,
+                                        label: '任课教师：${exam.instructor}',
+                                        tone: ThudoStatusTone.neutral,
+                                        compact: true,
+                                      ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$dateText · ${exam.scheduleLabel}',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: cs.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '考场：${exam.location.isEmpty ? "待定" : exam.location}',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                          if (exam.instructor != null &&
-                              exam.instructor!.trim().isNotEmpty)
-                            Text(
-                              '任课教师：${exam.instructor}',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
                         ],
                       ),
                     );

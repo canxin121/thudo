@@ -506,9 +506,13 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final termCount = 1 + widget.calendar.upcoming.length;
     return ThudoSurface(
       key: const ValueKey<String>('learn-calendar-ics-export-bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      leadingAccentColor: _isError ? tokens.danger : scheme.primary,
+      leadingAccentWidth: 3.5,
+      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -523,6 +527,11 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+              ThudoStatusPill(
+                label: '$termCount 个学期',
+                tone: ThudoStatusTone.primary,
+                compact: true,
               ),
               _foruiButton(
                 context,
@@ -545,12 +554,31 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
             ],
           ),
           if (_statusMessage != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              _statusMessage!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: _isError ? scheme.error : scheme.onSurfaceVariant,
-              ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ThudoStatusPill(
+                  icon: _isError
+                      ? Icons.error_outline_rounded
+                      : Icons.check_circle_outline_rounded,
+                  label: _isError ? '导出失败' : '已完成',
+                  tone: _isError
+                      ? ThudoStatusTone.danger
+                      : ThudoStatusTone.success,
+                  compact: true,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _statusMessage!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: _isError ? tokens.danger : scheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ],

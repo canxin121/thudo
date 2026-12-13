@@ -8,6 +8,7 @@ import '../../data/campus_clock.dart';
 import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thos_controller.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 /// Read-only THOS views. Workflow URLs and any action tokens stay in Rust.
 class ThosTaskListsPage extends ConsumerStatefulWidget {
@@ -126,7 +127,9 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
         Text(
           '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项$label · '
           '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
-          style: Theme.of(context).textTheme.bodySmall,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
         if (result.error != null) ...[
           const SizedBox(height: 8),
@@ -206,34 +209,44 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
     });
   }
 
-  Color _statusAccent(BuildContext context, String status) {
-    final tokens = ThudoThemeExtension.of(context);
-    final scheme = Theme.of(context).colorScheme;
+  ThudoStatusTone _statusTone(String status) {
     if (status.contains('完成') ||
         status.contains('通过') ||
         status.contains('已办') ||
         status.contains('已阅')) {
-      return tokens.success;
+      return ThudoStatusTone.success;
     }
     if (status.contains('退回') ||
         status.contains('驳回') ||
         status.contains('拒绝') ||
         status.contains('终止')) {
-      return tokens.danger;
+      return ThudoStatusTone.danger;
     }
     if (status.contains('待') ||
         status.contains('审核') ||
         status.contains('进行') ||
         status.contains('草稿')) {
-      return tokens.warning;
+      return ThudoStatusTone.warning;
     }
-    return scheme.primary;
+    return ThudoStatusTone.primary;
+  }
+
+  Color _statusAccent(BuildContext context, String status) {
+    final tokens = ThudoThemeExtension.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return switch (_statusTone(status)) {
+      ThudoStatusTone.success => tokens.success,
+      ThudoStatusTone.danger => tokens.danger,
+      ThudoStatusTone.warning => tokens.warning,
+      _ => scheme.primary,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final statusTone = _statusTone(widget.task.status);
     final statusAccent = _statusAccent(context, widget.task.status);
     final statusText = widget.task.status.trim().isEmpty
         ? '处理中'
@@ -241,8 +254,11 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: ThudoSurface(
+      child: overview.ThudoSurface(
         padding: EdgeInsets.zero,
+        radius: 16,
+        leadingAccentColor: statusAccent,
+        leadingAccentWidth: 3.5,
         child: Theme(
           data: theme.copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
@@ -262,33 +278,39 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusAccent.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    statusText,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: statusAccent,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                ThudoStatusPill(
+                  label: statusText,
+                  tone: statusTone,
+                  compact: true,
                 ),
               ],
             ),
-            subtitle: widget.task.node.isNotEmpty
+            subtitle: widget.task.node.isNotEmpty || widget.task.date.isNotEmpty
                 ? Padding(
                     padding: const EdgeInsets.only(top: 3),
-                    child: Text(
-                      widget.task.node,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (widget.task.node.isNotEmpty)
+                          Text(
+                            widget.task.node,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (widget.task.date.isNotEmpty)
+                          Text(
+                            widget.task.date,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   )
                 : null,
@@ -296,10 +318,21 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.task.node.isNotEmpty) Text('当前节点：${widget.task.node}'),
-              if (widget.task.date.isNotEmpty) Text('时间：${widget.task.date}'),
+              if (widget.task.date.isNotEmpty)
+                Text(
+                  '时间：${widget.task.date}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               if (widget.task.progress != null) ...[
                 const SizedBox(height: 8),
-                Text('办理进度：${widget.task.progress}%'),
+                Text(
+                  '办理进度：${widget.task.progress}%',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
@@ -368,6 +401,7 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                               builder: (context) {
                                 final step = steps[i];
                                 final isLast = i == steps.length - 1;
+                                final stepTone = _statusTone(step.state);
                                 final stepAccent = _statusAccent(
                                   context,
                                   step.state,
@@ -405,6 +439,10 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                                       fontWeight:
                                                           FontWeight.w700,
                                                       fontSize: 10,
+                                                      fontFeatures: const [
+                                                        FontFeature
+                                                            .tabularFigures(),
+                                                      ],
                                                     ),
                                               ),
                                             ),
@@ -447,33 +485,10 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                                     ),
                                                   ),
                                                   const SizedBox(width: 8),
-                                                  Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 7,
-                                                          vertical: 2,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: stepAccent
-                                                          .withValues(
-                                                            alpha: 0.12,
-                                                          ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            999,
-                                                          ),
-                                                    ),
-                                                    child: Text(
-                                                      step.state,
-                                                      style: theme
-                                                          .textTheme
-                                                          .labelSmall
-                                                          ?.copyWith(
-                                                            color: stepAccent,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                    ),
+                                                  ThudoStatusPill(
+                                                    label: step.state,
+                                                    tone: stepTone,
+                                                    compact: true,
                                                   ),
                                                 ],
                                               ),

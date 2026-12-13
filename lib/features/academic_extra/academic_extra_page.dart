@@ -3740,6 +3740,28 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
 
   final GraduateEnglishTranscript transcript;
 
+  ThudoStatusTone _gradeTone(String grade) {
+    final normalized = grade.trim().toUpperCase();
+    if (normalized.startsWith('A') ||
+        normalized == 'P' ||
+        normalized.contains('通过') ||
+        normalized.contains('优')) {
+      return ThudoStatusTone.success;
+    }
+    if (normalized.startsWith('F') ||
+        normalized.contains('不及格') ||
+        normalized.contains('不通过')) {
+      return ThudoStatusTone.danger;
+    }
+    if (normalized.startsWith('C') ||
+        normalized.startsWith('D') ||
+        normalized.contains('中') ||
+        normalized.contains('及格')) {
+      return ThudoStatusTone.warning;
+    }
+    return ThudoStatusTone.primary;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
@@ -3761,6 +3783,7 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
         ThudoSurface(
           tone: ThudoSurfaceTone.subtle,
           leadingAccentColor: colors.primary,
+          leadingAccentWidth: 3.5,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Wrap(
             spacing: 10,
@@ -3769,11 +3792,13 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
             children: [
               if (stage.isNotEmpty)
                 ThudoStatusPill(
+                  icon: Icons.school_outlined,
                   label: '培养阶段：$stage',
                   tone: ThudoStatusTone.primary,
                   compact: true,
                 ),
               ThudoStatusPill(
+                icon: Icons.menu_book_outlined,
                 label: '共 ${transcript.courses.length} 门课程',
                 tone: ThudoStatusTone.neutral,
                 compact: true,
@@ -3781,7 +3806,10 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
               if (undergradReport.isNotEmpty)
                 Text(
                   undergradReport,
-                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
             ],
           ),
@@ -3789,6 +3817,8 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
         if (transcript.courses.isNotEmpty) ...[
           const SizedBox(height: 10),
           ThudoSurface(
+            leadingAccentColor: colors.primary,
+            leadingAccentWidth: 3.5,
             padding: EdgeInsets.zero,
             child: Column(
               children: [
@@ -3834,7 +3864,7 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
                           const SizedBox(width: 8),
                           ThudoStatusPill(
                             label: transcript.courses[i].grade.trim(),
-                            tone: ThudoStatusTone.primary,
+                            tone: _gradeTone(transcript.courses[i].grade),
                             compact: true,
                           ),
                         ],
