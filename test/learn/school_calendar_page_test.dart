@@ -62,15 +62,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('年份：2026'), findsOneWidget);
+    expect(find.text('2026 学年'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('school-calendar-reset-zoom')), findsOneWidget);
     expect(gateway.reads.length, 1);
     expect(gateway.reads.first.year, isNull);
     expect(gateway.reads.first.semester, 'autumn');
 
-    await tester.tap(find.text('上一年'));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('school-calendar-year-dropdown')),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('年份：2025'), findsOneWidget);
+    await tester.tap(find.text('2025 学年').last);
+    await tester.pumpAndSettle();
+    expect(find.text('2025 学年'), findsOneWidget);
     expect(gateway.reads.last.year, 2025);
 
     await tester.tap(find.text('秋季'));

@@ -7,6 +7,8 @@ import 'package:thudo/core/core.dart';
 
 import '../../data/campus_runtime.dart';
 import '../../data/campus_clock.dart';
+import '../learn_files/learn_course_files_dialog.dart'
+    show formatLearnFileSizeLabel, learnFileVisualStyle;
 import '../overview/overview_data.dart';
 import '../overview/widgets/overview_freshness.dart';
 import '../services/widgets/service_feature_frame.dart';
@@ -40,7 +42,15 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   String? _detailError;
   bool _listLoading = true;
   bool _detailLoading = false;
-  int _generation = 0;
+
+  /// Separate generation counters prevent list reloads and detail reloads from
+  /// cancelling each other when returning from an authenticated WebView.
+  int _listGeneration = 0;
+  int _detailGeneration = 0;
+
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+  String _stateFilter = 'all';
 
   @override
   void initState() {
@@ -50,22 +60,24 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
 
   @override
   void dispose() {
-    _generation++;
+    _listGeneration++;
+    _detailGeneration++;
+    _searchCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadList() async {
-    final generation = ++_generation;
-    // The list itself has no persistent cache behind it, so a reload keeps the
-    // rows that are already on screen and only adds an "updating" note.  An
-    // empty dialog stays empty until the read actually succeeds.
+  Future<void> _loadList({bool preserveSelection = false}) async {
+    final generation = ++_listGeneration;
     setState(() {
       _listLoading = true;
       _listError = null;
-      _selected = null;
-      _detail = null;
-      _detailError = null;
-      _detailLoading = false;
+      if (!preserveSelection) {
+        _detailGeneration++;
+        _selected = null;
+        _detail = null;
+        _detailError = null;
+        _detailLoading = false;
+      }
     });
     try {
       final result = validateLearnHomeworkList(
@@ -74,14 +86,22 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         ),
         courseId: widget.course.courseId,
       );
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _listGeneration) return;
       setState(() {
         _list = result;
         _listLoading = false;
+        if (preserveSelection && _selected != null) {
+          final updated = result.items
+              .where((item) => item.selector == _selected!.selector)
+              .firstOrNull;
+          if (updated != null) {
+            _selected = updated;
+          }
+        }
       });
     } on Object catch (error) {
       widget.onRequestError?.call(error);
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _listGeneration) return;
       _notifyExpiry(error);
       setState(() {
         _listError = _message(error);
@@ -91,7 +111,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   }
 
   Future<void> _openDetail(LearnHomework item) async {
-    final generation = ++_generation;
+    final generation = ++_detailGeneration;
     setState(() {
       _selected = item;
       _detail = null;
@@ -103,20 +123,28 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         await widget.gateway.loadLearnHomeworkDetail(selector: item.selector),
         selector: item.selector,
       );
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _detailGeneration) return;
       setState(() {
         _detail = result;
         _detailLoading = false;
       });
     } on Object catch (error) {
       widget.onRequestError?.call(error);
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _detailGeneration) return;
       _notifyExpiry(error);
       setState(() {
         _detailError = _message(error);
         _detailLoading = false;
       });
     }
+  }
+
+  Future<void> _refreshAfterWebView(LearnHomework target) async {
+    await _loadList(preserveSelection: true);
+    if (!mounted) return;
+    final current = _selected;
+    if (current == null || current.selector != target.selector) return;
+    await _openDetail(current);
   }
 
   void _notifyExpiry(Object error) {
@@ -149,8 +177,6 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     return learnRuntimeErrorMessage(error) ?? '网络学堂课程作业加载失败，请稍后重试';
   }
 
-  /// The Rust list read is live-only today, but the label is derived from the
-  /// fields the validator actually verified instead of assuming it.
   OverviewSource get _listSource => switch (_list?.source) {
     'cache' => OverviewSource.cache,
     'live' => OverviewSource.live,
@@ -173,6 +199,58 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     _ => '状态未确认',
   };
 
+  Color _stateColor(BuildContext context, LearnHomework item) {
+    final scheme = Theme.of(context).colorScheme;
+    switch (item.state) {
+      case 'pending':
+        final due = parseCampusInstant(item.dueAt);
+        if (due != null && DateTime.now().isAfter(due)) {
+          return scheme.error;
+        }
+        return const Color(0xFFD97706);
+      case 'submitted':
+        return const Color(0xFF2563EB);
+      case 'graded':
+        return const Color(0xFF16A34A);
+      default:
+        return scheme.onSurfaceVariant;
+    }
+  }
+
+  ({String label, Color color})? _countdownBadge(
+    BuildContext context,
+    LearnHomework item,
+  ) {
+    final due = parseCampusInstant(item.dueAt);
+    if (due == null) return null;
+    final now = DateTime.now();
+    final scheme = Theme.of(context).colorScheme;
+    if (item.state == 'pending') {
+      final diff = due.difference(now);
+      if (diff.isNegative) {
+        final overdue = now.difference(due);
+        final label = overdue.inDays >= 1
+            ? '已逾期 ${overdue.inDays} 天'
+            : '已逾期';
+        return (label: label, color: scheme.error);
+      }
+      if (diff.inMinutes < 60) {
+        return (label: '剩 ${diff.inMinutes.clamp(1, 59)} 分钟', color: scheme.error);
+      }
+      if (diff.inHours < 24) {
+        return (label: '剩 ${diff.inHours} 小时', color: const Color(0xFFDC2626));
+      }
+      if (diff.inDays < 3) {
+        return (
+          label: '剩 ${diff.inDays} 天 ${diff.inHours % 24} 小时',
+          color: const Color(0xFFD97706),
+        );
+      }
+      return (label: '剩 ${diff.inDays} 天', color: scheme.onSurfaceVariant);
+    }
+    return null;
+  }
+
   String _fileKind(String value) => switch (value) {
     'assignment' => '作业附件',
     'answer' => '参考答案附件',
@@ -188,74 +266,96 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         : campusDeadlineLabel(instant, DateTime.now());
   }
 
+  List<LearnHomework> _filteredItems(List<LearnHomework> raw) {
+    final q = _searchQuery.trim().toLowerCase();
+    return raw.where((item) {
+      if (_stateFilter != 'all' && item.state != _stateFilter) return false;
+      if (q.isNotEmpty && !item.title.toLowerCase().contains(q)) return false;
+      return true;
+    }).toList();
+  }
+
   @override
-  Widget build(BuildContext context) => ServiceFeatureFrame(
-    title: const Text('网络学堂 · 课程作业'),
-    actions: [
-      _foruiButton(
-        context,
-        variant: FButtonVariant.outline,
-        size: FButtonSizeVariant.sm,
-        onPress: () => openAuthenticatedWebView(
-          context,
-          title: '${widget.course.title} · 作业',
-          url: CampusWebViewRegistry.learnCourseHomeworkListUrl(
-            widget.course.courseId,
-          ),
-          subtitle: '网络学堂 · 免登录作业页',
-          onClosed: _loadList,
-        ),
-        prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
-        child: const Text('学堂作业页'),
-      ),
-      if (_selected == null &&
-          _listError == null &&
-          (_list != null || _listLoading))
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
+    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+
+    return ServiceFeatureFrame(
+      title: const Text('网络学堂 · 课程作业'),
+      actions: [
         _foruiButton(
-        context,
-          variant: FButtonVariant.ghost,
+          context,
+          variant: FButtonVariant.outline,
           size: FButtonSizeVariant.sm,
-          onPress: _listLoading ? null : _loadList,
-          prefix: _listLoading
-              ? const ThudoActivityIndicator(size: 16)
-              : const Icon(Icons.refresh, size: 16),
-          child: Text(_listLoading ? '正在更新' : '刷新作业'),
-        ),
-    ],
-    content: SizedBox(
-      width: 760,
-      height: 620,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.course.title,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 12),
-          if (_selected != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _foruiButton(
-        context,
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                onPress: () => setState(() {
-                  _generation++;
-                  _selected = null;
-                  _detail = null;
-                  _detailError = null;
-                  _detailLoading = false;
-                }),
-                prefix: const Icon(Icons.arrow_back, size: 16),
-                child: const Text('返回作业列表'),
-              ),
+          onPress: () => openAuthenticatedWebView(
+            context,
+            title: '${widget.course.title} · 作业',
+            url: CampusWebViewRegistry.learnCourseHomeworkListUrl(
+              widget.course.courseId,
             ),
-          Expanded(child: _selected == null ? _listBody() : _detailBody()),
-        ],
+            subtitle: '网络学堂 · 免登录作业页',
+            onClosed: () {
+              final current = _selected;
+              if (current != null) {
+                unawaited(_refreshAfterWebView(current));
+              } else {
+                unawaited(_loadList());
+              }
+            },
+          ),
+          prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+          child: const Text('学堂作业页'),
+        ),
+        if (_selected == null &&
+            _listError == null &&
+            (_list != null || _listLoading))
+          _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _listLoading ? null : _loadList,
+            prefix: _listLoading
+                ? const ThudoActivityIndicator(size: 16)
+                : const Icon(Icons.refresh, size: 16),
+            child: Text(_listLoading ? '正在更新' : '刷新作业'),
+          ),
+      ],
+      content: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.course.title,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            if (_selected != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _foruiButton(
+                  context,
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => setState(() {
+                    _detailGeneration++;
+                    _selected = null;
+                    _detail = null;
+                    _detailError = null;
+                    _detailLoading = false;
+                  }),
+                  prefix: const Icon(Icons.arrow_back, size: 16),
+                  child: const Text('返回作业列表'),
+                ),
+              ),
+            Expanded(child: _selected == null ? _listBody() : _detailBody()),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _listBody() {
     final list = _list;
@@ -268,9 +368,75 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       }
       return const SizedBox.shrink();
     }
+
+    final pendingCount = list.items.where((e) => e.state == 'pending').length;
+    final submittedCount = list.items
+        .where((e) => e.state == 'submitted')
+        .length;
+    final gradedCount = list.items.where((e) => e.state == 'graded').length;
+    final visible = _filteredItems(list.items);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (list.items.isNotEmpty) ...[
+          Row(
+            children: [
+              Expanded(
+                child: ThudoTextField(
+                  key: const ValueKey<String>('learn-homework-search'),
+                  controller: _searchCtrl,
+                  hint: '搜索作业标题…',
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                ),
+              ),
+              if (_searchQuery.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                ThudoIconButton(
+                  tooltip: '清空搜索',
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ThudoFilterPill(
+                  label: '全部 (${list.items.length})',
+                  selected: _stateFilter == 'all',
+                  onPressed: () => setState(() => _stateFilter = 'all'),
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  label: '待提交 ($pendingCount)',
+                  selected: _stateFilter == 'pending',
+                  onPressed: () => setState(() => _stateFilter = 'pending'),
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  label: '已提交 ($submittedCount)',
+                  selected: _stateFilter == 'submitted',
+                  onPressed: () => setState(() => _stateFilter = 'submitted'),
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  label: '已批改 ($gradedCount)',
+                  selected: _stateFilter == 'graded',
+                  onPressed: () => setState(() => _stateFilter = 'graded'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         Row(
           children: [
             Expanded(child: Text('课程作业 ${list.items.length} 项 · 实时读取')),
@@ -291,31 +457,120 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Expanded(
           child: list.items.isEmpty
               ? const Center(child: Text('本课程暂无作业'))
-              : ListView.builder(
-                  itemCount: list.items.length,
-                  itemBuilder: (context, index) {
-                    final item = list.items[index];
-                    return ThudoTile(
-                      key: ValueKey(item.selector),
-                      title: Text(item.title),
-                      subtitle: Text(
-                        '${_stateLabel(item.state)} · 截止 ${_deadline(item.dueAt)}',
+              : visible.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('没有符合筛选条件的作业'),
+                      const SizedBox(height: 8),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () {
+                          _searchCtrl.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _stateFilter = 'all';
+                          });
+                        },
+                        child: const Text('重置筛选'),
                       ),
-                      suffix: item.detailAvailable
-                          ? const Icon(Icons.chevron_right)
-                          : const Text('详情未提供'),
-                      onTap: item.detailAvailable
-                          ? () => _openDetail(item)
-                          : null,
-                    );
+                    ],
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: visible.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final item = visible[index];
+                    return _buildHomeworkCard(context, item);
                   },
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildHomeworkCard(BuildContext context, LearnHomework item) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final stateColor = _stateColor(context, item);
+    final countdown = _countdownBadge(context, item);
+    final gradedHint = item.state == 'graded' && item.gradedAt != null
+        ? '已批改'
+        : _stateLabel(item.state);
+
+    return ThudoSurface(
+      key: ValueKey(item.selector),
+      onTap: item.detailAvailable ? () => _openDetail(item) : null,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 4,
+            height: 46,
+            decoration: BoxDecoration(
+              color: stateColor,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _HomeworkStatusPill(
+                      label: gradedHint,
+                      color: stateColor,
+                    ),
+                    if (countdown != null)
+                      _HomeworkStatusPill(
+                        label: countdown.label,
+                        color: countdown.color,
+                        icon: Icons.timer_outlined,
+                      ),
+                    Text(
+                      '截止 ${_deadline(item.dueAt)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (item.detailAvailable)
+            Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)
+          else
+            Text(
+              '详情未提供',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -327,71 +582,187 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     final item = _selected;
     final detail = _detail;
     if (item == null || detail == null) return const SizedBox.shrink();
+    final stateColor = _stateColor(context, item);
+    final countdown = _countdownBadge(context, item);
+
+    void openHomeworkWebView({String? attachmentName}) {
+      openAuthenticatedWebView(
+        context,
+        title: attachmentName == null
+            ? item.title
+            : '${item.title} · $attachmentName',
+        url: CampusWebViewRegistry.learnHomeworkUrl(
+          widget.course.courseId,
+          item.selector,
+        ),
+        subtitle: attachmentName == null
+            ? '网络学堂 · 作业提交页'
+            : '网络学堂 · 作业附件查看与下载',
+        onClosed: () => unawaited(_refreshAfterWebView(item)),
+      );
+    }
+
     return ListView(
       children: [
-        Text(item.title, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text('${_stateLabel(item.state)} · 截止 ${_deadline(item.dueAt)}'),
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _foruiButton(
-        context,
-            variant: FButtonVariant.primary,
-            size: FButtonSizeVariant.sm,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: item.title,
-              url: CampusWebViewRegistry.learnHomeworkUrl(
-                widget.course.courseId,
-                item.selector,
+        ThudoSurface(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.title,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              subtitle: '网络学堂 · 作业提交页',
-              onClosed: () {
-                _loadList();
-                if (_selected != null) {
-                  _openDetail(_selected!);
-                }
-              },
-            ),
-            prefix: const Icon(Icons.upload_file_outlined, size: 16),
-            child: const Text('在免登录学堂提交/查看'),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _HomeworkStatusPill(
+                    label: _stateLabel(item.state),
+                    color: stateColor,
+                  ),
+                  if (countdown != null)
+                    _HomeworkStatusPill(
+                      label: countdown.label,
+                      color: countdown.color,
+                      icon: Icons.timer_outlined,
+                    ),
+                  Text(
+                    '截止 ${_deadline(item.dueAt)}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (item.submittedAt != null)
+                    Text(
+                      '提交于 ${_deadline(item.submittedAt!)}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  if (item.gradedAt != null)
+                    Text(
+                      '批改于 ${_deadline(item.gradedAt!)}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _foruiButton(
+                context,
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: () => openHomeworkWebView(),
+                prefix: const Icon(Icons.upload_file_outlined, size: 16),
+                child: const Text('在免登录学堂提交/查看'),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 18),
-        _detailSection('作业说明', detail.description),
-        _detailSection('参考答案', detail.answerContent),
-        _detailSection('提交内容', detail.submittedContent),
+        const SizedBox(height: 14),
+        _detailSection(
+          context,
+          title: '作业说明',
+          icon: Icons.description_outlined,
+          content: detail.description,
+        ),
+        _detailSection(
+          context,
+          title: '参考答案',
+          icon: Icons.fact_check_outlined,
+          content: detail.answerContent,
+        ),
+        _detailSection(
+          context,
+          title: '提交内容',
+          icon: Icons.assignment_turned_in_outlined,
+          content: detail.submittedContent,
+        ),
         if (detail.attachments.isNotEmpty) ...[
           Text('附件', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          for (final file in detail.attachments)
-            ThudoTile(
-              prefix: const Icon(Icons.attach_file),
-              title: Text(file.name),
-              subtitle: Text(
-                [
-                  _fileKind(file.kind),
-                  if (file.size != null) file.size!,
-                ].join(' · '),
-              ),
+          for (final file in detail.attachments) ...[
+            Builder(
+              builder: (context) {
+                final visual = learnFileVisualStyle(file.name);
+                final formattedSize = formatLearnFileSizeLabel(file.size);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ThudoTile(
+                    prefix: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: visual.color.withValues(alpha: 0.12),
+                        borderRadius: ThudoRadius.small,
+                      ),
+                      child: Icon(visual.icon, color: visual.color, size: 20),
+                    ),
+                    title: Text(file.name),
+                    subtitle: Text(
+                      [
+                        _fileKind(file.kind),
+                        ?formattedSize,
+                      ].join(' · '),
+                    ),
+                    onTap: () =>
+                        openHomeworkWebView(attachmentName: file.name),
+                    suffix: ThudoIconButton(
+                      tooltip: '下载或查看 ${file.name}',
+                      onPressed: () =>
+                          openHomeworkWebView(attachmentName: file.name),
+                      icon: const Icon(Icons.download_outlined, size: 18),
+                    ),
+                  ),
+                );
+              },
             ),
+          ],
         ],
       ],
     );
   }
 
-  Widget _detailSection(String title, String? content) {
-    if (content == null) return const SizedBox.shrink();
+  Widget _detailSection(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required String? content,
+  }) {
+    if (content == null || content.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final cleaned = _cleanHomeworkHtml(content);
+    if (cleaned.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 6),
-          SelectableText(content),
-        ],
+      padding: const EdgeInsets.only(bottom: 14),
+      child: ThudoSurface(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 17, color: scheme.primary),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              cleaned,
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -406,7 +777,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         ),
         const SizedBox(height: 12),
         _foruiButton(
-        context,
+          context,
           variant: FButtonVariant.outline,
           size: FButtonSizeVariant.sm,
           onPress: retry,
@@ -416,6 +787,77 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       ],
     ),
   );
+}
+
+class _HomeworkStatusPill extends StatelessWidget {
+  const _HomeworkStatusPill({
+    required this.label,
+    required this.color,
+    this.icon,
+  });
+
+  final String label;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: ThudoRadius.pillRadius,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Cleans raw HTML fragments commonly returned by Learn homework descriptions
+/// into readable plain text with preserved paragraphs and list items.
+String _cleanHomeworkHtml(String raw) {
+  var text = raw;
+  text = text.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+  text = text.replaceAll(
+    RegExp(r'</(p|div|tr|h[1-6]|blockquote)>', caseSensitive: false),
+    '\n',
+  );
+  text = text.replaceAll(RegExp(r'<li[^>]*>', caseSensitive: false), '• ');
+  text = text.replaceAll(RegExp(r'</li>', caseSensitive: false), '\n');
+  text = text.replaceAll(RegExp(r'<[^>]+>'), '');
+  text = text
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&ldquo;', '“')
+      .replaceAll('&rdquo;', '”')
+      .replaceAll('&mdash;', '—');
+  text = text.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+    final code = int.tryParse(m.group(1) ?? '');
+    return code == null ? m.group(0)! : String.fromCharCode(code);
+  });
+  text = text.replaceAll(RegExp(r'\r\n?'), '\n');
+  text = text.replaceAll(RegExp(r'[ \t]+\n'), '\n');
+  text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  return text.trim();
 }
 
 Widget _foruiButton(

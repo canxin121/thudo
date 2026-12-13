@@ -393,7 +393,7 @@ void main() {
 
     expect(gateway.requestedCourseIds, [_course.courseId]);
     expect(find.textContaining(_course.courseCode!), findsOneWidget);
-    expect(find.textContaining('重要'), findsOneWidget);
+    expect(find.text('重要'), findsOneWidget);
 
     await tester.tap(
       find.byKey(

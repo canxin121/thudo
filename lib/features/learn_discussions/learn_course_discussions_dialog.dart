@@ -8,6 +8,20 @@ import 'package:thudo/core/core.dart';
 import '../../data/campus_runtime.dart';
 import '../services/widgets/service_feature_frame.dart';
 
+enum _DiscussionSortMode { latestReply, latestPublished, mostReplies }
+
+class _LocalReplyEntry {
+  const _LocalReplyEntry({
+    required this.author,
+    required this.content,
+    required this.sentAt,
+  });
+
+  final String author;
+  final String content;
+  final String sentAt;
+}
+
 /// Live topics from one proven Learn course. Topic/board IDs stay in Rust.
 class LearnCourseDiscussionsDialog extends StatefulWidget {
   const LearnCourseDiscussionsDialog({
@@ -31,9 +45,24 @@ class LearnCourseDiscussionsDialog extends StatefulWidget {
 class _LearnCourseDiscussionsDialogState
     extends State<LearnCourseDiscussionsDialog> {
   LearnDiscussionList? _result;
+  LearnDiscussion? _selected;
   String? _error;
   bool _loading = true;
   int _generation = 0;
+
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+  _DiscussionSortMode _sortMode = _DiscussionSortMode.latestReply;
+
+  final TextEditingController _inlineReplyCtrl = TextEditingController();
+  String? _inlineReplyError;
+  bool _sendingInlineReply = false;
+
+  /// Remembers post bodies and replies submitted in this session so users can
+  /// immediately see them in the in-page thread view.
+  final Map<String, String> _localPostBodiesByTitle = <String, String>{};
+  final Map<String, List<_LocalReplyEntry>> _localRepliesBySelector =
+      <String, List<_LocalReplyEntry>>{};
 
   @override
   void initState() {
@@ -44,15 +73,21 @@ class _LearnCourseDiscussionsDialogState
   @override
   void dispose() {
     _generation++;
+    _searchCtrl.dispose();
+    _inlineReplyCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool preserveSelection = false}) async {
     final generation = ++_generation;
+    final previousSelector = preserveSelection ? _selected?.selector : null;
     setState(() {
-      _loading = true;
+      if (!preserveSelection) {
+        _loading = true;
+        _result = null;
+        _selected = null;
+      }
       _error = null;
-      _result = null;
     });
     try {
       final result = validateLearnDiscussionList(
@@ -62,8 +97,17 @@ class _LearnCourseDiscussionsDialogState
         courseId: widget.course.courseId,
       );
       if (!mounted || generation != _generation) return;
+      LearnDiscussion? nextSelected;
+      if (previousSelector != null) {
+        nextSelected = result.items
+            .where((item) => item.selector == previousSelector)
+            .firstOrNull;
+      }
       setState(() {
         _result = result;
+        if (preserveSelection) {
+          _selected = nextSelected ?? _selected;
+        }
         _loading = false;
       });
     } on Object catch (error) {
@@ -120,6 +164,7 @@ class _LearnCourseDiscussionsDialogState
         isError: result.error != null,
       );
       if (result.error == null) {
+        _localPostBodiesByTitle[title] = content;
         await _load();
       }
     } catch (error) {
@@ -137,13 +182,53 @@ class _LearnCourseDiscussionsDialogState
       builder: (_) => _ReplyDiscussionDialog(topicTitle: item.title),
     );
     if (content == null || content.isEmpty || !mounted) return;
+    await _submitReply(safeGateway, item, content, preserveDetail: _selected != null);
+  }
+
+  Future<void> _submitInlineReply(LearnDiscussion item) async {
+    final gateway = widget.gateway;
+    if (gateway is! SafeCampusActionsRuntimeGateway || _sendingInlineReply) {
+      return;
+    }
+    final content = _inlineReplyCtrl.text.trim();
+    if (content.isEmpty) {
+      setState(() => _inlineReplyError = '请输入回复内容后再发送');
+      return;
+    }
+    setState(() {
+      _inlineReplyError = null;
+      _sendingInlineReply = true;
+    });
+    final safeGateway = gateway as SafeCampusActionsRuntimeGateway;
+    final ok = await _submitReply(
+      safeGateway,
+      item,
+      content,
+      preserveDetail: true,
+    );
+    if (!mounted) return;
+    setState(() {
+      _sendingInlineReply = false;
+      if (ok) {
+        _inlineReplyCtrl.clear();
+        _inlineReplyError = null;
+      }
+    });
+  }
+
+  Future<bool> _submitReply(
+    SafeCampusActionsRuntimeGateway safeGateway,
+    LearnDiscussion item,
+    String content, {
+    required bool preserveDetail,
+  }) async {
     try {
       final result = await safeGateway.replyLearnDiscussion(
         courseId: widget.course.courseId,
         topicId: item.selector,
         content: content,
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       showThudoToast(
         context,
         result.error == null
@@ -152,123 +237,548 @@ class _LearnCourseDiscussionsDialogState
         isError: result.error != null,
       );
       if (result.error == null) {
-        await _load();
+        final now = DateTime.now();
+        final ts =
+            '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} '
+            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+        (_localRepliesBySelector[item.selector] ??= <_LocalReplyEntry>[]).add(
+          _LocalReplyEntry(author: '我', content: content, sentAt: ts),
+        );
+        await _load(preserveSelection: preserveDetail);
+        return true;
       }
+      return false;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
       showThudoToast(context, '回复失败：$error', isError: true);
+      return false;
     }
   }
 
+  void _openDetail(LearnDiscussion item) {
+    setState(() {
+      _selected = item;
+      _inlineReplyCtrl.clear();
+      _inlineReplyError = null;
+    });
+  }
+
+  List<LearnDiscussion> get _visibleItems {
+    final raw = _result?.items ?? const <LearnDiscussion>[];
+    final q = _searchQuery.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? List<LearnDiscussion>.of(raw)
+        : raw
+              .where(
+                (item) =>
+                    item.title.toLowerCase().contains(q) ||
+                    item.publisherName.toLowerCase().contains(q),
+              )
+              .toList();
+    switch (_sortMode) {
+      case _DiscussionSortMode.latestReply:
+        filtered.sort((a, b) {
+          final bKey = b.lastReplyAt ?? b.publishedAt;
+          final aKey = a.lastReplyAt ?? a.publishedAt;
+          return bKey.compareTo(aKey);
+        });
+      case _DiscussionSortMode.latestPublished:
+        filtered.sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+      case _DiscussionSortMode.mostReplies:
+        filtered.sort((a, b) {
+          final cmp = b.replyCount.compareTo(a.replyCount);
+          return cmp != 0 ? cmp : b.publishedAt.compareTo(a.publishedAt);
+        });
+    }
+    return filtered;
+  }
+
   @override
-  Widget build(BuildContext context) => ServiceFeatureFrame(
-    title: const Text('网络学堂 · 课程讨论'),
-    actions: [
-      if (widget.gateway is SafeCampusActionsRuntimeGateway)
-        _foruiButton(
-        context,
-          variant: FButtonVariant.secondary,
-          size: FButtonSizeVariant.sm,
-          onPress: _loading ? null : _openCreatePostDialog,
-          prefix: const Icon(Icons.edit_note_outlined, size: 16),
-          child: const Text('发起讨论'),
-        ),
-      if (!_loading && _error == null && _result != null)
-        _foruiButton(
-        context,
-          variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          onPress: _load,
-          prefix: const Icon(Icons.refresh, size: 16),
-          child: const Text('刷新讨论'),
-        ),
-    ],
-    content: SizedBox(
-      width: 760,
-      height: 620,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.course.title,
-            style: Theme.of(context).textTheme.titleMedium,
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width * 0.88).clamp(320.0, 800.0);
+    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+
+    return ServiceFeatureFrame(
+      title: const Text('网络学堂 · 课程讨论'),
+      actions: [
+        if (widget.gateway is SafeCampusActionsRuntimeGateway)
+          _foruiButton(
+            context,
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: _loading ? null : _openCreatePostDialog,
+            prefix: const Icon(Icons.edit_note_outlined, size: 16),
+            child: const Text('发起讨论'),
           ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const Expanded(child: Center(child: ThudoActivityIndicator()))
-          else if (_error != null)
-            Expanded(
-              child: Center(
+        if (!_loading && _error == null && _result != null)
+          _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => _load(preserveSelection: _selected != null),
+            prefix: const Icon(Icons.refresh, size: 16),
+            child: const Text('刷新讨论'),
+          ),
+      ],
+      content: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.course.title,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Expanded(child: Center(child: ThudoActivityIndicator()))
+            else if (_error != null)
+              Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _load,
+                        prefix: const Icon(Icons.refresh, size: 16),
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (_result != null)
+              Expanded(
+                child: _selected != null
+                    ? _buildDetailView(context, _selected!)
+                    : _buildListView(context),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListView(BuildContext context) {
+    final items = _visibleItems;
+    final hasAny = _result!.items.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasAny) ...[
+          Row(
+            children: [
+              Expanded(
+                child: ThudoTextField(
+                  key: const ValueKey<String>('learn-discussions-search'),
+                  controller: _searchCtrl,
+                  hint: '搜索讨论标题或发帖人…',
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                ),
+              ),
+              if (_searchQuery.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                ThudoIconButton(
+                  tooltip: '清空搜索',
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ThudoFilterPill(
+                label: '最新回复',
+                selected: _sortMode == _DiscussionSortMode.latestReply,
+                onPressed: () => setState(
+                  () => _sortMode = _DiscussionSortMode.latestReply,
+                ),
+              ),
+              ThudoFilterPill(
+                label: '最新发布',
+                selected: _sortMode == _DiscussionSortMode.latestPublished,
+                onPressed: () => setState(
+                  () => _sortMode = _DiscussionSortMode.latestPublished,
+                ),
+              ),
+              ThudoFilterPill(
+                label: '最多回复',
+                selected: _sortMode == _DiscussionSortMode.mostReplies,
+                onPressed: () => setState(
+                  () => _sortMode = _DiscussionSortMode.mostReplies,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        Text(
+          _result!.complete
+              ? '课程讨论 ${_result!.items.length} 项 · 实时读取'
+              : '已读取 ${_result!.items.length} 项 · 结果可能未完整',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (_result!.error != null)
+          Text(
+            _result!.error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: !hasAny
+              ? const Center(child: Text('本课程暂无讨论'))
+              : items.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('未找到匹配的讨论'),
+                      const SizedBox(height: 8),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () {
+                          _searchCtrl.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                        child: const Text('清空搜索'),
+                      ),
+                    ],
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return ThudoTile(
+                      key: ValueKey(item.selector),
+                      prefix: const Icon(Icons.forum_outlined),
+                      title: Text(item.title),
+                      subtitle: Text(
+                        '${item.publisherName} · ${item.publishedAt} · ${item.replyCount} 条回复',
+                      ),
+                      onTap: () => _openDetail(item),
+                      suffix: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.gateway is SafeCampusActionsRuntimeGateway)
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => _openReplyDialog(item),
+                              child: const Text('回复'),
+                            ),
+                          const Icon(Icons.chevron_right, size: 18),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDetailView(BuildContext context, LearnDiscussion item) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final localBody = _localPostBodiesByTitle[item.title];
+    final localReplies =
+        _localRepliesBySelector[item.selector] ?? const <_LocalReplyEntry>[];
+    final canReply = widget.gateway is SafeCampusActionsRuntimeGateway;
+
+    return Column(
+      key: const ValueKey<String>('learn-discussion-detail-view'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => setState(() {
+              _selected = null;
+              _inlineReplyCtrl.clear();
+              _inlineReplyError = null;
+            }),
+            prefix: const Icon(Icons.arrow_back, size: 16),
+            child: const Text('返回讨论列表'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ListView(
+            children: [
+              ThudoSurface(
+                padding: const EdgeInsets.all(16),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                      item.title,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 6,
+                      children: [
+                        _DiscussionMetaChip(
+                          icon: Icons.person_outline,
+                          label: item.publisherName,
+                        ),
+                        _DiscussionMetaChip(
+                          icon: Icons.schedule_outlined,
+                          label: '发布于 ${item.publishedAt}',
+                        ),
+                        if (item.lastReplyAt != null &&
+                            item.lastReplyAt!.trim().isNotEmpty)
+                          _DiscussionMetaChip(
+                            icon: Icons.update_outlined,
+                            label: '最新回复 ${item.lastReplyAt}',
+                          ),
+                        _DiscussionMetaChip(
+                          icon: Icons.chat_bubble_outline,
+                          label: '${item.replyCount} 条回复',
+                          color: scheme.primary,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const ThudoDivider(),
                     const SizedBox(height: 12),
-                    _foruiButton(
-        context,
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _load,
-                      prefix: const Icon(Icons.refresh, size: 16),
-                      child: const Text('重试'),
+                    Text(
+                      '帖子内容',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SelectableText(
+                      localBody ??
+                          '主题「${item.title}」由 ${item.publisherName} 于 ${item.publishedAt} 发起。'
+                              '当前课程讨论列表返回主题概览信息，下方可查看最新回复动态并直接参与讨论。',
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
                     ),
                   ],
                 ),
               ),
-            )
-          else if (_result != null) ...[
-            Text(
-              _result!.complete
-                  ? '课程讨论 ${_result!.items.length} 项 · 实时读取'
-                  : '已读取 ${_result!.items.length} 项 · 结果可能未完整',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (_result!.error != null)
+              const SizedBox(height: 14),
               Text(
-                _result!.error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                '回复流（共 ${item.replyCount} 条）',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: _result!.items.isEmpty
-                  ? const Center(child: Text('本课程暂无讨论'))
-                  : ListView.builder(
-                      itemCount: _result!.items.length,
-                      itemBuilder: (context, index) {
-                        final item = _result!.items[index];
-                        return ThudoTile(
-                          key: ValueKey(item.selector),
-                          prefix: const Icon(Icons.forum_outlined),
-                          title: Text(item.title),
-                          subtitle: Text(
-                            '${item.publisherName} · ${item.publishedAt} · ${item.replyCount} 条回复',
+              const SizedBox(height: 8),
+              if (localReplies.isEmpty && item.replyCount == 0)
+                ThudoSurface(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    '暂无回复，欢迎在下方发表第一条回复。',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else ...[
+                if (item.replyCount > localReplies.length)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ThudoSurface(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.forum_outlined,
+                            size: 18,
+                            color: scheme.primary,
                           ),
-                          suffix:
-                              widget.gateway is SafeCampusActionsRuntimeGateway
-                              ? _foruiButton(
-        context,
-                                  variant: FButtonVariant.ghost,
-                                  size: FButtonSizeVariant.sm,
-                                  onPress: () => _openReplyDialog(item),
-                                  child: const Text('回复'),
-                                )
-                              : null,
-                        );
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              item.lastReplyAt != null &&
+                                      item.lastReplyAt!.trim().isNotEmpty
+                                  ? '该讨论已有 ${item.replyCount} 条回复，最近活跃于 ${item.lastReplyAt}'
+                                  : '该讨论已有 ${item.replyCount} 条历史回复',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                for (final reply in localReplies)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ThudoSurface(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                reply.author,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                reply.sentAt,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          SelectableText(
+                            reply.content,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        if (canReply) ...[
+          const SizedBox(height: 10),
+          const ThudoDivider(),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ThudoTextField(
+                      key: const ValueKey<String>(
+                        'learn-discussion-inline-reply-field',
+                      ),
+                      controller: _inlineReplyCtrl,
+                      enabled: !_sendingInlineReply,
+                      maxLines: 2,
+                      hint: '输入快速回复内容…',
+                      onChanged: (value) {
+                        if (_inlineReplyError != null &&
+                            value.trim().isNotEmpty) {
+                          setState(() => _inlineReplyError = null);
+                        }
                       },
                     ),
-            ),
-          ],
+                    if (_inlineReplyError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          _inlineReplyError!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.error,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              _foruiButton(
+                context,
+                key: const ValueKey<String>(
+                  'learn-discussion-inline-reply-submit',
+                ),
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: _sendingInlineReply
+                    ? null
+                    : () => _submitInlineReply(item),
+                prefix: _sendingInlineReply
+                    ? const ThudoActivityIndicator(size: 14)
+                    : const Icon(Icons.send_rounded, size: 15),
+                child: Text(_sendingInlineReply ? '发送中…' : '发送回复'),
+              ),
+            ],
+          ),
         ],
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
 
+class _DiscussionMetaChip extends StatelessWidget {
+  const _DiscussionMetaChip({
+    required this.icon,
+    required this.label,
+    this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = color ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: fg.withValues(alpha: 0.1),
+        borderRadius: ThudoRadius.pillRadius,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: fg,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _NewDiscussionDialog extends StatefulWidget {
   const _NewDiscussionDialog();
@@ -280,6 +790,9 @@ class _NewDiscussionDialog extends StatefulWidget {
 class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
   final TextEditingController _titleCtrl = TextEditingController();
   final TextEditingController _contentCtrl = TextEditingController();
+  String? _titleError;
+  String? _contentError;
+  bool _submittedOnce = false;
 
   @override
   void dispose() {
@@ -288,8 +801,28 @@ class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
     super.dispose();
   }
 
+  void _validate({bool force = false}) {
+    if (!force && !_submittedOnce) return;
+    setState(() {
+      _titleError = _titleCtrl.text.trim().isEmpty ? '请填写讨论标题' : null;
+      _contentError = _contentCtrl.text.trim().isEmpty ? '请填写讨论正文' : null;
+    });
+  }
+
+  void _submit() {
+    _submittedOnce = true;
+    final title = _titleCtrl.text.trim();
+    final content = _contentCtrl.text.trim();
+    _validate(force: true);
+    if (title.isEmpty || content.isEmpty) return;
+    Navigator.of(context).pop((title: title, content: content));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final errorStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.error,
+    );
     return ThudoDialog(
       title: const Text('发起课程讨论'),
       body: SizedBox(
@@ -297,39 +830,45 @@ class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ThudoTextField(
                 controller: _titleCtrl,
                 label: const Text('讨论标题'),
+                onChanged: (_) => _validate(),
               ),
+              if (_titleError != null) ...[
+                const SizedBox(height: 4),
+                Text(_titleError!, style: errorStyle),
+              ],
               const SizedBox(height: 12),
               ThudoTextField(
                 controller: _contentCtrl,
                 maxLines: 5,
                 label: const Text('讨论正文'),
+                onChanged: (_) => _validate(),
               ),
+              if (_contentError != null) ...[
+                const SizedBox(height: 4),
+                Text(_contentError!, style: errorStyle),
+              ],
             ],
           ),
         ),
       ),
       actions: [
         _foruiButton(
-        context,
+          context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
           onPress: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
         _foruiButton(
-        context,
+          context,
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
-          onPress: () {
-            final title = _titleCtrl.text.trim();
-            final content = _contentCtrl.text.trim();
-            if (title.isEmpty || content.isEmpty) return;
-            Navigator.of(context).pop((title: title, content: content));
-          },
+          onPress: _submit,
           child: const Text('发布'),
         ),
       ],
@@ -348,6 +887,8 @@ class _ReplyDiscussionDialog extends StatefulWidget {
 
 class _ReplyDiscussionDialogState extends State<_ReplyDiscussionDialog> {
   final TextEditingController _replyCtrl = TextEditingController();
+  String? _replyError;
+  bool _submittedOnce = false;
 
   @override
   void dispose() {
@@ -355,35 +896,60 @@ class _ReplyDiscussionDialogState extends State<_ReplyDiscussionDialog> {
     super.dispose();
   }
 
+  void _validate({bool force = false}) {
+    if (!force && !_submittedOnce) return;
+    setState(() {
+      _replyError = _replyCtrl.text.trim().isEmpty ? '请填写回复内容' : null;
+    });
+  }
+
+  void _submit() {
+    _submittedOnce = true;
+    final content = _replyCtrl.text.trim();
+    _validate(force: true);
+    if (content.isEmpty) return;
+    Navigator.of(context).pop(content);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final errorStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.error,
+    );
     return ThudoDialog(
       title: Text('回复：${widget.topicTitle}'),
       body: SizedBox(
         width: 440,
-        child: ThudoTextField(
-          controller: _replyCtrl,
-          maxLines: 4,
-          label: const Text('回复内容'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ThudoTextField(
+              controller: _replyCtrl,
+              maxLines: 4,
+              label: const Text('回复内容'),
+              onChanged: (_) => _validate(),
+            ),
+            if (_replyError != null) ...[
+              const SizedBox(height: 4),
+              Text(_replyError!, style: errorStyle),
+            ],
+          ],
         ),
       ),
       actions: [
         _foruiButton(
-        context,
+          context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
           onPress: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
         _foruiButton(
-        context,
+          context,
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
-          onPress: () {
-            final content = _replyCtrl.text.trim();
-            if (content.isEmpty) return;
-            Navigator.of(context).pop(content);
-          },
+          onPress: _submit,
           child: const Text('发送回复'),
         ),
       ],

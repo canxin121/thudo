@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -364,54 +366,176 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
 
   Future<void> _exportScheduleIcs(CampusSemesterSchedule schedule) async {
     final ics = _buildIcsContent(schedule);
+    final suggestedName = 'thudo_schedule_${schedule.semester}.ics';
+    final uniqueCourses = schedule.events
+        .map((e) => e.title.trim())
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .length;
+    final icsKb = (ics.length / 1024).toStringAsFixed(1);
+    var showRaw = false;
+
     await showThudoDialog<void>(
       context: context,
-      builder: (dialogContext) => ThudoDialog(
-        title: const Text('导出课表 ICS'),
-        constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
-        body: SizedBox(
-          width: 520,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('已生成 ${schedule.events.length} 条日程的 iCalendar (.ics) 内容，可复制到系统日历导入。'),
-              const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 220),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    ics,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                  ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final theme = Theme.of(dialogContext);
+          final scheme = theme.colorScheme;
+          return ThudoDialog(
+            key: const ValueKey<String>('schedule-export-ics-dialog'),
+            title: const Text('导出课表 ICS'),
+            constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+            body: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ThudoSurface(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.calendar_month_rounded,
+                                size: 20,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _semesterLabel(schedule.semester),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '$icsKb KB',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '共 $uniqueCourses 门课程 · ${schedule.events.length} 条日程安排',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '学期区间：${schedule.firstDay} 至 ${schedule.lastDay}（${schedule.weekCount} 周）',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '支持导入 Apple 日历、Google 日历、Outlook 等标准 iCalendar (.ics) 客户端。',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _foruiButton(
+                        dialogContext,
+                        key: const ValueKey<String>('schedule-ics-toggle-raw'),
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () =>
+                            setDialogState(() => showRaw = !showRaw),
+                        prefix: Icon(
+                          showRaw
+                              ? Icons.expand_less_rounded
+                              : Icons.code_rounded,
+                          size: 16,
+                        ),
+                        child: Text(showRaw ? '收起 ICS 原文' : '查看 / 复制原文'),
+                      ),
+                    ),
+                    if (showRaw) ...[
+                      const SizedBox(height: 6),
+                      ThudoSurface(
+                        padding: const EdgeInsets.all(10),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 200),
+                          child: SingleChildScrollView(
+                            child: SelectableText(
+                              ics,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
+            ),
+            actions: [
+              _foruiButton(
+                dialogContext,
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () => Navigator.of(dialogContext).pop(),
+                child: const Text('关闭'),
+              ),
+              _foruiButton(
+                dialogContext,
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () async {
+                  await Clipboard.setData(ClipboardData(text: ics));
+                  if (!dialogContext.mounted) return;
+                  Navigator.of(dialogContext).pop();
+                  if (!mounted) return;
+                  showThudoToast(context, '已复制课表 ICS 到剪贴板');
+                },
+                prefix: const Icon(Icons.copy_rounded, size: 16),
+                child: const Text('复制 ICS'),
+              ),
+              _foruiButton(
+                dialogContext,
+                key: const ValueKey<String>('schedule-ics-save-file'),
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: () async {
+                  try {
+                    final location = await getSaveLocation(
+                      suggestedName: suggestedName,
+                      acceptedTypeGroups: const [
+                        XTypeGroup(label: 'iCalendar', extensions: ['ics']),
+                      ],
+                    );
+                    if (location == null) return;
+                    await File(location.path).writeAsString(ics);
+                    if (!dialogContext.mounted) return;
+                    Navigator.of(dialogContext).pop();
+                    if (!mounted) return;
+                    showThudoToast(context, '已保存课表文件 $suggestedName');
+                  } on Object catch (error) {
+                    if (!mounted) return;
+                    showThudoToast(context, '保存失败：$error', isError: true);
+                  }
+                },
+                prefix: const Icon(Icons.save_alt_rounded, size: 16),
+                child: const Text('保存 .ics 文件'),
+              ),
             ],
-          ),
-        ),
-        actions: [
-          _foruiButton(
-        context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: () => Navigator.of(dialogContext).pop(),
-            child: const Text('关闭'),
-          ),
-          _foruiButton(
-        context,
-            variant: FButtonVariant.primary,
-            size: FButtonSizeVariant.sm,
-            onPress: () async {
-              await Clipboard.setData(ClipboardData(text: ics));
-              if (!dialogContext.mounted) return;
-              Navigator.of(dialogContext).pop();
-              if (!mounted) return;
-              showThudoToast(context, '已复制课表 ICS 到剪贴板');
-            },
-            prefix: const Icon(Icons.copy_rounded, size: 16),
-            child: const Text('复制 ICS'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -1002,31 +1126,69 @@ class _ScheduleWeekStripState extends State<_ScheduleWeekStrip> {
                           '${_semesterLabel(widget.report.semester)} · '
                           '${_dateRangeLabel(start, end)}'
                           '${current ? ' · 本周' : ''}',
-                      child: Material(
-                        color: selected
-                            ? scheme.primaryContainer
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? scheme.primaryContainer
+                              : current
+                              ? scheme.primary.withValues(alpha: 0.08)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                          border: current
+                              ? Border.all(
+                                  color: selected
+                                      ? scheme.primary
+                                      : scheme.primary.withValues(alpha: 0.65),
+                                  width: 1.5,
+                                )
+                              : null,
+                        ),
                         child: ThudoTappable(
                           key: ValueKey('schedule-week-${index + 1}'),
                           onTap: () => widget.onSelected(index + 1),
                           child: Padding(
-                            padding: const EdgeInsets.all(6),
+                            padding: const EdgeInsets.all(5),
                             child: Column(
                               children: [
-                                Text(
-                                  '第 ${index + 1} 周',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: selected || current
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: selected
-                                        ? scheme.onPrimaryContainer
-                                        : scheme.onSurfaceVariant,
-                                  ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        '第 ${index + 1} 周',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: selected || current
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                          color: selected
+                                              ? scheme.onPrimaryContainer
+                                              : current
+                                              ? scheme.primary
+                                              : scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                    if (current) ...[
+                                      const SizedBox(width: 3),
+                                      Container(
+                                        key: const ValueKey<String>(
+                                          'schedule-current-week-badge',
+                                        ),
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? scheme.onPrimaryContainer
+                                              : scheme.primary,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                                 const SizedBox(height: 5),
                                 Expanded(
@@ -1071,10 +1233,20 @@ class _ScheduleWeekStripState extends State<_ScheduleWeekStrip> {
                 : null,
           ),
           if (widget.week != widget.report.currentWeek)
-            _arrow(
-              '回到本周',
-              Icons.today_outlined,
-              () => widget.onSelected(widget.report.currentWeek),
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Tooltip(
+                message: '回到本周',
+                child: _foruiButton(
+                  context,
+                  key: const ValueKey<String>('schedule-back-to-current-week'),
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => widget.onSelected(widget.report.currentWeek),
+                  prefix: const Icon(Icons.today_outlined, size: 15),
+                  child: const Text('回到本周'),
+                ),
+              ),
             ),
           if (widget.onSwitchSemester != null)
             ThudoIconButton(

@@ -165,7 +165,7 @@ void main() {
     expect(gateway.downloadCalls, [
       ('synthetic-course', 'synthetic-hash', '/synthetic/lecture.pdf'),
     ]);
-    expect(find.text('已保存 第一讲课件 · 20 字节'), findsOneWidget);
+    expect(find.text('已保存 第一讲课件 · 20 B'), findsOneWidget);
   });
 
   testWidgets('Learn file save cancellation sends no Rust download', (
@@ -195,7 +195,7 @@ void main() {
     gateway.failDownload = false;
     await tester.tap(find.byTooltip('保存 第一讲课件'));
     await tester.pumpAndSettle();
-    expect(find.text('已保存 第一讲课件 · 20 字节'), findsOneWidget);
+    expect(find.text('已保存 第一讲课件 · 20 B'), findsOneWidget);
   });
 
   test(
@@ -271,8 +271,6 @@ void main() {
       final gateway = _Gateway()..multipleCategories = true;
       await tester.pumpWidget(_host(gateway));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('查看资料分类'));
-      await tester.pumpAndSettle();
       expect(gateway.categoryCalls, ['synthetic-course']);
       expect(find.text('第一讲课件'), findsOneWidget);
       expect(find.text('第二讲课件'), findsOneWidget);
@@ -292,8 +290,6 @@ void main() {
     final gateway = _Gateway()..failCategories = true;
     await tester.pumpWidget(_host(gateway));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('查看资料分类'));
-    await tester.pumpAndSettle();
     expect(find.text('网络学堂课程资料分类请求失败，请稍后重试'), findsOneWidget);
     expect(find.text('第一讲课件'), findsOneWidget);
     gateway.failCategories = false;
@@ -305,16 +301,16 @@ void main() {
   testWidgets('Discarded category failure cannot overwrite a refreshed list', (
     tester,
   ) async {
-    final gateway = _Gateway()
-      ..pendingCategories = Completer<LearnFileCategoryList>();
+    final staleCompleter = Completer<LearnFileCategoryList>();
+    final gateway = _Gateway()..pendingCategories = staleCompleter;
     final errors = <Object>[];
     await tester.pumpWidget(_host(gateway, onRequestError: errors.add));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('查看资料分类'));
     await tester.pump();
+    await tester.pump();
+    gateway.pendingCategories = null;
     await tester.tap(find.text('刷新资料'));
     await tester.pumpAndSettle();
-    gateway.pendingCategories!.completeError(
+    staleCompleter.completeError(
       StateError('stale category failure'),
     );
     await tester.pump();

@@ -11,8 +11,8 @@ import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'package:thudo/state/service_action_state.dart';
 
-/// Presents only the JPEG returned by Rust's fixed-origin school-calendar
-/// reader. Year, semester and language are user choices, never network URLs.
+/// Presents the official school calendar image for the selected year,
+/// semester, and language.
 class SchoolCalendarPage extends StatefulWidget {
   const SchoolCalendarPage({
     super.key,
@@ -33,6 +33,8 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
   final _scope = RuntimeReadScope(
     priority: RuntimeOperationPriority.foreground,
   );
+  final TransformationController _transformController =
+      TransformationController();
   int? _year;
   int? _latestYear;
   String _semester = 'autumn';
@@ -51,13 +53,19 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
   @override
   void dispose() {
     _generation++;
+    _transformController.dispose();
     _scope.dispose();
     super.dispose();
+  }
+
+  void _resetZoom() {
+    _transformController.value = Matrix4.identity();
   }
 
   Future<void> _load() async {
     if (!mounted || (_loading && _generation != 0)) return;
     final generation = ++_generation;
+    _resetZoom();
     setState(() {
       _loading = true;
       _error = null;
@@ -100,14 +108,43 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
     unawaited(_load());
   }
 
+  List<int> _availableYears() {
+    final maxYear = _latestYear ?? _year ?? DateTime.now().year;
+    final minYear = maxYear < 2000 ? maxYear : 2000;
+    final years = <int>[
+      for (var y = maxYear; y >= minYear; y--) y,
+    ];
+    if (_year != null && !years.contains(_year)) {
+      years.add(_year!);
+      years.sort((a, b) => b.compareTo(a));
+    }
+    return years;
+  }
+
   @override
   Widget build(BuildContext context) {
     final error = _error;
     final sessionProblem =
         error != null && isServiceSessionProblem(error.toString());
+    final screen = MediaQuery.sizeOf(context);
+    final contentWidth = (screen.width * 0.9).clamp(320.0, 960.0);
+    final contentHeight = (screen.height * 0.82).clamp(380.0, 680.0);
+    final years = _availableYears();
+    final selectedYear = _year ?? years.first;
+
     return ServiceFeatureFrame(
       title: const Text('学校校历'),
       actions: [
+        if (!_loading && error == null && _image != null)
+          _foruiButton(
+            context,
+            key: const ValueKey<String>('school-calendar-reset-zoom'),
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: _resetZoom,
+            prefix: const Icon(Icons.center_focus_strong_outlined, size: 16),
+            child: const Text('重置缩放'),
+          ),
         ThudoIconButton(
           tooltip: '刷新校历',
           onPressed: _loading ? null : () => unawaited(_load()),
@@ -115,7 +152,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
         ),
         if (sessionProblem && widget.onSessionExpired != null)
           _foruiButton(
-        context,
+            context,
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
             onPress: () =>
@@ -125,38 +162,47 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
         ServiceCloseButton(enabled: !_loading),
       ],
       content: SizedBox(
-        width: 900,
-        height: 620,
+        width: contentWidth,
+        height: contentHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
-              spacing: 10,
+              spacing: 12,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('年份：${_year ?? '最新发布'}'),
-                _foruiButton(
-        context,
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: !_loading && _year != null && _year! > 2000
-                      ? () => _choose(year: _year! - 1)
-                      : null,
-                  child: const Text('上一年'),
-                ),
-                _foruiButton(
-        context,
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress:
-                      !_loading &&
-                          _year != null &&
-                          _latestYear != null &&
-                          _year! < _latestYear!
-                      ? () => _choose(year: _year! + 1)
-                      : null,
-                  child: const Text('下一年'),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '年份',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    DropdownButton<int>(
+                      key: const ValueKey<String>(
+                        'school-calendar-year-dropdown',
+                      ),
+                      value: selectedYear,
+                      items: [
+                        for (final year in years)
+                          DropdownMenuItem<int>(
+                            value: year,
+                            child: Text('$year 学年'),
+                          ),
+                      ],
+                      onChanged: _loading
+                          ? null
+                          : (value) {
+                              if (value != null && value != _year) {
+                                _choose(year: value);
+                              }
+                            },
+                    ),
+                  ],
                 ),
                 DropdownButton<String>(
                   value: _semester,
@@ -188,43 +234,40 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            const Text('图片由 Rust 实时读取并验证，放大后可查看日期细节。'),
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
+            Text(
+              '支持双指或滚轮放大查看日期细节，拖动可自由平移。',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
             Expanded(
               child: _loading
                   ? const ServiceActionLoadingView(message: '正在读取学校校历…')
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              child: SizedBox(
-                                height: constraints.maxHeight,
-                                child: error != null
-                                    ? ServiceActionErrorView(
-                                        message: error.toString(),
-                                        sessionExpired: sessionProblem,
-                                        onRetry: _load,
-                                      )
-                                    : InteractiveViewer(
-                                        minScale: 0.5,
-                                        maxScale: 5,
-                                        child: Center(
-                                          child: Image.memory(
-                                            _image!.imageBytes,
-                                            fit: BoxFit.contain,
-                                            errorBuilder: (_, _, _) =>
-                                                ServiceActionErrorView(
-                                                  message: '学校校历图片无法解码，请重试',
-                                                  onRetry: _load,
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                              ),
+                  : error != null
+                  ? ServiceActionErrorView(
+                      message: error.toString(),
+                      sessionExpired: sessionProblem,
+                      onRetry: _load,
+                    )
+                  : ClipRRect(
+                      borderRadius: ThudoRadius.medium,
+                      child: InteractiveViewer(
+                        transformationController: _transformController,
+                        minScale: 0.5,
+                        maxScale: 5,
+                        boundaryMargin: const EdgeInsets.all(80),
+                        child: Center(
+                          child: Image.memory(
+                            _image!.imageBytes,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => ServiceActionErrorView(
+                              message: '学校校历图片无法解码，请重试',
+                              onRetry: _load,
                             ),
+                          ),
+                        ),
                       ),
                     ),
             ),

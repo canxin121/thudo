@@ -124,6 +124,9 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   bool _refreshing = false;
   _LearnAnnouncementsPhase _phase = _LearnAnnouncementsPhase.loadingCourses;
   var _generation = 0;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+  String _filter = 'all';
 
   bool get _isBusy =>
       _phase == _LearnAnnouncementsPhase.loadingCourses ||
@@ -139,6 +142,12 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   void initState() {
     super.initState();
     Future<void>.microtask(_loadCourses);
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<({List<LearnCourse> courses, String source, String status})>
@@ -606,19 +615,42 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     );
   }
 
+  List<LearnAnnouncement> get _filteredAnnouncements {
+    final q = _searchQuery.trim().toLowerCase();
+    return _announcements.where((item) {
+      if (_filter == 'unread' && item.read != false) return false;
+      if (_filter == 'important' && item.important != true) return false;
+      if (q.isNotEmpty) {
+        final haystack =
+            '${item.title} ${item.publisher ?? ''} ${item.content ?? ''} ${item.attachmentName ?? ''}'
+                .toLowerCase();
+        if (!haystack.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final showCourseSelector = _courses.isNotEmpty;
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
+    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+    final unreadCount = _announcements.where((a) => a.read == false).length;
+    final importantCount = _announcements
+        .where((a) => a.important == true)
+        .length;
+
     return ServiceFeatureFrame(
       title: const Text('网络学堂公告'),
       content: SizedBox(
-        width: 760,
-        height: 600,
+        width: dialogWidth,
+        height: dialogHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_isBusy || _refreshing) const LinearProgressIndicator(),
-            if (_isBusy || _refreshing) const SizedBox(height: 14),
+            if (_isBusy || _refreshing) const SizedBox(height: 12),
             if (_refreshError != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -657,7 +689,61 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                       ? '公告列表：已验证过期缓存（实时服务暂时不可用）'
                       : '公告列表：已验证缓存',
                 ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
+            ],
+            if (_phase == _LearnAnnouncementsPhase.ready &&
+                _announcements.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: ThudoTextField(
+                      key: const ValueKey<String>('learn-announcements-search'),
+                      controller: _searchCtrl,
+                      hint: '搜索公告标题、发布者或正文…',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      onChanged: (value) =>
+                          setState(() => _searchQuery = value),
+                    ),
+                  ),
+                  if (_searchQuery.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    ThudoIconButton(
+                      tooltip: '清空搜索',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ThudoFilterPill(
+                      label: '全部 (${_announcements.length})',
+                      selected: _filter == 'all',
+                      onPressed: () => setState(() => _filter = 'all'),
+                    ),
+                    const SizedBox(width: 8),
+                    ThudoFilterPill(
+                      label: '未读 ($unreadCount)',
+                      selected: _filter == 'unread',
+                      onPressed: () => setState(() => _filter = 'unread'),
+                    ),
+                    const SizedBox(width: 8),
+                    ThudoFilterPill(
+                      label: '重要 ($importantCount)',
+                      selected: _filter == 'important',
+                      onPressed: () => setState(() => _filter = 'important'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
             ],
             Expanded(child: _buildBody()),
           ],
@@ -666,7 +752,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       actions: [
         if (_hasSessionProblem)
           _foruiButton(
-        context,
+            context,
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
             onPress: _isBusy
@@ -681,7 +767,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                 _phase == _LearnAnnouncementsPhase.emptyAnnouncements ||
                 _phase == _LearnAnnouncementsPhase.emptyCourses))
           _foruiButton(
-        context,
+            context,
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
             onPress: _refreshing ? null : _retry,
@@ -692,7 +778,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           ),
         if (_phase == _LearnAnnouncementsPhase.error)
           _foruiButton(
-        context,
+            context,
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
             onPress: _retry,
@@ -739,14 +825,39 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   }
 
   Widget _announcementList() {
+    final visible = _filteredAnnouncements;
+    if (visible.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('没有符合筛选条件的公告'),
+            const SizedBox(height: 8),
+            _foruiButton(
+              context,
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: () {
+                _searchCtrl.clear();
+                setState(() {
+                  _searchQuery = '';
+                  _filter = 'all';
+                });
+              },
+              child: const Text('重置筛选'),
+            ),
+          ],
+        ),
+      );
+    }
     return RefreshIndicator(
       onRefresh: _retry,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _announcements.length,
+        itemCount: visible.length,
         separatorBuilder: (_, _) => const SizedBox(height: 9),
         itemBuilder: (_, index) {
-          final item = _announcements[index];
+          final item = visible[index];
           return _LearnAnnouncementCard(
             key: ValueKey<String>('learn-announcement-${item.announcementId}'),
             announcement: item,
@@ -983,6 +1094,7 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
     this.onRequestError,
     this.savePathPicker,
     this.fileOpener,
+    this.onBack,
   });
 
   final LearnAnnouncement announcement;
@@ -1000,6 +1112,10 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
 
   /// Override only for deterministic widget tests; production opens via host OS.
   final Future<bool> Function(String filePath)? fileOpener;
+
+  /// When rendered inline inside [LearnAnnouncementsDialog], returns to the list
+  /// without stacking a nested modal dialog.
+  final VoidCallback? onBack;
 
   @override
   State<LearnAnnouncementDetailDialog> createState() =>
@@ -1339,10 +1455,24 @@ class _LearnAnnouncementDetailDialogState
         '截止时间：${_formatDate(announcement.expiresAt!)}',
     ];
 
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
+    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+
     return ServiceFeatureFrame(
       key: const ValueKey<String>('learn-announcement-detail'),
       title: Text(announcement.title),
       actions: [
+        if (widget.onBack != null)
+          _foruiButton(
+            context,
+            key: const ValueKey<String>('learn-announcement-detail-back'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: widget.onBack,
+            prefix: const Icon(Icons.arrow_back, size: 16),
+            child: const Text('返回列表'),
+          ),
         if (hasDetailGateway)
           ThudoIconButton(
             key: const ValueKey<String>('learn-announcement-favorite-button'),
@@ -1360,8 +1490,8 @@ class _LearnAnnouncementDetailDialogState
         const ServiceCloseButton(),
       ],
       content: SizedBox(
-        width: 720,
-        height: 560,
+        width: dialogWidth,
+        height: dialogHeight,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

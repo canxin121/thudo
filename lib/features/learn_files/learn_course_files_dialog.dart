@@ -12,6 +12,121 @@ import 'package:file_selector/file_selector.dart';
 import '../../data/campus_runtime.dart';
 import '../services/widgets/service_feature_frame.dart';
 
+/// Formats raw byte counts into human-readable `B / KB / MB / GB` labels.
+String formatLearnFileBytes(BigInt bytes) {
+  final value = bytes.toDouble();
+  if (value < 1024) {
+    return '${bytes.toInt()} B';
+  }
+  if (value < 1024 * 1024) {
+    return '${(value / 1024).toStringAsFixed(1)} KB';
+  }
+  if (value < 1024 * 1024 * 1024) {
+    return '${(value / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+  return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+}
+
+/// Normalizes a server-supplied size string such as `"1548291"` or
+/// `"1548291 字节"` into human-readable units while preserving already
+/// formatted strings like `"2 MB"`.
+String? formatLearnFileSizeLabel(String? raw) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final rawBytesMatch = RegExp(
+    r'^(\d+)\s*(?:字节|B|bytes?)?$',
+    caseSensitive: false,
+  ).firstMatch(trimmed);
+  if (rawBytesMatch != null) {
+    final parsed = BigInt.tryParse(rawBytesMatch.group(1)!);
+    if (parsed != null) {
+      return formatLearnFileBytes(parsed);
+    }
+  }
+  return trimmed;
+}
+
+/// Maps a filename or extension to a distinct colored icon for Learn files
+/// and attachments.
+({IconData icon, Color color}) learnFileVisualStyle(
+  String filename, {
+  String? fileType,
+}) {
+  var ext = (fileType ?? '').trim().toLowerCase();
+  if (ext.isEmpty) {
+    final dot = filename.lastIndexOf('.');
+    if (dot >= 0 && dot + 1 < filename.length) {
+      ext = filename.substring(dot + 1).trim().toLowerCase();
+    }
+  }
+  if (ext.startsWith('.')) ext = ext.substring(1);
+
+  return switch (ext) {
+    'pdf' => (icon: Icons.picture_as_pdf_rounded, color: const Color(0xFFDC2626)),
+    'ppt' || 'pptx' || 'key' => (
+      icon: Icons.slideshow_rounded,
+      color: const Color(0xFFEA580C),
+    ),
+    'doc' || 'docx' || 'rtf' || 'odt' => (
+      icon: Icons.description_rounded,
+      color: const Color(0xFF2563EB),
+    ),
+    'xls' || 'xlsx' || 'csv' => (
+      icon: Icons.table_chart_rounded,
+      color: const Color(0xFF16A34A),
+    ),
+    'zip' || 'rar' || '7z' || 'tar' || 'gz' || 'bz2' || 'xz' => (
+      icon: Icons.folder_zip_rounded,
+      color: const Color(0xFFB45309),
+    ),
+    'mp4' || 'mov' || 'avi' || 'mkv' || 'webm' || 'flv' => (
+      icon: Icons.video_file_rounded,
+      color: const Color(0xFF7C3AED),
+    ),
+    'mp3' || 'wav' || 'flac' || 'm4a' || 'ogg' => (
+      icon: Icons.audio_file_rounded,
+      color: const Color(0xFFDB2777),
+    ),
+    'png' || 'jpg' || 'jpeg' || 'gif' || 'webp' || 'svg' || 'bmp' => (
+      icon: Icons.image_rounded,
+      color: const Color(0xFF0D9488),
+    ),
+    'dart' ||
+    'py' ||
+    'rs' ||
+    'c' ||
+    'cpp' ||
+    'cc' ||
+    'h' ||
+    'hpp' ||
+    'java' ||
+    'js' ||
+    'ts' ||
+    'jsx' ||
+    'tsx' ||
+    'go' ||
+    'sh' ||
+    'json' ||
+    'yaml' ||
+    'yml' ||
+    'xml' ||
+    'html' ||
+    'css' ||
+    'sql' ||
+    'ipynb' ||
+    'tex' ||
+    'md' => (
+      icon: Icons.code_rounded,
+      color: const Color(0xFF4F46E5),
+    ),
+    _ => (
+      icon: Icons.insert_drive_file_outlined,
+      color: const Color(0xFF64748B),
+    ),
+  };
+}
+
 /// Opens a locally saved file with the host desktop OS default application
 /// without adding native plugin dependencies.
 Future<bool> openSavedLearnFileOnDesktop(String filePath) async {
@@ -78,6 +193,8 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   bool _loading = true;
   bool _categoriesLoading = false;
   String? _selectedCategory;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
   int _generation = 0;
   int _categoryGeneration = 0;
   int _downloadGeneration = 0;
@@ -93,12 +210,12 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     _generation++;
     _categoryGeneration++;
     _downloadGeneration++;
+    _searchCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     final generation = ++_generation;
-    _categoryGeneration++;
     _downloadGeneration++;
     setState(() {
       _loading = true;
@@ -106,13 +223,14 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       _result = null;
       _categories = null;
       _categoryError = null;
-      _categoriesLoading = false;
       _selectedCategory = null;
       _downloadNotice = null;
       _downloadError = null;
       _downloadingFileId = null;
       _lastSavedFilePath = null;
     });
+    // Automatically load categories in parallel with files.
+    unawaited(_loadCategories());
     try {
       final result = validateLearnFileList(
         await widget.gateway.loadLearnFiles(courseId: widget.course.courseId),
@@ -206,7 +324,8 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       setState(() {
         _downloadingFileId = null;
         _lastSavedFilePath = path;
-        _downloadNotice = '已保存 ${file.title} · ${result.bytesWritten} 字节';
+        _downloadNotice =
+            '已保存 ${file.title} · ${formatLearnFileBytes(result.bytesWritten)}';
       });
     } on Object catch (error) {
       if (!mounted || generation != _downloadGeneration) return;
@@ -303,234 +422,297 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => ServiceFeatureFrame(
-    title: const Text('网络学堂 · 课程资料'),
-    actions: [
-      _foruiButton(
-        context,
-        key: const ValueKey<String>('learn-files-open-webview'),
-        variant: FButtonVariant.outline,
-        size: FButtonSizeVariant.sm,
-        onPress: () => openAuthenticatedWebView(
-          context,
-          title: '${widget.course.title} · 课程文件',
-          url: CampusWebViewRegistry.learnCourseFilesUrl(
-            widget.course.courseId,
-          ),
-          subtitle: '网络学堂 · 免登录文件页',
-        ),
-        prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
-        child: const Text('学堂文件页'),
-      ),
-      if (!_loading && _error == null && _result != null)
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
+    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+
+    return ServiceFeatureFrame(
+      title: const Text('网络学堂 · 课程资料'),
+      actions: [
         _foruiButton(
-        context,
-          variant: FButtonVariant.ghost,
+          context,
+          key: const ValueKey<String>('learn-files-open-webview'),
+          variant: FButtonVariant.outline,
           size: FButtonSizeVariant.sm,
-          onPress: _downloadingFileId == null ? _load : null,
-          prefix: const Icon(Icons.refresh, size: 16),
-          child: const Text('刷新资料'),
-        ),
-    ],
-    content: SizedBox(
-      width: 760,
-      height: 620,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.course.title,
-            style: Theme.of(context).textTheme.titleMedium,
+          onPress: () => openAuthenticatedWebView(
+            context,
+            title: '${widget.course.title} · 课程文件',
+            url: CampusWebViewRegistry.learnCourseFilesUrl(
+              widget.course.courseId,
+            ),
+            subtitle: '网络学堂 · 免登录文件页',
           ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const Expanded(child: Center(child: ThudoActivityIndicator()))
-          else if (_error != null)
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _foruiButton(
-        context,
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _load,
-                      prefix: const Icon(Icons.refresh, size: 16),
-                      child: const Text('重试'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else if (_result != null) ...[
-            if (_categoriesLoading)
-              const LinearProgressIndicator()
-            else if (_categoryError != null)
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _categoryError!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-                  _foruiButton(
-        context,
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    onPress: _loadCategories,
-                    child: const Text('重试分类'),
-                  ),
-                ],
-              )
-            else if (_categories == null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _foruiButton(
-        context,
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: _loadCategories,
-                  prefix: const Icon(Icons.category_outlined, size: 16),
-                  child: const Text('查看资料分类'),
-                ),
-              )
-            else if (_categories!.categories.isEmpty)
-              const Text('本课程没有资料分类')
-            else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ThudoFilterPill(
-                      label: '全部',
-                      selected: _selectedCategory == null,
-                      onPressed: () =>
-                          setState(() => _selectedCategory = null),
-                    ),
-                    const SizedBox(width: 8),
-                    for (final category in _categories!.categories) ...[
-                      ThudoFilterPill(
-                        label: category.title,
-                        selected: _selectedCategory == category.selector,
-                        onPressed: () => setState(
-                          () => _selectedCategory = category.selector,
+          prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+          child: const Text('学堂文件页'),
+        ),
+        if (!_loading && _error == null && _result != null)
+          _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _downloadingFileId == null ? _load : null,
+            prefix: const Icon(Icons.refresh, size: 16),
+            child: const Text('刷新资料'),
+          ),
+      ],
+      content: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.course.title,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Expanded(child: Center(child: ThudoActivityIndicator()))
+            else if (_error != null)
+              Expanded(
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(height: 12),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _load,
+                        prefix: const Icon(Icons.refresh, size: 16),
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (_result != null) ...[
+              if (_result!.files.isNotEmpty) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: ThudoTextField(
+                        key: const ValueKey<String>('learn-files-search'),
+                        controller: _searchCtrl,
+                        hint: '搜索资料名称或说明…',
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value),
+                      ),
+                    ),
+                    if (_searchQuery.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      ThudoIconButton(
+                        tooltip: '清空搜索',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      ),
                     ],
                   ],
                 ),
-              ),
-            const SizedBox(height: 8),
-            Text(
-              _result!.complete
-                  ? '课程资料 ${_result!.files.length} 项 · 实时读取'
-                  : '已读取 ${_result!.files.length} 项 · 结果可能未完整',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (_result!.error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _result!.error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (_downloadingFileId != null) ...[
-              const LinearProgressIndicator(),
-              const SizedBox(height: 6),
-              const Text('正在保存所选课程资料…'),
-            ],
-            if (_downloadNotice != null)
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(_downloadNotice!),
-                  if (_lastSavedFilePath != null) ...[
-                    _foruiButton(
-        context,
-                      key: const ValueKey<String>('learn-files-open-saved'),
-                      variant: FButtonVariant.secondary,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _openSavedFile,
-                      prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                      child: const Text('打开文件'),
+                const SizedBox(height: 8),
+              ],
+              if (_categoriesLoading)
+                const LinearProgressIndicator()
+              else if (_categoryError != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _categoryError!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
                     ),
                     _foruiButton(
-        context,
-                      key: const ValueKey<String>('learn-files-copy-path'),
-                      variant: FButtonVariant.outline,
+                      context,
+                      variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.sm,
-                      onPress: _copySavedPath,
-                      prefix: const Icon(Icons.copy_rounded, size: 16),
-                      child: const Text('复制路径'),
+                      onPress: _loadCategories,
+                      child: const Text('重试分类'),
                     ),
                   ],
-                ],
-              ),
-            if (_downloadError != null)
-              Text(
-                _downloadError!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            Expanded(
-              child: _visibleFiles.isEmpty
-                  ? Center(
-                      child: Text(
-                        _selectedCategory == null ? '本课程暂无资料' : '当前已读取资料中无此分类',
+                )
+              else if (_categories != null && _categories!.categories.isNotEmpty)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ThudoFilterPill(
+                        label: '全部',
+                        selected: _selectedCategory == null,
+                        onPressed: () =>
+                            setState(() => _selectedCategory = null),
                       ),
-                    )
-                  : ListView.builder(
-                      itemCount: _visibleFiles.length,
-                      itemBuilder: (context, index) {
-                        final file = _visibleFiles[index];
-                        final details = [
-                          if (file.size != null) file.size!,
-                          if (file.uploadedAt != null) file.uploadedAt!,
-                          if (file.description != null) file.description!,
-                        ];
-                        return ThudoTile(
-                          key: ValueKey(file.id),
-                          prefix: const Icon(Icons.insert_drive_file_outlined),
-                          title: Text(file.title),
-                          subtitle: details.isEmpty
-                              ? null
-                              : Text(details.join(' · ')),
-                          suffix: ThudoIconButton(
-                            tooltip: '保存 ${file.title}',
-                            onPressed: _downloadingFileId == null
-                                ? () => _download(file)
-                                : null,
-                            icon: const Icon(Icons.download_outlined),
+                      const SizedBox(width: 8),
+                      for (final category in _categories!.categories) ...[
+                        ThudoFilterPill(
+                          label: category.title,
+                          selected: _selectedCategory == category.selector,
+                          onPressed: () => setState(
+                            () => _selectedCategory = category.selector,
                           ),
-                        );
-                      },
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                _result!.complete
+                    ? '课程资料 ${_result!.files.length} 项 · 实时读取'
+                    : '已读取 ${_result!.files.length} 项 · 结果可能未完整',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_result!.error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _result!.error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: 10),
+              if (_downloadingFileId != null) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 6),
+                const Text('正在保存所选课程资料…'),
+              ],
+              if (_downloadNotice != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(_downloadNotice!),
+                      if (_lastSavedFilePath != null) ...[
+                        _foruiButton(
+                          context,
+                          key: const ValueKey<String>('learn-files-open-saved'),
+                          variant: FButtonVariant.secondary,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _openSavedFile,
+                          prefix: const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 16,
+                          ),
+                          child: const Text('打开文件'),
+                        ),
+                        _foruiButton(
+                          context,
+                          key: const ValueKey<String>('learn-files-copy-path'),
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _copySavedPath,
+                          prefix: const Icon(Icons.copy_rounded, size: 16),
+                          child: const Text('复制路径'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              if (_downloadError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    _downloadError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
                     ),
-            ),
+                  ),
+                ),
+              Expanded(
+                child: _visibleFiles.isEmpty
+                    ? Center(
+                        child: Text(
+                          _searchQuery.trim().isNotEmpty
+                              ? '未找到匹配的课程资料'
+                              : _selectedCategory == null
+                              ? '本课程暂无资料'
+                              : '当前已读取资料中无此分类',
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: _visibleFiles.length,
+                        itemBuilder: (context, index) {
+                          final file = _visibleFiles[index];
+                          final visual = learnFileVisualStyle(
+                            file.suggestedFilename,
+                            fileType: file.fileType,
+                          );
+                          final formattedSize = formatLearnFileSizeLabel(
+                            file.size,
+                          );
+                          final details = [
+                            ?formattedSize,
+                            ?file.uploadedAt,
+                            ?file.description,
+                          ];
+                          return ThudoTile(
+                            key: ValueKey(file.id),
+                            prefix: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: visual.color.withValues(alpha: 0.12),
+                                borderRadius: ThudoRadius.small,
+                              ),
+                              child: Icon(
+                                visual.icon,
+                                color: visual.color,
+                                size: 20,
+                              ),
+                            ),
+                            title: Text(file.title),
+                            subtitle: details.isEmpty
+                                ? null
+                                : Text(details.join(' · ')),
+                            suffix: ThudoIconButton(
+                              tooltip: '保存 ${file.title}',
+                              onPressed: _downloadingFileId == null
+                                  ? () => _download(file)
+                                  : null,
+                              icon: const Icon(Icons.download_outlined),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   List<LearnFile> get _visibleFiles {
     final files = _result?.files ?? const <LearnFile>[];
     final selector = _selectedCategory;
-    if (selector == null) return files;
-    return files.where((file) => file.categorySelector == selector).toList();
+    final q = _searchQuery.trim().toLowerCase();
+    return files.where((file) {
+      if (selector != null && file.categorySelector != selector) return false;
+      if (q.isNotEmpty) {
+        final haystack =
+            '${file.title} ${file.suggestedFilename} ${file.description ?? ''}'
+                .toLowerCase();
+        if (!haystack.contains(q)) return false;
+      }
+      return true;
+    }).toList();
   }
 }
 
