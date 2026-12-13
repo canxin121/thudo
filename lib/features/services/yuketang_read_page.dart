@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
@@ -40,12 +41,44 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   int _activitiesPage = 1;
   bool _hasMoreActivities = false;
   BigInt _totalActivities = BigInt.zero;
+  final TextEditingController _activitySearchController =
+      TextEditingController();
+  String _activitySearchQuery = '';
+  String _activityKindFilter = 'all';
 
   @override
   void initState() {
     super.initState();
     unawaited(_loadUserInfo());
     unawaited(_loadCourses());
+  }
+
+  @override
+  void dispose() {
+    _activitySearchController.dispose();
+    super.dispose();
+  }
+
+  List<runtime_api.YuketangActivityDto> get _filteredActivities {
+    final query = _activitySearchQuery.trim().toLowerCase();
+    return _activities.where((activity) {
+      final kind = activity.kind.toLowerCase();
+      final matchesKind = switch (_activityKindFilter) {
+        'presentation' => kind == 'presentation' || kind == 'card',
+        'replay' => kind == 'replay' || kind == 'lesson',
+        'problem' =>
+          kind == 'homework' ||
+              kind == 'quiz' ||
+              (activity.problemCount != null && activity.problemCount! > 0),
+        'announcement' => kind == 'announcement',
+        _ => true,
+      };
+      if (!matchesKind) return false;
+      if (query.isEmpty) return true;
+      return activity.title.toLowerCase().contains(query) ||
+          _activityKindLabel(activity.kind).toLowerCase().contains(query) ||
+          (activity.status ?? '').toLowerCase().contains(query);
+    }).toList();
   }
 
   Future<P3CampusRuntimeGateway?> _resolveGateway() async {
@@ -112,6 +145,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
 
   Future<void> _selectCourse(runtime_api.YuketangCourseDto course) async {
     if (!mounted) return;
+    _activitySearchController.clear();
     setState(() {
       _selectedCourse = course;
       _loadingActivities = true;
@@ -121,6 +155,8 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
       _activitiesPage = 1;
       _hasMoreActivities = false;
       _totalActivities = BigInt.zero;
+      _activitySearchQuery = '';
+      _activityKindFilter = 'all';
     });
     await _fetchActivities(course: course, page: 1, append: false);
   }
@@ -536,6 +572,38 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                ThudoTextField(
+                  controller: _activitySearchController,
+                  hint: '搜索课件、回放、习题或公告…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  onChanged: (value) =>
+                      setState(() => _activitySearchQuery = value),
+                ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final entry in const [
+                        ('all', '全部'),
+                        ('presentation', '课件'),
+                        ('replay', '回放'),
+                        ('problem', '习题'),
+                        ('announcement', '公告'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ThudoFilterPill(
+                            label: entry.$2,
+                            selected: _activityKindFilter == entry.$1,
+                            onPressed: () =>
+                                setState(() => _activityKindFilter = entry.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 Expanded(
                   child: _loadingActivities
                       ? const Center(child: ThudoActivityIndicator(size: 24))
@@ -550,7 +618,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                               ),
                               const SizedBox(height: 12),
                               _foruiButton(
-          context,
+                                context,
                                 variant: FButtonVariant.outline,
                                 size: FButtonSizeVariant.sm,
                                 onPress: () =>
@@ -566,82 +634,108 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         )
                       : _activities.isEmpty
                       ? const Center(child: Text('该课程暂无课堂活动'))
-                      : ListView.separated(
-                          itemCount:
-                              _activities.length + (_hasMoreActivities ? 1 : 0),
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            if (index >= _activities.length) {
-                              return Center(
-                                child: _foruiButton(
-          context,
-                                  variant: FButtonVariant.ghost,
-                                  size: FButtonSizeVariant.sm,
-                                  onPress: _loadingMoreActivities
-                                      ? null
-                                      : () => unawaited(_loadMoreActivities()),
-                                  child: Text(
-                                    _loadingMoreActivities
-                                        ? '正在加载更多...'
-                                        : '加载更多活动',
-                                  ),
-                                ),
+                      : Builder(
+                          builder: (context) {
+                            final visibleActivities = _filteredActivities;
+                            if (visibleActivities.isEmpty) {
+                              return const Center(
+                                child: Text('没有符合筛选条件的课堂活动'),
                               );
                             }
-                            final activity = _activities[index];
-                            final meta = <String>[
-                              _activityKindLabel(activity.kind),
-                              if ((activity.status ?? '').trim().isNotEmpty)
-                                activity.status!.trim(),
-                              if (activity.problemCount != null &&
-                                  activity.problemCount! > 0)
-                                '${activity.problemCount} 题',
-                              if ((activity.createdAt ?? '').trim().isNotEmpty)
-                                activity.createdAt!.trim(),
-                              if ((activity.deadline ?? '').trim().isNotEmpty)
-                                '截止 ${activity.deadline!.trim()}',
-                            ];
-                            return Material(
-                              color: theme.colorScheme.surfaceContainerLow,
-                              borderRadius: BorderRadius.circular(12),
-                              child: ThudoTappable(
-                                onTap: () =>
-                                    unawaited(_openActivityDetail(activity)),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        _activityKindIcon(activity.kind),
-                                        size: 20,
-                                        color: theme.colorScheme.primary,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              activity.title,
-                                              style: theme.textTheme.titleSmall,
+                            final showLoadMore =
+                                _hasMoreActivities &&
+                                _activityKindFilter == 'all' &&
+                                _activitySearchQuery.trim().isEmpty;
+                            return ListView.separated(
+                              itemCount:
+                                  visibleActivities.length +
+                                  (showLoadMore ? 1 : 0),
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
+                                if (index >= visibleActivities.length) {
+                                  return Center(
+                                    child: _foruiButton(
+                                      context,
+                                      variant: FButtonVariant.ghost,
+                                      size: FButtonSizeVariant.sm,
+                                      onPress: _loadingMoreActivities
+                                          ? null
+                                          : () => unawaited(
+                                              _loadMoreActivities(),
                                             ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              meta.join(' · '),
-                                              style: theme.textTheme.bodySmall,
+                                      child: Text(
+                                        _loadingMoreActivities
+                                            ? '正在加载更多...'
+                                            : '加载更多活动',
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final activity = visibleActivities[index];
+                                final meta = <String>[
+                                  _activityKindLabel(activity.kind),
+                                  if ((activity.status ?? '').trim().isNotEmpty)
+                                    activity.status!.trim(),
+                                  if (activity.problemCount != null &&
+                                      activity.problemCount! > 0)
+                                    '${activity.problemCount} 题',
+                                  if ((activity.createdAt ?? '')
+                                      .trim()
+                                      .isNotEmpty)
+                                    activity.createdAt!.trim(),
+                                  if ((activity.deadline ?? '')
+                                      .trim()
+                                      .isNotEmpty)
+                                    '截止 ${activity.deadline!.trim()}',
+                                ];
+                                return Material(
+                                  color: theme.colorScheme.surfaceContainerLow,
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: ThudoTappable(
+                                    onTap: () => unawaited(
+                                      _openActivityDetail(activity),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            _activityKindIcon(activity.kind),
+                                            size: 20,
+                                            color: theme.colorScheme.primary,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  activity.title,
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleSmall,
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  meta.join(' · '),
+                                                  style:
+                                                      theme.textTheme.bodySmall,
+                                                ),
+                                              ],
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                          const Icon(
+                                            Icons.chevron_right_outlined,
+                                            size: 18,
+                                          ),
+                                        ],
                                       ),
-                                      const Icon(
-                                        Icons.chevron_right_outlined,
-                                        size: 18,
-                                      ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              ),
+                                );
+                              },
                             );
                           },
                         ),
@@ -882,6 +976,7 @@ class _YuketangActivityDetailDialogState
     ThemeData theme,
     runtime_api.YuketangReplayInfoDto replay,
   ) {
+    final trimmedUrl = (replay.videoUrl ?? '').trim();
     return [
       Text(replay.title, style: theme.textTheme.titleSmall),
       const SizedBox(height: 8),
@@ -889,11 +984,33 @@ class _YuketangActivityDetailDialogState
         Text('时长：${_formatDuration(replay.durationSeconds!)}'),
       if ((replay.createdAt ?? '').trim().isNotEmpty)
         Text('录制时间：${replay.createdAt!.trim()}'),
-      if ((replay.videoUrl ?? '').trim().isNotEmpty) ...[
-        const SizedBox(height: 8),
-        Text(
-          '回放地址：${replay.videoUrl!.trim()}',
-          style: theme.textTheme.bodySmall,
+      if (trimmedUrl.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _foruiButton(
+              context,
+              variant: FButtonVariant.primary,
+              size: FButtonSizeVariant.sm,
+              onPress: () => widget.onOpenWebView(trimmedUrl),
+              prefix: const Icon(Icons.play_circle_outline_rounded, size: 16),
+              child: const Text('打开回放'),
+            ),
+            _foruiButton(
+              context,
+              variant: FButtonVariant.secondary,
+              size: FButtonSizeVariant.sm,
+              onPress: () async {
+                await Clipboard.setData(ClipboardData(text: trimmedUrl));
+                if (!mounted) return;
+                showThudoToast(context, '已复制回放链接');
+              },
+              prefix: const Icon(Icons.copy_rounded, size: 15),
+              child: const Text('复制链接'),
+            ),
+          ],
         ),
       ],
     ];
@@ -979,16 +1096,139 @@ class _YuketangActivityDetailDialogState
     if (slides.isEmpty) {
       return const [Text('暂无页面预览信息')];
     }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final problemSlides = slides.where((s) => s.hasProblem).toList();
+    final activityStatus = (widget.activity.status ?? '').trim();
+
     return [
-      for (final slide in slides)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            slide.hasProblem
-                ? '第 ${slide.index + 1} 页 · 含随堂习题'
-                : '第 ${slide.index + 1} 页',
-          ),
+      ThudoSurface(
+        tone: ThudoSurfaceTone.subtle,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 6,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.slideshow_outlined,
+                            size: 16,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '总页数：${slides.length} 页',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.quiz_outlined,
+                            size: 16,
+                            color: problemSlides.isNotEmpty
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '含随堂习题：${problemSlides.length} 页',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: problemSlides.isNotEmpty
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                _foruiButton(
+                  context,
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => widget.onOpenWebView(null),
+                  prefix: const Icon(Icons.open_in_browser_outlined, size: 15),
+                  child: const Text('打开雨课堂网页'),
+                ),
+              ],
+            ),
+            if (problemSlides.isEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                '本课件暂无随堂习题，点击上方按钮可在雨课堂网页浏览完整课件。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ] else ...[
+              const SizedBox(height: 10),
+              for (final slide in problemSlides)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: scheme.outlineVariant),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.help_outline_rounded,
+                          size: 16,
+                          color: scheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '第 ${slide.index + 1} 页 · 含随堂习题',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                activityStatus.isNotEmpty
+                                    ? '题干与作答状态：$activityStatus（完整题目请在雨课堂网页查看）'
+                                    : '请在雨课堂网页查看完整题干与作答状态',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ],
         ),
+      ),
     ];
   }
 }

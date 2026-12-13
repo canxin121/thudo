@@ -44,10 +44,26 @@ class LibrarySeatBrowser extends StatefulWidget {
 }
 
 class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
+  final TextEditingController _queryController = TextEditingController();
   bool? _filtersOpen;
   bool _onlyAvailable = false;
   bool _onlyWithSocket = false;
   String _query = '';
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  void _resetFilters() {
+    _queryController.clear();
+    setState(() {
+      _onlyAvailable = false;
+      _onlyWithSocket = false;
+      _query = '';
+    });
+  }
 
   Future<void> _openSeatActionDialog({
     required BigInt seatId,
@@ -103,6 +119,33 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (widget.summary.trim().isNotEmpty) ...[
+                    ThudoSurface(
+                      tone: ThudoSurfaceTone.subtle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.local_library_outlined,
+                            size: 16,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              widget.summary.trim(),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   Text('座位状态：${isValid ? '可用' : '不可用'}'),
                   const SizedBox(height: 6),
                   Text(socketText),
@@ -359,6 +402,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                 ),
                 const SizedBox(height: 10),
                 ThudoTextField(
+                  controller: _queryController,
                   hint: '搜索座位号',
                   prefixIcon: const Icon(Icons.search),
                   onChanged: (value) => setState(() => _query = value.trim()),
@@ -367,9 +411,31 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                 if (seats.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(
-                      all.isEmpty ? '该时段没有座位' : '没有符合筛选条件的座位',
-                      textAlign: TextAlign.center,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          all.isEmpty ? '该时段没有座位' : '没有符合筛选条件的座位',
+                          textAlign: TextAlign.center,
+                        ),
+                        if (all.isNotEmpty &&
+                            (_onlyAvailable ||
+                                _onlyWithSocket ||
+                                _query.isNotEmpty)) ...[
+                          const SizedBox(height: 12),
+                          ThudoButton(
+                            key: const ValueKey('library-seat-reset-filters'),
+                            variant: FButtonVariant.secondary,
+                            size: FButtonSizeVariant.sm,
+                            onPress: _resetFilters,
+                            prefix: const Icon(
+                              Icons.filter_alt_off_outlined,
+                              size: 16,
+                            ),
+                            child: const Text('重置筛选'),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
               ],

@@ -27,6 +27,204 @@ String _formatBytes(BigInt bytes) {
   return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
 }
 
+/// Cleans raw HTML into readable plain text with preserved paragraphs and
+/// decoded HTML entities, stripping `<style>`, `<script>`, and `<head>` blocks.
+String cleanHtmlToReadableText(String rawHtml) {
+  var text = rawHtml;
+  // Remove head, style, script, noscript blocks and HTML comments.
+  text = text.replaceAll(
+    RegExp(r'<!--[\s\S]*?-->', caseSensitive: false),
+    '',
+  );
+  text = text.replaceAll(
+    RegExp(r'<head\b[^>]*>[\s\S]*?</head>', caseSensitive: false),
+    '',
+  );
+  text = text.replaceAll(
+    RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
+    '',
+  );
+  text = text.replaceAll(
+    RegExp(r'<script\b[^>]*>[\s\S]*?</script>', caseSensitive: false),
+    '',
+  );
+  text = text.replaceAll(
+    RegExp(r'<noscript\b[^>]*>[\s\S]*?</noscript>', caseSensitive: false),
+    '',
+  );
+
+  // Convert structural breaks to newlines before stripping remaining tags.
+  text = text.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+  text = text.replaceAll(
+    RegExp(r'</(p|h[1-6]|blockquote|section|article)\s*>', caseSensitive: false),
+    '\n\n',
+  );
+  text = text.replaceAll(
+    RegExp(r'</(div|tr|li|dd|dt)\s*>', caseSensitive: false),
+    '\n',
+  );
+  text = text.replaceAll(RegExp(r'<li\b[^>]*>', caseSensitive: false), '\n• ');
+  text = text.replaceAll(
+    RegExp(r'</(td|th)\s*>', caseSensitive: false),
+    '  ',
+  );
+  text = text.replaceAll(RegExp(r'<hr\s*/?>', caseSensitive: false), '\n\n');
+
+  // Strip remaining HTML tags.
+  text = text.replaceAll(RegExp(r'<[^>]+>'), '');
+
+  // Decode named HTML entities.
+  const namedEntities = <String, String>{
+    '&nbsp;': ' ',
+    '&ensp;': ' ',
+    '&emsp;': '  ',
+    '&amp;': '&',
+    '&lt;': '<',
+    '&gt;': '>',
+    '&quot;': '"',
+    '&apos;': "'",
+    '&#39;': "'",
+    '&mdash;': '—',
+    '&ndash;': '–',
+    '&hellip;': '…',
+    '&ldquo;': '“',
+    '&rdquo;': '”',
+    '&lsquo;': '‘',
+    '&rsquo;': '’',
+    '&copy;': '©',
+    '&reg;': '®',
+    '&middot;': '·',
+    '&times;': '×',
+    '&divide;': '÷',
+  };
+  namedEntities.forEach((entity, replacement) {
+    text = text.replaceAll(entity, replacement);
+  });
+
+  // Decode numeric HTML entities (decimal and hex).
+  text = text.replaceAllMapped(RegExp(r'&#(\d+);'), (match) {
+    final code = int.tryParse(match.group(1) ?? '');
+    if (code == null || code <= 0 || code > 0x10FFFF) return match.group(0)!;
+    return String.fromCharCode(code);
+  });
+  text = text.replaceAllMapped(RegExp(r'&#[xX]([0-9a-fA-F]+);'), (match) {
+    final code = int.tryParse(match.group(1) ?? '', radix: 16);
+    if (code == null || code <= 0 || code > 0x10FFFF) return match.group(0)!;
+    return String.fromCharCode(code);
+  });
+
+  // Normalize whitespace and paragraph breaks.
+  text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final lines = text
+      .split('\n')
+      .map((line) => line.replaceAll(RegExp(r'[ \t\u00A0]+'), ' ').trim())
+      .toList();
+  final buffer = StringBuffer();
+  var consecutiveEmpty = 0;
+  for (final line in lines) {
+    if (line.isEmpty) {
+      consecutiveEmpty += 1;
+      if (consecutiveEmpty <= 1 && buffer.isNotEmpty) {
+        buffer.writeln();
+      }
+    } else {
+      consecutiveEmpty = 0;
+      buffer.writeln(line);
+    }
+  }
+  return buffer.toString().trim();
+}
+
+IconData _cloudFileIcon(String fileName, {bool isDir = false}) {
+  if (isDir) return Icons.folder_outlined;
+  final lower = fileName.trim().toLowerCase();
+  final dotIdx = lower.lastIndexOf('.');
+  if (dotIdx < 0 || dotIdx == lower.length - 1) {
+    return Icons.insert_drive_file_outlined;
+  }
+  final ext = lower.substring(dotIdx + 1);
+  return switch (ext) {
+    'pdf' => Icons.picture_as_pdf_outlined,
+    'doc' || 'docx' || 'rtf' || 'odt' || 'txt' || 'md' =>
+      Icons.description_outlined,
+    'xls' || 'xlsx' || 'csv' || 'ods' || 'tsv' => Icons.table_chart_outlined,
+    'ppt' || 'pptx' || 'key' || 'odp' => Icons.slideshow_outlined,
+    'png' ||
+    'jpg' ||
+    'jpeg' ||
+    'gif' ||
+    'webp' ||
+    'svg' ||
+    'bmp' ||
+    'heic' ||
+    'ico' => Icons.image_outlined,
+    'zip' || 'rar' || '7z' || 'tar' || 'gz' || 'bz2' || 'xz' || 'tgz' =>
+      Icons.folder_zip_outlined,
+    'dart' ||
+    'py' ||
+    'js' ||
+    'ts' ||
+    'tsx' ||
+    'jsx' ||
+    'rs' ||
+    'c' ||
+    'cc' ||
+    'cpp' ||
+    'h' ||
+    'hpp' ||
+    'java' ||
+    'kt' ||
+    'go' ||
+    'sh' ||
+    'bash' ||
+    'zsh' ||
+    'json' ||
+    'yaml' ||
+    'yml' ||
+    'toml' ||
+    'xml' ||
+    'html' ||
+    'css' ||
+    'sql' => Icons.code_rounded,
+    _ => Icons.insert_drive_file_outlined,
+  };
+}
+
+String _cloudPermissionLabel(String rawPermission) {
+  return switch (rawPermission.trim().toLowerCase()) {
+    'r' => '只读',
+    'rw' => '可读写',
+    '' => '未知权限',
+    final other => other,
+  };
+}
+
+Widget _buildCloudPermissionBadge(BuildContext context, String rawPermission) {
+  final scheme = Theme.of(context).colorScheme;
+  final lower = rawPermission.trim().toLowerCase();
+  final isReadWrite = lower == 'rw';
+  final bgColor = isReadWrite
+      ? scheme.primaryContainer
+      : scheme.surfaceContainerHighest;
+  final fgColor = isReadWrite
+      ? scheme.onPrimaryContainer
+      : scheme.onSurfaceVariant;
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      _cloudPermissionLabel(rawPermission),
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: fgColor,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
 /// Opens a centered read-only dialog listing existing Tsinghua Cloud share links.
 /// Creating or deleting share links remains in Authenticated WebView.
 Future<void> showCloudShareLinksDialog(BuildContext context) {
@@ -911,9 +1109,7 @@ class _CloudLibrariesBrowserCardState
                   for (final hit in _searchHits)
                     ThudoTile(
                       prefix: Icon(
-                        hit.isDir
-                            ? Icons.folder_outlined
-                            : Icons.insert_drive_file_outlined,
+                        _cloudFileIcon(hit.name, isDir: hit.isDir),
                       ),
                       title: Text(hit.name),
                       subtitle: Text(
@@ -962,9 +1158,18 @@ class _CloudLibrariesBrowserCardState
                       ),
                       title: Text(repo.name),
                       subtitle: Text(
-                        '${(repo.ownerName ?? '').isNotEmpty ? repo.ownerName! : repo.owner} · ${repo.permission}',
+                        (repo.ownerName ?? '').isNotEmpty
+                            ? repo.ownerName!
+                            : repo.owner,
                       ),
-                      suffix: const Icon(Icons.chevron_right),
+                      suffix: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildCloudPermissionBadge(context, repo.permission),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
                       onTap: () => unawaited(_openDir(repo, '/')),
                     ),
                 ],
@@ -990,9 +1195,10 @@ class _CloudLibrariesBrowserCardState
                   for (final entry in _entries)
                     ThudoTile(
                       prefix: Icon(
-                        entry.entryType == 'dir'
-                            ? Icons.folder_outlined
-                            : Icons.insert_drive_file_outlined,
+                        _cloudFileIcon(
+                          entry.name,
+                          isDir: entry.entryType == 'dir',
+                        ),
                       ),
                       title: Text(entry.name),
                       subtitle: Text(
@@ -1088,12 +1294,16 @@ class CareerJobsReadSection extends ConsumerStatefulWidget {
 }
 
 class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
+  static const int _minFullPageSize = 10;
+
   final TextEditingController _searchController = TextEditingController();
   int _page = 1;
   bool _loading = false;
   String? _error;
   String _activeKeyword = '';
   List<runtime_api.CareerJobDto> _jobs = const [];
+
+  bool get _hasNextPage => _jobs.length >= _minFullPageSize;
 
   @override
   void initState() {
@@ -1117,6 +1327,104 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
     _searchController.clear();
     setState(() => _activeKeyword = '');
     await _loadPage(1);
+  }
+
+  void _openJobDetail(runtime_api.CareerJobDto job) {
+    final url = job.detailUrl.trim();
+    final targetUrl =
+        url.isNotEmpty ? url : 'https://career.tsinghua.edu.cn/';
+    unawaited(
+      showThudoDialog<void>(
+        context: context,
+        builder: (dialogContext) {
+          final theme = Theme.of(dialogContext);
+          final scheme = theme.colorScheme;
+          return ThudoDialog(
+            constraints: const BoxConstraints(minWidth: 320, maxWidth: 540),
+            title: Text(job.title),
+            body: SizedBox(
+              width: 480,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if ((job.employer ?? '').trim().isNotEmpty)
+                        _buildMetaChip(
+                          dialogContext,
+                          icon: Icons.business_outlined,
+                          label: job.employer!.trim(),
+                        ),
+                      if ((job.scope ?? '').trim().isNotEmpty)
+                        _buildMetaChip(
+                          dialogContext,
+                          icon: Icons.badge_outlined,
+                          label: job.scope!.trim(),
+                        ),
+                      if (job.publishDate.trim().isNotEmpty)
+                        _buildMetaChip(
+                          dialogContext,
+                          icon: Icons.calendar_today_outlined,
+                          label: '发布：${job.publishDate.trim()}',
+                        ),
+                    ],
+                  ),
+                  if (url.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '可在清华就业信息网查看完整岗位职责、应聘要求与投递入口。',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              if (url.isNotEmpty)
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () async {
+                    await Clipboard.setData(ClipboardData(text: targetUrl));
+                    if (!dialogContext.mounted) return;
+                    showThudoToast(dialogContext, '已复制岗位链接');
+                  },
+                  prefix: const Icon(Icons.copy_rounded, size: 15),
+                  child: const Text('复制链接'),
+                ),
+              ThudoButton(
+                variant: FButtonVariant.secondary,
+                size: FButtonSizeVariant.sm,
+                onPress: () {
+                  Navigator.of(dialogContext).pop();
+                  unawaited(
+                    openAuthenticatedWebView(
+                      context,
+                      title: job.title,
+                      url: targetUrl,
+                      subtitle: '清华大学就业信息网',
+                    ),
+                  );
+                },
+                prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+                child: const Text('打开网页'),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () => Navigator.of(dialogContext).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _loadPage(int page) async {
@@ -1199,7 +1507,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
               ),
               ThudoIconButton(
                 tooltip: '下一页',
-                onPressed: _loading
+                onPressed: _loading || !_hasNextPage
                     ? null
                     : () => unawaited(_loadPage(_page + 1)),
                 icon: const Icon(Icons.chevron_right),
@@ -1266,6 +1574,8 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
                         if (job.publishDate.isNotEmpty) job.publishDate,
                       ].join(' · '),
                     ),
+                    suffix: const Icon(Icons.chevron_right, size: 18),
+                    onTap: () => _openJobDetail(job),
                   ),
               ],
             ),
@@ -1273,6 +1583,48 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
       ),
     );
   }
+}
+
+Widget _buildMetaChip(
+  BuildContext context, {
+  required IconData icon,
+  required String label,
+  bool highlighted = false,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: highlighted
+          ? scheme.primaryContainer
+          : scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: 14,
+          color: highlighted
+              ? scheme.onPrimaryContainer
+              : scheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: highlighted
+                  ? scheme.onPrimaryContainer
+                  : scheme.onSurface,
+              fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Centered dialog displaying full New Tsinghua Hall event details.
@@ -1345,48 +1697,226 @@ class _HallEventDetailDialogState
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final resolvedTitle =
+        detail?.title.isNotEmpty == true ? detail!.title : widget.title;
+    final posterUrl = (detail?.posterUrl ?? '').trim();
+    final detailUrl = (detail?.detailUrl ?? '').trim();
+    final webUrl =
+        detailUrl.isNotEmpty ? detailUrl : 'https://www.hall.tsinghua.edu.cn/';
+
     return ThudoDialog(
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
-      title: Text(detail?.title.isNotEmpty == true ? detail!.title : widget.title),
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 600),
+      title: Text(resolvedTitle),
       body: SizedBox(
-        width: 520,
+        width: 540,
         child: _loading
             ? const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: ThudoActivityIndicator(size: 24)),
               )
             : _error != null
-            ? Text(_error!)
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ThudoAlertBanner(
+                    destructive: true,
+                    icon: const Icon(Icons.error_outline_rounded, size: 18),
+                    title: const Text('演出详情加载失败'),
+                    subtitle: Text(_error!),
+                  ),
+                  const SizedBox(height: 12),
+                  ThudoButton(
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => unawaited(_load()),
+                    child: const Text('重试'),
+                  ),
+                ],
+              )
             : SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (detail!.showTime.isNotEmpty)
-                      Text('演出时间：${detail.showTime}'),
-                    if (detail.venue.isNotEmpty) Text('演出地点：${detail.venue}'),
-                    if ((detail.ticketPrice ?? '').isNotEmpty)
-                      Text('票价：${detail.ticketPrice}'),
-                    if ((detail.saleTime ?? '').isNotEmpty)
-                      Text('售票时间：${detail.saleTime}'),
-                    if (detail.ticketStatus.isNotEmpty)
-                      Text('售票状态：${detail.ticketStatus}'),
+                    // Header poster / title hero area
+                    Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: posterUrl.isNotEmpty
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SizedBox(
+                                  height: 168,
+                                  width: double.infinity,
+                                  child: Image.network(
+                                    posterUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(
+                                      color: scheme.primaryContainer
+                                          .withValues(alpha: 0.45),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        Icons.theater_comedy_outlined,
+                                        size: 40,
+                                        color: scheme.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Text(
+                                    resolvedTitle,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: scheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(
+                                      Icons.theater_comedy_outlined,
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          resolvedTitle,
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                        if (detail!.ticketStatus.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 2,
+                                            ),
+                                            child: Text(
+                                              detail.ticketStatus,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: scheme.primary,
+                                                  ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 12),
+                    // Icon meta chips (time / venue / price / status)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (detail!.showTime.isNotEmpty)
+                          _buildMetaChip(
+                            context,
+                            icon: Icons.schedule_rounded,
+                            label: detail.showTime,
+                          ),
+                        if (detail.venue.isNotEmpty)
+                          _buildMetaChip(
+                            context,
+                            icon: Icons.location_on_outlined,
+                            label: detail.venue,
+                          ),
+                        if ((detail.ticketPrice ?? '').isNotEmpty)
+                          _buildMetaChip(
+                            context,
+                            icon: Icons.confirmation_number_outlined,
+                            label: '票价 ${detail.ticketPrice}',
+                            highlighted: true,
+                          ),
+                        if ((detail.saleTime ?? '').isNotEmpty)
+                          _buildMetaChip(
+                            context,
+                            icon: Icons.event_available_outlined,
+                            label: '售票 ${detail.saleTime}',
+                          ),
+                        if (detail.ticketStatus.isNotEmpty)
+                          _buildMetaChip(
+                            context,
+                            icon: Icons.info_outline_rounded,
+                            label: detail.ticketStatus,
+                          ),
+                      ],
+                    ),
                     if ((detail.warmNotice ?? '').isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        '温馨提示：${detail.warmNotice}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      const SizedBox(height: 12),
+                      ThudoSurface(
+                        tone: ThudoSurfaceTone.subtle,
+                        padding: const EdgeInsets.all(10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.tips_and_updates_outlined,
+                              size: 16,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '温馨提示：${detail.warmNotice}',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                     if (detail.description.isNotEmpty) ...[
                       const SizedBox(height: 12),
-                      SelectableText(detail.description),
+                      SelectableText(
+                        cleanHtmlToReadableText(detail.description),
+                      ),
                     ],
                   ],
                 ),
               ),
       ),
       actions: [
+        if (detail != null)
+          ThudoButton(
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: resolvedTitle,
+              url: webUrl,
+              subtitle: '新清华学堂演出详情页',
+            ),
+            prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+            child: const Text('打开网页'),
+          ),
         ThudoButton(
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
@@ -1416,6 +1946,7 @@ class CampusMailReadDialog extends ConsumerStatefulWidget {
 }
 
 class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
+  final TextEditingController _mailSearchController = TextEditingController();
   bool _loadingFolders = true;
   String? _error;
   List<runtime_api.MailFolderDto> _folders = const [];
@@ -1426,12 +1957,42 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
   bool _loadingDetail = false;
   runtime_api.MailUserProfileResultDto? _profile;
   final Set<String> _mutatingMailIds = <String>{};
+  String _mailSearchQuery = '';
+  bool _unreadOnly = false;
 
   @override
   void initState() {
     super.initState();
     unawaited(_loadProfile());
     unawaited(_loadFolders());
+  }
+
+  @override
+  void dispose() {
+    _mailSearchController.dispose();
+    super.dispose();
+  }
+
+  List<runtime_api.MailMessageSummaryDto> get _filteredMessages {
+    final query = _mailSearchQuery.trim().toLowerCase();
+    return _messages.where((msg) {
+      if (_unreadOnly && !msg.unread) return false;
+      if (query.isEmpty) return true;
+      return msg.subject.toLowerCase().contains(query) ||
+          msg.from.toLowerCase().contains(query) ||
+          (msg.snippet ?? '').toLowerCase().contains(query);
+    }).toList();
+  }
+
+  String _resolveMailBody(runtime_api.MailMessageDetailDto detail) {
+    final text = (detail.textBody ?? '').trim();
+    if (text.isNotEmpty) return text;
+    final html = (detail.htmlBody ?? '').trim();
+    if (html.isNotEmpty) {
+      final cleaned = cleanHtmlToReadableText(html);
+      if (cleaned.isNotEmpty) return cleaned;
+    }
+    return '(无正文内容)';
   }
 
   Future<P2ReadOnlyCampusRuntimeGateway?> _gateway() async {
@@ -1752,9 +2313,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final profileSummary = _buildProfileSummaryBar(context);
     final detailSummary =
         _detail != null ? _findSummaryById(_detail!.id) : null;
+    final filteredMessages = _filteredMessages;
 
     return ThudoDialog(
       constraints: const BoxConstraints(minWidth: 320, maxWidth: 740),
@@ -1781,7 +2344,31 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         child: _loadingFolders
             ? const Center(child: ThudoActivityIndicator(size: 24))
             : _error != null
-            ? Center(child: Text(_error!))
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ThudoAlertBanner(
+                      destructive: true,
+                      icon: const Icon(Icons.error_outline_rounded, size: 18),
+                      title: const Text('邮箱读取失败'),
+                      subtitle: Text(_error!),
+                    ),
+                    const SizedBox(height: 12),
+                    ThudoButton(
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => unawaited(
+                        _folders.isEmpty
+                            ? _loadFolders()
+                            : _loadMessages(_selectedFid),
+                      ),
+                      prefix: const Icon(Icons.refresh_rounded, size: 16),
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1806,7 +2393,38 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                         ],
                       ),
                     ),
-                  const SizedBox(height: 12),
+                  if (_detail == null) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ThudoTextField(
+                            controller: _mailSearchController,
+                            hint: '搜索邮件主题、发件人…',
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                            ),
+                            onChanged: (value) =>
+                                setState(() => _mailSearchQuery = value),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ThudoFilterPill(
+                          label: '全部',
+                          selected: !_unreadOnly,
+                          onPressed: () => setState(() => _unreadOnly = false),
+                        ),
+                        const SizedBox(width: 6),
+                        ThudoFilterPill(
+                          label: '未读',
+                          selected: _unreadOnly,
+                          onPressed: () => setState(() => _unreadOnly = true),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 10),
                   Expanded(
                     child: _loadingMessages || _loadingDetail
                         ? const Center(child: ThudoActivityIndicator(size: 24))
@@ -1890,26 +2508,137 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                                 '发件人：${_detail!.from} · ${_detail!.receivedAt ?? ''}',
                                 style: theme.textTheme.bodySmall,
                               ),
+                              if (_detail!.attachments.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                ThudoSurface(
+                                  tone: ThudoSurfaceTone.subtle,
+                                  padding: const EdgeInsets.all(10),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.attach_file_rounded,
+                                            size: 16,
+                                            color: scheme.primary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '附件（${_detail!.attachments.length}）',
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            '如需下载请点击右上角网页邮箱',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 6,
+                                        children: [
+                                          for (final att
+                                              in _detail!.attachments)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 5,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: scheme.surface,
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                border: Border.all(
+                                                  color: scheme.outlineVariant,
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    _cloudFileIcon(
+                                                      att.filename,
+                                                    ),
+                                                    size: 15,
+                                                    color: scheme.primary,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          maxWidth: 220,
+                                                        ),
+                                                    child: Text(
+                                                      att.filename.isEmpty
+                                                          ? '未命名附件'
+                                                          : att.filename,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: theme
+                                                          .textTheme
+                                                          .bodySmall
+                                                          ?.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    '${_formatBytes(att.sizeBytes)} · ${att.inline ? '内嵌' : '可网页下载'}',
+                                                    style: theme
+                                                        .textTheme
+                                                        .labelSmall
+                                                        ?.copyWith(
+                                                          color: scheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 12),
                               Expanded(
                                 child: SingleChildScrollView(
                                   child: SelectableText(
-                                    (_detail!.textBody ?? '').isNotEmpty
-                                        ? _detail!.textBody!
-                                        : (_detail!.htmlBody ?? '(无正文内容)'),
+                                    _resolveMailBody(_detail!),
                                   ),
                                 ),
                               ),
                             ],
                           )
-                        : _messages.isEmpty
-                        ? const Center(child: Text('该文件夹暂无邮件'))
+                        : filteredMessages.isEmpty
+                        ? Center(
+                            child: Text(
+                              _messages.isEmpty
+                                  ? '该文件夹暂无邮件'
+                                  : '没有符合筛选条件的邮件',
+                            ),
+                          )
                         : ListView.separated(
-                            itemCount: _messages.length,
+                            itemCount: filteredMessages.length,
                             separatorBuilder: (_, _) =>
                                 const ThudoDivider(),
                             itemBuilder: (context, i) {
-                              final msg = _messages[i];
+                              final msg = filteredMessages[i];
                               final mutating = _mutatingMailIds.contains(
                                 msg.id,
                               );

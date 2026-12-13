@@ -240,9 +240,11 @@ void main() {
         expect(find.byType(ThudoDialog), findsOneWidget);
         expect(gateway.replayCalls, [BigInt.from(9001)]);
         expect(find.text('时长：01:30:30'), findsOneWidget);
+        expect(find.text('打开回放'), findsOneWidget);
+        expect(find.text('复制链接'), findsOneWidget);
         expect(
           find.textContaining('https://pro.yuketang.cn/v2/web/replay/9001'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.text('在 WebView 中打开'), findsOneWidget);
 
@@ -256,8 +258,10 @@ void main() {
 
         expect(find.byType(ThudoDialog), findsOneWidget);
         expect(gateway.presentationCalls, [BigInt.from(9002)]);
-        expect(find.text('共 2 页课件'), findsOneWidget);
+        expect(find.text('总页数：2 页'), findsOneWidget);
+        expect(find.text('含随堂习题：1 页'), findsOneWidget);
         expect(find.text('第 2 页 · 含随堂习题'), findsOneWidget);
+        expect(find.text('打开雨课堂网页'), findsOneWidget);
 
         await tester.tap(find.text('关闭'));
         await tester.pumpAndSettle();
@@ -357,10 +361,13 @@ void main() {
         // Switch to 动态码 then back to 短信验证码 and send code.
         await tester.tap(find.text('动态码'));
         await tester.pumpAndSettle();
+        expect(find.text('发送验证码'), findsNothing);
+        await tester.tap(find.text('短信验证码'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('发送验证码'));
         await tester.pumpAndSettle();
 
-        expect(gateway.sent2faMethods, ['totp']);
+        expect(gateway.sent2faMethods, ['sms']);
         expect(find.textContaining('验证码已发送'), findsOneWidget);
         expect(find.text('绑定手机号：138****0000'), findsOneWidget);
 
@@ -370,7 +377,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(gateway.submitted2faCodes, ['000000']);
-        expect(find.text('验证码错误，请重新输入'), findsOneWidget);
+        expect(find.text('验证码错误，请重试'), findsOneWidget);
         expect(find.byType(ThudoDialog), findsOneWidget);
         expect(dialogResult, isNull);
 

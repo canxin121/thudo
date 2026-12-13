@@ -434,22 +434,6 @@ class _PublicCampusServicePageState
       title: Text(widget.kind.title),
       maxWidth: ThudoBreakpoints.maxContentWidth,
       actions: [
-        _foruiButton(
-          context,
-          variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          onPress: () => unawaited(showCampusMailReadDialog(context)),
-          prefix: const Icon(Icons.mail_outline_rounded, size: 16),
-          child: const Text('清华邮箱'),
-        ),
-        _foruiButton(
-          context,
-          variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          onPress: () => unawaited(showCourseSelectionReadDialog(context)),
-          prefix: const Icon(Icons.school_outlined, size: 16),
-          child: const Text('选课查询'),
-        ),
         ThudoIconButton(
           tooltip: '刷新',
           icon: const Icon(Icons.refresh),
@@ -825,53 +809,81 @@ class _PublicCampusServicePageState
                     horizontal: 14,
                     vertical: 11,
                   ),
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              events[i].title,
-                              style: theme.textTheme.titleSmall,
+                      _ExtraDateCalendarBlock(
+                        rawText: events[i].showTime,
+                        fallbackTop: '演出',
+                        fallbackBottom: '近期',
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    events[i].title,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ),
+                                if (events[i].id.trim().isNotEmpty)
+                                  _foruiButton(
+                                    context,
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.sm,
+                                    onPress: () => unawaited(
+                                      showHallEventDetailDialog(
+                                        context,
+                                        eventId: events[i].id,
+                                        title: events[i].title,
+                                      ),
+                                    ),
+                                    child: const Text('详情'),
+                                  ),
+                              ],
                             ),
-                          ),
-                          if (events[i].id.trim().isNotEmpty)
-                            _foruiButton(
-          context,
-                              variant: FButtonVariant.ghost,
-                              size: FButtonSizeVariant.sm,
-                              onPress: () => unawaited(
-                                showHallEventDetailDialog(
-                                  context,
-                                  eventId: events[i].id,
-                                  title: events[i].title,
+                            if (events[i].showTime.isNotEmpty ||
+                                events[i].venue.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if (events[i].showTime.isNotEmpty)
+                                    events[i].showTime,
+                                  if (events[i].venue.isNotEmpty)
+                                    events[i].venue,
+                                ].join(' · '),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
                                 ),
                               ),
-                              child: const Text('详情'),
-                            ),
-                        ],
-                      ),
-                      if (events[i].category.isNotEmpty ||
-                          events[i].showTime.isNotEmpty ||
-                          events[i].venue.isNotEmpty ||
-                          events[i].priceInfo.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if (events[i].category.isNotEmpty)
-                              events[i].category,
-                            if (events[i].showTime.isNotEmpty)
-                              events[i].showTime,
-                            if (events[i].venue.isNotEmpty) events[i].venue,
-                            if (events[i].priceInfo.isNotEmpty)
-                              events[i].priceInfo,
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                            ],
+                            if (events[i].category.isNotEmpty ||
+                                events[i].priceInfo.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  if (events[i].category.isNotEmpty)
+                                    _ExtraPillTag(
+                                      label: events[i].category,
+                                      highlighted: false,
+                                    ),
+                                  if (events[i].priceInfo.isNotEmpty)
+                                    _ExtraPillTag(
+                                      label: events[i].priceInfo,
+                                      highlighted: true,
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
@@ -927,23 +939,51 @@ class _PublicCampusServicePageState
                     horizontal: 14,
                     vertical: 11,
                   ),
-                  child: Column(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(talks[i].title, style: theme.textTheme.titleSmall),
-                      if (talks[i].time.isNotEmpty ||
-                          talks[i].location.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if (talks[i].time.isNotEmpty) talks[i].time,
-                            if (talks[i].location.isNotEmpty) talks[i].location,
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
+                      _ExtraDateCalendarBlock(
+                        rawText: talks[i].time,
+                        fallbackTop: '今日',
+                        fallbackBottom: '宣讲',
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              talks[i].title,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            if (talks[i].time.isNotEmpty ||
+                                talks[i].location.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if (talks[i].time.isNotEmpty) talks[i].time,
+                                  if (talks[i].location.isNotEmpty)
+                                    talks[i].location,
+                                ].join(' · '),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            const Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                _ExtraPillTag(
+                                  label: '宣讲会',
+                                  highlighted: false,
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
@@ -1132,6 +1172,7 @@ class _PublicCampusServicePageState
         loan.dueHour!.trim(),
     ];
     final dueText = dueParts.isEmpty ? '应还日期未知' : '应还：${dueParts.join(' ')}';
+    final dueUrgency = _loanDueUrgency(context, loan.dueDate);
     final statusText = loan.renewed == true
         ? '已续借'
         : (loan.loanStatus != null && loan.loanStatus!.trim().isNotEmpty)
@@ -1153,15 +1194,43 @@ class _PublicCampusServicePageState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                loan.title,
-                style: theme.textTheme.titleSmall,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      loan.title,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  if (dueUrgency != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: dueUrgency.$2.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        dueUrgency.$1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: dueUrgency.$2,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 3),
               Text(
                 metaParts.join(' · '),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                  color: dueUrgency != null
+                      ? dueUrgency.$2
+                      : scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -1395,26 +1464,48 @@ class _PublicCampusServicePageState
                 ThudoSurface(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 11,
+                    vertical: 12,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(route.name, style: theme.textTheme.titleSmall),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          if (route.departure.isNotEmpty)
-                            '发车点：${route.departure}',
-                          if (route.scheduleSummary.isNotEmpty)
-                            route.scheduleSummary,
-                          if (route.stops.isNotEmpty)
-                            '站点：${route.stops.join(" → ")}',
-                        ].join('\n'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.directions_bus_outlined,
+                            size: 18,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              route.name,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      if (route.departure.isNotEmpty ||
+                          route.scheduleSummary.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            if (route.departure.isNotEmpty)
+                              '发车点：${route.departure}',
+                            if (route.scheduleSummary.isNotEmpty)
+                              route.scheduleSummary,
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (route.stops.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        _ShuttleRouteStopBar(stops: route.stops),
+                      ],
                     ],
                   ),
                 ),
@@ -1431,6 +1522,226 @@ class _PublicCampusServicePageState
           ],
         );
       },
+    );
+  }
+}
+
+(String, Color)? _loanDueUrgency(BuildContext context, String? rawDueDate) {
+  final raw = rawDueDate?.trim() ?? '';
+  if (raw.isEmpty) return null;
+  DateTime? parsed;
+  final ymdMatch = RegExp(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})').firstMatch(raw);
+  if (ymdMatch != null) {
+    final y = int.tryParse(ymdMatch.group(1)!);
+    final m = int.tryParse(ymdMatch.group(2)!);
+    final d = int.tryParse(ymdMatch.group(3)!);
+    if (y != null && m != null && d != null) {
+      parsed = DateTime(y, m, d);
+    }
+  } else if (RegExp(r'^\d{8}$').hasMatch(raw)) {
+    final y = int.tryParse(raw.substring(0, 4));
+    final m = int.tryParse(raw.substring(4, 6));
+    final d = int.tryParse(raw.substring(6, 8));
+    if (y != null && m != null && d != null) {
+      parsed = DateTime(y, m, d);
+    }
+  }
+  if (parsed == null) return null;
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final diff = parsed.difference(today).inDays;
+  final scheme = Theme.of(context).colorScheme;
+  final tokens = ThudoThemeExtension.of(context);
+  if (diff < 0) {
+    return ('已逾期 ${-diff} 天', scheme.error);
+  }
+  if (diff == 0) {
+    return ('今日到期', scheme.error);
+  }
+  if (diff <= 3) {
+    return ('$diff 天后到期', tokens.warning);
+  }
+  return null;
+}
+
+class _ExtraDateCalendarBlock extends StatelessWidget {
+  const _ExtraDateCalendarBlock({
+    required this.rawText,
+    required this.fallbackTop,
+    required this.fallbackBottom,
+  });
+
+  final String rawText;
+  final String fallbackTop;
+  final String fallbackBottom;
+
+  (String, String) _parse() {
+    final text = rawText.trim();
+    final ymd = RegExp(r'(?:\d{4}[-/.])?(\d{1,2})[-/.月](\d{1,2})').firstMatch(text);
+    if (ymd != null) {
+      final month = int.tryParse(ymd.group(1)!) ?? 0;
+      final day = ymd.group(2)!.padLeft(2, '0');
+      if (month >= 1 && month <= 12) {
+        return ('$month月', day);
+      }
+    }
+    final hm = RegExp(r'(\d{1,2}:\d{2})').firstMatch(text);
+    if (hm != null) {
+      return (fallbackTop, hm.group(1)!);
+    }
+    return (fallbackTop, fallbackBottom);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final (top, bottom) = _parse();
+    return Container(
+      width: 52,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            color: scheme.primary.withValues(alpha: 0.14),
+            alignment: Alignment.center,
+            child: Text(
+              top,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Text(
+              bottom,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExtraPillTag extends StatelessWidget {
+  const _ExtraPillTag({required this.label, required this.highlighted});
+
+  final String label;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: highlighted
+              ? scheme.onPrimaryContainer
+              : scheme.onSurfaceVariant,
+          fontWeight: highlighted ? FontWeight.w600 : FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}
+
+class _ShuttleRouteStopBar extends StatelessWidget {
+  const _ShuttleRouteStopBar({required this.stops});
+
+  final List<String> stops;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < stops.length; i++) ...[
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (i > 0)
+                      Container(
+                        width: 18,
+                        height: 2,
+                        color: scheme.primary.withValues(alpha: 0.4),
+                      ),
+                    Container(
+                      width: i == 0 || i == stops.length - 1 ? 10 : 8,
+                      height: i == 0 || i == stops.length - 1 ? 10 : 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i == 0 || i == stops.length - 1
+                            ? scheme.primary
+                            : scheme.surface,
+                        border: Border.all(
+                          color: scheme.primary,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    if (i < stops.length - 1)
+                      Container(
+                        width: 18,
+                        height: 2,
+                        color: scheme.primary.withValues(alpha: 0.4),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 84),
+                  child: Text(
+                    stops[i],
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: i == 0 || i == stops.length - 1
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant,
+                      fontWeight: i == 0 || i == stops.length - 1
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -2264,6 +2575,22 @@ class _CourseSelectionReadDialogState
         entry.scheduleText!.trim(),
     ];
 
+    final remainingSeats = entry.remainingSeats;
+    final capacity = entry.capacity;
+    final hasRatio =
+        remainingSeats != null && capacity != null && capacity > 0;
+    final remainingRatio = hasRatio
+        ? (remainingSeats / capacity).clamp(0.0, 1.0)
+        : 0.0;
+    final tokens = ThudoThemeExtension.of(context);
+    final barColor = !hasRatio
+        ? scheme.primary
+        : remainingSeats == 0
+        ? scheme.error
+        : remainingRatio <= 0.2
+        ? tokens.warning
+        : tokens.success;
+
     return ThudoSurface(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Column(
@@ -2279,12 +2606,32 @@ class _CourseSelectionReadDialogState
               ),
               if (seatInfo != null) ...[
                 const SizedBox(width: 8),
-                Text(
-                  seatInfo,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      seatInfo,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: barColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (hasRatio) ...[
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        width: 72,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: remainingRatio,
+                            minHeight: 5,
+                            backgroundColor: scheme.surfaceContainerHighest,
+                            valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ],

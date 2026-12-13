@@ -680,7 +680,6 @@ class _WorkspaceCampusCardAccount extends StatelessWidget {
               '日限额': _formatCents(account.dailyLimitCents),
               '单笔限额': _formatCents(account.oneTimeLimitCents),
               '开卡日期': _cardCalendarLabel(account.effectiveAt),
-              '有效期': _cardCalendarLabel(account.validUntil),
               '最近交易': _cardCalendarLabel(
                 account.lastTransactionAt,
                 includeTime: true,
@@ -1594,9 +1593,13 @@ class _WorkspaceCampusCardOverviewState
   _SectionState<_CampusCardAccountDisplay> _balance = const _SectionState();
   _SectionState<_CampusCardTransactionsDisplay> _transactions =
       const _SectionState();
+  final TextEditingController _merchantSearchController =
+      TextEditingController();
   late DateTime _end = _campusToday();
   late DateTime _start = _end.subtract(const Duration(days: 6));
   String? _rangeError;
+  String _merchantQuery = '';
+  String _txTypeFilter = 'all';
   int _balanceGen = 0;
   int _txGen = 0;
   bool _balanceInFlight = false;
@@ -1666,6 +1669,7 @@ class _WorkspaceCampusCardOverviewState
 
   @override
   void dispose() {
+    _merchantSearchController.dispose();
     _readScope.dispose();
     super.dispose();
   }
@@ -2024,16 +2028,28 @@ class _WorkspaceCampusCardOverviewState
   }
 
   Future<void> _chooseRange() async {
+    final today = _campusToday();
+    final earliest = DateTime(today.year - 2, 1, 1);
+    final initialStart = _start.isBefore(earliest)
+        ? earliest
+        : _start.isAfter(today)
+        ? today
+        : _start;
+    final initialEnd = _end.isAfter(today)
+        ? today
+        : _end.isBefore(initialStart)
+        ? initialStart
+        : _end;
     final range = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
-      initialDateRange: DateTimeRange(start: _start, end: _end),
-      helpText: '选择交易日期（最多31天）',
+      firstDate: earliest,
+      lastDate: today,
+      initialDateRange: DateTimeRange(start: initialStart, end: initialEnd),
+      helpText: '选择交易日期（单次最多 31 天）',
     );
     if (!mounted || range == null) return;
     if (range.end.difference(range.start).inDays > 30) {
-      setState(() => _rangeError = '单次最多查询31天，请缩小日期范围。');
+      setState(() => _rangeError = '单次最多 31 天，请缩小日期范围。');
       return;
     }
     setState(() {
@@ -2120,10 +2136,6 @@ class _WorkspaceCampusCardOverviewState
                 value: _cardCalendarLabel(account.effectiveAt),
               ),
               _CompactFactItem(
-                label: '有效期',
-                value: _cardCalendarLabel(account.validUntil),
-              ),
-              _CompactFactItem(
                 label: '最近交易',
                 value: _cardCalendarLabel(
                   account.lastTransactionAt,
@@ -2135,6 +2147,104 @@ class _WorkspaceCampusCardOverviewState
         ),
       ],
     );
+  }
+
+  List<Widget> _buildFilteredCampusCardTransactionWidgets(
+    BuildContext context,
+    CampusCardTransactionReport report,
+  ) {
+    final query = _merchantQuery.trim().toLowerCase();
+    final filtered = report.transactions.where((item) {
+      final amount = BigInt.tryParse(item.amountCents.toString()) ?? BigInt.zero;
+      if (_txTypeFilter == 'expense' && !amount.isNegative) return false;
+      if (_txTypeFilter == 'income' && amount.isNegative) return false;
+      if (query.isEmpty) return true;
+      final merchant = (item.merchantName ?? '').toLowerCase();
+      final txName = item.transactionName.toLowerCase();
+      final address = item.merchantAddress.toLowerCase();
+      final summary = item.summary.toLowerCase();
+      return merchant.contains(query) ||
+          txName.contains(query) ||
+          address.contains(query) ||
+          summary.contains(query);
+    }).toList(growable: false);
+
+    var expenseTotal = BigInt.zero;
+    var incomeTotal = BigInt.zero;
+    for (final item in filtered) {
+      final amount = BigInt.tryParse(item.amountCents.toString()) ?? BigInt.zero;
+      if (amount.isNegative) {
+        expenseTotal += -amount;
+      } else {
+        incomeTotal += amount;
+      }
+    }
+    final netTotal = incomeTotal - expenseTotal;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+
+    final summaryBar = Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: ThudoSurface(
+        key: const ValueKey('card-income-expense-summary'),
+        tone: ThudoSurfaceTone.subtle,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '支出 -${_formatCents(expenseTotal)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              '充值 +${_formatCents(incomeTotal)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: tokens.success,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              '净额 ${_formatCents(netTotal)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              '共 ${filtered.length} 笔',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (filtered.isEmpty && report.transactions.isNotEmpty) {
+      return [
+        summaryBar,
+        const _WorkspaceSectionEmptyBanner(
+          icon: Icons.search_off_outlined,
+          title: '没有匹配的交易记录',
+          subtitle: '请调整商户关键词或收支筛选条件',
+        ),
+      ];
+    }
+
+    return [
+      summaryBar,
+      ..._buildCampusCardTransactionWidgets(
+        context,
+        CampusCardTransactionReport(transactions: filtered),
+      ),
+    ];
   }
 
   Widget _buildBody(BuildContext context) {
@@ -2195,6 +2305,12 @@ class _WorkspaceCampusCardOverviewState
                   selected: is30Days,
                   onPressed: () => _selectPresetDays(30),
                 ),
+                Text(
+                  '单次最多 31 天',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 if (_rangeError != null)
                   Text(
                     _rangeError!,
@@ -2202,6 +2318,42 @@ class _WorkspaceCampusCardOverviewState
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: ThudoTextField(
+                    key: const ValueKey('card-merchant-search'),
+                    controller: _merchantSearchController,
+                    hint: '搜索商户、地点或摘要…',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    onChanged: (value) =>
+                        setState(() => _merchantQuery = value),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  key: const ValueKey('card-filter-all'),
+                  label: '全部',
+                  selected: _txTypeFilter == 'all',
+                  onPressed: () => setState(() => _txTypeFilter = 'all'),
+                ),
+                const SizedBox(width: 6),
+                ThudoFilterPill(
+                  key: const ValueKey('card-filter-expense'),
+                  label: '消费',
+                  selected: _txTypeFilter == 'expense',
+                  onPressed: () => setState(() => _txTypeFilter = 'expense'),
+                ),
+                const SizedBox(width: 6),
+                ThudoFilterPill(
+                  key: const ValueKey('card-filter-income'),
+                  label: '充值',
+                  selected: _txTypeFilter == 'income',
+                  onPressed: () => setState(() => _txTypeFilter = 'income'),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -2234,7 +2386,10 @@ class _WorkspaceCampusCardOverviewState
                   generatedAt: data.generatedAt,
                   error: data.error,
                 ),
-              ..._buildCampusCardTransactionWidgets(context, data.report),
+              ..._buildFilteredCampusCardTransactionWidgets(
+                context,
+                data.report,
+              ),
             ],
           ],
         ],
@@ -3013,6 +3168,7 @@ class _WorkspaceRegistrarOverviewState
   bool _examsInFlight = false;
   bool _gradesInFlight = false;
   bool _examsExpanded = true;
+  String _gradeSortBy = 'semester';
   String _gradeQuery = '';
   String? _selectedSemester;
   int? _lastRefreshRevision;
@@ -3298,28 +3454,69 @@ class _WorkspaceRegistrarOverviewState
             ),
           )
         else ...[
-          _WorkspaceSectionHeader(
-            icon: Icons.event_note_outlined,
-            title: '考试安排',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _WorkspaceStatusPill(
-                  label: '${exams.length} 场',
-                  icon: Icons.event_note_outlined,
+          Builder(
+            builder: (context) {
+              final now = DateTime.now();
+              final today = DateTime(now.year, now.month, now.day);
+              int? nearestDays;
+              for (final exam in exams) {
+                var examDate = DateTime(
+                  now.year,
+                  exam.examMonth.clamp(1, 12),
+                  exam.examDay.clamp(1, 31),
+                );
+                if (examDate.isBefore(
+                  today.subtract(const Duration(days: 150)),
+                )) {
+                  examDate = DateTime(
+                    now.year + 1,
+                    exam.examMonth.clamp(1, 12),
+                    exam.examDay.clamp(1, 31),
+                  );
+                }
+                final diff = examDate.difference(today).inDays;
+                if (diff >= 0 && (nearestDays == null || diff < nearestDays)) {
+                  nearestDays = diff;
+                }
+              }
+              return _WorkspaceSectionHeader(
+                icon: Icons.event_note_outlined,
+                title: '考试安排',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (nearestDays != null) ...[
+                      KeyedSubtree(
+                        key: const ValueKey('registrar-exam-countdown-badge'),
+                        child: _WorkspaceStatusPill(
+                          label: nearestDays == 0
+                              ? '今日开考'
+                              : '距下场 $nearestDays 天',
+                          warning: nearestDays <= 7,
+                          positive: nearestDays > 7,
+                          icon: Icons.timer_outlined,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    _WorkspaceStatusPill(
+                      label: '${exams.length} 场',
+                      icon: Icons.event_note_outlined,
+                    ),
+                    if (exams.length > 2) ...[
+                      const SizedBox(width: 4),
+                      ThudoButton(
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () =>
+                            setState(() => _examsExpanded = !_examsExpanded),
+                        child: Text(_examsExpanded ? '收起' : '展开全部'),
+                      ),
+                    ],
+                  ],
                 ),
-                if (exams.length > 2) ...[
-                  const SizedBox(width: 4),
-                  ThudoButton(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    onPress: () =>
-                        setState(() => _examsExpanded = !_examsExpanded),
-                    child: Text(_examsExpanded ? '收起' : '展开全部'),
-                  ),
-                ],
-              ],
-            ),
+              );
+            },
           ),
           const SizedBox(height: 10),
           for (
@@ -3407,11 +3604,40 @@ class _WorkspaceRegistrarOverviewState
               row.courseName.toLowerCase().contains(_gradeQuery.toLowerCase()),
         )
         .toList();
-    final graded = rows.where((row) => row.gradePoint != null).toList();
-    final average = graded.isEmpty
-        ? null
-        : graded.map((row) => row.gradePoint!).reduce((a, b) => a + b) /
-              graded.length;
+    switch (_gradeSortBy) {
+      case 'gpa':
+        rows.sort((a, b) {
+          final gpCmp = (b.gradePoint ?? -1).compareTo(a.gradePoint ?? -1);
+          if (gpCmp != 0) return gpCmp;
+          return b.credit.compareTo(a.credit);
+        });
+      case 'credit':
+        rows.sort((a, b) {
+          final crCmp = b.credit.compareTo(a.credit);
+          if (crCmp != 0) return crCmp;
+          return (b.gradePoint ?? -1).compareTo(a.gradePoint ?? -1);
+        });
+      default:
+        rows.sort((a, b) {
+          final semCmp = b.semester.compareTo(a.semester);
+          if (semCmp != 0) return semCmp;
+          return a.courseName.compareTo(b.courseName);
+        });
+    }
+    final weightedGraded = rows
+        .where((row) => row.gradePoint != null && row.credit > 0)
+        .toList();
+    final weightedCredits = weightedGraded.fold<double>(
+      0,
+      (sum, row) => sum + row.credit,
+    );
+    final average = weightedCredits > 0
+        ? weightedGraded.fold<double>(
+                0,
+                (sum, row) => sum + row.gradePoint! * row.credit,
+              ) /
+              weightedCredits
+        : null;
     final credits = rows.fold<double>(0, (sum, row) => sum + row.credit);
 
     widgets.addAll([
@@ -3456,6 +3682,31 @@ class _WorkspaceRegistrarOverviewState
               ),
             ),
           ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '排序：',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          for (final entry in const [
+            ('semester', '按学期'),
+            ('gpa', '按绩点'),
+            ('credit', '按学分'),
+          ])
+            ThudoFilterPill(
+              key: ValueKey('grade-sort-${entry.$1}'),
+              label: entry.$2,
+              selected: _gradeSortBy == entry.$1,
+              onPressed: () => setState(() => _gradeSortBy = entry.$1),
+            ),
         ],
       ),
       const SizedBox(height: 14),
@@ -4704,6 +4955,40 @@ class _LibraryMyReservationsDialogState
     }
   }
 
+  Future<void> _confirmCancelReservation(LibraryReservation item) async {
+    final selector = item.selector?.trim();
+    if (selector == null || selector.isEmpty || _cancellingSelector != null) {
+      return;
+    }
+    final confirmed = await showThudoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ThudoDialog(
+        title: const Text('确认取消预约'),
+        body: Text(
+          '确定要取消「${item.position}」（${item.time}）的座位预约吗？取消后该时段座位将立即释放。',
+        ),
+        actions: [
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('保留预约'),
+          ),
+          ThudoButton(
+            key: const ValueKey('library-reservation-cancel-confirm'),
+            variant: FButtonVariant.destructive,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认取消'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _cancelReservation(item);
+    }
+  }
+
   Future<void> _cancelReservation(LibraryReservation item) async {
     final selector = item.selector?.trim();
     if (selector == null || selector.isEmpty || _cancellingSelector != null) {
@@ -4816,7 +5101,9 @@ class _LibraryMyReservationsDialogState
                                         size: FButtonSizeVariant.sm,
                                         onPress: _cancellingSelector != null
                                             ? null
-                                            : () => _cancelReservation(item),
+                                            : () => unawaited(
+                                                _confirmCancelReservation(item),
+                                              ),
                                         child: Text(
                                           isCancelling ? '取消中…' : '取消预约',
                                         ),
@@ -5308,13 +5595,16 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
           sourceAwareDetail?.attachments ??
           legacyDetail?.attachments ??
           const [];
-      final content = _plainInfoContent(
-        contentHtml.isEmpty ? summary : contentHtml,
-      );
+      final rawDetailContent = contentHtml.isEmpty ? summary : contentHtml;
+      final cleanedContent = _cleanInfoHtmlContent(rawDetailContent);
+      final content = cleanedContent.isNotEmpty
+          ? cleanedContent
+          : _plainInfoContent(rawDetailContent);
       if (content.isEmpty) {
         throw StateError('INFO 新闻详情正文未确认');
       }
       if (!mounted) return;
+      final articleUrl = item.link.trim();
       var detailFavorited = _isFavorited(item);
       await showServicePage<void>(
         context: context,
@@ -5356,11 +5646,16 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           ),
                         ),
                         const SizedBox(height: 18),
-                        SelectableText(content),
+                        SelectableText(
+                          content,
+                          style: Theme.of(
+                            detailContext,
+                          ).textTheme.bodyMedium?.copyWith(height: 1.65),
+                        ),
                         if (attachments.isNotEmpty) ...[
                           const SizedBox(height: 20),
                           Text(
-                            '附件',
+                            '附件（${attachments.length}）',
                             style: Theme.of(
                               detailContext,
                             ).textTheme.titleMedium,
@@ -5371,19 +5666,83 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                               padding: const EdgeInsets.only(bottom: 8),
                               child: ThudoSurface(
                                 tone: ThudoSurfaceTone.subtle,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 13,
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.attach_file_outlined,
-                                      size: 19,
+                                padding: EdgeInsets.zero,
+                                child: ThudoTappable(
+                                  onTap: () {
+                                    final targetUrl = articleUrl.isNotEmpty
+                                        ? articleUrl
+                                        : 'https://info.tsinghua.edu.cn/';
+                                    unawaited(
+                                      openAuthenticatedWebView(
+                                        detailContext,
+                                        title: attachment.name.isNotEmpty
+                                            ? attachment.name
+                                            : detailTitle,
+                                        url: targetUrl,
+                                        subtitle: 'INFO 原文页（下载附件）',
+                                      ),
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 13,
+                                      vertical: 12,
                                     ),
-                                    const SizedBox(width: 9),
-                                    Expanded(child: Text(attachment.name)),
-                                  ],
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.attach_file_outlined,
+                                          size: 19,
+                                          color: Theme.of(
+                                            detailContext,
+                                          ).colorScheme.primary,
+                                        ),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                attachment.name,
+                                                style: Theme.of(detailContext)
+                                                    .textTheme
+                                                    .bodyMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                articleUrl.isNotEmpty
+                                                    ? '点击直达原文页面下载附件'
+                                                    : '点击前往 INFO 门户查看附件',
+                                                style: Theme.of(detailContext)
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: Theme.of(
+                                                        detailContext,
+                                                      )
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Icon(
+                                          Icons.open_in_new_rounded,
+                                          size: 16,
+                                          color: Theme.of(
+                                            detailContext,
+                                          ).colorScheme.primary,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -5456,6 +5815,81 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
     );
   }
 
+  String _cleanInfoHtmlContent(String rawHtml) {
+    var text = rawHtml;
+    text = text.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
+    text = text.replaceAll(
+      RegExp(r'<head\b[^>]*>[\s\S]*?</head>', caseSensitive: false),
+      '',
+    );
+    text = text.replaceAll(
+      RegExp(r'<style\b[^>]*>[\s\S]*?</style>', caseSensitive: false),
+      '',
+    );
+    text = text.replaceAll(
+      RegExp(r'<script\b[^>]*>[\s\S]*?</script>', caseSensitive: false),
+      '',
+    );
+    text = text.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+    text = text.replaceAll(
+      RegExp(r'</(p|h[1-6]|blockquote|section|article)\s*>', caseSensitive: false),
+      '\n\n',
+    );
+    text = text.replaceAll(
+      RegExp(r'</(div|tr|li|dd|dt)\s*>', caseSensitive: false),
+      '\n',
+    );
+    text = text.replaceAll(RegExp(r'<li\b[^>]*>', caseSensitive: false), '\n• ');
+    text = text.replaceAll(RegExp(r'<[^>]+>'), '');
+    const entities = <String, String>{
+      '&nbsp;': ' ',
+      '&ensp;': ' ',
+      '&emsp;': '  ',
+      '&amp;': '&',
+      '&lt;': '<',
+      '&gt;': '>',
+      '&quot;': '"',
+      '&apos;': "'",
+      '&#39;': "'",
+      '&mdash;': '—',
+      '&ndash;': '–',
+      '&hellip;': '…',
+      '&ldquo;': '“',
+      '&rdquo;': '”',
+      '&middot;': '·',
+    };
+    entities.forEach((entity, replacement) {
+      text = text.replaceAll(entity, replacement);
+    });
+    text = text.replaceAllMapped(RegExp(r'&#(\d+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '');
+      if (code == null || code <= 0 || code > 0x10FFFF) return match.group(0)!;
+      return String.fromCharCode(code);
+    });
+    text = text.replaceAllMapped(RegExp(r'&#[xX]([0-9a-fA-F]+);'), (match) {
+      final code = int.tryParse(match.group(1) ?? '', radix: 16);
+      if (code == null || code <= 0 || code > 0x10FFFF) return match.group(0)!;
+      return String.fromCharCode(code);
+    });
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final lines = text
+        .split('\n')
+        .map((line) => line.replaceAll(RegExp(r'[ \t\u00A0]+'), ' ').trim())
+        .toList();
+    final buffer = StringBuffer();
+    var emptyCount = 0;
+    for (final line in lines) {
+      if (line.isEmpty) {
+        emptyCount += 1;
+        if (emptyCount <= 1 && buffer.isNotEmpty) buffer.writeln();
+      } else {
+        emptyCount = 0;
+        buffer.writeln(line);
+      }
+    }
+    return buffer.toString().trim();
+  }
+
   Widget _buildPersonalContent(BuildContext context) {
     final favorites = _favorites;
     final subscriptions = _subscriptions;
@@ -5464,6 +5898,34 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_view == _InfoNewsView.subscriptionFeed) ...[
+          Row(
+            children: [
+              ThudoButton(
+                key: const ValueKey('info-back-to-subscriptions'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () =>
+                    setState(() => _view = _InfoNewsView.subscriptions),
+                prefix: const Icon(Icons.arrow_back_rounded, size: 16),
+                child: const Text('返回订阅列表'),
+              ),
+              if ((_subscriptionTitle ?? '').trim().isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _subscriptionTitle!.trim(),
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+        ],
         if (_view == _InfoNewsView.subscriptions &&
             _mutationGateway != null) ...[
           Align(
@@ -5690,6 +6152,92 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
+              if (_catalog != null && _catalog!.channels.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ThudoFilterPill(
+                          key: const ValueKey('info-channel-all'),
+                          label: '全部栏目',
+                          selected: _channelId == null,
+                          onPressed: _isBusy
+                              ? null
+                              : () {
+                                  if (_channelId == null) return;
+                                  setState(() => _channelId = null);
+                                  unawaited(
+                                    _loadPage(
+                                      page: 1,
+                                      keyword: _activeKeyword,
+                                    ),
+                                  );
+                                },
+                        ),
+                      ),
+                      for (final channel in _catalog!.channels)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ThudoFilterPill(
+                            key: ValueKey('info-channel-${channel.id}'),
+                            label: channel.label,
+                            selected: _channelId == channel.id,
+                            onPressed: _isBusy
+                                ? null
+                                : () {
+                                    final next = _channelId == channel.id
+                                        ? null
+                                        : channel.id;
+                                    setState(() => _channelId = next);
+                                    unawaited(
+                                      _loadPage(
+                                        page: 1,
+                                        keyword: _activeKeyword,
+                                      ),
+                                    );
+                                  },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_catalog != null && _catalog!.sources.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                ThudoSelect<String>(
+                  key: const ValueKey('info-source-select'),
+                  label: '来源筛选',
+                  value: _sourceId ?? '__all__',
+                  enabled: !_isBusy,
+                  options: [
+                    const ThudoSelectOption(
+                      value: '__all__',
+                      label: '全部来源',
+                    ),
+                    for (final source in _catalog!.sources)
+                      ThudoSelectOption(
+                        value: source.id,
+                        label: source.label,
+                      ),
+                  ],
+                  onChanged: _isBusy
+                      ? null
+                      : (value) {
+                          final next =
+                              (value == null || value == '__all__')
+                                  ? null
+                                  : value;
+                          if (next == _sourceId) return;
+                          setState(() => _sourceId = next);
+                          unawaited(
+                            _loadPage(page: 1, keyword: _activeKeyword),
+                          );
+                        },
+                ),
+              ],
               const SizedBox(height: 12),
               if (_errorMessage != null) ...[
                 Text(
@@ -5728,6 +6276,52 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                             _buildNewsItemRow(page.items[index]),
                       ),
               ),
+              if (page != null && (_pageNumber > 1 || !page.empty)) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    ThudoButton(
+                      key: const ValueKey('info-prev-page'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _isBusy || _pageNumber <= 1
+                          ? null
+                          : () => unawaited(
+                              _loadPage(
+                                page: _pageNumber - 1,
+                                keyword: _activeKeyword,
+                              ),
+                            ),
+                      prefix: const Icon(Icons.chevron_left, size: 16),
+                      child: const Text('上一页'),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '第 $_pageNumber 页',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    ThudoButton(
+                      key: const ValueKey('info-next-page'),
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _isBusy || page.empty
+                          ? null
+                          : () => unawaited(
+                              _loadPage(
+                                page: _pageNumber + 1,
+                                keyword: _activeKeyword,
+                              ),
+                            ),
+                      suffix: const Icon(Icons.chevron_right, size: 16),
+                      child: const Text('下一页'),
+                    ),
+                  ],
+                ),
+              ],
             ] else
               Expanded(child: _buildPersonalContent(context)),
           ],
@@ -5998,6 +6592,7 @@ class WorkspaceClassroomView extends StatefulWidget {
 }
 
 class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
+  final TextEditingController _roomSearchController = TextEditingController();
   ClassroomRuntimeGateway? _runtime;
   List<ClassroomBuilding> _buildings = const [];
   ClassroomBuilding? _selectedBuilding;
@@ -6011,6 +6606,9 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
   var _stateResponseReceived = false;
   var _isBusy = false;
   var _onlyFreeNow = false;
+  int? _selectedPeriodFilter;
+  String _roomSearchQuery = '';
+  final Set<String> _expandedRooms = <String>{};
 
   DateTime _now() => (widget.nowProvider ?? DateTime.now)();
 
@@ -6018,6 +6616,12 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
   void initState() {
     super.initState();
     Future<void>.microtask(_initialize);
+  }
+
+  @override
+  void dispose() {
+    _roomSearchController.dispose();
+    super.dispose();
   }
 
   Future<void> _initialize() async {
@@ -6127,6 +6731,97 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
     }
   }
 
+  void _resetClassroomFilters() {
+    _roomSearchController.clear();
+    setState(() {
+      _onlyFreeNow = false;
+      _selectedPeriodFilter = null;
+      _roomSearchQuery = '';
+    });
+  }
+
+  Widget _buildPeriodBlockBar(
+    BuildContext context, {
+    required ClassroomState classroom,
+    required DateTime now,
+    required int? currentPeriod,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    return Row(
+      children: [
+        for (var period = 1; period <= 6; period++) ...[
+          if (period > 1) const SizedBox(width: 6),
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final slot = classroomStatusForPeriod(
+                  classroom.statuses,
+                  now,
+                  period,
+                );
+                final isFree = slot != null
+                    ? _classroomLooksAvailable([slot])
+                    : classroomIsFreeInPeriod(classroom.statuses, now, period);
+                final isUnknown = slot == null && classroom.statuses.isEmpty;
+                final isCurrent =
+                    period == currentPeriod || period == _selectedPeriodFilter;
+                final bgColor = isFree
+                    ? tokens.success.withValues(alpha: 0.16)
+                    : scheme.surfaceContainerHighest;
+                final fgColor = isFree
+                    ? tokens.success
+                    : scheme.onSurfaceVariant;
+                final borderColor = isCurrent
+                    ? scheme.primary
+                    : isFree
+                    ? tokens.success.withValues(alpha: 0.45)
+                    : scheme.outlineVariant;
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: borderColor,
+                      width: isCurrent ? 2 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '第$period节',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: isCurrent ? scheme.primary : scheme.onSurface,
+                          fontWeight: isCurrent
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isUnknown ? '未知' : (isFree ? '空闲' : '已占'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: fgColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _stateContent(ClassroomStateResult result) {
     if (result.classroomStates.isEmpty) {
       return const ServiceActionEmptyView(
@@ -6134,6 +6829,9 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
         message: '服务已确认当前楼栋和周次没有可显示的教室记录',
       );
     }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final now = _now();
     final currentPeriod = currentTsinghuaClassPeriod(now);
     final freeNowList = result.classroomStates
@@ -6142,13 +6840,39 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
               classroomIsFreeInPeriod(classroom.statuses, now, currentPeriod),
         )
         .toList(growable: false);
-    final displayed = _onlyFreeNow ? freeNowList : result.classroomStates;
+    final activePeriod = _selectedPeriodFilter ?? (_onlyFreeNow ? currentPeriod : null);
+    final query = _roomSearchQuery.trim().toLowerCase();
+    final displayed = result.classroomStates
+        .where((classroom) {
+          if (query.isNotEmpty &&
+              !classroom.name.toLowerCase().contains(query)) {
+            return false;
+          }
+          if (_selectedPeriodFilter != null) {
+            return classroomIsFreeInPeriod(
+              classroom.statuses,
+              now,
+              _selectedPeriodFilter,
+            );
+          }
+          if (_onlyFreeNow) {
+            return classroomIsFreeInPeriod(
+              classroom.statuses,
+              now,
+              currentPeriod,
+            );
+          }
+          return true;
+        })
+        .toList(growable: false);
     final availableCount = result.classroomStates
         .where((classroom) => _classroomLooksAvailable(classroom.statuses))
         .length;
     final chipLabel = currentPeriod != null
         ? '此刻空闲 · 第$currentPeriod大节（${freeNowList.length}）'
         : '此刻空闲（${freeNowList.length}）';
+    final hasActiveFilter =
+        _onlyFreeNow || _selectedPeriodFilter != null || query.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -6164,7 +6888,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
               label: '可用教室',
               value: '$availableCount',
               icon: Icons.check_circle_outline,
-              accent: ThudoThemeExtension.of(context).success,
+              accent: tokens.success,
             ),
             _WorkspaceMetricData(
               label: '查询周次',
@@ -6174,35 +6898,63 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            ThudoFilterPill(
-              key: const ValueKey('classroom-free-now-chip'),
-              icon: Icons.schedule_rounded,
-              label: chipLabel,
-              selected: _onlyFreeNow,
-              onPressed: () =>
-                  setState(() => _onlyFreeNow = !_onlyFreeNow),
+            Expanded(
+              flex: 2,
+              child: ThudoTextField(
+                key: const ValueKey('classroom-search-field'),
+                controller: _roomSearchController,
+                hint: '搜索教室号（如 6A101）…',
+                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                onChanged: (value) => setState(() => _roomSearchQuery = value),
+              ),
             ),
-            if (_onlyFreeNow)
+            if (hasActiveFilter) ...[
+              const SizedBox(width: 8),
               ThudoButton(
                 key: const ValueKey('classroom-show-all-button'),
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                onPress: () => setState(() => _onlyFreeNow = false),
+                onPress: _resetClassroomFilters,
                 child: const Text('查看全部'),
               ),
-            if (currentPeriod != null)
-              Text(
-                '当前映射：第$currentPeriod大节',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
+            ],
           ],
+        ),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ThudoFilterPill(
+                key: const ValueKey('classroom-free-now-chip'),
+                icon: Icons.schedule_rounded,
+                label: chipLabel,
+                selected: _onlyFreeNow && _selectedPeriodFilter == null,
+                onPressed: () => setState(() {
+                  _onlyFreeNow = !_onlyFreeNow;
+                  if (_onlyFreeNow) _selectedPeriodFilter = null;
+                }),
+              ),
+              for (var period = 1; period <= 6; period++) ...[
+                const SizedBox(width: 6),
+                ThudoFilterPill(
+                  key: ValueKey('classroom-period-chip-$period'),
+                  label: '第$period大节',
+                  selected: _selectedPeriodFilter == period,
+                  onPressed: () => setState(() {
+                    if (_selectedPeriodFilter == period) {
+                      _selectedPeriodFilter = null;
+                    } else {
+                      _selectedPeriodFilter = period;
+                      _onlyFreeNow = false;
+                    }
+                  }),
+                ),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: 10),
         Expanded(
@@ -6212,15 +6964,15 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        currentPeriod != null
-                            ? '当前第$currentPeriod大节暂无空闲教室'
-                            : '当前暂无空闲教室',
+                        activePeriod != null
+                            ? '当前第$activePeriod大节暂无符合条件的空闲教室'
+                            : '当前暂无符合条件的教室',
                       ),
                       const SizedBox(height: 8),
                       ThudoButton(
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
-                        onPress: () => setState(() => _onlyFreeNow = false),
+                        onPress: _resetClassroomFilters,
                         child: const Text('切换为全部教室'),
                       ),
                     ],
@@ -6231,50 +6983,137 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                   separatorBuilder: (_, _) => const SizedBox(height: 9),
                   itemBuilder: (_, index) {
                     final classroom = displayed[index];
-                    final currentSlot = currentPeriod == null
+                    final targetPeriod = _selectedPeriodFilter ?? currentPeriod;
+                    final targetSlot = targetPeriod == null
                         ? null
                         : classroomStatusForPeriod(
                             classroom.statuses,
                             now,
-                            currentPeriod,
+                            targetPeriod,
                           );
-                    final statusesText = classroom.statuses.isEmpty
-                        ? '暂无时段状态'
-                        : classroom.statuses
-                              .map(_classroomSlotDisplayLabel)
-                              .join(' · ');
-                    final subtitle = currentPeriod != null && currentSlot != null
-                        ? '第$currentPeriod大节：${_classroomSlotDisplayLabel(currentSlot)} ｜ $statusesText'
-                        : statusesText;
-                    final available = _onlyFreeNow
+                    final available = _onlyFreeNow ||
+                            _selectedPeriodFilter != null
                         ? true
-                        : currentSlot != null
-                        ? _classroomLooksAvailable([currentSlot])
+                        : targetSlot != null
+                        ? _classroomLooksAvailable([targetSlot])
                         : _classroomLooksAvailable(classroom.statuses);
-                    final stateLabel = currentSlot != null
-                        ? _classroomStateLabel([currentSlot])
+                    final stateLabel = targetSlot != null
+                        ? _classroomStateLabel([targetSlot])
                         : _classroomStateLabel(classroom.statuses);
-                    return _WorkspaceRecordCard(
-                      icon: Icons.meeting_room_outlined,
-                      title: classroom.name,
-                      subtitle: subtitle,
-                      trailing: stateLabel,
-                      trailingColor: available
-                          ? ThudoThemeExtension.of(context).success
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
-                      badge: _WorkspaceStatusPill(
-                        label: available
-                            ? (currentPeriod != null ? '此刻空闲' : '可使用')
-                            : stateLabel == '未知'
-                            ? '状态未知'
-                            : '已有安排',
-                        positive: available,
-                        warning: !available && stateLabel == '未知',
-                        icon: available
-                            ? Icons.check_circle_outline
-                            : stateLabel == '未知'
-                            ? Icons.help_outline
-                            : Icons.event_busy_outlined,
+                    final isExpanded = _expandedRooms.contains(classroom.name);
+                    return ThudoSurface(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.meeting_room_outlined,
+                                size: 18,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  classroom.name,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              _WorkspaceStatusPill(
+                                label: available
+                                    ? (_selectedPeriodFilter != null
+                                          ? '第$_selectedPeriodFilter大节空闲'
+                                          : currentPeriod != null
+                                          ? '此刻空闲'
+                                          : '可使用')
+                                    : stateLabel == '未知'
+                                    ? '状态未知'
+                                    : '已有安排',
+                                positive: available,
+                                warning: !available && stateLabel == '未知',
+                                icon: available
+                                    ? Icons.check_circle_outline
+                                    : stateLabel == '未知'
+                                    ? Icons.help_outline
+                                    : Icons.event_busy_outlined,
+                              ),
+                              const SizedBox(width: 6),
+                              ThudoButton(
+                                variant: FButtonVariant.ghost,
+                                size: FButtonSizeVariant.sm,
+                                onPress: () => setState(() {
+                                  if (isExpanded) {
+                                    _expandedRooms.remove(classroom.name);
+                                  } else {
+                                    _expandedRooms.add(classroom.name);
+                                  }
+                                }),
+                                suffix: Icon(
+                                  isExpanded
+                                      ? Icons.expand_less_rounded
+                                      : Icons.expand_more_rounded,
+                                  size: 16,
+                                ),
+                                child: Text(isExpanded ? '收起本周' : '本周状态'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          _buildPeriodBlockBar(
+                            context,
+                            classroom: classroom,
+                            now: now,
+                            currentPeriod: currentPeriod,
+                          ),
+                          if (isExpanded) ...[
+                            const SizedBox(height: 10),
+                            const ThudoDivider(),
+                            const SizedBox(height: 8),
+                            if (classroom.statuses.isEmpty)
+                              Text(
+                                '暂无本周时段详情',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              )
+                            else
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final slot in classroom.statuses)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _classroomLooksAvailable([slot])
+                                            ? tokens.success.withValues(
+                                                alpha: 0.12,
+                                              )
+                                            : scheme.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        _classroomSlotDisplayLabel(slot),
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: _classroomLooksAvailable([
+                                                slot,
+                                              ])
+                                                  ? tokens.success
+                                                  : scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                          ],
+                        ],
                       ),
                     );
                   },
@@ -6309,47 +7148,60 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                   status: _directoryStatus!,
                   prefix: '教室楼栋',
                 ),
-              ThudoSelect<ClassroomBuilding>(
-                label: '楼栋',
-                value: _selectedBuilding,
-                enabled: !_isBusy,
-                options: [
-                  for (final building in _buildings)
-                    ThudoSelectOption(value: building, label: building.name),
-                ],
-                onChanged: _isBusy
-                    ? null
-                    : (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _selectedBuilding = value;
-                          _selectedWeek = value.weekNumber > 0
-                              ? value.weekNumber
-                              : null;
-                        });
-                        unawaited(_loadState());
-                      },
-              ),
-              if (_weeks.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                ThudoSelect<int>(
-                  label: '周次',
-                  value: _selectedWeek,
-                  enabled: !_isBusy,
-                  options: [
-                    for (final week in _weeks)
-                      ThudoSelectOption(value: week, label: '第 $week 周'),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: ThudoSelect<ClassroomBuilding>(
+                      label: '楼栋',
+                      value: _selectedBuilding,
+                      enabled: !_isBusy,
+                      options: [
+                        for (final building in _buildings)
+                          ThudoSelectOption(
+                            value: building,
+                            label: building.name,
+                          ),
+                      ],
+                      onChanged: _isBusy
+                          ? null
+                          : (value) {
+                              if (value == null) return;
+                              setState(() {
+                                _selectedBuilding = value;
+                                _selectedWeek = value.weekNumber > 0
+                                    ? value.weekNumber
+                                    : null;
+                              });
+                              unawaited(_loadState());
+                            },
+                    ),
+                  ),
+                  if (_weeks.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: ThudoSelect<int>(
+                        label: '周次',
+                        value: _selectedWeek,
+                        enabled: !_isBusy,
+                        options: [
+                          for (final week in _weeks)
+                            ThudoSelectOption(value: week, label: '第 $week 周'),
+                        ],
+                        onChanged: _isBusy
+                            ? null
+                            : (value) {
+                                if (value == null) return;
+                                setState(() => _selectedWeek = value);
+                                unawaited(_loadState());
+                              },
+                      ),
+                    ),
                   ],
-                  onChanged: _isBusy
-                      ? null
-                      : (value) {
-                          if (value == null) return;
-                          setState(() => _selectedWeek = value);
-                          unawaited(_loadState());
-                        },
-                ),
-              ],
-              const SizedBox(height: 14),
+                ],
+              ),
+              const SizedBox(height: 10),
               Expanded(
                 child: _isBusy && result == null
                     ? const ServiceActionLoadingView(message: '正在读取教室空闲状态…')
