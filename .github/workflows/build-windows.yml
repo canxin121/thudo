@@ -61,24 +61,31 @@ on:
         default: true
 
 jobs:
+  prepare:
+    name: Prepare Windows matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Compute target architecture matrix
+        id: set-matrix
+        shell: bash
+        run: |
+          if [[ "${{ inputs.include_arm64 }}" == "false" ]]; then
+            MATRIX='[{"arch":"x64","runner":"windows-latest","rust_target":"x86_64-pc-windows-msvc","inno_arch":"x64compatible","flutter_build_dir":"thudo\\build\\windows\\x64\\runner\\Release"}]'
+          else
+            MATRIX='[{"arch":"x64","runner":"windows-latest","rust_target":"x86_64-pc-windows-msvc","inno_arch":"x64compatible","flutter_build_dir":"thudo\\build\\windows\\x64\\runner\\Release"},{"arch":"arm64","runner":"windows-11-arm","rust_target":"aarch64-pc-windows-msvc","inno_arch":"arm64","flutter_build_dir":"thudo\\build\\windows\\arm64\\runner\\Release"}]'
+          fi
+          echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
+
   build-windows:
     name: Build Windows (${{ matrix.arch }})
-    if: ${{ matrix.arch != 'arm64' || inputs.include_arm64 != false }}
+    needs: prepare
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            runner: windows-latest
-            rust_target: x86_64-pc-windows-msvc
-            inno_arch: x64compatible
-            flutter_build_dir: thudo\build\windows\x64\runner\Release
-          - arch: arm64
-            runner: windows-11-arm
-            rust_target: aarch64-pc-windows-msvc
-            inno_arch: arm64
-            flutter_build_dir: thudo\build\windows\arm64\runner\Release
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
     steps:
       - name: Checkout thudo
         uses: actions/checkout@v4
