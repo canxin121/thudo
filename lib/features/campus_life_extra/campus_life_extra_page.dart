@@ -12,7 +12,6 @@ import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
 import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
-import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
 import '../overview/overview_theme.dart';
@@ -995,7 +994,6 @@ class _LibraryRoomRecordCard extends ConsumerWidget {
       builder: (_) => _LibraryRoomCancelDialog(record: record),
     );
     if (cancelled == true) {
-      ref.invalidate(libraryRoomRecordsProvider);
       if (context.mounted) {
         showThudoToast(context, '已取消 ${record.deviceName} 预约');
       }
@@ -1140,7 +1138,6 @@ class _LibraryRoomKindCard extends ConsumerWidget {
       ),
     );
     if (reserved == true) {
-      ref.invalidate(libraryRoomRecordsProvider);
       if (context.mounted) {
         showThudoToast(
           context,
@@ -2017,21 +2014,13 @@ class _LibraryRoomCancelDialogState
       _errorText = null;
     });
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      if (runtime is! SafeCampusActionsRuntimeGateway) {
-        throw StateError('当前运行时暂不支持原生取消研读间预约');
-      }
-      final safeGateway = runtime as SafeCampusActionsRuntimeGateway;
       final record = widget.record;
       final resolvedUuid = record.name.trim().isNotEmpty
           ? record.name.trim()
           : '${record.deviceName}_${record.date}_${record.beginTime}';
-      final result = await safeGateway.cancelLibraryRoomReservation(
+      await ref.read(libraryRoomActionsProvider).cancelRoomReservation(
         uuid: resolvedUuid,
       );
-      if (result.error != null && result.error!.trim().isNotEmpty) {
-        throw StateError(result.error!.trim());
-      }
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on Object catch (error) {
@@ -2337,14 +2326,9 @@ class _LibraryRoomReserveDialogState
     });
 
     try {
-      final runtime = await ref.read(campusRuntimeProvider.future);
-      if (runtime is! SafeCampusActionsRuntimeGateway) {
-        throw StateError('当前运行时暂不支持原生预约研讨间');
-      }
-      final safeGateway = runtime as SafeCampusActionsRuntimeGateway;
       final dateStr = _formatDate(_selectedDate);
       final memo = _memoController.text.trim();
-      final result = await safeGateway.reserveLibraryRoom(
+      await ref.read(libraryRoomActionsProvider).bookRoom(
         deviceId: _selectedRoom.deviceId,
         applicantAccNo: applicantAccNo,
         beginTime: '$dateStr $_beginTime',
@@ -2353,9 +2337,6 @@ class _LibraryRoomReserveDialogState
         memo: memo.isEmpty ? null : memo,
         memberAccNos: memberAccNos,
       );
-      if (result.error != null && result.error!.trim().isNotEmpty) {
-        throw StateError(result.error!.trim());
-      }
       await _CampusLifeExtraPrefs.saveAccNo(applicantText);
       if (!mounted) return;
       Navigator.of(context).pop(true);

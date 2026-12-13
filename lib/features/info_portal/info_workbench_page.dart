@@ -89,6 +89,7 @@ class _InfoWorkbenchPageState extends ConsumerState<InfoWorkbenchPage> {
     ref.invalidate(infoWorkbenchSummaryProvider);
     ref.invalidate(infoWorkbenchTodosDoneProvider);
     ref.invalidate(infoWorkbenchFavoriteDepartmentsProvider);
+    ref.invalidate(infoUserProfileProvider);
     ref.invalidate(infoWorkbenchAppsProvider);
     ref.invalidate(infoLoginLogsProvider);
     ref.invalidate(infoPortalMessagesProvider);
@@ -154,6 +155,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
   Future<void> _onRefresh() async {
     ref.invalidate(infoWorkbenchSummaryProvider);
     ref.invalidate(infoWorkbenchFavoriteDepartmentsProvider);
+    ref.invalidate(infoUserProfileProvider);
     if (_showDoneTodos) {
       ref.invalidate(infoWorkbenchTodosDoneProvider(_donePage));
     }
@@ -198,6 +200,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
     final favoriteDeptsAsync = ref.watch(
       infoWorkbenchFavoriteDepartmentsProvider,
     );
+    final userProfileAsync = ref.watch(infoUserProfileProvider);
 
     return RefreshIndicator(
       onRefresh: _onRefresh,
@@ -230,6 +233,11 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               children: [
+                if (userProfileAsync.value != null &&
+                    _hasVisibleUserProfile(userProfileAsync.value!)) ...[
+                  _UserProfileCompactHeader(profile: userProfileAsync.value!),
+                  const SizedBox(height: 14),
+                ],
                 if (summary.calendar != null) ...[
                   _AcademicCalendarBanner(
                     calendar: summary.calendar!,
@@ -356,6 +364,100 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+bool _hasVisibleUserProfile(InfoUserProfile profile) {
+  return (profile.name?.trim().isNotEmpty ?? false) ||
+      profile.userId.trim().isNotEmpty ||
+      (profile.unitName?.trim().isNotEmpty ?? false) ||
+      (profile.identityType?.trim().isNotEmpty ?? false);
+}
+
+class _UserProfileCompactHeader extends StatelessWidget {
+  const _UserProfileCompactHeader({required this.profile});
+
+  final InfoUserProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final displayName = (profile.name?.trim().isNotEmpty ?? false)
+        ? profile.name!.trim()
+        : (profile.userId.trim().isNotEmpty ? profile.userId.trim() : '门户用户');
+    final metaParts = <String>[
+      if (profile.userId.trim().isNotEmpty &&
+          profile.userId.trim() != displayName)
+        profile.userId.trim(),
+      if (profile.unitName?.trim().isNotEmpty ?? false)
+        profile.unitName!.trim(),
+      if (profile.email?.trim().isNotEmpty ?? false) profile.email!.trim(),
+    ];
+
+    return ThudoSurface(
+      key: const Key('info_workbench_user_profile_header'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: colors.primarySoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              Icons.badge_outlined,
+              size: 19,
+              color: colors.primary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      displayName,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                    if (profile.identityType?.trim().isNotEmpty ?? false)
+                      ThudoStatusPill(
+                        label: profile.identityType!.trim(),
+                        tone: ThudoStatusTone.primary,
+                        compact: true,
+                      ),
+                    const ThudoStatusPill(
+                      label: '个人基本信息',
+                      tone: ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                  ],
+                ),
+                if (metaParts.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    metaParts.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1708,10 +1810,19 @@ class _MessageDetailSheetState extends ConsumerState<_MessageDetailSheet> {
 // Tab 3: 常用应用 (Workbench Apps)
 // ---------------------------------------------------------------------------
 
-class _WorkbenchAppsTab extends ConsumerWidget {
+class _WorkbenchAppsTab extends ConsumerStatefulWidget {
   const _WorkbenchAppsTab();
 
-  Future<void> _onRefresh(WidgetRef ref) async {
+  @override
+  ConsumerState<_WorkbenchAppsTab> createState() => _WorkbenchAppsTabState();
+}
+
+class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
+  List<InfoWorkbenchApp>? _localFavorites;
+  bool _savingFavoriteSort = false;
+
+  Future<void> _onRefresh() async {
+    setState(() => _localFavorites = null);
     ref.invalidate(infoWorkbenchAppsProvider);
     try {
       await ref.read(infoWorkbenchAppsProvider.future);
@@ -1720,7 +1831,7 @@ class _WorkbenchAppsTab extends ConsumerWidget {
     }
   }
 
-  void _openApp(BuildContext context, WidgetRef ref, InfoWorkbenchApp app) {
+  void _openApp(InfoWorkbenchApp app) {
     _launchResolvedAppWebView(
       context,
       ref,
@@ -1731,12 +1842,59 @@ class _WorkbenchAppsTab extends ConsumerWidget {
     );
   }
 
+  Future<void> _moveFavorite(
+    List<InfoWorkbenchApp> currentFavorites,
+    int index,
+    int delta,
+  ) async {
+    if (_savingFavoriteSort) return;
+    final targetIndex = index + delta;
+    if (targetIndex < 0 || targetIndex >= currentFavorites.length) return;
+
+    final reordered = List<InfoWorkbenchApp>.from(currentFavorites);
+    final moved = reordered.removeAt(index);
+    reordered.insert(targetIndex, moved);
+
+    setState(() {
+      _localFavorites = reordered;
+      _savingFavoriteSort = true;
+    });
+
+    try {
+      final scids = reordered
+          .map(
+            (app) => app.favoriteId.trim().isNotEmpty
+                ? app.favoriteId.trim()
+                : app.yyfwId.trim(),
+          )
+          .where((id) => id.isNotEmpty)
+          .toList(growable: false);
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      await gateway.updateWorkbenchFavoriteSort(scids);
+      if (!mounted) return;
+      ref.invalidate(infoWorkbenchAppsProvider);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已更新收藏应用排序')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _localFavorites = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(infoPortalFailureMessage(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _savingFavoriteSort = false);
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final appsAsync = ref.watch(infoWorkbenchAppsProvider);
 
     return RefreshIndicator(
-      onRefresh: () => _onRefresh(ref),
+      onRefresh: _onRefresh,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
@@ -1763,7 +1921,8 @@ class _WorkbenchAppsTab extends ConsumerWidget {
               ],
             ),
             data: (apps) {
-              if (apps.frequent.isEmpty && apps.favorite.isEmpty) {
+              final favoriteApps = _localFavorites ?? apps.favorite;
+              if (apps.frequent.isEmpty && favoriteApps.isEmpty) {
                 return ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
@@ -1798,28 +1957,43 @@ class _WorkbenchAppsTab extends ConsumerWidget {
                     _AppGrid(
                       apps: apps.frequent,
                       isFavoriteSection: false,
-                      onTapApp: (app) => _openApp(context, ref, app),
+                      onTapApp: _openApp,
                     ),
                   const SizedBox(height: 22),
                   _SectionHeaderRow(
                     icon: Icons.star_outline_rounded,
                     title: '我的收藏',
-                    trailing: _CountBadge(
-                      label: '${apps.favorite.length}',
-                      highlighted: apps.favorite.isNotEmpty,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_savingFavoriteSort) ...[
+                          const ThudoActivityIndicator(size: 14),
+                          const SizedBox(width: 8),
+                        ],
+                        _CountBadge(
+                          label: '${favoriteApps.length}',
+                          highlighted: favoriteApps.isNotEmpty,
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 10),
-                  if (apps.favorite.isEmpty)
+                  if (favoriteApps.isEmpty)
                     const _StatusCard(
                       icon: Icons.star_border_rounded,
                       title: '暂无收藏应用',
                     )
                   else
                     _AppGrid(
-                      apps: apps.favorite,
+                      apps: favoriteApps,
                       isFavoriteSection: true,
-                      onTapApp: (app) => _openApp(context, ref, app),
+                      onTapApp: _openApp,
+                      reorderEnabled: favoriteApps.length > 1,
+                      savingSort: _savingFavoriteSort,
+                      onMoveUp: (index) =>
+                          _moveFavorite(favoriteApps, index, -1),
+                      onMoveDown: (index) =>
+                          _moveFavorite(favoriteApps, index, 1),
                     ),
                 ],
               );
@@ -1836,11 +2010,19 @@ class _AppGrid extends StatelessWidget {
     required this.apps,
     required this.isFavoriteSection,
     required this.onTapApp,
+    this.reorderEnabled = false,
+    this.savingSort = false,
+    this.onMoveUp,
+    this.onMoveDown,
   });
 
   final List<InfoWorkbenchApp> apps;
   final bool isFavoriteSection;
   final ValueChanged<InfoWorkbenchApp> onTapApp;
+  final bool reorderEnabled;
+  final bool savingSort;
+  final ValueChanged<int>? onMoveUp;
+  final ValueChanged<int>? onMoveDown;
 
   @override
   Widget build(BuildContext context) {
@@ -1859,13 +2041,21 @@ class _AppGrid extends StatelessWidget {
           spacing: spacing,
           runSpacing: spacing,
           children: [
-            for (final app in apps)
+            for (var i = 0; i < apps.length; i++)
               SizedBox(
                 width: itemWidth,
                 child: _AppTileCard(
-                  app: app,
+                  app: apps[i],
                   isFavorite: isFavoriteSection,
-                  onTap: () => onTapApp(app),
+                  onTap: () => onTapApp(apps[i]),
+                  showReorderControls: reorderEnabled,
+                  onMoveUp: reorderEnabled && !savingSort && i > 0
+                      ? () => onMoveUp?.call(i)
+                      : null,
+                  onMoveDown:
+                      reorderEnabled && !savingSort && i < apps.length - 1
+                      ? () => onMoveDown?.call(i)
+                      : null,
                 ),
               ),
           ],
@@ -1880,11 +2070,17 @@ class _AppTileCard extends StatelessWidget {
     required this.app,
     required this.isFavorite,
     required this.onTap,
+    this.showReorderControls = false,
+    this.onMoveUp,
+    this.onMoveDown,
   });
 
   final InfoWorkbenchApp app;
   final bool isFavorite;
   final VoidCallback onTap;
+  final bool showReorderControls;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
 
   @override
   Widget build(BuildContext context) {
@@ -1956,12 +2152,42 @@ class _AppTileCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 6),
-          Icon(
-            Icons.open_in_new_rounded,
-            size: 16,
-            color: colors.muted,
-          ),
+          if (showReorderControls) ...[
+            const SizedBox(width: 4),
+            ThudoIconButton(
+              key: Key(
+                'info_workbench_fav_up_'
+                '${app.favoriteId.trim().isNotEmpty ? app.favoriteId.trim() : app.yyfwId.trim()}',
+              ),
+              tooltip: '上移',
+              onPressed: onMoveUp,
+              icon: Icon(
+                Icons.arrow_upward_rounded,
+                size: 15,
+                color: onMoveUp != null ? colors.ink : colors.muted,
+              ),
+            ),
+            ThudoIconButton(
+              key: Key(
+                'info_workbench_fav_down_'
+                '${app.favoriteId.trim().isNotEmpty ? app.favoriteId.trim() : app.yyfwId.trim()}',
+              ),
+              tooltip: '下移',
+              onPressed: onMoveDown,
+              icon: Icon(
+                Icons.arrow_downward_rounded,
+                size: 15,
+                color: onMoveDown != null ? colors.ink : colors.muted,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(width: 6),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 16,
+              color: colors.muted,
+            ),
+          ],
         ],
       ),
     );

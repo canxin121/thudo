@@ -10,7 +10,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/campus_runtime.dart';
 import '../../src/rust/api/runtime.dart' as runtime_api;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64Util;
+import 'package:thukit/extra_services.dart' as extra_sdk;
+
 import '../../state/campus_auth_controller.dart';
+import '../../state/thukit_client_provider.dart';
 
 /// Read-only native view for Tsinghua Hetang Yuketang (荷塘雨课堂).
 ///
@@ -89,6 +94,10 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     }
     try {
       final gw = await ref.read(campusRuntimeProvider.future);
+      if (gw is FrbCampusRuntimeGateway) {
+        final client = await ref.read(thuKitClientProvider.future);
+        return _ThuKitYuketangGatewayAdapter(client.yuketang);
+      }
       return gw is P3CampusRuntimeGateway ? gw as P3CampusRuntimeGateway : null;
     } catch (_) {
       return null;
@@ -1639,4 +1648,235 @@ Widget _foruiButton(
     data: isDark ? FTheme.neutral.dark.desktop : FTheme.neutral.light.desktop,
     child: button,
   );
+}
+
+
+BigInt _ykBigInt(dynamic value, [BigInt? fallback]) {
+  if (value is BigInt) return value;
+  if (value is int) return BigInt.from(value);
+  if (value is num) return BigInt.from(value.toInt());
+  if (value is String) {
+    final parsed = BigInt.tryParse(value.trim());
+    if (parsed != null) return parsed;
+  }
+  return fallback ?? BigInt.zero;
+}
+
+int? _ykIntOrNull(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim());
+  return null;
+}
+
+String? _ykStrOrNull(dynamic value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
+}
+
+List<runtime_api.YuketangSlideDto> _parseYkSlides(dynamic rawSlides) {
+  if (rawSlides is! List<dynamic>) return const [];
+  final out = <runtime_api.YuketangSlideDto>[];
+  for (var i = 0; i < rawSlides.length; i++) {
+    final item = rawSlides[i];
+    if (item is! Map<String, dynamic>) continue;
+    out.add(
+      runtime_api.YuketangSlideDto(
+        index: _ykIntOrNull(item['index']) ?? (i + 1),
+        coverUrl: _ykStrOrNull(item['cover_url'] ?? item['coverUrl'] ?? item['cover']),
+        thumbnailUrl: _ykStrOrNull(
+          item['thumbnail_url'] ?? item['thumbnailUrl'] ?? item['thumbnail'],
+        ),
+        hasProblem: item['has_problem'] == true || item['hasProblem'] == true,
+      ),
+    );
+  }
+  return out;
+}
+
+/// Adapts [extra_sdk.YuketangClient] (`package:thukit/extra_services.dart`)
+/// to the [P3CampusRuntimeGateway] Yuketang read methods.
+class _ThuKitYuketangGatewayAdapter implements P3CampusRuntimeGateway {
+  const _ThuKitYuketangGatewayAdapter(this._client);
+
+  final extra_sdk.YuketangClient _client;
+
+  String get _now => DateTime.now().toUtc().toIso8601String();
+
+  @override
+  Future<runtime_api.YuketangUserInfoResultDto> loadYuketangUserInfo() async {
+    final map = await _client.userInfo();
+    return runtime_api.YuketangUserInfoResultDto(
+      user: runtime_api.YuketangUserInfoDto(
+        userId: _ykBigInt(map['user_id'] ?? map['userId'] ?? map['id']),
+        name: (map['name'] ?? '').toString(),
+        schoolNumber: _ykStrOrNull(map['school_number'] ?? map['schoolNumber']),
+        schoolName: _ykStrOrNull(map['school_name'] ?? map['schoolName']),
+        avatarUrl: _ykStrOrNull(map['avatar_url'] ?? map['avatarUrl'] ?? map['avatar']),
+        email: _ykStrOrNull(map['email']),
+      ),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.YuketangCoursesResultDto> loadYuketangCourses() async {
+    final list = await _client.courses();
+    final courses = list
+        .map(
+          (map) => runtime_api.YuketangCourseDto(
+            classroomId: _ykBigInt(map['classroom_id'] ?? map['classroomId']),
+            courseId: _ykBigInt(map['course_id'] ?? map['courseId']),
+            classroomName: (map['classroom_name'] ?? map['classroomName'] ?? '').toString(),
+            courseName: (map['course_name'] ?? map['courseName'] ?? map['name'] ?? '').toString(),
+            teacherName: _ykStrOrNull(map['teacher_name'] ?? map['teacherName']),
+            term: _ykStrOrNull(map['term'] ?? map['term_name']),
+            coverUrl: _ykStrOrNull(map['cover_url'] ?? map['coverUrl'] ?? map['cover']),
+            universityId: map['university_id'] != null || map['universityId'] != null
+                ? _ykBigInt(map['university_id'] ?? map['universityId'])
+                : null,
+          ),
+        )
+        .toList(growable: false);
+    return runtime_api.YuketangCoursesResultDto(
+      courses: courses,
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.YuketangActivitiesResultDto> loadYuketangActivities({
+    required BigInt classroomId,
+    required int page,
+    required int offset,
+  }) async {
+    final map = await _client.learnLogs(
+      classroomId: classroomId,
+      page: page,
+      offset: offset,
+    );
+    final rawItems = map['activities'] ?? map['results'] ?? map['list'] ?? const [];
+    final activities = <runtime_api.YuketangActivityDto>[];
+    if (rawItems is List<dynamic>) {
+      for (final item in rawItems.whereType<Map<String, dynamic>>()) {
+        activities.add(
+          runtime_api.YuketangActivityDto(
+            id: _ykBigInt(item['id'] ?? item['activity_id']),
+            classroomId: _ykBigInt(
+              item['classroom_id'] ?? item['classroomId'],
+              classroomId,
+            ),
+            coursewareId: _ykStrOrNull(
+              item['courseware_id'] ?? item['coursewareId'],
+            ),
+            kind: (item['kind'] ?? item['type_name'] ?? 'card').toString(),
+            rawType: PlatformInt64Util.from(
+              _ykIntOrNull(item['raw_type'] ?? item['type']) ?? 0,
+            ),
+            title: (item['title'] ?? '').toString(),
+            createdAt: _ykStrOrNull(item['created_at'] ?? item['create_time']),
+            deadline: _ykStrOrNull(item['deadline']),
+            status: _ykStrOrNull(item['status']),
+            problemCount: _ykIntOrNull(item['problem_count'] ?? item['problemCount']),
+          ),
+        );
+      }
+    }
+    return runtime_api.YuketangActivitiesResultDto(
+      classroomId: classroomId,
+      page: _ykIntOrNull(map['page']) ?? page,
+      offset: _ykIntOrNull(map['offset']) ?? offset,
+      total: _ykBigInt(map['total'], BigInt.from(activities.length)),
+      hasMore: map['has_more'] == true || map['hasMore'] == true,
+      activities: activities,
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.YuketangCardDetailResultDto> loadYuketangCardDetail({
+    required BigInt classroomId,
+    required BigInt cardId,
+  }) async {
+    final map = await _client.cardDetail(
+      classroomId: classroomId,
+      cardId: cardId,
+    );
+    final slides = _parseYkSlides(map['slides']);
+    return runtime_api.YuketangCardDetailResultDto(
+      card: runtime_api.YuketangCardDetailDto(
+        cardId: _ykBigInt(map['card_id'] ?? map['cardId'], cardId),
+        classroomId: _ykBigInt(
+          map['classroom_id'] ?? map['classroomId'],
+          classroomId,
+        ),
+        title: (map['title'] ?? '').toString(),
+        slideCount: _ykIntOrNull(map['slide_count'] ?? map['slideCount']) ??
+            slides.length,
+        slides: slides,
+      ),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.YuketangPresentationDetailResultDto>
+  loadYuketangPresentationDetail({required BigInt presentationId}) async {
+    final map = await _client.presentation(presentationId);
+    final slides = _parseYkSlides(map['slides']);
+    return runtime_api.YuketangPresentationDetailResultDto(
+      presentation: runtime_api.YuketangPresentationDetailDto(
+        presentationId: _ykBigInt(
+          map['presentation_id'] ?? map['presentationId'],
+          presentationId,
+        ),
+        title: (map['title'] ?? '').toString(),
+        slides: slides,
+      ),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.YuketangPresentationDetailResultDto>
+  loadYuketangLessonPresentationDetail({
+    required BigInt lessonId,
+    required BigInt presentationId,
+  }) => loadYuketangPresentationDetail(presentationId: presentationId);
+
+  @override
+  Future<runtime_api.YuketangReplayInfoResultDto> loadYuketangReplayInfo({
+    required BigInt lessonId,
+  }) async {
+    final map = await _client.replayInfo(lessonId);
+    return runtime_api.YuketangReplayInfoResultDto(
+      replay: runtime_api.YuketangReplayInfoDto(
+        lessonId: _ykBigInt(map['lesson_id'] ?? map['lessonId'], lessonId),
+        title: (map['title'] ?? '').toString(),
+        durationSeconds: map['duration_seconds'] != null ||
+                map['durationSeconds'] != null
+            ? _ykBigInt(map['duration_seconds'] ?? map['durationSeconds'])
+            : null,
+        videoUrl: _ykStrOrNull(map['video_url'] ?? map['videoUrl']),
+        createdAt: _ykStrOrNull(map['created_at'] ?? map['createdAt']),
+      ),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -8,6 +8,9 @@ import 'package:thudo/features/thos/thos_pending.dart';
 import 'package:thudo/features/thos/thos_services.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/thos_controller.dart';
+import 'package:thudo/state/thukit_thos_controller.dart';
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/service_hall.dart' as sdk;
 
 class _Gateway implements CampusRuntimeGateway, ThosRuntimeGateway {
   int reads = 0;
@@ -149,4 +152,101 @@ void main() {
       );
     },
   );
+
+
+  testWidgets(
+    'THOS services wires ServiceHallClient.searchServices and serviceWebViewUrl',
+    (tester) async {
+      final gateway = _Gateway();
+      final search = _FakeServiceHallSearch();
+      final openedUrls = <String>[];
+      await tester.pumpWidget(
+        _host(
+          gateway,
+          ThosServicesPage(
+            serviceSearch: search,
+            webViewOpener: (
+              context, {
+              required String title,
+              required String url,
+              required String subtitle,
+            }) async {
+              openedUrls.add(url);
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '在读');
+      await tester.tap(
+        find.byKey(const ValueKey('thos-services-server-search-button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(search.searchCalls, [(keyword: '在读', openOnly: false)]);
+      expect(find.textContaining('服务端检索结果：1'), findsOneWidget);
+      expect(find.text('在读证明申请'), findsOneWidget);
+
+      await tester.tap(find.text('办理').first);
+      await tester.pumpAndSettle();
+      expect(search.webViewUrlCalls, ['fixture-a']);
+      expect(
+        openedUrls,
+        ['https://thos.tsinghua.edu.cn/fp/view?m=fp#from=hall&serveID=fixture-a'],
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('thos-services-clear-server-search')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('服务端检索结果'), findsNothing);
+    },
+  );
+}
+
+
+class _FakeServiceHallSearch implements ThuKitServiceHallSearch {
+  final List<({String? keyword, bool openOnly})> searchCalls = [];
+  final List<String> webViewUrlCalls = [];
+
+  @override
+  Future<provenance.ReadResult<sdk.ServiceHallDirectory>> searchServices({
+    String? keyword,
+    String? categoryIds,
+    String? unitId,
+    String? firstCharacter,
+    String? department,
+    String? kind,
+    bool openOnly = false,
+    bool forceRefresh = false,
+  }) async {
+    searchCalls.add((keyword: keyword, openOnly: openOnly));
+    return provenance.ReadResult(
+      data: sdk.ServiceHallDirectory(
+        services: const [
+          sdk.ServiceHallService(
+            name: '在读证明申请',
+            department: '教务处',
+            kind: 'form',
+            inOpenPeriod: true,
+          ),
+        ],
+        reportedTotal: 1,
+        coverage: provenance.ReadCoverage.complete,
+      ),
+      metadata: provenance.ReadMetadata(
+        source: provenance.ReadSource.live,
+        freshness: provenance.CacheFreshness.fresh,
+        coverage: provenance.ReadCoverage.complete,
+        observedAt: DateTime.utc(2026, 9, 23, 6),
+      ),
+    );
+  }
+
+  @override
+  Future<String> serviceWebViewUrl(String serviceId) async {
+    webViewUrlCalls.add(serviceId);
+    return 'https://thos.tsinghua.edu.cn/fp/view?m=fp#from=hall&serveID=$serviceId';
+  }
 }

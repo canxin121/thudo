@@ -8,6 +8,7 @@ import '../data/campus_native_bridge.dart';
 import '../data/campus_runtime.dart';
 import '../data/thukit_failure.dart';
 import 'campus_auth_controller.dart';
+import 'thukit_client_provider.dart';
 
 /// Immutable query key for a single sports venue/item/date availability read.
 class SportsResourcesQuery {
@@ -291,6 +292,383 @@ String sportsFailureMessage(Object error) {
 
 /// Shared sports gateway derived from the app's single authenticated
 /// [campusRuntimeProvider].
+
+/// Sports v2 gateway backed by `package:thukit/sports.dart` ([sdk.SportsClient]).
+abstract interface class SportsV2Gateway {
+  Future<List<sdk.VenuePeriodSlot>> readVenuePeriodAvailability({
+    required String sceneUuid,
+    required String siteUuid,
+    required String siteType,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+  });
+
+  Future<List<sdk.VenueCreditRecord>> readVenueUserCredit({
+    int pageNum = 1,
+    int pageSize = 20,
+  });
+
+  Future<List<sdk.VenueHistoryRecord>> readVenueHistoryRecords({
+    required String year,
+    required String startDate,
+    required String endDate,
+    int pageNum = 1,
+    int pageSize = 20,
+  });
+
+  Future<sdk.VenueAddReserveReceipt> venueAddReserve({
+    required String sceneUuid,
+    String? sceneUseType,
+    required String siteUuid,
+    String? siteType,
+    required String resvKind,
+    required List<String> resvMember,
+    required List<sdk.VenueReserveTimeRange> reserveTime,
+    String? payType,
+    String? purchaseUuid,
+    String? lockKey,
+    int? ignoreError,
+    String? captcha,
+  });
+
+  Future<sdk.VenueCancelReserveReceipt> venueCancelReserve(String resvUuid);
+
+  Future<void> updatePhone(String phone);
+}
+
+/// Production [SportsV2Gateway] delegating directly to [sdk.SportsClient].
+final class ClientSportsV2Gateway implements SportsV2Gateway {
+  const ClientSportsV2Gateway(this._client);
+
+  final sdk.SportsClient _client;
+
+  @override
+  Future<List<sdk.VenuePeriodSlot>> readVenuePeriodAvailability({
+    required String sceneUuid,
+    required String siteUuid,
+    required String siteType,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+  }) => _guardSportsRuntime(
+    () => _client.readVenuePeriodAvailability(
+      sceneUuid: sceneUuid,
+      siteUuid: siteUuid,
+      siteType: siteType,
+      startDate: startDate,
+      endDate: endDate,
+      startTime: startTime,
+      endTime: endTime,
+    ),
+  );
+
+  @override
+  Future<List<sdk.VenueCreditRecord>> readVenueUserCredit({
+    int pageNum = 1,
+    int pageSize = 20,
+  }) => _guardSportsRuntime(
+    () => _client.readVenueUserCredit(pageNum: pageNum, pageSize: pageSize),
+  );
+
+  @override
+  Future<List<sdk.VenueHistoryRecord>> readVenueHistoryRecords({
+    required String year,
+    required String startDate,
+    required String endDate,
+    int pageNum = 1,
+    int pageSize = 20,
+  }) => _guardSportsRuntime(
+    () => _client.readVenueHistoryRecords(
+      year: year,
+      startDate: startDate,
+      endDate: endDate,
+      pageNum: pageNum,
+      pageSize: pageSize,
+    ),
+  );
+
+  @override
+  Future<sdk.VenueAddReserveReceipt> venueAddReserve({
+    required String sceneUuid,
+    String? sceneUseType,
+    required String siteUuid,
+    String? siteType,
+    required String resvKind,
+    required List<String> resvMember,
+    required List<sdk.VenueReserveTimeRange> reserveTime,
+    String? payType,
+    String? purchaseUuid,
+    String? lockKey,
+    int? ignoreError,
+    String? captcha,
+  }) => _guardSportsRuntime(
+    () => _client.venueAddReserve(
+      sceneUuid: sceneUuid,
+      sceneUseType: sceneUseType,
+      siteUuid: siteUuid,
+      siteType: siteType,
+      resvKind: resvKind,
+      resvMember: resvMember,
+      reserveTime: reserveTime,
+      payType: payType,
+      purchaseUuid: purchaseUuid,
+      lockKey: lockKey,
+      ignoreError: ignoreError,
+      captcha: captcha,
+    ),
+  );
+
+  @override
+  Future<sdk.VenueCancelReserveReceipt> venueCancelReserve(String resvUuid) =>
+      _guardSportsRuntime(() => _client.venueCancelReserve(resvUuid));
+
+  @override
+  Future<void> updatePhone(String phone) =>
+      _guardSportsRuntime(() => _client.updatePhone(phone));
+}
+
+/// Compatibility adapter for isolated widget tests that override
+/// [campusRuntimeProvider] with a fake [P3CampusRuntimeGateway].
+final class _P3RuntimeSportsV2Adapter implements SportsV2Gateway {
+  const _P3RuntimeSportsV2Adapter(this._p3);
+
+  final P3CampusRuntimeGateway _p3;
+
+  @override
+  Future<List<sdk.VenuePeriodSlot>> readVenuePeriodAvailability({
+    required String sceneUuid,
+    required String siteUuid,
+    required String siteType,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+  }) => _guardSportsRuntime(() async {
+    final dto = await _p3.loadSportsVenuePeriodAvailability(
+      sceneUuid: sceneUuid,
+      siteUuid: siteUuid,
+      siteType: siteType,
+      startDate: startDate,
+      endDate: endDate,
+      startTime: startTime,
+      endTime: endTime,
+    );
+    final err = dto.error?.trim();
+    if (err != null && err.isNotEmpty) {
+      throw StateError(err);
+    }
+    return dto.slots
+        .map(
+          (slot) => sdk.VenuePeriodSlot(
+            currentDate: slot.currentDate,
+            available: slot.available,
+            openRanges: slot.openRanges
+                .map((r) => (r.startTime, r.endTime))
+                .toList(growable: false),
+          ),
+        )
+        .toList(growable: false);
+  });
+
+  @override
+  Future<List<sdk.VenueCreditRecord>> readVenueUserCredit({
+    int pageNum = 1,
+    int pageSize = 20,
+  }) => _guardSportsRuntime(() async {
+    final dto = await _p3.loadSportsVenueCredit(
+      pageNum: pageNum,
+      pageSize: pageSize,
+    );
+    return dto.records
+        .map(
+          (r) => sdk.VenueCreditRecord(
+            sceneName: r.sceneName,
+            occurDate: r.occurDate,
+            score: r.score.toInt(),
+            kindType: r.kindType,
+            active: r.active,
+            memo: r.memo,
+          ),
+        )
+        .toList(growable: false);
+  });
+
+  @override
+  Future<List<sdk.VenueHistoryRecord>> readVenueHistoryRecords({
+    required String year,
+    required String startDate,
+    required String endDate,
+    int pageNum = 1,
+    int pageSize = 20,
+  }) => _guardSportsRuntime(() async {
+    final dto = await _p3.loadSportsVenueHistory(
+      year: year,
+      startDate: startDate,
+      endDate: endDate,
+      pageNum: pageNum,
+      pageSize: pageSize,
+    );
+    return dto.records
+        .map(
+          (r) => sdk.VenueHistoryRecord(
+            resvUuid: r.resvUuid,
+            sceneName: r.sceneName,
+            siteNames: r.siteNames,
+            title: r.title,
+            resvTime: r.resvTime,
+            status: r.status,
+          ),
+        )
+        .toList(growable: false);
+  });
+
+  @override
+  Future<sdk.VenueAddReserveReceipt> venueAddReserve({
+    required String sceneUuid,
+    String? sceneUseType,
+    required String siteUuid,
+    String? siteType,
+    required String resvKind,
+    required List<String> resvMember,
+    required List<sdk.VenueReserveTimeRange> reserveTime,
+    String? payType,
+    String? purchaseUuid,
+    String? lockKey,
+    int? ignoreError,
+    String? captcha,
+  }) => Future.error(
+    const ThuKitFailure(service: 'sports', code: 'not_available'),
+  );
+
+  @override
+  Future<sdk.VenueCancelReserveReceipt> venueCancelReserve(String resvUuid) =>
+      Future.error(
+        const ThuKitFailure(service: 'sports', code: 'not_available'),
+      );
+
+  @override
+  Future<void> updatePhone(String phone) => Future.error(
+    const ThuKitFailure(service: 'sports', code: 'not_available'),
+  );
+}
+
+/// Shared Sports v2 gateway backed by [ThuKitClient.sports], with automatic
+/// compatibility fallback when tests override [campusRuntimeProvider] with a
+/// fake [P3CampusRuntimeGateway].
+final thuKitSportsV2GatewayProvider = FutureProvider<SportsV2Gateway?>((
+  ref,
+) async {
+  try {
+    final runtime = await ref.watch(campusRuntimeProvider.future);
+    if (runtime is! FrbCampusRuntimeGateway) {
+      if (runtime is P3CampusRuntimeGateway) {
+        return _P3RuntimeSportsV2Adapter(runtime as P3CampusRuntimeGateway);
+      }
+      return null;
+    }
+  } on Object {
+    // Fall through to ThuKitClient when legacy runtime is unavailable.
+  }
+  try {
+    final client = await ref.watch(thuKitClientProvider.future);
+    return ClientSportsV2Gateway(client.sports);
+  } on Object {
+    return null;
+  }
+}, retry: (_, _) => null);
+
+/// Actions controller for Sports v2 operations (`package:thukit/sports.dart`).
+class SportsV2ActionsController {
+  const SportsV2ActionsController(this._ref);
+
+  final Ref _ref;
+
+  Future<SportsV2Gateway> _requireGateway() async {
+    final gateway = await _ref.read(thuKitSportsV2GatewayProvider.future);
+    if (gateway == null) {
+      throw const ThuKitFailure(service: 'sports', code: 'not_available');
+    }
+    return gateway;
+  }
+
+  Future<List<sdk.VenuePeriodSlot>> readVenuePeriodAvailability({
+    required String sceneUuid,
+    required String siteUuid,
+    required String siteType,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+  }) async {
+    final gateway = await _requireGateway();
+    return gateway.readVenuePeriodAvailability(
+      sceneUuid: sceneUuid,
+      siteUuid: siteUuid,
+      siteType: siteType,
+      startDate: startDate,
+      endDate: endDate,
+      startTime: startTime,
+      endTime: endTime,
+    );
+  }
+
+  Future<sdk.VenueAddReserveReceipt> venueAddReserve({
+    required String sceneUuid,
+    String? sceneUseType,
+    required String siteUuid,
+    String? siteType,
+    required String resvKind,
+    required List<String> resvMember,
+    required List<sdk.VenueReserveTimeRange> reserveTime,
+    String? payType,
+    String? purchaseUuid,
+    String? lockKey,
+    int? ignoreError,
+    String? captcha,
+  }) async {
+    final gateway = await _requireGateway();
+    return gateway.venueAddReserve(
+      sceneUuid: sceneUuid,
+      sceneUseType: sceneUseType,
+      siteUuid: siteUuid,
+      siteType: siteType,
+      resvKind: resvKind,
+      resvMember: resvMember,
+      reserveTime: reserveTime,
+      payType: payType,
+      purchaseUuid: purchaseUuid,
+      lockKey: lockKey,
+      ignoreError: ignoreError,
+      captcha: captcha,
+    );
+  }
+
+  Future<sdk.VenueCancelReserveReceipt> venueCancelReserve(
+    String resvUuid,
+  ) async {
+    final gateway = await _requireGateway();
+    return gateway.venueCancelReserve(resvUuid);
+  }
+
+  Future<void> updatePhone(
+    String phone, {
+    SportsResourcesQuery? refreshQuery,
+  }) async {
+    final gateway = await _requireGateway();
+    await gateway.updatePhone(phone);
+    if (refreshQuery != null) {
+      _ref.invalidate(sportsResourcesProvider(refreshQuery));
+    }
+  }
+}
+
+final sportsV2ActionsProvider = Provider<SportsV2ActionsController>(
+  SportsV2ActionsController.new,
+);
+
 final thuKitSportsGatewayProvider = FutureProvider<SportsGateway>((ref) async {
   final runtime = await ref.watch(campusRuntimeProvider.future);
   if (runtime case final ExtraCampusModulesRuntimeGateway extra) {

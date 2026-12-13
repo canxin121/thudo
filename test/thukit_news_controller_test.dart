@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/thukit_failure.dart';
 import 'package:thudo/data/thukit_news_read.dart';
 import 'package:thudo/state/thukit_news_controller.dart';
+import 'dart:typed_data';
+
+import 'package:thukit/info_portal.dart' as info_sdk;
 import 'package:thukit/news.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
@@ -157,4 +160,78 @@ void main() {
     final subscriptions = await seam.subscriptions();
     expect(subscriptions.data.rules, isEmpty);
   });
+
+
+  test(
+    'ThuKitNewsActions provider wires favorites, subscriptions, likes, and attachments',
+    () async {
+      final actions = _FakeNewsActions();
+      final container = ProviderContainer(
+        overrides: [
+          thuKitNewsActionsProvider.overrideWith((ref) async => actions),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final resolved = await container.read(thuKitNewsActionsProvider.future);
+      expect(await resolved.newsIsLike('xxid-42'), isFalse);
+      await resolved.setNewsLike('xxid-42', liked: true);
+      expect(await resolved.newsIsLike('xxid-42'), isTrue);
+
+      await resolved.addSubscription(keyword: '奖学金');
+      expect(actions.addedKeywords, ['奖学金']);
+
+      final file = await resolved.downloadNewsAttachment('file-99');
+      expect(actions.downloadedFileIds, ['file-99']);
+      expect(file.filename, 'notice_file-99.pdf');
+      expect(file.bytes, isNotEmpty);
+    },
+  );
+}
+
+
+class _FakeNewsActions implements ThuKitNewsActions {
+  final List<String> addedKeywords = [];
+  final Map<String, bool> likes = {};
+  final List<String> downloadedFileIds = [];
+
+  @override
+  Future<void> addFavorite(sdk.NewsArticleReference reference) async {}
+
+  @override
+  Future<void> removeFavorite(sdk.NewsArticleReference reference) async {}
+
+  @override
+  Future<void> addSubscription({
+    sdk.NewsChannelReference? channel,
+    sdk.NewsSourceReference? source,
+    String? keyword,
+  }) async {
+    if (keyword != null) addedKeywords.add(keyword);
+  }
+
+  @override
+  Future<void> removeSubscription(
+    sdk.NewsSubscriptionReference reference,
+  ) async {}
+
+  @override
+  Future<bool> newsIsLike(String xxid) async => likes[xxid] ?? false;
+
+  @override
+  Future<void> setNewsLike(String xxid, {required bool liked}) async {
+    likes[xxid] = liked;
+  }
+
+  @override
+  Future<info_sdk.InfoDownloadedFile> downloadNewsAttachment(
+    String fileId,
+  ) async {
+    downloadedFileIds.add(fileId);
+    return info_sdk.InfoDownloadedFile(
+      filename: 'notice_$fileId.pdf',
+      contentType: 'application/pdf',
+      bytes: Uint8List.fromList([0x25, 0x50, 0x44, 0x46]),
+    );
+  }
 }

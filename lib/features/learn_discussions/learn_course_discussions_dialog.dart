@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
 import '../../data/campus_runtime.dart';
+import '../../state/thukit_learn_controller.dart';
 import '../overview/widgets/overview_components.dart' hide ThudoStatusPill;
 import '../services/widgets/service_feature_frame.dart';
 
@@ -31,12 +33,17 @@ class LearnCourseDiscussionsDialog extends StatefulWidget {
     required this.gateway,
     required this.onSessionExpired,
     this.onRequestError,
+    this.learnActions,
   });
 
   final LearnCourse course;
   final LearnDiscussionsRuntimeGateway gateway;
   final VoidCallback onSessionExpired;
   final void Function(Object error)? onRequestError;
+
+  /// Optional `package:thukit/learn.dart` action surface for creating posts
+  /// and replying to discussions.
+  final ThuKitLearnActions? learnActions;
 
   @override
   State<LearnCourseDiscussionsDialog> createState() =>
@@ -142,10 +149,23 @@ class _LearnCourseDiscussionsDialogState
     return learnRuntimeErrorMessage(error) ?? '网络学堂课程讨论加载失败，请稍后重试';
   }
 
+  bool get _canWrite =>
+      widget.learnActions != null ||
+      widget.gateway is SafeCampusActionsRuntimeGateway;
+
+  Future<ThuKitLearnActions?> _resolveLearnActions() async {
+    if (widget.learnActions != null) return widget.learnActions;
+    if (!mounted) return null;
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      return await container.read(thuKitLearnActionsProvider.future);
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> _openCreatePostDialog() async {
-    final gateway = widget.gateway;
-    if (gateway is! SafeCampusActionsRuntimeGateway) return;
-    final safeGateway = gateway as SafeCampusActionsRuntimeGateway;
+    if (!_canWrite) return;
     final draft = await showThudoDialog<({String title, String content})>(
       context: context,
       builder: (_) => const _NewDiscussionDialog(),
@@ -154,42 +174,70 @@ class _LearnCourseDiscussionsDialogState
     final title = draft.title;
     final content = draft.content;
     try {
-      final result = await safeGateway.createLearnDiscussionPost(
-        courseId: widget.course.courseId,
-        title: title,
-        content: content,
-      );
-      if (!mounted) return;
-      showThudoToast(
-        context,
-        result.error == null ? '已发布讨论「$title」' : (result.error ?? '发布失败'),
-        isError: result.error != null,
-      );
-      if (result.error == null) {
+      final actions = widget.learnActions;
+      final gateway = widget.gateway;
+      if (actions != null) {
+        await actions.createDiscussionPost(
+          courseId: widget.course.courseId,
+          title: title,
+          content: content,
+        );
+        if (!mounted) return;
+        showThudoToast(context, '已发布讨论「$title」');
+        _localPostBodiesByTitle[title] = content;
+        await _load();
+      } else if (gateway is SafeCampusActionsRuntimeGateway) {
+        final result = await (gateway as SafeCampusActionsRuntimeGateway)
+            .createLearnDiscussionPost(
+              courseId: widget.course.courseId,
+              title: title,
+              content: content,
+            );
+        if (!mounted) return;
+        showThudoToast(
+          context,
+          result.error == null ? '已发布讨论「$title」' : (result.error ?? '发布失败'),
+          isError: result.error != null,
+        );
+        if (result.error == null) {
+          _localPostBodiesByTitle[title] = content;
+          await _load();
+        }
+      } else {
+        final resolved = await _resolveLearnActions();
+        if (resolved == null || !mounted) return;
+        await resolved.createDiscussionPost(
+          courseId: widget.course.courseId,
+          title: title,
+          content: content,
+        );
+        if (!mounted) return;
+        showThudoToast(context, '已发布讨论「$title」');
         _localPostBodiesByTitle[title] = content;
         await _load();
       }
-    } catch (error) {
+    } on Object catch (error) {
       if (!mounted) return;
-      showThudoToast(context, '发布讨论失败：$error', isError: true);
+      showThudoToast(
+        context,
+        '发布讨论失败：${learnFailureMessage(error)}',
+        isError: true,
+      );
     }
   }
 
   Future<void> _openReplyDialog(LearnDiscussion item) async {
-    final gateway = widget.gateway;
-    if (gateway is! SafeCampusActionsRuntimeGateway) return;
-    final safeGateway = gateway as SafeCampusActionsRuntimeGateway;
+    if (!_canWrite) return;
     final content = await showThudoDialog<String>(
       context: context,
       builder: (_) => _ReplyDiscussionDialog(topicTitle: item.title),
     );
     if (content == null || content.isEmpty || !mounted) return;
-    await _submitReply(safeGateway, item, content, preserveDetail: _selected != null);
+    await _submitReply(item, content, preserveDetail: _selected != null);
   }
 
   Future<void> _submitInlineReply(LearnDiscussion item) async {
-    final gateway = widget.gateway;
-    if (gateway is! SafeCampusActionsRuntimeGateway || _sendingInlineReply) {
+    if (!_canWrite || _sendingInlineReply) {
       return;
     }
     final content = _inlineReplyCtrl.text.trim();
@@ -201,9 +249,7 @@ class _LearnCourseDiscussionsDialogState
       _inlineReplyError = null;
       _sendingInlineReply = true;
     });
-    final safeGateway = gateway as SafeCampusActionsRuntimeGateway;
     final ok = await _submitReply(
-      safeGateway,
       item,
       content,
       preserveDetail: true,
@@ -219,26 +265,44 @@ class _LearnCourseDiscussionsDialogState
   }
 
   Future<bool> _submitReply(
-    SafeCampusActionsRuntimeGateway safeGateway,
     LearnDiscussion item,
     String content, {
     required bool preserveDetail,
   }) async {
     try {
-      final result = await safeGateway.replyLearnDiscussion(
-        courseId: widget.course.courseId,
-        topicId: item.selector,
-        content: content,
-      );
+      final actions = widget.learnActions;
+      final gateway = widget.gateway;
+      String? errorMsg;
+      if (actions != null) {
+        await actions.replyDiscussion(
+          courseId: widget.course.courseId,
+          topicId: item.selector,
+          content: content,
+        );
+      } else if (gateway is SafeCampusActionsRuntimeGateway) {
+        final result = await (gateway as SafeCampusActionsRuntimeGateway)
+            .replyLearnDiscussion(
+              courseId: widget.course.courseId,
+              topicId: item.selector,
+              content: content,
+            );
+        errorMsg = result.error;
+      } else {
+        final resolved = await _resolveLearnActions();
+        if (resolved == null) return false;
+        await resolved.replyDiscussion(
+          courseId: widget.course.courseId,
+          topicId: item.selector,
+          content: content,
+        );
+      }
       if (!mounted) return false;
       showThudoToast(
         context,
-        result.error == null
-            ? '已回复「${item.title}」'
-            : (result.error ?? '回复失败'),
-        isError: result.error != null,
+        errorMsg ?? '已回复「${item.title}」',
+        isError: errorMsg != null,
       );
-      if (result.error == null) {
+      if (errorMsg == null) {
         final now = DateTime.now();
         final ts =
             '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} '
@@ -250,9 +314,13 @@ class _LearnCourseDiscussionsDialogState
         return true;
       }
       return false;
-    } catch (error) {
+    } on Object catch (error) {
       if (!mounted) return false;
-      showThudoToast(context, '回复失败：$error', isError: true);
+      showThudoToast(
+        context,
+        '回复失败：${learnFailureMessage(error)}',
+        isError: true,
+      );
       return false;
     }
   }
@@ -331,7 +399,7 @@ class _LearnCourseDiscussionsDialogState
     return ServiceFeatureFrame(
       title: const Text('网络学堂 · 课程讨论'),
       actions: [
-        if (widget.gateway is SafeCampusActionsRuntimeGateway)
+        if (_canWrite)
           _foruiButton(
             context,
             variant: FButtonVariant.secondary,
@@ -595,7 +663,7 @@ class _LearnCourseDiscussionsDialogState
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.gateway is SafeCampusActionsRuntimeGateway)
+              if (_canWrite)
                 _foruiButton(
                   context,
                   variant: FButtonVariant.ghost,
@@ -621,7 +689,7 @@ class _LearnCourseDiscussionsDialogState
     final localBody = _localPostBodiesByTitle[item.title];
     final localReplies =
         _localRepliesBySelector[item.selector] ?? const <_LocalReplyEntry>[];
-    final canReply = widget.gateway is SafeCampusActionsRuntimeGateway;
+    final canReply = _canWrite;
 
     return Column(
       key: const ValueKey<String>('learn-discussion-detail-view'),

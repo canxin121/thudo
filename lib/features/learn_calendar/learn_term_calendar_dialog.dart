@@ -1,4 +1,11 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/learn.dart' as sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
@@ -6,6 +13,7 @@ import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     hide ThudoStatusPill;
 import 'package:thudo/features/services/widgets/service_action_views.dart';
+import 'package:thudo/state/thukit_learn_controller.dart';
 
 /// The date range and teaching-week calculation are supplied by Rust's
 /// authenticated Learn read. This page only presents the verified result.
@@ -15,11 +23,19 @@ class LearnTermCalendarDialog extends StatelessWidget {
     required this.gateway,
     this.onSessionExpired,
     this.onRequestError,
+    this.learnActions,
+    this.savePathPicker,
   });
 
   final LearnCalendarRuntimeGateway gateway;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onRequestError;
+
+  /// Optional `package:thukit/learn.dart` action surface for `.ics` export.
+  final ThuKitLearnActions? learnActions;
+
+  /// Override only for deterministic widget tests; production uses `file_selector`.
+  final Future<String?> Function(String suggestedName)? savePathPicker;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +55,12 @@ class LearnTermCalendarDialog extends StatelessWidget {
       contentBuilder: (context, calendar) => ListView(
         children: [
           _CurrentTermProgressCard(term: calendar.current),
+          const SizedBox(height: 12),
+          _TermIcsExportBar(
+            calendar: calendar,
+            learnActions: learnActions,
+            savePathPicker: savePathPicker,
+          ),
           const SizedBox(height: 14),
           _TermCard(term: calendar.current, heading: '当前学期', highlight: true),
           const SizedBox(height: 16),
@@ -296,6 +318,241 @@ class _TermCard extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TermIcsExportBar extends StatefulWidget {
+  const _TermIcsExportBar({
+    required this.calendar,
+    this.learnActions,
+    this.savePathPicker,
+  });
+
+  final LearnTermCalendar calendar;
+  final ThuKitLearnActions? learnActions;
+  final Future<String?> Function(String suggestedName)? savePathPicker;
+
+  @override
+  State<_TermIcsExportBar> createState() => _TermIcsExportBarState();
+}
+
+class _TermIcsExportBarState extends State<_TermIcsExportBar> {
+  bool _busy = false;
+  String? _statusMessage;
+  bool _isError = false;
+
+  Future<ThuKitLearnActions?> _resolveActions() async {
+    if (widget.learnActions != null) return widget.learnActions;
+    if (!mounted) return null;
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      return await container.read(thuKitLearnActionsProvider.future);
+    } on Object {
+      return null;
+    }
+  }
+
+  List<sdk.LearnIcsEventInput> _buildEvents() {
+    final terms = <LearnTerm>[
+      widget.calendar.current,
+      ...widget.calendar.upcoming,
+    ];
+    return terms
+        .map((term) {
+          final startIso = term.startDate.contains('T')
+              ? term.startDate
+              : '${term.startDate}T00:00:00+08:00';
+          final endIso = term.endDate.isEmpty
+              ? null
+              : (term.endDate.contains('T')
+                    ? term.endDate
+                    : '${term.endDate}T23:59:59+08:00');
+          return sdk.LearnIcsEventInput(
+            uid: 'thudo-learn-term-${term.id}',
+            summary: '${term.label}（共 ${term.weekCount} 周）',
+            startIso: startIso,
+            endIso: endIso,
+            description:
+                '学期编号：${term.id}；教学周起点：${term.firstDay}；共 ${term.weekCount} 周',
+          );
+        })
+        .toList(growable: false);
+  }
+
+  Future<String?> _generateIcs() async {
+    final actions = await _resolveActions();
+    if (actions == null) {
+      if (mounted) {
+        setState(() {
+          _statusMessage = '当前会话未启用 .ics 日历导出';
+          _isError = true;
+        });
+      }
+      return null;
+    }
+    return actions.buildIcsCalendar(
+      calendarName: '清华大学网络学堂学期日历',
+      events: _buildEvents(),
+    );
+  }
+
+  Future<void> _exportToFile() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+      _isError = false;
+    });
+    try {
+      final ics = await _generateIcs();
+      if (!mounted || ics == null) return;
+      final suggestedName =
+          'learn_term_calendar_${widget.calendar.current.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}.ics';
+      final savePath = widget.savePathPicker != null
+          ? await widget.savePathPicker!(suggestedName)
+          : (await getSaveLocation(suggestedName: suggestedName))?.path;
+      if (!mounted) return;
+      if (savePath == null || savePath.trim().isEmpty) {
+        setState(() => _busy = false);
+        return;
+      }
+      await File(savePath).writeAsString(ics);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _statusMessage = '已导出 .ics：$savePath';
+        _isError = false;
+      });
+      showThudoToast(context, '已导出 .ics 日历文件');
+    } on Object catch (error) {
+      if (!mounted) return;
+      final msg = learnFailureMessage(error);
+      setState(() {
+        _busy = false;
+        _statusMessage = msg;
+        _isError = true;
+      });
+      showThudoToast(context, msg, isError: true);
+    } finally {
+      if (mounted && _busy) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _copyToClipboard() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+      _isError = false;
+    });
+    try {
+      final ics = await _generateIcs();
+      if (!mounted || ics == null) return;
+      await Clipboard.setData(ClipboardData(text: ics));
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _statusMessage = '已复制 .ics 日历内容到剪贴板';
+        _isError = false;
+      });
+      showThudoToast(context, '已复制 .ics 日历内容');
+    } on Object catch (error) {
+      if (!mounted) return;
+      final msg = learnFailureMessage(error);
+      setState(() {
+        _busy = false;
+        _statusMessage = msg;
+        _isError = true;
+      });
+      showThudoToast(context, msg, isError: true);
+    } finally {
+      if (mounted && _busy) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Widget _foruiButton(
+    BuildContext context, {
+    required Key key,
+    required FButtonVariant variant,
+    required VoidCallback? onPress,
+    required Widget prefix,
+    required Widget child,
+  }) {
+    final button = FButton(
+      key: key,
+      variant: variant,
+      size: FButtonSizeVariant.sm,
+      mainAxisSize: MainAxisSize.min,
+      onPress: onPress,
+      prefix: prefix,
+      child: child,
+    );
+    if (hasForuiTheme(context)) return button;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return FTheme(
+      data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+      child: button,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      key: const ValueKey<String>('learn-calendar-ics-export-bar'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(Icons.calendar_month_outlined, size: 16, color: scheme.primary),
+              Text(
+                '日历导出',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              _foruiButton(
+                context,
+                key: const ValueKey<String>('learn-calendar-export-ics-button'),
+                variant: FButtonVariant.secondary,
+                onPress: _busy ? null : _exportToFile,
+                prefix: _busy
+                    ? const ThudoActivityIndicator(size: 14)
+                    : const Icon(Icons.download_outlined, size: 15),
+                child: const Text('导出 .ics'),
+              ),
+              _foruiButton(
+                context,
+                key: const ValueKey<String>('learn-calendar-copy-ics-button'),
+                variant: FButtonVariant.outline,
+                onPress: _busy ? null : _copyToClipboard,
+                prefix: const Icon(Icons.copy_outlined, size: 15),
+                child: const Text('复制 .ics'),
+              ),
+            ],
+          ),
+          if (_statusMessage != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _statusMessage!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _isError ? scheme.error : scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ],
       ),
     );

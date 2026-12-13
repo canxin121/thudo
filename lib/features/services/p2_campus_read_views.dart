@@ -10,7 +10,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import '../../data/campus_runtime.dart';
 import '../../src/rust/api/runtime.dart' as runtime_api;
+import 'package:thukit/extra_services.dart' as extra_sdk;
+
 import '../../state/campus_auth_controller.dart';
+import '../../state/thukit_client_provider.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
 import '../overview/widgets/overview_components.dart'
@@ -2023,7 +2026,32 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
       final gw = await ref.read(campusRuntimeProvider.future);
       if (!mounted) return;
       final runtime_api.CareerJobsResultDto res;
-      if (_activeKeyword.isNotEmpty) {
+      if (gw is FrbCampusRuntimeGateway) {
+        final client = await ref.read(thuKitClientProvider.future);
+        final extra_sdk.CareerClient career = client.career;
+        final rawJobs = await career.jobPosts(
+          keyword: _activeKeyword.isEmpty ? null : _activeKeyword,
+          page: page,
+        );
+        res = runtime_api.CareerJobsResultDto(
+          page: page,
+          jobs: rawJobs
+              .map(
+                (m) => runtime_api.CareerJobDto(
+                  id: (m['id'] ?? '').toString(),
+                  title: (m['title'] ?? '').toString(),
+                  employer: _p2OptStr(m['employer'] ?? m['company']),
+                  publishDate: (m['publish_date'] ?? m['publishDate'] ?? '').toString(),
+                  scope: _p2OptStr(m['scope'] ?? m['location']),
+                  detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? m['url'] ?? '').toString(),
+                ),
+              )
+              .toList(growable: false),
+          generatedAt: DateTime.now().toUtc().toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        );
+      } else if (_activeKeyword.isNotEmpty) {
         if (gw is! P3CampusRuntimeGateway) {
           setState(() {
             _loading = false;
@@ -2335,15 +2363,44 @@ class _HallEventDetailDialogState
     try {
       final gw = await ref.read(campusRuntimeProvider.future);
       if (!mounted) return;
-      if (gw is! P2ReadOnlyCampusRuntimeGateway) {
-        setState(() {
-          _loading = false;
-          _error = '当前运行时暂不支持演出详情读取';
-        });
-        return;
+      final runtime_api.HallEventDetailResultDto res;
+      if (gw is FrbCampusRuntimeGateway) {
+        final client = await ref.read(thuKitClientProvider.future);
+        final extra_sdk.HallClient hall = client.hall;
+        final parsedId = BigInt.tryParse(widget.eventId.trim());
+        if (parsedId == null) {
+          throw StateError('演出编号格式无效');
+        }
+        final m = await hall.eventDetail(parsedId);
+        res = runtime_api.HallEventDetailResultDto(
+          detail: runtime_api.HallEventDetailDto(
+            id: (m['id'] ?? widget.eventId).toString(),
+            title: (m['title'] ?? widget.title).toString(),
+            showTime: (m['show_time'] ?? m['showTime'] ?? '').toString(),
+            venue: (m['venue'] ?? '').toString(),
+            ticketPrice: _p2OptStr(m['ticket_price'] ?? m['ticketPrice']),
+            saleTime: _p2OptStr(m['sale_time'] ?? m['saleTime']),
+            ticketStatus: (m['ticket_status'] ?? m['ticketStatus'] ?? '').toString(),
+            warmNotice: _p2OptStr(m['warm_notice'] ?? m['warmNotice']),
+            posterUrl: _p2OptStr(m['poster_url'] ?? m['posterUrl']),
+            detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? '').toString(),
+            description: (m['description'] ?? '').toString(),
+          ),
+          generatedAt: DateTime.now().toUtc().toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        );
+      } else {
+        if (gw is! P2ReadOnlyCampusRuntimeGateway) {
+          setState(() {
+            _loading = false;
+            _error = '当前运行时暂不支持演出详情读取';
+          });
+          return;
+        }
+        res = await (gw as P2ReadOnlyCampusRuntimeGateway)
+            .loadHallEventDetail(eventId: widget.eventId);
       }
-      final res = await (gw as P2ReadOnlyCampusRuntimeGateway)
-          .loadHallEventDetail(eventId: widget.eventId);
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -3698,4 +3755,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       ],
     );
   }
+}
+
+
+String? _p2OptStr(dynamic value) {
+  if (value == null) return null;
+  final s = value.toString().trim();
+  return s.isEmpty ? null : s;
 }

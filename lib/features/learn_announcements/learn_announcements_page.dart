@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/gestures.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/core.dart';
 import '../../data/campus_runtime.dart';
+import '../../state/thukit_learn_controller.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
 import '../overview/widgets/overview_components.dart' as overview;
@@ -81,6 +83,7 @@ class LearnAnnouncementsDialog extends StatefulWidget {
     this.savePathPicker,
     this.fileOpener,
     this.p3Gateway,
+    this.learnActions,
   });
 
   final Future<LearnAnnouncementsRuntimeGateway> gatewayFuture;
@@ -96,6 +99,10 @@ class LearnAnnouncementsDialog extends StatefulWidget {
 
   /// Optional P3 gateway override for direct announcement attachment download.
   final P3CampusRuntimeGateway? p3Gateway;
+
+  /// Optional `package:thukit/learn.dart` action surface for mark-read and
+  /// favorite mutations (overrides provider lookup in tests).
+  final ThuKitLearnActions? learnActions;
 
   @override
   State<LearnAnnouncementsDialog> createState() =>
@@ -612,6 +619,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         onRequestError: widget.onRequestError,
         savePathPicker: widget.savePathPicker,
         fileOpener: widget.fileOpener,
+        learnActions: widget.learnActions,
       ),
     );
   }
@@ -1196,6 +1204,7 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
     this.savePathPicker,
     this.fileOpener,
     this.onBack,
+    this.learnActions,
   });
 
   final LearnAnnouncement announcement;
@@ -1218,6 +1227,10 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
   /// without stacking a nested modal dialog.
   final VoidCallback? onBack;
 
+  /// Optional `package:thukit/learn.dart` action surface for mark-read and
+  /// favorite mutations.
+  final ThuKitLearnActions? learnActions;
+
   @override
   State<LearnAnnouncementDetailDialog> createState() =>
       _LearnAnnouncementDetailDialogState();
@@ -1234,6 +1247,7 @@ class _LearnAnnouncementDetailDialogState
   bool? _read;
   bool _favorited = false;
   bool _togglingFavorite = false;
+  bool _markingRead = false;
   String? _favoriteError;
 
   bool _downloadingAttachment = false;
@@ -1270,6 +1284,19 @@ class _LearnAnnouncementDetailDialogState
     return null;
   }
 
+  Future<ThuKitLearnActions?> _resolveLearnActions() async {
+    if (widget.learnActions != null) {
+      return widget.learnActions;
+    }
+    if (!mounted) return null;
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      return await container.read(thuKitLearnActionsProvider.future);
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1278,6 +1305,71 @@ class _LearnAnnouncementDetailDialogState
     if (_detailGateway != null) {
       _loadingDetail = true;
       unawaited(Future<void>.microtask(_loadDetail));
+    } else if (_read != true && widget.learnActions != null) {
+      unawaited(Future<void>.microtask(_autoMarkRead));
+    }
+  }
+
+  Future<void> _autoMarkRead() async {
+    if (!mounted || _read == true || _markingRead) return;
+    final actions = await _resolveLearnActions();
+    if (!mounted || actions == null || _read == true) return;
+    try {
+      await actions.markAnnouncementRead(
+        courseId: widget.announcement.courseId,
+        announcementId: widget.announcement.announcementId,
+      );
+      if (!mounted || _read == true) return;
+      setState(() => _read = true);
+      widget.onStateChanged?.call(read: true);
+    } on Object {
+      // Auto-mark is best-effort; users can retry via the explicit button.
+    }
+  }
+
+  Future<void> _markAsRead() async {
+    if (_read == true || _markingRead) return;
+    setState(() => _markingRead = true);
+    try {
+      final actions = widget.learnActions;
+      final gateway = _detailGateway;
+      if (actions != null) {
+        await actions.markAnnouncementRead(
+          courseId: widget.announcement.courseId,
+          announcementId: widget.announcement.announcementId,
+        );
+      } else if (gateway is SafeCampusActionsRuntimeGateway) {
+        await (gateway as SafeCampusActionsRuntimeGateway)
+            .markLearnAnnouncementRead(
+              courseId: widget.announcement.courseId,
+              announcementId: widget.announcement.announcementId,
+            );
+      } else {
+        final resolved = await _resolveLearnActions();
+        if (resolved == null) {
+          if (mounted) setState(() => _markingRead = false);
+          return;
+        }
+        await resolved.markAnnouncementRead(
+          courseId: widget.announcement.courseId,
+          announcementId: widget.announcement.announcementId,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _read = true;
+        _markingRead = false;
+      });
+      widget.onStateChanged?.call(read: true);
+      _showSnackBar('已标记为已读');
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (!mounted) return;
+      setState(() => _markingRead = false);
+      _showSnackBar(
+        _announcementDetailErrorMessage(error, fallback: '标记已读失败，请重试'),
+        isError: true,
+      );
     }
   }
 
@@ -1315,20 +1407,27 @@ class _LearnAnnouncementDetailDialogState
       if (!mounted || generation != _detailGeneration) {
         return;
       }
-      if (_read != true && gateway is SafeCampusActionsRuntimeGateway) {
-        unawaited(
-          (gateway as SafeCampusActionsRuntimeGateway)
-              .markLearnAnnouncementRead(
-                courseId: widget.announcement.courseId,
-                announcementId: widget.announcement.announcementId,
-              )
-              .then((res) {
-                if (mounted && res.read && _read != true) {
-                  setState(() => _read = true);
-                }
-              })
-              .catchError((_) {}),
-        );
+      if (_read != true) {
+        if (widget.learnActions != null) {
+          unawaited(_autoMarkRead());
+        } else if (gateway is SafeCampusActionsRuntimeGateway) {
+          unawaited(
+            (gateway as SafeCampusActionsRuntimeGateway)
+                .markLearnAnnouncementRead(
+                  courseId: widget.announcement.courseId,
+                  announcementId: widget.announcement.announcementId,
+                )
+                .then((res) {
+                  if (mounted && res.read && _read != true) {
+                    setState(() => _read = true);
+                    widget.onStateChanged?.call(read: true);
+                  }
+                })
+                .catchError((_) {}),
+          );
+        } else {
+          unawaited(_autoMarkRead());
+        }
       }
       final markedRead = detail.markedRead;
       setState(() {
@@ -1361,9 +1460,14 @@ class _LearnAnnouncementDetailDialogState
   }
 
   Future<void> _toggleFavorite() async {
-    final gateway = _detailGateway;
-    if (gateway == null || _togglingFavorite) {
+    if (_togglingFavorite) {
       return;
+    }
+    final gateway = _detailGateway;
+    final directActions = widget.learnActions;
+    if (directActions == null && gateway == null) {
+      final resolved = await _resolveLearnActions();
+      if (resolved == null) return;
     }
     final desired = !_favorited;
     setState(() {
@@ -1371,11 +1475,29 @@ class _LearnAnnouncementDetailDialogState
       _favoriteError = null;
     });
     try {
-      final confirmed = await gateway.setLearnAnnouncementFavorite(
-        courseId: widget.announcement.courseId,
-        announcementId: widget.announcement.announcementId,
-        favorited: desired,
-      );
+      final bool confirmed;
+      if (directActions != null) {
+        confirmed = await directActions.setAnnouncementFavorite(
+          announcementId: widget.announcement.announcementId,
+          favorited: desired,
+        );
+      } else if (gateway != null) {
+        confirmed = await gateway.setLearnAnnouncementFavorite(
+          courseId: widget.announcement.courseId,
+          announcementId: widget.announcement.announcementId,
+          favorited: desired,
+        );
+      } else {
+        final resolved = await _resolveLearnActions();
+        if (resolved == null) {
+          if (mounted) setState(() => _togglingFavorite = false);
+          return;
+        }
+        confirmed = await resolved.setAnnouncementFavorite(
+          announcementId: widget.announcement.announcementId,
+          favorited: desired,
+        );
+      }
       if (!mounted) {
         return;
       }
@@ -1574,7 +1696,18 @@ class _LearnAnnouncementDetailDialogState
             prefix: const Icon(Icons.arrow_back, size: 16),
             child: const Text('返回列表'),
           ),
-        if (hasDetailGateway)
+        if (_read == false &&
+            (widget.learnActions != null ||
+                _detailGateway is SafeCampusActionsRuntimeGateway))
+          ThudoIconButton(
+            key: const ValueKey<String>('learn-announcement-mark-read-button'),
+            tooltip: '标记已读',
+            onPressed: _markingRead ? null : _markAsRead,
+            icon: _markingRead
+                ? const ThudoActivityIndicator(size: 18)
+                : const Icon(Icons.mark_email_read_outlined),
+          ),
+        if (hasDetailGateway || widget.learnActions != null)
           ThudoIconButton(
             key: const ValueKey<String>('learn-announcement-favorite-button'),
             tooltip: _favorited ? '取消收藏' : '收藏公告',

@@ -7,51 +7,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/sports.dart' as sdk;
 
 import '../../core/core.dart' hide ThudoColors;
-import '../../data/campus_runtime.dart';
-import '../../src/rust/api/runtime.dart' as runtime_api;
-import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_sports_controller.dart';
 import '../overview/overview_theme.dart';
 
-/// Optional P3 runtime gateway for new-system sports credit and history reads.
-/// Returns `null` when the active runtime does not expose P3 sports methods
-/// (or in isolated unit tests where only legacy sports providers are wired).
-final sportsVenueP3GatewayProvider = FutureProvider<P3CampusRuntimeGateway?>((
-  ref,
-) async {
-  try {
-    final runtime = await ref.watch(campusRuntimeProvider.future);
-    if (runtime case final P3CampusRuntimeGateway p3) {
-      return p3;
-    }
-    return null;
-  } on Object {
-    return null;
-  }
-});
-
-/// Personal sports venue credit score & violation records (read-only).
+/// Personal sports venue credit score & violation records via `package:thukit/sports.dart`.
 final sportsVenueCreditProvider =
-    FutureProvider.autoDispose<runtime_api.SportsVenueCreditResultDto?>((
-      ref,
-    ) async {
-      final gateway = await ref.watch(sportsVenueP3GatewayProvider.future);
+    FutureProvider.autoDispose<List<sdk.VenueCreditRecord>?>((ref) async {
+      final gateway = await ref.watch(thuKitSportsV2GatewayProvider.future);
       if (gateway == null) return null;
-      return gateway.loadSportsVenueCredit(pageNum: 1, pageSize: 20);
+      return gateway.readVenueUserCredit(pageNum: 1, pageSize: 20);
     }, retry: (_, _) => null);
 
 /// Historical reservations query key (year + 1-based page number).
 typedef SportsVenueHistoryQuery = ({String year, int pageNum});
 
-/// Historical reservations from the new sports venue system by year & page (read-only).
+/// Historical reservations from the new sports venue system by year & page.
 final sportsVenueHistoryProvider = FutureProvider.autoDispose
-    .family<runtime_api.SportsVenueHistoryResultDto?, SportsVenueHistoryQuery>((
+    .family<List<sdk.VenueHistoryRecord>?, SportsVenueHistoryQuery>((
       ref,
       query,
     ) async {
-      final gateway = await ref.watch(sportsVenueP3GatewayProvider.future);
+      final gateway = await ref.watch(thuKitSportsV2GatewayProvider.future);
       if (gateway == null) return null;
-      return gateway.loadSportsVenueHistory(
+      return gateway.readVenueHistoryRecords(
         year: query.year,
         startDate: '${query.year}-01-01',
         endDate: '${query.year}-12-31',
@@ -260,6 +238,164 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     }
   }
 
+  Future<void> _openUpdatePhoneDialog(String? currentPhone) async {
+    final controller = TextEditingController(text: currentPhone ?? '');
+    String? errorText;
+    bool submitting = false;
+    try {
+      final updated = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => ThudoDialog(
+            key: const ValueKey('sports-update-phone-dialog'),
+            title: const Text('更新体育场馆联系电话'),
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '将同步更新 50.tsinghua.edu.cn 体育场馆账户的联系电话。',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: ThudoColors.of(context).muted,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('sports-update-phone-input'),
+                  controller: controller,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: '联系电话',
+                    hintText: '请输入 11 位手机号',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorText!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: ThudoColors.of(context).danger,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              _foruiButton(
+                context,
+                variant: FButtonVariant.ghost,
+                onPress: submitting
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: const Text('取消'),
+              ),
+              _foruiButton(
+                context,
+                key: const ValueKey('sports-update-phone-confirm'),
+                variant: FButtonVariant.primary,
+                onPress: submitting
+                    ? null
+                    : () async {
+                        final phone = controller.text.trim();
+                        if (phone.isEmpty) {
+                          setDialogState(() => errorText = '请输入联系电话');
+                          return;
+                        }
+                        setDialogState(() {
+                          submitting = true;
+                          errorText = null;
+                        });
+                        try {
+                          await ref
+                              .read(sportsV2ActionsProvider)
+                              .updatePhone(phone, refreshQuery: _currentQuery);
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        } on Object catch (error) {
+                          setDialogState(() {
+                            submitting = false;
+                            errorText = sportsFailureMessage(error);
+                          });
+                        }
+                      },
+                child: Text(submitting ? '保存中…' : '确认更新'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (updated == true && mounted) {
+        showThudoToast(context, '体育场馆联系电话已更新');
+      }
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _cancelVenueHistoryRecord(sdk.VenueHistoryRecord record) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ThudoDialog(
+        key: const ValueKey('sports-venue-cancel-dialog'),
+        title: const Text('取消新系统场馆预约'),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '确认取消以下场馆预约吗？取消后将释放该时段。',
+              style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
+                color: ThudoColors.of(dialogContext).muted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              record.title.isNotEmpty ? record.title : record.sceneName,
+              style: Theme.of(dialogContext).textTheme.titleSmall,
+            ),
+            if (record.resvTime.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                record.resvTime,
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          _foruiButton(
+            dialogContext,
+            variant: FButtonVariant.ghost,
+            onPress: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('暂不取消'),
+          ),
+          _foruiButton(
+            dialogContext,
+            key: const ValueKey('sports-venue-cancel-confirm'),
+            variant: FButtonVariant.destructive,
+            onPress: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认取消'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref
+          .read(sportsV2ActionsProvider)
+          .venueCancelReserve(record.resvUuid);
+      if (!mounted) return;
+      ref.invalidate(sportsVenueHistoryProvider(_historyQuery));
+      showThudoToast(context, '已提交场馆预约取消请求');
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, sportsFailureMessage(error), isError: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _currentQuery;
@@ -371,6 +507,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                               matrixView: _matrixView,
                               onToggleView: (isMatrix) =>
                                   setState(() => _matrixView = isMatrix),
+                              onUpdatePhone: _openUpdatePhoneDialog,
                             ),
                             const SizedBox(height: 12),
                             if (_matrixView)
@@ -437,6 +574,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                       onRefresh: () => ref.invalidate(
                         sportsVenueHistoryProvider(_historyQuery),
                       ),
+                      onCancelVenueReserve: _cancelVenueHistoryRecord,
                     ),
                   ],
                 ],
@@ -598,12 +736,14 @@ class _VenueSummaryCard extends StatelessWidget {
     required this.bookableCount,
     required this.matrixView,
     required this.onToggleView,
+    this.onUpdatePhone,
   });
 
   final sdk.SportsResources resources;
   final int bookableCount;
   final bool matrixView;
   final ValueChanged<bool> onToggleView;
+  final ValueChanged<String?>? onUpdatePhone;
 
   @override
   Widget build(BuildContext context) {
@@ -693,6 +833,20 @@ class _VenueSummaryCard extends StatelessWidget {
                         label: '已绑定联系电话',
                         tone: ThudoStatusTone.primary,
                         compact: true,
+                      ),
+                    if (onUpdatePhone != null)
+                      _foruiButton(
+                        context,
+                        key: const ValueKey('sports-update-phone-button'),
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => onUpdatePhone!(resources.phone),
+                        prefix: const Icon(Icons.phone_outlined, size: 14),
+                        child: Text(
+                          resources.phone != null && resources.phone!.isNotEmpty
+                              ? '修改电话'
+                              : '绑定电话',
+                        ),
                       ),
                   ],
                 ),
@@ -1600,16 +1754,16 @@ class _SportsCreditSection extends StatelessWidget {
     required this.onRefresh,
   });
 
-  final AsyncValue<runtime_api.SportsVenueCreditResultDto?> creditAsync;
+  final AsyncValue<List<sdk.VenueCreditRecord>?> creditAsync;
   final bool expanded;
   final VoidCallback onToggleExpanded;
   final VoidCallback onRefresh;
 
-  int _computeCreditScore(List<runtime_api.SportsVenueCreditRecordDto> records) {
+  int _computeCreditScore(List<sdk.VenueCreditRecord> records) {
     final activeDelta = records
         .where((record) => record.active)
         .fold<int>(0, (sum, record) {
-          final pts = record.score.toInt();
+          final pts = record.score;
           return sum + (pts < 0 ? pts : -pts);
         });
     return (100 + activeDelta).clamp(0, 100);
@@ -1678,10 +1832,9 @@ class _SportsCreditSection extends StatelessWidget {
           ),
         ),
       ),
-      data: (result) {
-        if (result == null) return const SizedBox.shrink();
+      data: (records) {
+        if (records == null) return const SizedBox.shrink();
         final tokens = ThudoThemeExtension.of(context);
-        final records = result.records;
         final currentScore = _computeCreditScore(records);
         final activeCount = records.where((r) => r.active).length;
         final scoreColor = currentScore >= 90
@@ -1829,16 +1982,6 @@ class _SportsCreditSection extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (result.error != null &&
-                          result.error!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          result.error!.trim(),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.amber,
-                          ),
-                        ),
-                      ],
                       if (records.isEmpty) ...[
                         const SizedBox(height: 8),
                         Text(
@@ -1873,7 +2016,7 @@ class _SportsCreditSection extends StatelessWidget {
 class _SportsCreditRecordRow extends StatelessWidget {
   const _SportsCreditRecordRow({required this.record});
 
-  final runtime_api.SportsVenueCreditRecordDto record;
+  final sdk.VenueCreditRecord record;
 
   @override
   Widget build(BuildContext context) {
@@ -1958,12 +2101,14 @@ class _SportsHistorySection extends StatelessWidget {
     required this.onSelectYear,
     required this.onChangePage,
     required this.onRefresh,
+    this.onCancelVenueReserve,
   });
 
   final String selectedYear;
   final int pageNum;
   final List<String> yearOptions;
-  final AsyncValue<runtime_api.SportsVenueHistoryResultDto?> historyAsync;
+  final AsyncValue<List<sdk.VenueHistoryRecord>?> historyAsync;
+  final ValueChanged<sdk.VenueHistoryRecord>? onCancelVenueReserve;
   final bool expanded;
   final VoidCallback onToggleExpanded;
   final ValueChanged<String> onSelectYear;
@@ -2000,7 +2145,7 @@ class _SportsHistorySection extends StatelessWidget {
               if (historyAsync.value case final data?) ...[
                 const SizedBox(width: 8),
                 _StatusBadge(
-                  label: '${data.records.length} 条',
+                  label: '${data.length} 条',
                   foreground: colors.primary,
                   background: colors.primarySoft,
                 ),
@@ -2107,9 +2252,9 @@ class _SportsHistorySection extends StatelessWidget {
                   ],
                 ),
               ),
-              data: (result) {
-                if (result == null) return const SizedBox.shrink();
-                if (result.records.isEmpty) {
+              data: (records) {
+                if (records == null) return const SizedBox.shrink();
+                if (records.isEmpty) {
                   return ThudoSurface(
                     tone: ThudoSurfaceTone.subtle,
                     padding: const EdgeInsets.symmetric(
@@ -2124,13 +2269,17 @@ class _SportsHistorySection extends StatelessWidget {
                     ),
                   );
                 }
-                final hasNextPage = result.records.length >= result.pageSize;
+                const pageSize = 20;
+                final hasNextPage = records.length >= pageSize;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = 0; i < result.records.length; i++) ...[
+                    for (var i = 0; i < records.length; i++) ...[
                       if (i > 0) const SizedBox(height: 8),
-                      _SportsHistoryRecordCard(record: result.records[i]),
+                      _SportsHistoryRecordCard(
+                        record: records[i],
+                        onCancel: onCancelVenueReserve,
+                      ),
                     ],
                     if (pageNum > 1 || hasNextPage) ...[
                       const SizedBox(height: 10),
@@ -2183,9 +2332,10 @@ class _SportsHistorySection extends StatelessWidget {
 }
 
 class _SportsHistoryRecordCard extends StatelessWidget {
-  const _SportsHistoryRecordCard({required this.record});
+  const _SportsHistoryRecordCard({required this.record, this.onCancel});
 
-  final runtime_api.SportsVenueHistoryRecordDto record;
+  final sdk.VenueHistoryRecord record;
+  final ValueChanged<sdk.VenueHistoryRecord>? onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -2251,6 +2401,18 @@ class _SportsHistoryRecordCard extends StatelessWidget {
                           ? colors.amberSoft
                           : colors.surfaceSubtle,
                     ),
+                    if (isPending &&
+                        record.resvUuid.trim().isNotEmpty &&
+                        onCancel != null) ...[
+                      const SizedBox(width: 6),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => onCancel!(record),
+                        child: const Text('取消预约'),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 5),
@@ -2379,7 +2541,7 @@ class _SportsPeriodAvailabilityDialogState
 
   bool _loading = false;
   String? _errorMessage;
-  runtime_api.SportsVenuePeriodAvailabilityResultDto? _result;
+  List<sdk.VenuePeriodSlot>? _result;
 
   List<String> get _venueNames {
     final seen = <String>{};
@@ -2513,7 +2675,7 @@ class _SportsPeriodAvailabilityDialogState
     });
 
     try {
-      final gateway = await ref.read(sportsVenueP3GatewayProvider.future);
+      final gateway = await ref.read(thuKitSportsV2GatewayProvider.future);
       if (!mounted) return;
       if (gateway == null) {
         setState(() {
@@ -2522,7 +2684,7 @@ class _SportsPeriodAvailabilityDialogState
         });
         return;
       }
-      final result = await gateway.loadSportsVenuePeriodAvailability(
+      final slots = await gateway.readVenuePeriodAvailability(
         sceneUuid: sceneUuid,
         siteUuid: siteUuid,
         siteType: _siteType,
@@ -2534,11 +2696,8 @@ class _SportsPeriodAvailabilityDialogState
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _result = result;
-        final resultError = result.error?.trim();
-        _errorMessage = (resultError == null || resultError.isEmpty)
-            ? null
-            : resultError;
+        _result = slots;
+        _errorMessage = null;
       });
     } on Object catch (error) {
       if (!mounted) return;
@@ -2549,13 +2708,91 @@ class _SportsPeriodAvailabilityDialogState
     }
   }
 
+  Future<void> _confirmVenueAddReserve({
+    required String date,
+    required String startTime,
+    required String endTime,
+  }) async {
+    final entry = _selectedEntry;
+    final customScene = _customSceneUuidController.text.trim();
+    final customSite = _customSiteUuidController.text.trim();
+    final sceneUuid = (_showAdvancedUuid && customScene.isNotEmpty)
+        ? customScene
+        : entry.sceneUuid;
+    final siteUuid = (_showAdvancedUuid && customSite.isNotEmpty)
+        ? customSite
+        : entry.siteUuid;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ThudoDialog(
+        key: const ValueKey('sports-venue-add-reserve-dialog'),
+        title: const Text('确认提交新系统场馆预约'),
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${entry.venueName} · ${entry.itemName}',
+              style: Theme.of(dialogContext).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 6),
+            Text('日期：$date'),
+            Text('时段：$startTime-$endTime'),
+          ],
+        ),
+        actions: [
+          _foruiButton(
+            dialogContext,
+            variant: FButtonVariant.ghost,
+            onPress: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          _foruiButton(
+            dialogContext,
+            key: const ValueKey('sports-venue-add-reserve-confirm'),
+            variant: FButtonVariant.primary,
+            onPress: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认预约'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final receipt = await ref.read(sportsV2ActionsProvider).venueAddReserve(
+        sceneUuid: sceneUuid,
+        siteUuid: siteUuid,
+        siteType: _siteType,
+        resvKind: '1',
+        resvMember: const [],
+        reserveTime: [
+          sdk.VenueReserveTimeRange(
+            startTime: '$date $startTime',
+            endTime: '$date $endTime',
+          ),
+        ],
+      );
+      if (!mounted) return;
+      showThudoToast(
+        context,
+        receipt.hasPeriodConflict
+            ? '预约存在时段冲突：${receipt.outcome}'
+            : '场馆预约已提交：${receipt.outcome}',
+        isError: receipt.hasPeriodConflict,
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, sportsFailureMessage(error), isError: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
     final result = _result;
     final availableDays =
-        result?.slots.where((slot) => slot.available).length ?? 0;
+        result?.where((slot) => slot.available).length ?? 0;
     final venueItems = _itemsForVenue(_selectedVenueName);
     final startDateText = formatSportsDate(_startDate);
     final endDateText = formatSportsDate(_endDate);
@@ -2572,8 +2809,8 @@ class _SportsPeriodAvailabilityDialogState
         (_customSceneUuidController.text.trim().isNotEmpty ||
             _customSiteUuidController.text.trim().isNotEmpty);
     final resultHeaderLabel = useCustomLabel
-        ? '自定义场地 · 可预约 $availableDays / 共 ${result?.slots.length ?? 0} 天'
-        : '$_selectedVenueName · $_selectedItemName · 可预约 $availableDays / 共 ${result?.slots.length ?? 0} 天';
+        ? '自定义场地 · 可预约 $availableDays / 共 ${result?.length ?? 0} 天'
+        : '$_selectedVenueName · $_selectedItemName · 可预约 $availableDays / 共 ${result?.length ?? 0} 天';
 
     return ThudoDialog(
       title: const Text('分时段精细查询'),
@@ -2889,17 +3126,16 @@ class _SportsPeriodAvailabilityDialogState
                           ),
                         ),
                       ),
-                      if (result.status.trim().isNotEmpty)
-                        _StatusBadge(
-                          label: result.status.trim(),
-                          foreground: colors.primary,
-                          background: colors.primarySoft,
-                        ),
+                      _StatusBadge(
+                        label: '实时余量',
+                        foreground: colors.primary,
+                        background: colors.primarySoft,
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (result.slots.isEmpty)
+                if (result.isEmpty)
                   Text(
                     '所选日期与时间段暂无开放数据',
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -2907,7 +3143,7 @@ class _SportsPeriodAvailabilityDialogState
                     ),
                   )
                 else
-                  for (final slot in result.slots) ...[
+                  for (final slot in result) ...[
                     ThudoSurface(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -2950,13 +3186,23 @@ class _SportsPeriodAvailabilityDialogState
                               runSpacing: 6,
                               children: [
                                 for (final range in slot.openRanges)
-                                  thudoEnsureForuiTheme(
-                                    context,
-                                    FBadge(
-                                      variant: FBadgeVariant.outline,
-                                      child: Text(
-                                        '${range.startTime}-${range.endTime}',
-                                        style: theme.textTheme.labelSmall,
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: () => unawaited(
+                                      _confirmVenueAddReserve(
+                                        date: slot.currentDate,
+                                        startTime: range.$1,
+                                        endTime: range.$2,
+                                      ),
+                                    ),
+                                    child: thudoEnsureForuiTheme(
+                                      context,
+                                      FBadge(
+                                        variant: FBadgeVariant.outline,
+                                        child: Text(
+                                          '${range.$1}-${range.$2}',
+                                          style: theme.textTheme.labelSmall,
+                                        ),
                                       ),
                                     ),
                                   ),

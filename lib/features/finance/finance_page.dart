@@ -1112,40 +1112,126 @@ class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
         return;
       }
       choosingLocation = false;
-      final p3Gateway = await _resolveP3Gateway();
-      final reference = await _resolveInvoiceRef(record, currentPage);
-      if (!mounted) return;
-      if (p3Gateway == null || reference == null) {
-        setState(() {
-          _downloadingKeys.remove(key);
-          _downloadErrors[key] = '当前运行时未启用电子发票原生 PDF 下载，请点击「在浏览器中查看」';
-        });
-        return;
+      _SavedInvoicePdf? saved;
+
+      if (widget.p3Gateway != null) {
+        final reference = await _resolveInvoiceRef(record, currentPage);
+        if (!mounted) return;
+        if (reference != null) {
+          final result = await widget.p3Gateway!.downloadInvoiceDocument(
+            reference: reference,
+            savePath: savePath,
+          );
+          if (!mounted) return;
+          final resolvedPath = result.savePath.trim().isNotEmpty
+              ? result.savePath.trim()
+              : savePath;
+          final resolvedName = result.fileName.trim().isNotEmpty
+              ? result.fileName.trim()
+              : suggestedName;
+          saved = _SavedInvoicePdf(
+            savePath: resolvedPath,
+            fileName: resolvedName,
+            bytesWritten: result.bytesWritten.toInt(),
+          );
+        }
       }
-      final result = await p3Gateway.downloadInvoiceDocument(
-        reference: reference,
-        savePath: savePath,
-      );
-      if (!mounted) return;
-      final resolvedPath = result.savePath.trim().isNotEmpty
-          ? result.savePath.trim()
-          : savePath;
-      final resolvedName = result.fileName.trim().isNotEmpty
-          ? result.fileName.trim()
-          : suggestedName;
-      final saved = _SavedInvoicePdf(
-        savePath: resolvedPath,
-        fileName: resolvedName,
-        bytesWritten: result.bytesWritten.toInt(),
-      );
+
+      final refId = record.referenceId?.trim();
+      if (saved == null && refId != null && refId.isNotEmpty) {
+        ReadResult<invoice_sdk.InvoiceDocument>? docResult;
+        Object? sdkError;
+        try {
+          docResult = await ref
+              .read(invoiceListProvider.notifier)
+              .loadDocument(referenceId: refId);
+        } on Object catch (error) {
+          sdkError = error;
+          try {
+            final fetcher = await ref.read(
+              thuKitInvoiceDocumentFetcherProvider.future,
+            );
+            docResult = await fetcher.document(
+              referenceId: refId,
+            );
+            sdkError = null;
+          } on Object {
+            // Fall through to legacy P3 gateway or surface sdkError below.
+          }
+        }
+        if (!mounted) return;
+        if (docResult != null && !docResult.data.isEmpty) {
+          await File(savePath).writeAsBytes(docResult.data.bytes, flush: true);
+          if (!mounted) return;
+          saved = _SavedInvoicePdf(
+            savePath: savePath,
+            fileName: suggestedName,
+            bytesWritten: docResult.data.length,
+          );
+        } else if (sdkError != null) {
+          final p3Gateway = await _resolveP3Gateway();
+          final reference = await _resolveInvoiceRef(record, currentPage);
+          if (!mounted) return;
+          if (p3Gateway != null && reference != null) {
+            final result = await p3Gateway.downloadInvoiceDocument(
+              reference: reference,
+              savePath: savePath,
+            );
+            if (!mounted) return;
+            final resolvedPath = result.savePath.trim().isNotEmpty
+                ? result.savePath.trim()
+                : savePath;
+            final resolvedName = result.fileName.trim().isNotEmpty
+                ? result.fileName.trim()
+                : suggestedName;
+            saved = _SavedInvoicePdf(
+              savePath: resolvedPath,
+              fileName: resolvedName,
+              bytesWritten: result.bytesWritten.toInt(),
+            );
+          } else {
+            throw sdkError;
+          }
+        }
+      }
+
+      if (saved == null) {
+        final p3Gateway = await _resolveP3Gateway();
+        final reference = await _resolveInvoiceRef(record, currentPage);
+        if (!mounted) return;
+        if (p3Gateway == null || reference == null) {
+          setState(() {
+            _downloadingKeys.remove(key);
+            _downloadErrors[key] = '当前运行时未启用电子发票原生 PDF 下载，请点击「在浏览器中查看」';
+          });
+          return;
+        }
+        final result = await p3Gateway.downloadInvoiceDocument(
+          reference: reference,
+          savePath: savePath,
+        );
+        if (!mounted) return;
+        final resolvedPath = result.savePath.trim().isNotEmpty
+            ? result.savePath.trim()
+            : savePath;
+        final resolvedName = result.fileName.trim().isNotEmpty
+            ? result.fileName.trim()
+            : suggestedName;
+        saved = _SavedInvoicePdf(
+          savePath: resolvedPath,
+          fileName: resolvedName,
+          bytesWritten: result.bytesWritten.toInt(),
+        );
+      }
+      final completed = saved;
       setState(() {
         _downloadingKeys.remove(key);
-        _savedPdfs[key] = saved;
+        _savedPdfs[key] = completed;
         _downloadErrors.remove(key);
       });
       showThudoToast(
         context,
-        '已保存电子发票 PDF（${_formatBytes(saved.bytesWritten)}）',
+        '已保存电子发票 PDF（${_formatBytes(completed.bytesWritten)}）',
       );
     } on Object catch (error) {
       if (!mounted) return;

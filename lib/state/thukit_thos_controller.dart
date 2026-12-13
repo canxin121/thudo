@@ -224,3 +224,64 @@ class ThuKitThosTaskListController
     );
   }
 }
+
+/// Server-side search and WebView URL resolution surface backed by
+/// `package:thukit/service_hall.dart` ([sdk.ServiceHallClient]).
+abstract interface class ThuKitServiceHallSearch {
+  Future<provenance.ReadResult<sdk.ServiceHallDirectory>> searchServices({
+    String? keyword,
+    String? categoryIds,
+    String? unitId,
+    String? firstCharacter,
+    String? department,
+    String? kind,
+    bool openOnly = false,
+    bool forceRefresh = false,
+  });
+
+  Future<String> serviceWebViewUrl(String serviceId);
+}
+
+/// Live adapter over [sdk.ServiceHallClient.searchServices] and
+/// [sdk.ServiceHallClient.serviceWebViewUrl].
+final class ClientServiceHallSearch implements ThuKitServiceHallSearch {
+  const ClientServiceHallSearch(this._serviceHall);
+
+  final sdk.ServiceHallClient _serviceHall;
+
+  @override
+  Future<provenance.ReadResult<sdk.ServiceHallDirectory>> searchServices({
+    String? keyword,
+    String? categoryIds,
+    String? unitId,
+    String? firstCharacter,
+    String? department,
+    String? kind,
+    bool openOnly = false,
+    bool forceRefresh = false,
+  }) => ThuKitFailure.guard(
+    () => _serviceHall.searchServices(
+      keyword: keyword,
+      categoryIds: categoryIds,
+      unitId: unitId,
+      firstCharacter: firstCharacter,
+      department: department,
+      kind: kind,
+      openOnly: openOnly,
+      forceRefresh: forceRefresh,
+    ),
+  );
+
+  @override
+  Future<String> serviceWebViewUrl(String serviceId) => ThuKitFailure.guard(
+    () => sdk.ServiceHallClient.serviceWebViewUrl(serviceId),
+  );
+}
+
+/// App-scope THOS search and WebView URL provider backed by
+/// [thuKitClientProvider].
+final thuKitServiceHallSearchProvider =
+    FutureProvider<ThuKitServiceHallSearch>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return ClientServiceHallSearch(client.serviceHall);
+    });

@@ -223,6 +223,203 @@ final libraryRoomRecordsProvider =
       );
     });
 
+/// Write boundary for CAB study-room booking and cancellation backed by
+/// [library_room.LibraryRoomClient] (`package:thukit/library_room.dart`).
+abstract interface class LibraryRoomWriteGateway {
+  Future<library_room.LibraryRoomBookReceipt> bookRoom({
+    required BigInt deviceId,
+    required BigInt applicantAccNo,
+    List<BigInt> memberAccNos = const [],
+    required String beginTime,
+    required String endTime,
+    required String topic,
+    String? memo,
+    String? captcha,
+    int sysKind = 8,
+    int memberKind = 1,
+    int resvProperty = 0,
+  });
+
+  Future<library_room.LibraryRoomCancelReceipt> cancelRoomReservation({
+    required String uuid,
+    BigInt? resvId,
+  });
+}
+
+final class ClientLibraryRoomWriteGateway implements LibraryRoomWriteGateway {
+  const ClientLibraryRoomWriteGateway(this._client);
+
+  final library_room.LibraryRoomClient _client;
+
+  @override
+  Future<library_room.LibraryRoomBookReceipt> bookRoom({
+    required BigInt deviceId,
+    required BigInt applicantAccNo,
+    List<BigInt> memberAccNos = const [],
+    required String beginTime,
+    required String endTime,
+    required String topic,
+    String? memo,
+    String? captcha,
+    int sysKind = 8,
+    int memberKind = 1,
+    int resvProperty = 0,
+  }) => _guardCampusLifeRuntime(
+    'library_room',
+    () => _client.bookRoom(
+      deviceId: deviceId,
+      applicantAccNo: applicantAccNo,
+      memberAccNos: memberAccNos,
+      beginTime: beginTime,
+      endTime: endTime,
+      topic: topic,
+      memo: memo,
+      captcha: captcha,
+      sysKind: sysKind,
+      memberKind: memberKind,
+      resvProperty: resvProperty,
+    ),
+  );
+
+  @override
+  Future<library_room.LibraryRoomCancelReceipt> cancelRoomReservation({
+    required String uuid,
+    BigInt? resvId,
+  }) => _guardCampusLifeRuntime(
+    'library_room',
+    () => _client.cancelRoomReservation(uuid: uuid, resvId: resvId),
+  );
+}
+
+final class _SafeRuntimeLibraryRoomWriteAdapter
+    implements LibraryRoomWriteGateway {
+  const _SafeRuntimeLibraryRoomWriteAdapter(this._safeGateway);
+
+  final SafeCampusActionsRuntimeGateway _safeGateway;
+
+  @override
+  Future<library_room.LibraryRoomBookReceipt> bookRoom({
+    required BigInt deviceId,
+    required BigInt applicantAccNo,
+    List<BigInt> memberAccNos = const [],
+    required String beginTime,
+    required String endTime,
+    required String topic,
+    String? memo,
+    String? captcha,
+    int sysKind = 8,
+    int memberKind = 1,
+    int resvProperty = 0,
+  }) => _guardCampusLifeRuntime('library_room', () async {
+    final result = await _safeGateway.reserveLibraryRoom(
+      deviceId: deviceId,
+      applicantAccNo: applicantAccNo,
+      beginTime: beginTime,
+      endTime: endTime,
+      topic: topic,
+      memo: memo,
+      memberAccNos: memberAccNos,
+    );
+    if (result.error != null && result.error!.trim().isNotEmpty) {
+      throw StateError(result.error!.trim());
+    }
+    return library_room.LibraryRoomBookReceipt(
+      uuid: result.uuid,
+      resvId: result.resvId,
+    );
+  });
+
+  @override
+  Future<library_room.LibraryRoomCancelReceipt> cancelRoomReservation({
+    required String uuid,
+    BigInt? resvId,
+  }) => _guardCampusLifeRuntime('library_room', () async {
+    final result = await _safeGateway.cancelLibraryRoomReservation(
+      uuid: uuid,
+      resvId: resvId,
+    );
+    if (result.error != null && result.error!.trim().isNotEmpty) {
+      throw StateError(result.error!.trim());
+    }
+    return library_room.LibraryRoomCancelReceipt(uuid: result.uuid);
+  });
+}
+
+/// Resolves [LibraryRoomWriteGateway] from the app-scope [ThuKitClient],
+/// falling back to [SafeCampusActionsRuntimeGateway] in isolated runtime tests.
+final libraryRoomWriteGatewayProvider =
+    FutureProvider<LibraryRoomWriteGateway>((ref) async {
+      try {
+        final runtime = await ref.watch(campusRuntimeProvider.future);
+        if (runtime is! FrbCampusRuntimeGateway &&
+            runtime is SafeCampusActionsRuntimeGateway) {
+          return _SafeRuntimeLibraryRoomWriteAdapter(
+            runtime as SafeCampusActionsRuntimeGateway,
+          );
+        }
+      } on Object {
+        // Fall through to ThuKitClient when legacy runtime is absent.
+      }
+      final client = await ref.watch(thuKitClientProvider.future);
+      return ClientLibraryRoomWriteGateway(client.libraryRoom);
+    }, retry: (_, _) => null);
+
+/// High-level actions controller for booking and cancelling library study rooms.
+class LibraryRoomActionsController {
+  const LibraryRoomActionsController(this._ref);
+
+  final Ref _ref;
+
+  Future<library_room.LibraryRoomBookReceipt> bookRoom({
+    required BigInt deviceId,
+    required BigInt applicantAccNo,
+    List<BigInt> memberAccNos = const [],
+    required String beginTime,
+    required String endTime,
+    required String topic,
+    String? memo,
+    String? captcha,
+    int sysKind = 8,
+    int memberKind = 1,
+    int resvProperty = 0,
+  }) async {
+    final gateway = await _ref.read(libraryRoomWriteGatewayProvider.future);
+    final receipt = await gateway.bookRoom(
+      deviceId: deviceId,
+      applicantAccNo: applicantAccNo,
+      memberAccNos: memberAccNos,
+      beginTime: beginTime,
+      endTime: endTime,
+      topic: topic,
+      memo: memo,
+      captcha: captcha,
+      sysKind: sysKind,
+      memberKind: memberKind,
+      resvProperty: resvProperty,
+    );
+    _ref.invalidate(libraryRoomRecordsProvider);
+    return receipt;
+  }
+
+  Future<library_room.LibraryRoomCancelReceipt> cancelRoomReservation({
+    required String uuid,
+    BigInt? resvId,
+  }) async {
+    final gateway = await _ref.read(libraryRoomWriteGatewayProvider.future);
+    final receipt = await gateway.cancelRoomReservation(
+      uuid: uuid,
+      resvId: resvId,
+    );
+    _ref.invalidate(libraryRoomRecordsProvider);
+    return receipt;
+  }
+}
+
+final libraryRoomActionsProvider = Provider<LibraryRoomActionsController>(
+  LibraryRoomActionsController.new,
+);
+
+
 final waterBrandsProvider =
     FutureProvider.autoDispose<List<water.WaterBrandOption>>((ref) async {
       final gateway = await ref.watch(

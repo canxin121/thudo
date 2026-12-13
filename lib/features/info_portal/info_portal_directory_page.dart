@@ -34,6 +34,7 @@ class _InfoPortalDirectoryPageState
 
   String _appQuery = '';
   String? _selectedCategory;
+  String? _selectedDepartment;
   bool _favoritesOnly = false;
   final Map<String, bool> _favoriteOverrides = <String, bool>{};
   final Set<String> _togglingAppIds = <String>{};
@@ -274,6 +275,19 @@ class _InfoPortalDirectoryPageState
     }
   }
 
+  Future<void> _openAppDescriptionDialog(PortalAppEntry app) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _PortalAppDescriptionDialog(
+        app: app,
+        onOpenApp: () {
+          Navigator.of(context).pop();
+          _openPortalApp(app);
+        },
+      ),
+    );
+  }
+
   void _openPortalApp(PortalAppEntry app) {
     final url = '$_roamingAppBaseUrl${Uri.encodeQueryComponent(app.yyfwId)}';
     unawaited(
@@ -383,11 +397,22 @@ class _InfoPortalDirectoryPageState
             ],
           ),
           data: (groups) {
+            final filterTree = ref.watch(infoPortalFilterTreeProvider).value;
+            final searchHistory =
+                ref.watch(infoPortalSearchHistoryProvider).value;
+            final historyKeywords = _collectHistoryKeywords(searchHistory);
             final normalizedQuery = _appQuery.trim().toLowerCase();
-            final categories = groups
-                .map((group) => group.categoryName)
-                .where((name) => name.isNotEmpty)
-                .toList(growable: false);
+            final categorySet = <String>{
+              for (final group in groups)
+                if (group.categoryName.trim().isNotEmpty)
+                  group.categoryName.trim(),
+              if (filterTree != null)
+                for (final node in filterTree.categories)
+                  if (node.name.trim().isNotEmpty) node.name.trim(),
+            };
+            final categories = categorySet.toList(growable: false);
+            final treeDepartments =
+                filterTree?.departments ?? const <InfoPortalFilterTreeNode>[];
 
             final filteredGroups = <PortalAppCategoryGroup>[];
             var totalAppsCount = 0;
@@ -403,6 +428,15 @@ class _InfoPortalDirectoryPageState
                   .where((app) {
                     if (_favoritesOnly && !_isAppFavorited(app)) {
                       return false;
+                    }
+                    if (_selectedDepartment != null &&
+                        _selectedDepartment!.isNotEmpty) {
+                      final deptName = app.departmentName?.trim() ?? '';
+                      if (deptName.isEmpty ||
+                          (!deptName.contains(_selectedDepartment!) &&
+                              !_selectedDepartment!.contains(deptName))) {
+                        return false;
+                      }
                     }
                     if (normalizedQuery.isEmpty) return true;
                     return _matchesAppQuery(app, normalizedQuery);
@@ -445,6 +479,49 @@ class _InfoPortalDirectoryPageState
                               ),
                         onChanged: (value) => setState(() => _appQuery = value),
                       ),
+                      if (historyKeywords.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.history_rounded,
+                              size: 14,
+                              color: colors.muted,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '历史搜索',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(color: colors.muted),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    for (final kw in historyKeywords) ...[
+                                      ThudoFilterPill(
+                                        key: Key(
+                                          'info_portal_apps_history_$kw',
+                                        ),
+                                        label: kw,
+                                        selected: _appQuery.trim() == kw,
+                                        onPressed: () {
+                                          _appSearchController.text = kw;
+                                          setState(() => _appQuery = kw);
+                                        },
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
@@ -453,10 +530,13 @@ class _InfoPortalDirectoryPageState
                             ThudoFilterPill(
                               label: '全部',
                               selected:
-                                  !_favoritesOnly && _selectedCategory == null,
+                                  !_favoritesOnly &&
+                                  _selectedCategory == null &&
+                                  _selectedDepartment == null,
                               onPressed: () => setState(() {
                                 _favoritesOnly = false;
                                 _selectedCategory = null;
+                                _selectedDepartment = null;
                               }),
                             ),
                             const SizedBox(width: 8),
@@ -471,6 +551,7 @@ class _InfoPortalDirectoryPageState
                             const SizedBox(width: 8),
                             for (final category in categories) ...[
                               ThudoFilterPill(
+                                key: Key('info_portal_cat_filter_$category'),
                                 label: category,
                                 selected: _selectedCategory == category,
                                 onPressed: () => setState(() {
@@ -485,8 +566,43 @@ class _InfoPortalDirectoryPageState
                           ],
                         ),
                       ),
+                      if (treeDepartments.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              ThudoFilterPill(
+                                key: const Key('info_portal_dept_filter_all'),
+                                label: '全部部门',
+                                selected: _selectedDepartment == null,
+                                onPressed: () =>
+                                    setState(() => _selectedDepartment = null),
+                              ),
+                              const SizedBox(width: 8),
+                              for (final dept in treeDepartments) ...[
+                                ThudoFilterPill(
+                                  key: Key(
+                                    'info_portal_dept_filter_${dept.code}',
+                                  ),
+                                  label: dept.name,
+                                  selected: _selectedDepartment == dept.name,
+                                  onPressed: () => setState(() {
+                                    _selectedDepartment =
+                                        _selectedDepartment == dept.name
+                                        ? null
+                                        : dept.name;
+                                  }),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                       if (normalizedQuery.isNotEmpty ||
                           _selectedCategory != null ||
+                          _selectedDepartment != null ||
                           _favoritesOnly) ...[
                         const SizedBox(height: 10),
                         Text(
@@ -578,6 +694,8 @@ class _InfoPortalDirectoryPageState
                                 group.apps[i].yyfwId,
                               ),
                               onTap: () => _openPortalApp(group.apps[i]),
+                              onShowDescription: () =>
+                                  _openAppDescriptionDialog(group.apps[i]),
                               onToggleFavorite: () =>
                                   _toggleAppFavorite(group.apps[i]),
                               onToggleLike: () => _toggleAppLike(group.apps[i]),
@@ -865,6 +983,60 @@ class _InfoPortalDirectoryPageState
                       ),
                     ],
                   ),
+                  Builder(
+                    builder: (context) {
+                      final unifiedHistory = _collectHistoryKeywords(
+                        ref.watch(infoPortalSearchHistoryProvider).value,
+                      );
+                      if (unifiedHistory.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.history_rounded,
+                              size: 14,
+                              color: colors.muted,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '历史搜索',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(color: colors.muted),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    for (final kw in unifiedHistory) ...[
+                                      ThudoFilterPill(
+                                        key: Key(
+                                          'info_portal_unified_history_$kw',
+                                        ),
+                                        label: kw,
+                                        selected: _activeUnifiedQuery == kw,
+                                        onPressed: () {
+                                          _unifiedSearchController.text = kw;
+                                          unawaited(
+                                            _runUnifiedSearch(reset: true),
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                   if (counts != null) ...[
                     const SizedBox(height: 12),
                     SingleChildScrollView(
@@ -1002,6 +1174,7 @@ class _PortalAppTile extends StatelessWidget {
     required this.liked,
     required this.togglingLike,
     required this.onTap,
+    required this.onShowDescription,
     required this.onToggleFavorite,
     required this.onToggleLike,
   });
@@ -1013,6 +1186,7 @@ class _PortalAppTile extends StatelessWidget {
   final bool liked;
   final bool togglingLike;
   final VoidCallback onTap;
+  final VoidCallback onShowDescription;
   final VoidCallback onToggleFavorite;
   final VoidCallback onToggleLike;
 
@@ -1100,6 +1274,16 @@ class _PortalAppTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
+              ThudoIconButton(
+                key: Key('info_portal_app_desc_${app.yyfwId}'),
+                tooltip: '应用详情说明',
+                onPressed: onShowDescription,
+                icon: Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: colors.muted,
+                ),
+              ),
               ThudoIconButton(
                 key: Key('info_portal_app_like_${app.yyfwId}'),
                 tooltip: liked ? '取消点赞' : '点赞应用',
@@ -1823,4 +2007,190 @@ bool _matchesAppQuery(PortalAppEntry app, String normalizedQuery) {
     return true;
   }
   return false;
+}
+
+
+List<String> _collectHistoryKeywords(InfoPortalSearchHistory? history) {
+  if (history == null) return const <String>[];
+  final seen = <String>{};
+  final result = <String>[];
+  void add(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isNotEmpty && seen.add(trimmed)) {
+      result.add(trimmed);
+    }
+  }
+
+  for (final q in history.recentQueries) {
+    add(q);
+  }
+  for (final entry in history.entries) {
+    add(entry.keyword);
+  }
+  for (final q in history.popularQueries) {
+    add(q);
+  }
+  return result;
+}
+
+class _PortalAppDescriptionDialog extends ConsumerStatefulWidget {
+  const _PortalAppDescriptionDialog({
+    required this.app,
+    required this.onOpenApp,
+  });
+
+  final PortalAppEntry app;
+  final VoidCallback onOpenApp;
+
+  @override
+  ConsumerState<_PortalAppDescriptionDialog> createState() =>
+      _PortalAppDescriptionDialogState();
+}
+
+class _PortalAppDescriptionDialogState
+    extends ConsumerState<_PortalAppDescriptionDialog> {
+  Future<InfoPortalAppDescription>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  Future<InfoPortalAppDescription> _load() async {
+    final gateway = await ref.read(thuKitInfoPortalProvider.future);
+    return gateway.portalAppDescription(widget.app.yyfwId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 20,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.app.name.isNotEmpty ? widget.app.name : '应用详情说明',
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  ThudoIconButton(
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              FutureBuilder<InfoPortalAppDescription>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ThudoActivityIndicator(size: 16),
+                          SizedBox(width: 8),
+                          Text('正在读取应用详情说明…'),
+                        ],
+                      ),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return Text(
+                      infoPortalFailureMessage(snapshot.error!),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.danger,
+                      ),
+                    );
+                  }
+                  final detail = snapshot.data;
+                  final desc = detail?.description.trim() ?? '';
+                  final department =
+                      (detail?.department?.trim().isNotEmpty ?? false)
+                      ? detail!.department!.trim()
+                      : (widget.app.departmentName?.trim() ?? '');
+                  final contact = detail?.contact?.trim() ?? '';
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (department.isNotEmpty || contact.isNotEmpty) ...[
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            if (department.isNotEmpty)
+                              ThudoStatusPill(
+                                label: '负责部门：$department',
+                                tone: ThudoStatusTone.primary,
+                                compact: true,
+                              ),
+                            if (contact.isNotEmpty)
+                              ThudoStatusPill(
+                                label: '联系方式：$contact',
+                                tone: ThudoStatusTone.neutral,
+                                compact: true,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      Text(
+                        desc.isNotEmpty ? desc : '暂无应用详情说明。',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: desc.isNotEmpty ? colors.ink : colors.muted,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  ThudoButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => Navigator.of(context).pop(),
+                    child: const Text('关闭'),
+                  ),
+                  const SizedBox(width: 8),
+                  ThudoButton(
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: widget.onOpenApp,
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+                    child: const Text('打开应用'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

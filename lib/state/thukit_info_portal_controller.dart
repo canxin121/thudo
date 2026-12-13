@@ -169,6 +169,13 @@ abstract class ThuKitInfoPortalServiceHallGateway
   Future<String> serviceHallDetailUrl(String sxid);
 }
 
+/// Optional INFO portal gateway exposing campus event category/department
+/// filter dictionaries (`eventFilters`).
+abstract class ThuKitInfoPortalEventFiltersGateway
+    implements ThuKitInfoPortalGateway {
+  Future<InfoEventFilters> eventFilters();
+}
+
 /// Backward-compatible dispatch for extended INFO portal endpoints on any
 /// [ThuKitInfoPortalGateway] instance (including legacy test fakes).
 extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
@@ -608,15 +615,31 @@ extension ThuKitInfoPortalGatewayExtensions on ThuKitInfoPortalGateway {
     }
     final trimmed = sxid.trim();
     return Future<String>.value(
-      'https://info.tsinghua.edu.cn/f/info/portal_fg/serviceHall/detail'
-      '?sxid=${Uri.encodeQueryComponent(trimmed)}',
+      'https://info.tsinghua.edu.cn/f/service/detail/'
+      '${Uri.encodeComponent(trimmed)}',
+    );
+  }
+
+  Future<InfoEventFilters> eventFilters() {
+    final self = this;
+    if (self is ThuKitInfoPortalEventFiltersGateway) {
+      return self.eventFilters();
+    }
+    return Future<InfoEventFilters>.value(
+      InfoEventFilters(
+        categories: const <InfoEventCategoryOption>[],
+        departments: const <InfoEventDepartmentOption>[],
+      ),
     );
   }
 }
 
 /// Live [ThuKitInfoPortalGateway] backed by the app-scope [ThuKitClient].
 /// Converts SDK errors into [ThuKitFailure] and performs no local caching.
-final class ClientInfoPortalGateway implements ThuKitInfoPortalServiceHallGateway {
+final class ClientInfoPortalGateway
+    implements
+        ThuKitInfoPortalServiceHallGateway,
+        ThuKitInfoPortalEventFiltersGateway {
   const ClientInfoPortalGateway(this._client);
 
   final ThuKitClient _client;
@@ -770,6 +793,10 @@ final class ClientInfoPortalGateway implements ThuKitInfoPortalServiceHallGatewa
       ThuKitFailure.guard(
         () => _client.infoPortal.subscribedEvents(past: past, page: page),
       );
+
+  @override
+  Future<InfoEventFilters> eventFilters() =>
+      ThuKitFailure.guard(() => _client.infoPortal.eventFilters());
 
   @override
   Future<List<InfoEventSubscriptionRule>> eventSubscriptionRules() =>
@@ -1114,6 +1141,35 @@ final infoServiceHallFavoritesListProvider =
     FutureProvider.autoDispose<List<InfoServiceHallItem>>((ref) async {
       final gateway = await ref.watch(thuKitInfoPortalProvider.future);
       return gateway.serviceHallFavoritesList();
+    }, retry: (_, _) => null);
+
+/// Campus event category & department filter options (`hdrc_fg`).
+final infoEventFiltersProvider = FutureProvider.autoDispose<InfoEventFilters>((
+  ref,
+) async {
+  final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+  return gateway.eventFilters();
+}, retry: (_, _) => null);
+
+/// Campus event subscription rules (`hdrc_fg`).
+final infoEventSubscriptionRulesProvider =
+    FutureProvider.autoDispose<List<InfoEventSubscriptionRule>>((ref) async {
+      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+      return gateway.eventSubscriptionRules();
+    }, retry: (_, _) => null);
+
+/// INFO portal recent & popular search history.
+final infoPortalSearchHistoryProvider =
+    FutureProvider.autoDispose<InfoPortalSearchHistory>((ref) async {
+      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+      return gateway.portalSearchHistory();
+    }, retry: (_, _) => null);
+
+/// INFO portal category & department filter tree.
+final infoPortalFilterTreeProvider =
+    FutureProvider.autoDispose<InfoPortalFilterTree>((ref) async {
+      final gateway = await ref.watch(thuKitInfoPortalProvider.future);
+      return gateway.portalFilterTree();
     }, retry: (_, _) => null);
 
 /// Message mapping for INFO portal failures shown to the user. Only the SDK's

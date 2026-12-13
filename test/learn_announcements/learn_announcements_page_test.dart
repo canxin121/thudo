@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/learn_announcements/learn_announcements_page.dart';
+import 'package:thudo/state/thukit_learn_controller.dart';
+import 'package:thukit/learn.dart' as learn_sdk;
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 
 final Uint8List _valid1x1PngBytes = Uint8List.fromList(const <int>[
@@ -1037,6 +1039,58 @@ void main() {
     expect(recoveryCalls, 1);
     expect(find.byType(AlertDialog), findsNothing);
   });
+
+  testWidgets(
+    'LearnAnnouncementDetailDialog wires markAnnouncementRead and setAnnouncementFavorite via ThuKitLearnActions',
+    (tester) async {
+      final actions = _FakeAnnouncementLearnActions();
+      bool? lastRead;
+      bool? lastFavorited;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: Scaffold(
+            body: LearnAnnouncementDetailDialog(
+              announcement: const LearnAnnouncement(
+                announcementId: 'ann-sdk-1',
+                courseId: 'course-sdk-1',
+                title: 'SDK 公告测试',
+                publisher: '教务老师',
+                publishedAt: '2026-10-01 09:00',
+                content: '正文内容',
+                read: false,
+                important: false,
+                favorited: false,
+                expired: false,
+              ),
+              learnActions: actions,
+              onStateChanged: ({bool? read, bool? favorited}) {
+                if (read != null) lastRead = read;
+                if (favorited != null) lastFavorited = favorited;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Auto-marked as read on open
+      expect(actions.readCalls, [
+        (courseId: 'course-sdk-1', announcementId: 'ann-sdk-1'),
+      ]);
+      expect(lastRead, isTrue);
+
+      // Toggle favorite star
+      await tester.tap(
+        find.byKey(const ValueKey<String>('learn-announcement-favorite-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(actions.favoriteCalls, [
+        (announcementId: 'ann-sdk-1', favorited: true),
+      ]);
+      expect(lastFavorited, isTrue);
+    },
+  );
 }
 
 Widget _host(
@@ -1056,4 +1110,35 @@ Widget _host(
 Future<void> _setViewport(WidgetTester tester) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.binding.setSurfaceSize(const Size(1100, 900));
+}
+
+
+class _FakeAnnouncementLearnActions implements ThuKitLearnActions {
+  final List<({String courseId, String announcementId})> readCalls = [];
+  final List<({String announcementId, bool favorited})> favoriteCalls = [];
+
+  @override
+  Future<learn_sdk.LearnAnnouncementReadReceipt> markAnnouncementRead({
+    required String courseId,
+    required String announcementId,
+  }) async {
+    readCalls.add((courseId: courseId, announcementId: announcementId));
+    return learn_sdk.LearnAnnouncementReadReceipt(
+      courseId: courseId,
+      announcementId: announcementId,
+    );
+  }
+
+  @override
+  Future<bool> setAnnouncementFavorite({
+    required String announcementId,
+    required bool favorited,
+  }) async {
+    favoriteCalls.add((announcementId: announcementId, favorited: favorited));
+    return favorited;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
 }

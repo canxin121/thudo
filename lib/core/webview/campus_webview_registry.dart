@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:thukit/service_hall.dart';
+import 'package:thukit/webview.dart';
 
 /// High-level functional categories for Tsinghua campus WebView destinations.
 enum CampusWebViewCategory {
@@ -22,6 +24,7 @@ class CampusWebViewDestination {
     required this.url,
     required this.category,
     this.yyfwid,
+    this.canonicalFlowKey,
   });
 
   final String id;
@@ -29,6 +32,10 @@ class CampusWebViewDestination {
   final String url;
   final CampusWebViewCategory category;
   final String? yyfwid;
+
+  /// Canonical [CampusWebViewCatalog] flow key when this destination maps to
+  /// one of `thukit`'s high-risk WebView-only campus flows.
+  final String? canonicalFlowKey;
 }
 
 /// Centralized, typed registry of verified official Tsinghua Info Portal SSO
@@ -41,6 +48,123 @@ abstract final class CampusWebViewRegistry {
   static String infoRoamingUrl(String yyfwid) {
     final trimmed = yyfwid.trim();
     return '$infoRoamingBaseUrl?yyfwid=$trimmed';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Canonical High-Risk Flow Keys (backed by `package:thukit/webview.dart`)
+  // ---------------------------------------------------------------------------
+
+  static const String flowElectricityRecharge = 'electricity_recharge';
+  static const String flowCampusCardQrTopUp = 'campus_card_qr_topup';
+  static const String flowSportsOnlinePayment = 'sports_online_payment';
+  static const String flowHospitalRegistration = 'hospital_registration';
+  static const String flowHospitalReimbursement = 'hospital_reimbursement';
+  static const String flowLogisticsRepair = 'logistics_93001_repair';
+  static const String flowLogisticsDining = 'logistics_93001_dining';
+  static const String flowLogisticsHotelBooking = 'logistics_93001_hotel_booking';
+  static const String flowTuitionAndDormPayment = 'tuition_and_dorm_payment';
+  static const String flowAccountPasswordChange = 'account_password_change';
+
+  static final Map<String, String> _canonicalUrlCache = <String, String>{};
+
+  @visibleForTesting
+  static Future<List<CampusWebViewEntry>> Function()? debugCanonicalEntriesLoader;
+
+  @visibleForTesting
+  static Future<String?> Function(String flowKey)? debugCanonicalUrlLoader;
+
+  @visibleForTesting
+  static Future<String> Function(String serviceId)? debugThosServiceUrlLoader;
+
+  @visibleForTesting
+  static void resetCanonicalUrlCache() {
+    _canonicalUrlCache.clear();
+  }
+
+  /// Returns all canonical high-risk WebView entries from [CampusWebViewCatalog].
+  static Future<List<CampusWebViewEntry>> canonicalHighRiskEntries() async {
+    final entries = await (debugCanonicalEntriesLoader?.call() ??
+        CampusWebViewCatalog.entries());
+    for (final entry in entries) {
+      if (entry.key.trim().isNotEmpty && entry.url.trim().isNotEmpty) {
+        _canonicalUrlCache[entry.key.trim()] = entry.url.trim();
+      }
+    }
+    return entries;
+  }
+
+  /// Preloads all canonical high-risk URLs from [CampusWebViewCatalog] into
+  /// memory for synchronous lookup via [cachedCanonicalUrl].
+  static Future<Map<String, String>> warmCanonicalUrls() async {
+    try {
+      await canonicalHighRiskEntries();
+    } catch (_) {
+      // Fall back to static registry URLs if native FFI is unavailable.
+    }
+    return Map<String, String>.unmodifiable(_canonicalUrlCache);
+  }
+
+  /// Returns a previously cached canonical URL for [flowKey], or `null` if not
+  /// yet warmed.
+  static String? cachedCanonicalUrl(String flowKey) =>
+      _canonicalUrlCache[flowKey.trim()];
+
+  /// Resolves the canonical URL for a high-risk [flowKey] via
+  /// [CampusWebViewCatalog.urlFor], returning `null` if unknown or unavailable.
+  static Future<String?> canonicalFlowUrl(String flowKey) async {
+    final trimmed = flowKey.trim();
+    if (trimmed.isEmpty) return null;
+    final cached = _canonicalUrlCache[trimmed];
+    if (cached != null && cached.isNotEmpty) return cached;
+    try {
+      final resolved = await (debugCanonicalUrlLoader?.call(trimmed) ??
+          CampusWebViewCatalog.urlFor(trimmed));
+      final normalized = resolved?.trim();
+      if (normalized != null && normalized.isNotEmpty) {
+        _canonicalUrlCache[trimmed] = normalized;
+        return normalized;
+      }
+    } catch (_) {
+      // Ignore native FFI errors and allow caller fallback.
+    }
+    return null;
+  }
+
+  /// Resolves the canonical URL for [flowKey] via [CampusWebViewCatalog],
+  /// falling back to [fallbackUrl] when unavailable.
+  static Future<String> resolveHighRiskUrl(
+    String flowKey, {
+    required String fallbackUrl,
+  }) async {
+    return (await canonicalFlowUrl(flowKey)) ?? fallbackUrl;
+  }
+
+  /// Resolves the best URL for [destinationId], preferring the canonical
+  /// [CampusWebViewCatalog] URL for high-risk flows and falling back to the
+  /// static destination URL.
+  static Future<String?> resolveDestinationUrl(String destinationId) async {
+    final destination = findById(destinationId);
+    if (destination == null) return null;
+    final flowKey = destination.canonicalFlowKey;
+    if (flowKey == null || flowKey.isEmpty) return destination.url;
+    return resolveHighRiskUrl(flowKey, fallbackUrl: destination.url);
+  }
+
+  /// Resolves the canonical THOS service WebView URL via
+  /// [ServiceHallClient.serviceWebViewUrl], falling back to [thosServiceUrl]
+  /// if [serviceId] is blank or the native runtime is unavailable.
+  static Future<String> resolveThosServiceUrl(String serviceId) async {
+    final trimmed = serviceId.trim();
+    if (trimmed.isEmpty) return thosDirectHomeUrl;
+    try {
+      final resolved = await (debugThosServiceUrlLoader?.call(trimmed) ??
+          ServiceHallClient.serviceWebViewUrl(trimmed));
+      final normalized = resolved.trim();
+      if (normalized.isNotEmpty) return normalized;
+    } catch (_) {
+      // Fall back to deterministic URL builder when FFI is unavailable.
+    }
+    return thosServiceUrl(trimmed);
   }
 
   // ---------------------------------------------------------------------------
@@ -522,6 +646,7 @@ abstract final class CampusWebViewRegistry {
           url: onlinePaymentUrl,
           category: CampusWebViewCategory.finance,
           yyfwid: 'FF64DE15F6E17E49236E60789BD789E2',
+          canonicalFlowKey: flowTuitionAndDormPayment,
         ),
         CampusWebViewDestination(
           id: 'stipend_query',
@@ -543,6 +668,7 @@ abstract final class CampusWebViewRegistry {
           url: medicalInsuranceUrl,
           category: CampusWebViewCategory.finance,
           yyfwid: '421A30234FC02A186C8245CAD6FFF0AC',
+          canonicalFlowKey: flowHospitalReimbursement,
         ),
         CampusWebViewDestination(
           id: 'dorm_fee',
@@ -550,6 +676,7 @@ abstract final class CampusWebViewRegistry {
           url: dormFeeUrl,
           category: CampusWebViewCategory.finance,
           yyfwid: 'CC2AD3456D7662CC2979720DDEEF8FDE',
+          canonicalFlowKey: flowTuitionAndDormPayment,
         ),
         CampusWebViewDestination(
           id: 'bank_account',
@@ -603,6 +730,7 @@ abstract final class CampusWebViewRegistry {
           url: hospitalRegistrationUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: '7BEE09CDD1249B1AB3E2CF2E598C0B0B',
+          canonicalFlowKey: flowHospitalRegistration,
         ),
         CampusWebViewDestination(
           id: 'health_checkup_query',
@@ -617,6 +745,7 @@ abstract final class CampusWebViewRegistry {
           url: diningServicesUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: 'DCD747B37D4A0D9A077278E9AB98EC56',
+          canonicalFlowKey: flowLogisticsDining,
         ),
         CampusWebViewDestination(
           id: 'dorm_repair',
@@ -624,6 +753,7 @@ abstract final class CampusWebViewRegistry {
           url: dormRepairUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: '4AC7B911EE3330B25E87E355A83F3EAD',
+          canonicalFlowKey: flowLogisticsRepair,
         ),
         CampusWebViewDestination(
           id: 'housing_services',
@@ -631,6 +761,7 @@ abstract final class CampusWebViewRegistry {
           url: housingServicesUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: 'A66975F9F5122E0CCF6AB3BFDA473986',
+          canonicalFlowKey: flowLogisticsHotelBooking,
         ),
         CampusWebViewDestination(
           id: 'phone_directory',
@@ -645,6 +776,7 @@ abstract final class CampusWebViewRegistry {
           url: sportsVenueBookingUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: '5539ECF8CD815C7D3F5A8EE0A2D72441',
+          canonicalFlowKey: flowSportsOnlinePayment,
         ),
         CampusWebViewDestination(
           id: 'visitor_registration',
@@ -706,6 +838,7 @@ abstract final class CampusWebViewRegistry {
           url: dormElectricityPurchaseUrl,
           category: CampusWebViewCategory.campusLife,
           yyfwid: 'C20D4771C54C52C878E4911F3ABC2F43',
+          canonicalFlowKey: flowElectricityRecharge,
         ),
 
         // Campus Card & Digital Services
@@ -715,6 +848,7 @@ abstract final class CampusWebViewRegistry {
           url: campusCardServiceUrl,
           category: CampusWebViewCategory.campusCard,
           yyfwid: '2815F1713C4E71AADC36A84055CE273D',
+          canonicalFlowKey: flowCampusCardQrTopUp,
         ),
         CampusWebViewDestination(
           id: 'campus_card_access_auth',
@@ -786,6 +920,7 @@ abstract final class CampusWebViewRegistry {
           title: '统一身份修改密码',
           url: accountPasswordChangeUrl,
           category: CampusWebViewCategory.careerAndAccount,
+          canonicalFlowKey: flowAccountPasswordChange,
         ),
 
         // Additional High-Frequency Portals

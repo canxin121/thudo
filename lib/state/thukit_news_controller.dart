@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/core.dart' show ThuKitClient;
+import 'package:thukit/info_portal.dart' as info_sdk;
 import 'package:thukit/news.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
@@ -84,3 +86,110 @@ class ThuKitNewsFeedController
     }();
   }
 }
+
+/// Write, like, and attachment download actions backed by
+/// `package:thukit/news.dart` ([sdk.NewsClient]) and
+/// `package:thukit/info_portal.dart` ([info_sdk.InfoPortalClient]).
+abstract interface class ThuKitNewsActions {
+  Future<void> addFavorite(sdk.NewsArticleReference reference);
+
+  Future<void> removeFavorite(sdk.NewsArticleReference reference);
+
+  Future<void> addSubscription({
+    sdk.NewsChannelReference? channel,
+    sdk.NewsSourceReference? source,
+    String? keyword,
+  });
+
+  Future<void> removeSubscription(sdk.NewsSubscriptionReference reference);
+
+  Future<bool> newsIsLike(String xxid);
+
+  Future<void> setNewsLike(String xxid, {required bool liked});
+
+  Future<info_sdk.InfoDownloadedFile> downloadNewsAttachment(String fileId);
+}
+
+/// Adapts the app-scope [ThuKitClient]'s news and info-portal endpoints to
+/// [ThuKitNewsActions].
+final class ClientNewsActions implements ThuKitNewsActions {
+  const ClientNewsActions(this._client);
+
+  final ThuKitClient _client;
+
+  @override
+  Future<void> addFavorite(sdk.NewsArticleReference reference) =>
+      ThuKitFailure.guard(() => _client.news.addFavorite(reference));
+
+  @override
+  Future<void> removeFavorite(sdk.NewsArticleReference reference) =>
+      ThuKitFailure.guard(() => _client.news.removeFavorite(reference));
+
+  @override
+  Future<void> addSubscription({
+    sdk.NewsChannelReference? channel,
+    sdk.NewsSourceReference? source,
+    String? keyword,
+  }) => ThuKitFailure.guard(
+    () => _client.news.addSubscription(
+      channel: channel,
+      source: source,
+      keyword: keyword,
+    ),
+  );
+
+  @override
+  Future<void> removeSubscription(sdk.NewsSubscriptionReference reference) =>
+      ThuKitFailure.guard(() => _client.news.removeSubscription(reference));
+
+  @override
+  Future<bool> newsIsLike(String xxid) =>
+      ThuKitFailure.guard(() => _client.infoPortal.newsIsLike(xxid));
+
+  @override
+  Future<void> setNewsLike(String xxid, {required bool liked}) =>
+      ThuKitFailure.guard(
+        () => _client.infoPortal.setNewsLike(xxid, liked: liked),
+      );
+
+  @override
+  Future<info_sdk.InfoDownloadedFile> downloadNewsAttachment(String fileId) =>
+      ThuKitFailure.guard(
+        () => _client.infoPortal.downloadNewsAttachment(fileId),
+      );
+}
+
+/// App-scope INFO news write/like/attachment action provider.
+final thuKitNewsActionsProvider = FutureProvider<ThuKitNewsActions>((
+  ref,
+) async {
+  final client = await ref.watch(thuKitClientProvider.future);
+  return ClientNewsActions(client);
+});
+
+/// Channel and source catalog for subscription creation and filtering.
+final thuKitNewsCatalogProvider =
+    FutureProvider.autoDispose<provenance.ReadResult<sdk.NewsCatalog>>((
+      ref,
+    ) async {
+      final read = await ref.watch(thuKitNewsReadProvider.future);
+      return read.catalog();
+    });
+
+/// Saved favorite articles for the current account.
+final thuKitNewsFavoritesProvider =
+    FutureProvider.autoDispose<provenance.ReadResult<sdk.NewsFavorites>>((
+      ref,
+    ) async {
+      final read = await ref.watch(thuKitNewsReadProvider.future);
+      return read.favorites();
+    });
+
+/// Saved subscription rules for the current account.
+final thuKitNewsSubscriptionsProvider =
+    FutureProvider.autoDispose<provenance.ReadResult<sdk.NewsSubscriptions>>((
+      ref,
+    ) async {
+      final read = await ref.watch(thuKitNewsReadProvider.future);
+      return read.subscriptions();
+    });

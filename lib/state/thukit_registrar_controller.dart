@@ -18,6 +18,63 @@ final thuKitRegistrarReadProvider =
       return ClientRegistrarRead(client);
     });
 
+/// Query key for looking up examination details of a single course.
+typedef RegistrarExamCourseQuery = ({
+  String courseCode,
+  String courseSequence,
+  String term,
+});
+
+/// Narrow gateway over [sdk.RegistrarClient.examCourse] backed by [sdk.ThuKitClient].
+abstract interface class ThuKitExamCourseGateway {
+  Future<provenance.ReadResult<sdk.ExamReport>> examCourse({
+    required String courseCode,
+    required String courseSequence,
+    required String term,
+  });
+}
+
+final class ClientExamCourseGateway implements ThuKitExamCourseGateway {
+  const ClientExamCourseGateway(this._client);
+
+  final sdk.ThuKitClient _client;
+
+  @override
+  Future<provenance.ReadResult<sdk.ExamReport>> examCourse({
+    required String courseCode,
+    required String courseSequence,
+    required String term,
+  }) => ThuKitFailure.guard(
+    () => _client.registrar.examCourse(
+      courseCode: courseCode,
+      courseSequence: courseSequence,
+      term: term,
+    ),
+  );
+}
+
+/// App-scope course exam lookup gateway derived from [thuKitClientProvider].
+final thuKitExamCourseGatewayProvider =
+    FutureProvider<ThuKitExamCourseGateway>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return ClientExamCourseGateway(client);
+    });
+
+/// Family provider for looking up examination details of one specific course.
+final thuKitExamCourseProvider = FutureProvider.autoDispose
+    .family<provenance.ReadResult<sdk.ExamReport>, RegistrarExamCourseQuery>(
+  (ref, query) async {
+    final gateway = await ref.watch(thuKitExamCourseGatewayProvider.future);
+    return gateway.examCourse(
+      courseCode: query.courseCode,
+      courseSequence: query.courseSequence,
+      term: query.term,
+    );
+  },
+  retry: (_, _) => null,
+);
+
+
 /// Message mapping for Registrar/Calendar failures shown to the user. Only
 /// the SDK's structured error or the generic fallback may be rendered.
 String registrarFailureMessage(Object error) => switch (error) {
@@ -124,6 +181,21 @@ class ThuKitExamsController
   Future<provenance.ReadResult<sdk.ExamReport>> load(
     ThuKitRegistrarRead read,
   ) => read.exams();
+
+  /// Looks up examination details for one specific course via
+  /// [sdk.RegistrarClient.examCourse].
+  Future<provenance.ReadResult<sdk.ExamReport>> lookupExamCourse({
+    required String courseCode,
+    required String courseSequence,
+    required String term,
+  }) async {
+    final gateway = await ref.read(thuKitExamCourseGatewayProvider.future);
+    return gateway.examCourse(
+      courseCode: courseCode,
+      courseSequence: courseSequence,
+      term: term,
+    );
+  }
 }
 
 final thuKitLearnTermsProvider =

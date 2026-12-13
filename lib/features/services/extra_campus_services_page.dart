@@ -9,6 +9,8 @@ import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
+import 'package:thukit/extra_services.dart' as extra_sdk;
 
 /// Public campus services backed by ThuKit extra-services endpoints.
 enum PublicCampusServiceKind {
@@ -125,6 +127,28 @@ class _PublicCampusServicePageState
     super.dispose();
   }
 
+  final extra_sdk.HallChannel _hallChannel = extra_sdk.HallChannel.performance;
+
+  Future<extra_sdk.ThuKitClient?> _tryLiveThuKitClient() async {
+    if (widget.repository.runtimeType != ThukitExtraServicesRepository) {
+      return null;
+    }
+    try {
+      final runtime = await ref.read(campusRuntimeProvider.future);
+      if (runtime is! FrbCampusRuntimeGateway) return null;
+      return await ref.read(thuKitClientProvider.future);
+    } on Object {
+      return null;
+    }
+  }
+
+  String _todayIsoDate() {
+    final now = DateTime.now();
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$m-$d';
+  }
+
   void _initActiveService() {
     switch (widget.kind) {
       case PublicCampusServiceKind.libraryTraffic:
@@ -133,6 +157,20 @@ class _PublicCampusServicePageState
             policy: ExtraReadPolicy.cacheOnly,
           ),
           fetchLive: () async {
+            final client = await _tryLiveThuKitClient();
+            if (client != null) {
+              final traffic = await _loadLibraryTrafficFromSdk(
+                client.libraryTraffic,
+              );
+              return SwrPayload(
+                data: traffic,
+                metadata: SwrMetadata(
+                  source: SwrDataSource.live,
+                  observedAt: DateTime.now(),
+                  isStale: false,
+                ),
+              );
+            }
             final res = await widget.repository.fetchLibraryTrafficWithPolicy(
               policy: ExtraReadPolicy.refresh,
             );
@@ -166,6 +204,21 @@ class _PublicCampusServicePageState
             policy: ExtraReadPolicy.cacheOnly,
           ),
           fetchLive: () async {
+            final client = await _tryLiveThuKitClient();
+            if (client != null) {
+              final events = await _loadHallEventsFromSdk(
+                client.hall,
+                channel: _hallChannel,
+              );
+              return SwrPayload(
+                data: events,
+                metadata: SwrMetadata(
+                  source: SwrDataSource.live,
+                  observedAt: DateTime.now(),
+                  isStale: false,
+                ),
+              );
+            }
             final res = await widget.repository.fetchHallEventsWithPolicy(
               page: 1,
               policy: ExtraReadPolicy.refresh,
@@ -184,6 +237,21 @@ class _PublicCampusServicePageState
             policy: ExtraReadPolicy.cacheOnly,
           ),
           fetchLive: () async {
+            final client = await _tryLiveThuKitClient();
+            if (client != null) {
+              final talks = await _loadCareerTalksFromSdk(
+                client.career,
+                isoDate: _todayIsoDate(),
+              );
+              return SwrPayload(
+                data: talks,
+                metadata: SwrMetadata(
+                  source: SwrDataSource.live,
+                  observedAt: DateTime.now(),
+                  isStale: false,
+                ),
+              );
+            }
             final res = await widget.repository.fetchCareerTalksWithPolicy(
               dateYyyymmdd: _todayYyyymmdd(),
               policy: ExtraReadPolicy.refresh,
@@ -205,6 +273,18 @@ class _PublicCampusServicePageState
             policy: ExtraReadPolicy.cacheOnly,
           ),
           fetchLive: () async {
+            final client = await _tryLiveThuKitClient();
+            if (client != null) {
+              final bus = await _loadCampusBusFromSdk(client.campusBus);
+              return SwrPayload(
+                data: bus,
+                metadata: SwrMetadata(
+                  source: SwrDataSource.live,
+                  observedAt: DateTime.now(),
+                  isStale: false,
+                ),
+              );
+            }
             final res = await widget.repository.fetchCampusBusInfoWithPolicy(
               policy: ExtraReadPolicy.refresh,
             );
@@ -296,6 +376,14 @@ class _PublicCampusServicePageState
 
   Future<SafeCampusActionsRuntimeGateway?> _resolveSafeActionsGateway() async {
     final gateway = await ref.read(campusRuntimeProvider.future);
+    if (gateway is FrbCampusRuntimeGateway) {
+      final client = await ref.read(thuKitClientProvider.future);
+      return _ThuKitDiscoverLibAdapter(
+        client.discoverLib,
+        fallbackSafe: gateway,
+        fallbackP3: gateway,
+      );
+    }
     if (gateway is SafeCampusActionsRuntimeGateway) {
       return gateway as SafeCampusActionsRuntimeGateway;
     }
@@ -1981,6 +2069,10 @@ class _CourseSelectionReadDialogState
     final injected = widget.gateway;
     if (injected != null) return injected;
     final runtime = await ref.read(campusRuntimeProvider.future);
+    if (runtime is FrbCampusRuntimeGateway) {
+      final client = await ref.read(thuKitClientProvider.future);
+      return _ThuKitCourseSelectionAdapter(client.courseSelection);
+    }
     if (runtime is SafeCampusActionsRuntimeGateway) {
       return runtime as SafeCampusActionsRuntimeGateway;
     }
@@ -1995,6 +2087,10 @@ class _CourseSelectionReadDialogState
       return injected as P3CampusRuntimeGateway;
     }
     final runtime = await ref.read(campusRuntimeProvider.future);
+    if (runtime is FrbCampusRuntimeGateway) {
+      final client = await ref.read(thuKitClientProvider.future);
+      return _ThuKitCourseSelectionAdapter(client.courseSelection);
+    }
     if (runtime is P3CampusRuntimeGateway) {
       return runtime as P3CampusRuntimeGateway;
     }
@@ -2754,6 +2850,14 @@ class _DiscoverLibraryAccountDialogState
   Future<SafeCampusActionsRuntimeGateway?> _resolveSafeGateway() async {
     if (widget.safeGateway != null) return widget.safeGateway;
     final runtime = await ref.read(campusRuntimeProvider.future);
+    if (runtime is FrbCampusRuntimeGateway) {
+      final client = await ref.read(thuKitClientProvider.future);
+      return _ThuKitDiscoverLibAdapter(
+        client.discoverLib,
+        fallbackSafe: runtime,
+        fallbackP3: runtime,
+      );
+    }
     return runtime is SafeCampusActionsRuntimeGateway
         ? runtime as SafeCampusActionsRuntimeGateway
         : null;
@@ -2765,6 +2869,14 @@ class _DiscoverLibraryAccountDialogState
       return widget.safeGateway as P3CampusRuntimeGateway;
     }
     final runtime = await ref.read(campusRuntimeProvider.future);
+    if (runtime is FrbCampusRuntimeGateway) {
+      final client = await ref.read(thuKitClientProvider.future);
+      return _ThuKitDiscoverLibAdapter(
+        client.discoverLib,
+        fallbackSafe: runtime,
+        fallbackP3: runtime,
+      );
+    }
     return runtime is P3CampusRuntimeGateway
         ? runtime as P3CampusRuntimeGateway
         : null;
@@ -3631,4 +3743,501 @@ Widget _foruiButton(
     data: isDark ? FTheme.neutral.dark.desktop : FTheme.neutral.light.desktop,
     child: button,
   );
+}
+
+
+int _exInt(dynamic value, [int fallback = 0]) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+double? _exDoubleOrNull(dynamic value) {
+  if (value is double) return value;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim());
+  return null;
+}
+
+BigInt _exBigInt(dynamic value, [BigInt? fallback]) {
+  if (value is BigInt) return value;
+  if (value is int) return BigInt.from(value);
+  if (value is num) return BigInt.from(value.toInt());
+  if (value is String) {
+    final parsed = BigInt.tryParse(value.trim());
+    if (parsed != null) return parsed;
+  }
+  return fallback ?? BigInt.zero;
+}
+
+String? _exOptStr(dynamic value) {
+  if (value == null) return null;
+  final s = value.toString().trim();
+  return s.isEmpty ? null : s;
+}
+
+List<String> _exStrList(dynamic value) {
+  if (value is! List<dynamic>) return const [];
+  return value.map((e) => e.toString()).where((s) => s.isNotEmpty).toList(growable: false);
+}
+
+Future<LibraryTrafficDto> _loadLibraryTrafficFromSdk(
+  extra_sdk.LibraryTrafficClient client,
+) async {
+  final snapshot = await client.snapshot();
+  var inLibrary = _exInt(
+    snapshot['in_library_count'] ??
+        snapshot['inLibraryCount'] ??
+        snapshot['inside_count'],
+    -1,
+  );
+  var usedSeats = _exInt(snapshot['used_seats'] ?? snapshot['usedSeats'], -1);
+  var totalSeats = _exInt(snapshot['total_seats'] ?? snapshot['totalSeats'], -1);
+  var availableSeats = _exInt(
+    snapshot['available_seats'] ?? snapshot['availableSeats'],
+    -1,
+  );
+
+  if (inLibrary < 0) {
+    try {
+      inLibrary = await client.insideCount();
+    } on Object {
+      inLibrary = 0;
+    }
+  }
+  if (totalSeats < 0 || usedSeats < 0) {
+    try {
+      final overview = await client.seatOverview();
+      var sumUsed = 0;
+      var sumTotal = 0;
+      var sumAvail = 0;
+      for (final row in overview) {
+        sumUsed += _exInt(row['used'] ?? row['used_seats']);
+        sumTotal += _exInt(row['total'] ?? row['total_seats']);
+        sumAvail += _exInt(row['available'] ?? row['available_seats']);
+      }
+      if (totalSeats < 0) totalSeats = sumTotal;
+      if (usedSeats < 0) usedSeats = sumUsed;
+      if (availableSeats < 0) {
+        availableSeats = sumAvail > 0 ? sumAvail : (totalSeats - usedSeats).clamp(0, totalSeats);
+      }
+    } on Object {
+      totalSeats = totalSeats < 0 ? 0 : totalSeats;
+      usedSeats = usedSeats < 0 ? 0 : usedSeats;
+      availableSeats = availableSeats < 0 ? 0 : availableSeats;
+    }
+  }
+  if (availableSeats < 0) {
+    availableSeats = (totalSeats - usedSeats).clamp(0, totalSeats);
+  }
+  return LibraryTrafficDto(
+    inLibraryCount: inLibrary,
+    usedSeats: usedSeats,
+    totalSeats: totalSeats,
+    availableSeats: availableSeats,
+  );
+}
+
+Future<List<HallEventDto>> _loadHallEventsFromSdk(
+  extra_sdk.HallClient client, {
+  required extra_sdk.HallChannel channel,
+}) async {
+  var rawList = await client.recentEvents(channel: channel, top: 20);
+  if (rawList.isEmpty) {
+    final schedule = await client.schedule(page: 1);
+    final items = schedule['items'] ?? schedule['events'] ?? schedule['list'];
+    if (items is List<dynamic>) {
+      rawList = items.whereType<Map<String, dynamic>>().toList(growable: false);
+    }
+  }
+  return rawList
+      .map(
+        (m) => HallEventDto(
+          id: (m['id'] ?? '').toString(),
+          title: (m['title'] ?? '').toString(),
+          category: (m['category'] ?? channel.wireValue).toString(),
+          venue: (m['venue'] ?? '').toString(),
+          showTime: (m['show_time'] ?? m['showTime'] ?? m['time'] ?? '').toString(),
+          priceInfo: (m['price_info'] ?? m['priceInfo'] ?? m['price'] ?? '').toString(),
+          detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? m['url'] ?? '').toString(),
+        ),
+      )
+      .toList(growable: false);
+}
+
+Future<List<CareerTalkDto>> _loadCareerTalksFromSdk(
+  extra_sdk.CareerClient client, {
+  required String isoDate,
+}) async {
+  var raw = await client.dayEvents(isoDate);
+  if (raw.isEmpty) {
+    raw = await client.todayFairs();
+  }
+  return raw
+      .map(
+        (m) => CareerTalkDto(
+          title: (m['title'] ?? m['name'] ?? '').toString(),
+          date: (m['date'] ?? isoDate).toString(),
+          time: (m['time'] ?? m['hold_time'] ?? '').toString(),
+          location: (m['location'] ?? m['address'] ?? m['place'] ?? '').toString(),
+          detailUrl: (m['detail_url'] ?? m['detailUrl'] ?? m['url'] ?? '').toString(),
+        ),
+      )
+      .toList(growable: false);
+}
+
+Future<CampusBusInfoDto> _loadCampusBusFromSdk(
+  extra_sdk.CampusBusClient client,
+) async {
+  final map = await client.liveOrFallback();
+  final rawRoutes = map['routes'];
+  final routes = <CampusBusRouteDto>[];
+  if (rawRoutes is List<dynamic>) {
+    for (final r in rawRoutes.whereType<Map<String, dynamic>>()) {
+      routes.add(
+        CampusBusRouteDto(
+          name: (r['name'] ?? '').toString(),
+          departure: (r['departure'] ?? '').toString(),
+          scheduleSummary: (r['schedule_summary'] ?? r['scheduleSummary'] ?? '').toString(),
+          stops: _exStrList(r['stops']),
+        ),
+      );
+    }
+  }
+  return CampusBusInfoDto(
+    weekdayHours: (map['weekday_hours'] ?? map['weekdayHours'] ?? '').toString(),
+    weekendHours: (map['weekend_hours'] ?? map['weekendHours'] ?? '').toString(),
+    routes: routes,
+    notices: _exStrList(map['notices']),
+  );
+}
+
+/// Adapts [extra_sdk.CourseSelectionClient] (`package:thukit/extra_services.dart`)
+/// to the course-selection read surfaces.
+class _ThuKitCourseSelectionAdapter
+    implements SafeCampusActionsRuntimeGateway, P3CampusRuntimeGateway {
+  const _ThuKitCourseSelectionAdapter(this._client);
+
+  final extra_sdk.CourseSelectionClient _client;
+
+  String get _now => DateTime.now().toUtc().toIso8601String();
+
+  String _resolvedTerm(String? term) {
+    final trimmed = term?.trim() ?? '';
+    if (trimmed.isNotEmpty) return trimmed;
+    final now = DateTime.now();
+    if (now.month >= 8) return '${now.year}-${now.year + 1}-1';
+    if (now.month >= 2) return '${now.year - 1}-${now.year}-2';
+    return '${now.year - 1}-${now.year}-1';
+  }
+
+  List<runtime_api.SelectedCourseRecordDto> _parseSelectedCourses(
+    List<Map<String, dynamic>> list,
+  ) => list
+      .map(
+        (m) => runtime_api.SelectedCourseRecordDto(
+          stage: (m['stage'] ?? 'undergraduate').toString(),
+          courseCode: (m['course_code'] ?? m['courseCode'] ?? '').toString(),
+          courseSequence: (m['course_sequence'] ?? m['courseSequence'] ?? '').toString(),
+          courseName: (m['course_name'] ?? m['courseName'] ?? '').toString(),
+          credits: _exDoubleOrNull(m['credits']),
+          instructor: _exOptStr(m['instructor']),
+          scheduleText: _exOptStr(m['schedule_text'] ?? m['scheduleText']),
+          location: _exOptStr(m['location']),
+          department: _exOptStr(m['department']),
+          courseCategory: _exOptStr(m['course_category'] ?? m['courseCategory']),
+          priorityTier: _exOptStr(m['priority_tier'] ?? m['priorityTier']),
+          status: (m['status'] ?? 'selected').toString(),
+          remark: _exOptStr(m['remark']),
+        ),
+      )
+      .toList(growable: false);
+
+  @override
+  Future<runtime_api.CourseSelectionSelectedResultDto>
+  loadCourseSelectionSelected({String? term}) async {
+    final t = _resolvedTerm(term);
+    final raw = await _client.selectedCourses(term: t);
+    return runtime_api.CourseSelectionSelectedResultDto(
+      term: t,
+      stage: 'undergraduate',
+      courses: _parseSelectedCourses(raw),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.CourseSelectionSelectedResultDto>
+  loadCourseSelectionWishList({String? term}) async {
+    final t = _resolvedTerm(term);
+    final raw = await _client.wishList(term: t);
+    return runtime_api.CourseSelectionSelectedResultDto(
+      term: t,
+      stage: 'undergraduate',
+      courses: _parseSelectedCourses(raw),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.CourseCatalogSearchResultDto> searchCourseCatalog({
+    required String query,
+    String? term,
+  }) async {
+    final t = _resolvedTerm(term);
+    final raw = await _client.searchCatalog(term: t, courseName: query);
+    final entries = raw
+        .map(
+          (m) => runtime_api.CourseCatalogEntryDto(
+            stage: (m['stage'] ?? 'undergraduate').toString(),
+            courseCode: (m['course_code'] ?? m['courseCode'] ?? '').toString(),
+            courseSequence: (m['course_sequence'] ?? m['courseSequence'] ?? '').toString(),
+            courseName: (m['course_name'] ?? m['courseName'] ?? '').toString(),
+            credits: _exDoubleOrNull(m['credits']),
+            department: _exOptStr(m['department']),
+            instructor: _exOptStr(m['instructor']),
+            capacity: m['capacity'] == null ? null : _exInt(m['capacity']),
+            enrolledCount: m['enrolled_count'] == null && m['enrolledCount'] == null
+                ? null
+                : _exInt(m['enrolled_count'] ?? m['enrolledCount']),
+            remainingSeats: m['remaining_seats'] == null && m['remainingSeats'] == null
+                ? null
+                : _exInt(m['remaining_seats'] ?? m['remainingSeats']),
+            scheduleText: _exOptStr(m['schedule_text'] ?? m['scheduleText']),
+            courseCategory: _exOptStr(m['course_category'] ?? m['courseCategory']),
+            remark: _exOptStr(m['remark']),
+          ),
+        )
+        .toList(growable: false);
+    return runtime_api.CourseCatalogSearchResultDto(
+      term: t,
+      stage: 'undergraduate',
+      query: query,
+      entries: entries,
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Adapts [extra_sdk.DiscoverLibClient] (`package:thukit/extra_services.dart`)
+/// to Discover Library read surfaces, delegating mutating actions (renew/cancel)
+/// to the underlying runtime fallback when needed.
+class _ThuKitDiscoverLibAdapter
+    implements SafeCampusActionsRuntimeGateway, P3CampusRuntimeGateway {
+  const _ThuKitDiscoverLibAdapter(
+    this._client, {
+    required this.fallbackSafe,
+    required this.fallbackP3,
+  });
+
+  final extra_sdk.DiscoverLibClient _client;
+  final SafeCampusActionsRuntimeGateway fallbackSafe;
+  final P3CampusRuntimeGateway fallbackP3;
+
+  String get _now => DateTime.now().toUtc().toIso8601String();
+
+  runtime_api.DiscoverLibLoansResultDto _parseLoansResult(
+    Map<String, dynamic> map, {
+    int defaultOffset = 0,
+    int defaultBulk = 20,
+  }) {
+    final rawLoans = map['loans'] ?? map['items'] ?? const [];
+    final loans = <runtime_api.DiscoverLibLoanRecordDto>[];
+    if (rawLoans is List<dynamic>) {
+      for (final m in rawLoans.whereType<Map<String, dynamic>>()) {
+        loans.add(
+          runtime_api.DiscoverLibLoanRecordDto(
+            loanId: (m['loan_id'] ?? m['loanId'] ?? m['id'] ?? '').toString(),
+            title: (m['title'] ?? '').toString(),
+            author: _exOptStr(m['author']),
+            loanDate: _exOptStr(m['loan_date'] ?? m['loanDate']),
+            dueDate: _exOptStr(m['due_date'] ?? m['dueDate']),
+            dueHour: _exOptStr(m['due_hour'] ?? m['dueHour']),
+            returnTime: _exOptStr(m['return_time'] ?? m['returnTime']),
+            location: _exOptStr(m['location']),
+            callNumber: _exOptStr(m['call_number'] ?? m['callNumber']),
+            renewable: m['renewable'] == true,
+            renewed: m['renewed'] is bool ? m['renewed'] as bool : null,
+            loanStatus: _exOptStr(m['loan_status'] ?? m['loanStatus']),
+            barcode: _exOptStr(m['barcode']),
+            mmsId: _exOptStr(m['mms_id'] ?? m['mmsId']),
+          ),
+        );
+      }
+    }
+    return runtime_api.DiscoverLibLoansResultDto(
+      loans: loans,
+      hasMore: map['has_more'] == true || map['hasMore'] == true,
+      offset: _exInt(map['offset'], defaultOffset),
+      bulk: _exInt(map['bulk'], defaultBulk),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLibMyLoans() async {
+    final map = await _client.loans();
+    return _parseLoansResult(map);
+  }
+
+  @override
+  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLoanHistory({
+    required int offset,
+    required int bulk,
+  }) async {
+    final map = await _client.loanHistory(offset: offset, bulk: bulk);
+    return _parseLoansResult(map, defaultOffset: offset, defaultBulk: bulk);
+  }
+
+  @override
+  Future<runtime_api.DiscoverAccountCountersResultDto>
+  loadDiscoverAccountCounters() async {
+    final map = await _client.counters();
+    return runtime_api.DiscoverAccountCountersResultDto(
+      loans: _exBigInt(map['loans']),
+      requests: _exBigInt(map['requests']),
+      fines: _exBigInt(map['fines']),
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.DiscoverHoldsResultDto> loadDiscoverHolds() async {
+    final list = await _client.requests();
+    final holds = list
+        .map(
+          (m) => runtime_api.DiscoverHoldRecordDto(
+            requestId: (m['request_id'] ?? m['requestId'] ?? m['id'] ?? '').toString(),
+            title: (m['title'] ?? '').toString(),
+            author: _exOptStr(m['author']),
+            requestDate: _exOptStr(m['request_date'] ?? m['requestDate']),
+            holdStatus: _exOptStr(m['hold_status'] ?? m['holdStatus'] ?? m['status']),
+            pickupLocation: _exOptStr(m['pickup_location'] ?? m['pickupLocation']),
+            institutionName: _exOptStr(m['institution_name'] ?? m['institutionName']),
+          ),
+        )
+        .toList(growable: false);
+    return runtime_api.DiscoverHoldsResultDto(
+      holds: holds,
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.DiscoverFinesResultDto> loadDiscoverFines() async {
+    final list = await _client.fines();
+    final fines = list
+        .map(
+          (m) => runtime_api.DiscoverFineRecordDto(
+            fineId: (m['fine_id'] ?? m['fineId'] ?? m['id'] ?? '').toString(),
+            title: _exOptStr(m['title']),
+            description: _exOptStr(m['description']),
+            fineDate: _exOptStr(m['fine_date'] ?? m['fineDate']),
+            fineStatus: _exOptStr(m['fine_status'] ?? m['fineStatus'] ?? m['status']),
+            amount: (m['amount'] ?? '0').toString(),
+            institutionName: _exOptStr(m['institution_name'] ?? m['institutionName']),
+          ),
+        )
+        .toList(growable: false);
+    return runtime_api.DiscoverFinesResultDto(
+      fines: fines,
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.DiscoverCatalogSearchResultDto> searchDiscoverCatalog({
+    required String keyword,
+    String? scope,
+    String? sort,
+    required int offset,
+    required int pageSize,
+  }) async {
+    var effectiveScope = scope?.trim() ?? '';
+    if (effectiveScope.isEmpty) {
+      try {
+        final scopes = await _client.scopes();
+        if (scopes.isNotEmpty) {
+          effectiveScope = (scopes.first['code'] ?? scopes.first['scope'] ?? 'default_scope').toString();
+        }
+      } on Object {
+        effectiveScope = 'default_scope';
+      }
+    }
+    if (effectiveScope.isEmpty) effectiveScope = 'default_scope';
+    final map = await _client.search(
+      keyword: keyword,
+      scope: effectiveScope,
+      sort: sort ?? 'rank',
+      offset: offset,
+      pageSize: pageSize,
+    );
+    final rawHits = map['hits'] ?? map['docs'] ?? const [];
+    final hits = <runtime_api.DiscoverBookHitDto>[];
+    if (rawHits is List<dynamic>) {
+      for (final m in rawHits.whereType<Map<String, dynamic>>()) {
+        hits.add(
+          runtime_api.DiscoverBookHitDto(
+            recordId: (m['record_id'] ?? m['recordId'] ?? m['id'] ?? '').toString(),
+            title: (m['title'] ?? '').toString(),
+            creators: _exStrList(m['creators']),
+            contributors: _exStrList(m['contributors']),
+            publisher: _exOptStr(m['publisher']),
+            creationDate: _exOptStr(m['creation_date'] ?? m['creationDate']),
+            resourceType: _exOptStr(m['resource_type'] ?? m['resourceType']),
+            edition: _exOptStr(m['edition']),
+            language: _exOptStr(m['language']),
+            isbns: _exStrList(m['isbns']),
+            issns: _exStrList(m['issns']),
+            availability: _exStrList(m['availability']),
+            callNumber: _exOptStr(m['call_number'] ?? m['callNumber']),
+            location: _exOptStr(m['location']),
+            holdings: const [],
+          ),
+        );
+      }
+    }
+    return runtime_api.DiscoverCatalogSearchResultDto(
+      query: keyword,
+      scope: effectiveScope,
+      offset: _exInt(map['offset'], offset),
+      pageSize: _exInt(map['page_size'] ?? map['pageSize'], pageSize),
+      total: _exBigInt(map['total'], BigInt.from(hits.length)),
+      hits: hits,
+      generatedAt: _now,
+      source: 'live',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.DiscoverLibRenewResultDto> renewDiscoverLibLoans({
+    required List<String> loanIds,
+  }) => fallbackSafe.renewDiscoverLibLoans(loanIds: loanIds);
+
+  @override
+  Future<runtime_api.DiscoverCancelHoldResultDto> cancelDiscoverHold({
+    required String requestId,
+  }) => fallbackP3.cancelDiscoverHold(requestId: requestId);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

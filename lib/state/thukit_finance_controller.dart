@@ -11,6 +11,7 @@ import '../data/campus_native_bridge.dart';
 import '../data/campus_runtime.dart';
 import '../data/thukit_failure.dart';
 import 'campus_auth_controller.dart';
+import 'thukit_client_provider.dart';
 
 /// Gateway for graduate income statements, bank payroll ledgers, and issued
 /// electronic invoices backed by the single authenticated `CampusRuntime`.
@@ -583,3 +584,34 @@ ThuKitFailure _mapFinanceRuntimeError(String service, Object error) {
   }
   return ThuKitFailure(service: service, code: 'service_unavailable');
 }
+
+/// Direct electronic-invoice PDF document fetcher backed by
+/// `package:thukit/invoice.dart` ([invoice_sdk.InvoiceClient.document]).
+abstract interface class ThuKitInvoiceDocumentFetcher {
+  Future<ReadResult<invoice_sdk.InvoiceDocument>> document({
+    required String referenceId,
+  });
+}
+
+/// Adapts [invoice_sdk.InvoiceClient.document] to [ThuKitInvoiceDocumentFetcher].
+final class ClientInvoiceDocumentFetcher
+    implements ThuKitInvoiceDocumentFetcher {
+  const ClientInvoiceDocumentFetcher(this._invoice);
+
+  final invoice_sdk.InvoiceClient _invoice;
+
+  @override
+  Future<ReadResult<invoice_sdk.InvoiceDocument>> document({
+    required String referenceId,
+  }) => ThuKitFailure.guard(
+    () => _invoice.document(referenceId: referenceId),
+  );
+}
+
+/// App-scope electronic-invoice PDF document fetcher backed by
+/// [thuKitClientProvider].
+final thuKitInvoiceDocumentFetcherProvider =
+    FutureProvider<ThuKitInvoiceDocumentFetcher>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return ClientInvoiceDocumentFetcher(client.invoice);
+    });

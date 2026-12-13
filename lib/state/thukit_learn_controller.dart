@@ -76,3 +76,118 @@ class ThuKitLearnCoursesController
     }();
   }
 }
+
+/// Write and export actions backed by `package:thukit/learn.dart`
+/// ([sdk.LearnClient]).
+///
+/// Offline tests override [thuKitLearnActionsProvider] with a deterministic
+/// fake without constructing a Rust runtime.
+abstract interface class ThuKitLearnActions {
+  Future<sdk.LearnAnnouncementReadReceipt> markAnnouncementRead({
+    required String courseId,
+    required String announcementId,
+  });
+
+  Future<bool> setAnnouncementFavorite({
+    required String announcementId,
+    required bool favorited,
+  });
+
+  Future<sdk.LearnWriteReceipt> createDiscussionPost({
+    required String courseId,
+    String? boardId,
+    required String title,
+    required String content,
+  });
+
+  Future<sdk.LearnWriteReceipt> replyDiscussion({
+    required String courseId,
+    required String topicId,
+    String? parentReplyId,
+    required String content,
+  });
+
+  Future<String> buildIcsCalendar({
+    required String calendarName,
+    required List<sdk.LearnIcsEventInput> events,
+  });
+}
+
+/// Adapts the app-scope client's [sdk.LearnClient] write and export endpoints
+/// to [ThuKitLearnActions].
+final class ClientLearnActions implements ThuKitLearnActions {
+  const ClientLearnActions(this._learn);
+
+  final sdk.LearnClient _learn;
+
+  @override
+  Future<sdk.LearnAnnouncementReadReceipt> markAnnouncementRead({
+    required String courseId,
+    required String announcementId,
+  }) => ThuKitFailure.guard(
+    () => _learn.markAnnouncementRead(
+      courseId: courseId,
+      announcementId: announcementId,
+    ),
+  );
+
+  @override
+  Future<bool> setAnnouncementFavorite({
+    required String announcementId,
+    required bool favorited,
+  }) => ThuKitFailure.guard(
+    () => _learn.setAnnouncementFavorite(
+      announcementId: announcementId,
+      favorited: favorited,
+    ),
+  );
+
+  @override
+  Future<sdk.LearnWriteReceipt> createDiscussionPost({
+    required String courseId,
+    String? boardId,
+    required String title,
+    required String content,
+  }) => ThuKitFailure.guard(
+    () => _learn.createDiscussionPost(
+      courseId: courseId,
+      boardId: boardId,
+      title: title,
+      content: content,
+    ),
+  );
+
+  @override
+  Future<sdk.LearnWriteReceipt> replyDiscussion({
+    required String courseId,
+    required String topicId,
+    String? parentReplyId,
+    required String content,
+  }) => ThuKitFailure.guard(
+    () => _learn.replyDiscussion(
+      courseId: courseId,
+      topicId: topicId,
+      parentReplyId: parentReplyId,
+      content: content,
+    ),
+  );
+
+  @override
+  Future<String> buildIcsCalendar({
+    required String calendarName,
+    required List<sdk.LearnIcsEventInput> events,
+  }) => ThuKitFailure.guard(
+    () => _learn.buildIcsCalendar(
+      calendarName: calendarName,
+      events: events,
+    ),
+  );
+}
+
+/// App-scope Learn action surface backed by [thuKitClientProvider].
+final thuKitLearnActionsProvider = FutureProvider<ThuKitLearnActions>((
+  ref,
+) async {
+  final client = await ref.watch(thuKitClientProvider.future);
+  return ClientLearnActions(client.learn);
+});

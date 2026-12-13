@@ -1,4 +1,9 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -3071,7 +3076,11 @@ Widget _foruiButton(
 // ---------------------------------------------------------------------------
 
 class GraduateProgressAndSelfPrintPage extends ConsumerStatefulWidget {
-  const GraduateProgressAndSelfPrintPage({super.key});
+  const GraduateProgressAndSelfPrintPage({super.key, this.onSavePdf});
+
+  /// Optional override for saving downloaded transcript PDF bytes (used in tests).
+  final Future<String?> Function(String suggestedName, Uint8List bytes)?
+  onSavePdf;
 
   @override
   ConsumerState<GraduateProgressAndSelfPrintPage> createState() =>
@@ -3081,11 +3090,13 @@ class GraduateProgressAndSelfPrintPage extends ConsumerStatefulWidget {
 class _GraduateProgressAndSelfPrintPageState
     extends ConsumerState<GraduateProgressAndSelfPrintPage> {
   String _selectedPrintKind = 'transcript';
+  final Set<String> _downloadingSqids = <String>{};
 
   void _refreshAll() {
     ref.invalidate(infoGraduateProgressProvider);
     ref.invalidate(infoSelfPrintApplicationsProvider('transcript'));
     ref.invalidate(infoSelfPrintApplicationsProvider('enrollment'));
+    ref.invalidate(infoGraduateEnglishTranscriptProvider);
   }
 
   Future<void> _onPullRefresh() async {
@@ -3093,20 +3104,89 @@ class _GraduateProgressAndSelfPrintPageState
     try {
       await Future.wait([
         ref.read(infoGraduateProgressProvider.future),
-        ref.read(infoSelfPrintApplicationsProvider(_selectedPrintKind).future),
+        if (_selectedPrintKind == 'english_transcript')
+          ref.read(infoGraduateEnglishTranscriptProvider.future)
+        else
+          ref.read(
+            infoSelfPrintApplicationsProvider(_selectedPrintKind).future,
+          ),
       ]);
     } on Object {
       // Error states are rendered by each section watcher.
     }
   }
 
+  Future<void> _downloadTranscriptPdf(SelfPrintApplication record) async {
+    final sqid = record.id.trim();
+    if (sqid.isEmpty || _downloadingSqids.contains(sqid)) return;
+    setState(() => _downloadingSqids.add(sqid));
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      final bytes = await gateway.downloadSelfPrintTranscriptPdf(sqid);
+      if (!mounted) return;
+      final suggestedName = 'transcript_$sqid.pdf';
+      String? savedPath;
+      if (widget.onSavePdf != null) {
+        savedPath = await widget.onSavePdf!(suggestedName, bytes);
+      } else {
+        try {
+          final location = await getSaveLocation(
+            suggestedName: suggestedName,
+            acceptedTypeGroups: const <XTypeGroup>[
+              XTypeGroup(label: 'PDF', extensions: <String>['pdf']),
+            ],
+          );
+          if (location != null) {
+            savedPath = location.path;
+          }
+        } on Object {
+          try {
+            final dir = await getApplicationDocumentsDirectory();
+            savedPath = '${dir.path}/$suggestedName';
+          } on Object {
+            savedPath = null;
+          }
+        }
+        if (savedPath != null && savedPath.isNotEmpty) {
+          await File(savedPath).writeAsBytes(bytes, flush: true);
+        }
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            savedPath != null && savedPath.isNotEmpty
+                ? '已保存电子成绩单 PDF：$savedPath'
+                : '已下载电子成绩单 PDF（${bytes.length} 字节）',
+          ),
+        ),
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(infoPortalFailureMessage(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingSqids.remove(sqid));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final progressAsync = ref.watch(infoGraduateProgressProvider);
-    final printAsync = ref.watch(
-      infoSelfPrintApplicationsProvider(_selectedPrintKind),
-    );
-    final isLoading = progressAsync.isLoading || printAsync.isLoading;
+    final isEnglishTab = _selectedPrintKind == 'english_transcript';
+    final printAsync = isEnglishTab
+        ? null
+        : ref.watch(infoSelfPrintApplicationsProvider(_selectedPrintKind));
+    final englishTranscriptAsync = isEnglishTab
+        ? ref.watch(infoGraduateEnglishTranscriptProvider)
+        : null;
+    final isLoading =
+        progressAsync.isLoading ||
+        (printAsync?.isLoading ?? false) ||
+        (englishTranscriptAsync?.isLoading ?? false);
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
 
@@ -3211,24 +3291,50 @@ class _GraduateProgressAndSelfPrintPageState
                           setState(() => _selectedPrintKind = 'enrollment'),
                       child: const Text('在学证明记录'),
                     ),
+                    _foruiButton(
+                      context,
+                      key: const ValueKey('self-print-kind-english-transcript'),
+                      variant: isEnglishTab
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => setState(
+                        () => _selectedPrintKind = 'english_transcript',
+                      ),
+                      child: const Text('英文成绩单'),
+                    ),
                   ],
                 ),
               ],
             ),
             const SizedBox(height: 10),
-            printAsync.when(
-              loading: () => const _LoadingCard(label: '正在读取自助打印记录…'),
-              error: (error, _) => _ErrorCard(
-                message: infoPortalFailureMessage(error),
-                onRetry: () => ref.invalidate(
-                  infoSelfPrintApplicationsProvider(_selectedPrintKind),
+            if (isEnglishTab)
+              englishTranscriptAsync!.when(
+                loading: () => const _LoadingCard(label: '正在读取英文成绩单…'),
+                error: (error, _) => _ErrorCard(
+                  message: infoPortalFailureMessage(error),
+                  onRetry: () =>
+                      ref.invalidate(infoGraduateEnglishTranscriptProvider),
+                ),
+                data: (transcript) =>
+                    _GraduateEnglishTranscriptSection(transcript: transcript),
+              )
+            else
+              printAsync!.when(
+                loading: () => const _LoadingCard(label: '正在读取自助打印记录…'),
+                error: (error, _) => _ErrorCard(
+                  message: infoPortalFailureMessage(error),
+                  onRetry: () => ref.invalidate(
+                    infoSelfPrintApplicationsProvider(_selectedPrintKind),
+                  ),
+                ),
+                data: (records) => _SelfPrintRecordsList(
+                  kind: _selectedPrintKind,
+                  records: records,
+                  downloadingIds: _downloadingSqids,
+                  onDownloadPdf: _downloadTranscriptPdf,
                 ),
               ),
-              data: (records) => _SelfPrintRecordsList(
-                kind: _selectedPrintKind,
-                records: records,
-              ),
-            ),
           ],
         ),
       ),
@@ -3458,10 +3564,17 @@ class _GraduateProgressSections extends StatelessWidget {
 }
 
 class _SelfPrintRecordsList extends StatelessWidget {
-  const _SelfPrintRecordsList({required this.kind, required this.records});
+  const _SelfPrintRecordsList({
+    required this.kind,
+    required this.records,
+    this.downloadingIds = const <String>{},
+    this.onDownloadPdf,
+  });
 
   final String kind;
   final List<SelfPrintApplication> records;
+  final Set<String> downloadingIds;
+  final ValueChanged<SelfPrintApplication>? onDownloadPdf;
 
   ({ThudoStatusTone tone, Color accent, IconData icon}) _resolvePrintStatus(
     OverviewColors colors,
@@ -3581,12 +3694,157 @@ class _SelfPrintRecordsList extends StatelessWidget {
                         compact: true,
                       ),
                     ],
+                    if (kind == 'transcript' &&
+                        record.id.trim().isNotEmpty &&
+                        onDownloadPdf != null) ...[
+                      const SizedBox(width: 8),
+                      _foruiButton(
+                        context,
+                        key: ValueKey('self-print-download-pdf-${record.id}'),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.xs,
+                        onPress: downloadingIds.contains(record.id.trim())
+                            ? null
+                            : () => onDownloadPdf!(record),
+                        prefix: downloadingIds.contains(record.id.trim())
+                            ? const SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.download_rounded, size: 14),
+                        child: Text(
+                          downloadingIds.contains(record.id.trim())
+                              ? '下载中…'
+                              : '下载电子成绩单 PDF',
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               );
             },
           ),
           if (i != records.length - 1) const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+}
+
+
+class _GraduateEnglishTranscriptSection extends StatelessWidget {
+  const _GraduateEnglishTranscriptSection({required this.transcript});
+
+  final GraduateEnglishTranscript transcript;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final stage = transcript.stage.trim();
+    final undergradReport = transcript.undergraduateReport?.trim() ?? '';
+
+    if (transcript.courses.isEmpty && undergradReport.isEmpty) {
+      return const _EmptyCard(
+        icon: Icons.translate_outlined,
+        title: '暂无英文成绩单记录',
+        subtitle: '当前培养阶段暂无可展示的英文课程成绩。',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ThudoSurface(
+          tone: ThudoSurfaceTone.subtle,
+          leadingAccentColor: colors.primary,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (stage.isNotEmpty)
+                ThudoStatusPill(
+                  label: '培养阶段：$stage',
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
+                ),
+              ThudoStatusPill(
+                label: '共 ${transcript.courses.length} 门课程',
+                tone: ThudoStatusTone.neutral,
+                compact: true,
+              ),
+              if (undergradReport.isNotEmpty)
+                Text(
+                  undergradReport,
+                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                ),
+            ],
+          ),
+        ),
+        if (transcript.courses.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          ThudoSurface(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (var i = 0; i < transcript.courses.length; i++) ...[
+                  if (i > 0) Divider(height: 1, color: colors.border),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                transcript.courses[i].courseName,
+                                style: textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                [
+                                  if (transcript.courses[i].semester
+                                      .trim()
+                                      .isNotEmpty)
+                                    transcript.courses[i].semester.trim(),
+                                  '${transcript.courses[i].credit} 学分',
+                                  if (transcript.courses[i].gradePoint != null)
+                                    '绩点 ${transcript.courses[i].gradePoint}',
+                                ].join(' · '),
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: colors.muted,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (transcript.courses[i].grade.trim().isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          ThudoStatusPill(
+                            label: transcript.courses[i].grade.trim(),
+                            tone: ThudoStatusTone.primary,
+                            compact: true,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ],
     );

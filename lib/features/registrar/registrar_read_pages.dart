@@ -4,12 +4,15 @@ import 'dart:math' as math;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/registrar_calendar.dart' as sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface;
 import 'package:thudo/state/app_settings_controller.dart';
+import 'package:thudo/state/thukit_registrar_controller.dart';
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 
@@ -911,6 +914,18 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
     widget.onSemesterChanged?.call(picked);
   }
 
+  Future<void> _openExamCourseLookup() async {
+    final initialTerm = _selectedSemester == _registrarAutoSemester
+        ? _recentRegistrarSemesters(DateTime.now()).first
+        : _selectedSemester;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _RegistrarExamCourseLookupDialog(
+        initialTerm: initialTerm,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
@@ -934,6 +949,15 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
             : _registrarSemesterLabel(_selectedSemester),
       ),
     );
+    final courseLookupButton = _foruiButton(
+      context,
+      key: const ValueKey('registrar-exam-course-lookup-button'),
+      variant: FButtonVariant.outline,
+      size: FButtonSizeVariant.sm,
+      onPress: _openExamCourseLookup,
+      prefix: const Icon(Icons.search_rounded, size: 16),
+      child: const Text('单课考试查询'),
+    );
     final headerRow = Row(
       children: [
         const Expanded(
@@ -941,6 +965,8 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
             actions: RegistrarExamReportView._examShortcuts,
           ),
         ),
+        const SizedBox(width: 8),
+        courseLookupButton,
         const SizedBox(width: 8),
         switcherButton,
       ],
@@ -1864,4 +1890,258 @@ Widget _foruiButton(
     data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
     child: button,
   );
+}
+
+
+class _RegistrarExamCourseLookupDialog extends ConsumerStatefulWidget {
+  const _RegistrarExamCourseLookupDialog({required this.initialTerm});
+
+  final String initialTerm;
+
+  @override
+  ConsumerState<_RegistrarExamCourseLookupDialog> createState() =>
+      _RegistrarExamCourseLookupDialogState();
+}
+
+class _RegistrarExamCourseLookupDialogState
+    extends ConsumerState<_RegistrarExamCourseLookupDialog> {
+  late final TextEditingController _courseCodeController;
+  late final TextEditingController _courseSequenceController;
+  late final TextEditingController _termController;
+
+  bool _loading = false;
+  String? _errorText;
+  provenance.ReadResult<sdk.ExamReport>? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    _courseCodeController = TextEditingController();
+    _courseSequenceController = TextEditingController(text: '0');
+    _termController = TextEditingController(text: widget.initialTerm);
+  }
+
+  @override
+  void dispose() {
+    _courseCodeController.dispose();
+    _courseSequenceController.dispose();
+    _termController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_loading) return;
+    final courseCode = _courseCodeController.text.trim();
+    final courseSequence = _courseSequenceController.text.trim();
+    final term = _termController.text.trim();
+    if (courseCode.isEmpty) {
+      setState(() => _errorText = '请输入课程号（例如 00740043）');
+      return;
+    }
+    if (courseSequence.isEmpty) {
+      setState(() => _errorText = '请输入课序号（例如 0 或 90）');
+      return;
+    }
+    if (term.isEmpty) {
+      setState(() => _errorText = '请输入学期代码（例如 2026-2027-1）');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _errorText = null;
+    });
+
+    try {
+      final gateway = await ref.read(thuKitExamCourseGatewayProvider.future);
+      final result = await gateway.examCourse(
+        courseCode: courseCode,
+        courseSequence: courseSequence,
+        term: term,
+      );
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _result = result;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorText = registrarFailureMessage(error);
+      });
+    }
+  }
+
+  String _weekdayLabel(sdk.ExamWeekday weekday) => switch (weekday) {
+    sdk.ExamWeekday.monday => '周一',
+    sdk.ExamWeekday.tuesday => '周二',
+    sdk.ExamWeekday.wednesday => '周三',
+    sdk.ExamWeekday.thursday => '周四',
+    sdk.ExamWeekday.friday => '周五',
+    sdk.ExamWeekday.saturday => '周六',
+    sdk.ExamWeekday.sunday => '周日',
+    sdk.ExamWeekday.unknown => '待定',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final report = _result?.data;
+
+    return ThudoDialog(
+      key: const ValueKey('registrar-exam-course-lookup-dialog'),
+      title: const Text('单课考试查询'),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '按课程号、课序号与学期查询教务系统中的单门课程考试安排。',
+            style: textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  key: const ValueKey('registrar-exam-course-code-input'),
+                  controller: _courseCodeController,
+                  decoration: const InputDecoration(
+                    labelText: '课程号',
+                    hintText: '如 00740043',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  key: const ValueKey('registrar-exam-course-seq-input'),
+                  controller: _courseSequenceController,
+                  decoration: const InputDecoration(
+                    labelText: '课序号',
+                    hintText: '如 0',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('registrar-exam-course-term-input'),
+            controller: _termController,
+            decoration: const InputDecoration(
+              labelText: '学期',
+              hintText: '如 2026-2027-1',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => unawaited(_submit()),
+          ),
+          if (_errorText != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _errorText!,
+              style: textTheme.bodySmall?.copyWith(color: cs.error),
+            ),
+          ],
+          if (_loading) ...[
+            const SizedBox(height: 14),
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          ] else if (report != null) ...[
+            const SizedBox(height: 14),
+            if (report.exams.isEmpty)
+              ThudoSurface(
+                padding: const EdgeInsets.all(14),
+                child: Text(
+                  '未查询到该课程的考试安排',
+                  style: textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: report.exams.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    final exam = report.exams[index];
+                    final dateText =
+                        '${exam.month}月${exam.day}日（${_weekdayLabel(exam.weekday)}）';
+                    return ThudoSurface(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${exam.courseName}（${exam.courseCode}-${exam.courseSequence}）',
+                            style: textTheme.titleSmall?.copyWith(
+                              color: cs.onSurface,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '$dateText · ${exam.scheduleLabel}',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: cs.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '考场：${exam.location.isEmpty ? "待定" : exam.location}',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          if (exam.instructor != null &&
+                              exam.instructor!.trim().isNotEmpty)
+                            Text(
+                              '任课教师：${exam.instructor}',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ],
+      ),
+      actions: [
+        _foruiButton(
+          context,
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+        _foruiButton(
+          context,
+          key: const ValueKey('registrar-exam-course-submit-button'),
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: _loading ? null : () => unawaited(_submit()),
+          child: Text(_loading ? '查询中…' : '查询'),
+        ),
+      ],
+    );
+  }
 }

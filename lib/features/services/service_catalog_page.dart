@@ -7,6 +7,7 @@ import 'package:thudo/core/core.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 
 import '../info_portal/info_events_page.dart';
+import '../info_portal/info_news_page.dart';
 import '../info_portal/info_portal_directory_page.dart';
 import '../info_portal/info_service_hall_page.dart';
 import '../info_portal/info_workbench_page.dart';
@@ -1119,6 +1120,28 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
       'service hall',
     ],
     pageBuilder: (_) => const InfoServiceHallPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'info-news',
+    title: '校内通知与新闻',
+    subtitle: '信息门户通知公告、收藏与订阅管理',
+    icon: Icons.newspaper_outlined,
+    categories: const {
+      ServiceCategory.campus,
+      ServiceCategory.academics,
+      ServiceCategory.administration,
+    },
+    keywords: const [
+      '通知',
+      '公告',
+      '新闻',
+      '信息门户',
+      '订阅',
+      '收藏',
+      'info',
+      'news',
+    ],
+    pageBuilder: (_) => const ThuKitNewsPage(),
   ),
 ];
 
