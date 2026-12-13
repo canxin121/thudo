@@ -6,6 +6,7 @@ import 'package:thukit/info_portal.dart';
 import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 const String _kInfoPortalOrigin = 'https://info.tsinghua.edu.cn';
 const String _kRoamingAppBaseUrl =
@@ -39,6 +40,41 @@ Future<void> _launchPortalWebView(
   );
 }
 
+Future<void> _launchResolvedAppWebView(
+  BuildContext context,
+  WidgetRef ref, {
+  required String title,
+  String? yyfwId,
+  String? fallbackUrl,
+  String? subtitle,
+}) async {
+  final trimmedId = yyfwId?.trim() ?? '';
+  String? targetUrl;
+  if (trimmedId.isNotEmpty) {
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      final resolved = await gateway.resolveAppRedirectUrl(trimmedId);
+      targetUrl = _resolvePortalUrl(resolved);
+    } catch (_) {
+      targetUrl = null;
+    }
+    targetUrl ??= _buildRoamingAppUrl(trimmedId);
+  } else if (fallbackUrl != null) {
+    targetUrl = _resolvePortalUrl(fallbackUrl);
+  }
+  if (!context.mounted) return;
+  if (targetUrl == null) {
+    showThudoToast(context, '该应用暂无可用的访问地址');
+    return;
+  }
+  await _launchPortalWebView(
+    context,
+    title: title,
+    url: targetUrl,
+    subtitle: subtitle,
+  );
+}
+
 class InfoWorkbenchPage extends ConsumerStatefulWidget {
   const InfoWorkbenchPage({super.key, this.initialTabIndex = 0});
 
@@ -51,6 +87,8 @@ class InfoWorkbenchPage extends ConsumerStatefulWidget {
 class _InfoWorkbenchPageState extends ConsumerState<InfoWorkbenchPage> {
   void _refreshAll() {
     ref.invalidate(infoWorkbenchSummaryProvider);
+    ref.invalidate(infoWorkbenchTodosDoneProvider);
+    ref.invalidate(infoWorkbenchFavoriteDepartmentsProvider);
     ref.invalidate(infoWorkbenchAppsProvider);
     ref.invalidate(infoLoginLogsProvider);
     ref.invalidate(infoPortalMessagesProvider);
@@ -109,9 +147,16 @@ class _OverviewTab extends ConsumerStatefulWidget {
 
 class _OverviewTabState extends ConsumerState<_OverviewTab> {
   bool _showLoginLogs = false;
+  bool _showDoneTodos = false;
+  int _donePage = 1;
+  bool _clearingTodoCache = false;
 
   Future<void> _onRefresh() async {
     ref.invalidate(infoWorkbenchSummaryProvider);
+    ref.invalidate(infoWorkbenchFavoriteDepartmentsProvider);
+    if (_showDoneTodos) {
+      ref.invalidate(infoWorkbenchTodosDoneProvider(_donePage));
+    }
     if (_showLoginLogs) {
       ref.invalidate(infoLoginLogsProvider);
     }
@@ -122,9 +167,37 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
     }
   }
 
+  Future<void> _clearTodoCache() async {
+    if (_clearingTodoCache) return;
+    setState(() => _clearingTodoCache = true);
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      await gateway.clearWorkbenchTodoCache();
+      ref.invalidate(infoWorkbenchSummaryProvider);
+      ref.invalidate(infoWorkbenchTodosDoneProvider);
+      if (!mounted) return;
+      showThudoToast(context, '已清除待办缓存并刷新');
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(
+        context,
+        '清除缓存失败',
+        description: infoPortalFailureMessage(error),
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _clearingTodoCache = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final summaryAsync = ref.watch(infoWorkbenchSummaryProvider);
+    final favoriteDeptsAsync = ref.watch(
+      infoWorkbenchFavoriteDepartmentsProvider,
+    );
 
     return RefreshIndicator(
       onRefresh: _onRefresh,
@@ -166,27 +239,89 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                   ),
                   const SizedBox(height: 18),
                 ],
+                if (favoriteDeptsAsync.value != null &&
+                    favoriteDeptsAsync.value!.isNotEmpty) ...[
+                  _FavoriteDepartmentsStrip(
+                    departments: favoriteDeptsAsync.value!,
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 _SectionHeaderRow(
                   icon: Icons.checklist_rounded,
                   title: '跨系统待办',
-                  trailing: _CountBadge(
-                    label: '${summary.totalTodoCount} 项',
-                    highlighted: summary.totalTodoCount > 0,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ThudoButton(
+                        key: const Key('info_workbench_clear_cache_button'),
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.xs,
+                        onPress: _clearingTodoCache ? null : _clearTodoCache,
+                        prefix: _clearingTodoCache
+                            ? const ThudoActivityIndicator(size: 12)
+                            : const Icon(Icons.cached_rounded, size: 14),
+                        child: Text(_clearingTodoCache ? '清理中…' : '清除缓存'),
+                      ),
+                      const SizedBox(width: 6),
+                      _CountBadge(
+                        label: '${summary.totalTodoCount} 项',
+                        highlighted: summary.totalTodoCount > 0,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (summary.todoGroups.isEmpty)
-                  const _StatusCard(
-                    icon: Icons.task_alt_rounded,
-                    title: '当前没有待办事项',
-                    subtitle: '各业务系统的待办事项将汇总显示在这里。',
-                  )
-                else
-                  for (var i = 0; i < summary.todoGroups.length; i++) ...[
-                    _TodoGroupCard(group: summary.todoGroups[i]),
-                    if (i != summary.todoGroups.length - 1)
-                      const SizedBox(height: 10),
+                Row(
+                  children: [
+                    ThudoFilterPill(
+                      key: const Key('info_workbench_todos_pending_pill'),
+                      label: '待办',
+                      icon: Icons.pending_actions_rounded,
+                      selected: !_showDoneTodos,
+                      onPressed: () {
+                        if (_showDoneTodos) {
+                          setState(() => _showDoneTodos = false);
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    ThudoFilterPill(
+                      key: const Key('info_workbench_todos_done_pill'),
+                      label: '已办',
+                      icon: Icons.task_alt_rounded,
+                      selected: _showDoneTodos,
+                      onPressed: () {
+                        if (!_showDoneTodos) {
+                          setState(() {
+                            _showDoneTodos = true;
+                            _donePage = 1;
+                          });
+                        }
+                      },
+                    ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                if (!_showDoneTodos) ...[
+                  if (summary.todoGroups.isEmpty)
+                    const _StatusCard(
+                      icon: Icons.task_alt_rounded,
+                      title: '当前没有待办事项',
+                      subtitle: '各业务系统的待办事项将汇总显示在这里。',
+                    )
+                  else
+                    for (var i = 0; i < summary.todoGroups.length; i++) ...[
+                      _TodoGroupCard(group: summary.todoGroups[i]),
+                      if (i != summary.todoGroups.length - 1)
+                        const SizedBox(height: 10),
+                    ],
+                ] else
+                  _DoneTodosSection(
+                    page: _donePage,
+                    onPageChanged: (nextPage) {
+                      setState(() => _donePage = nextPage);
+                    },
+                  ),
                 const SizedBox(height: 22),
                 _SectionHeaderRow(
                   icon: Icons.timer_outlined,
@@ -222,6 +357,225 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FavoriteDepartmentsStrip extends StatelessWidget {
+  const _FavoriteDepartmentsStrip({required this.departments});
+
+  final List<InfoFavoriteDepartment> departments;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ThudoSurface(
+      key: const Key('info_workbench_favorite_departments_strip'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.apartment_rounded, size: 16, color: colors.primary),
+              const SizedBox(width: 6),
+              Text(
+                '收藏部门',
+                style: textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${departments.length}',
+                style: textTheme.bodySmall?.copyWith(color: colors.muted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < departments.length; i++) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Text(
+                      departments[i].name.isNotEmpty
+                          ? departments[i].name
+                          : departments[i].code,
+                      style: textTheme.labelMedium?.copyWith(
+                        color: colors.ink,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (i != departments.length - 1) const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DoneTodosSection extends ConsumerWidget {
+  const _DoneTodosSection({required this.page, required this.onPageChanged});
+
+  final int page;
+  final ValueChanged<int> onPageChanged;
+
+  void _openDoneItem(BuildContext context, InfoWorkbenchDoneTodo item) {
+    final url = _resolvePortalUrl(item.url);
+    if (url == null) {
+      showThudoToast(context, '该已办事项暂无可打开的链接');
+      return;
+    }
+    _launchPortalWebView(
+      context,
+      title: item.title.isNotEmpty ? item.title : '已办事项',
+      url: url,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final doneAsync = ref.watch(infoWorkbenchTodosDoneProvider(page));
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return doneAsync.when(
+      loading: () => const _StatusCard(
+        icon: Icons.task_alt_rounded,
+        title: '正在加载已办事项…',
+        loading: true,
+      ),
+      error: (error, _) => _ErrorCard(
+        message: infoPortalFailureMessage(error),
+        onRetry: () => ref.invalidate(infoWorkbenchTodosDoneProvider(page)),
+      ),
+      data: (donePage) {
+        if (donePage.items.isEmpty) {
+          return const _StatusCard(
+            icon: Icons.check_circle_outline_rounded,
+            title: '暂无已办事项',
+            subtitle: '近期已处理的业务待办记录将显示在这里。',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ThudoSurface(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (var i = 0; i < donePage.items.length; i++) ...[
+                    InkWell(
+                      onTap: () => _openDoneItem(context, donePage.items[i]),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.check_circle_outline_rounded,
+                              size: 16,
+                              color: colors.muted,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    donePage.items[i].title.isNotEmpty
+                                        ? donePage.items[i].title
+                                        : '已办事项',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.ink,
+                                    ),
+                                  ),
+                                  if (donePage.items[i].createdAt
+                                      .trim()
+                                      .isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      donePage.items[i].createdAt.trim(),
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: colors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: colors.muted,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (i != donePage.items.length - 1)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: ThudoDivider(),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            if (donePage.totalPages > 1) ...[
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    '第 ${donePage.page} / ${donePage.totalPages} 页（共 ${donePage.totalRows} 项）',
+                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                  ),
+                  const SizedBox(width: 10),
+                  ThudoButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.xs,
+                    onPress: donePage.page > 1
+                        ? () => onPageChanged(donePage.page - 1)
+                        : null,
+                    child: const Text('上一页'),
+                  ),
+                  const SizedBox(width: 6),
+                  ThudoButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.xs,
+                    onPress: donePage.page < donePage.totalPages
+                        ? () => onPageChanged(donePage.page + 1)
+                        : null,
+                    child: const Text('下一页'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -377,51 +731,60 @@ class _AcademicCalendarBanner extends StatelessWidget {
   }
 }
 
-class _TodoGroupCard extends StatelessWidget {
+class _TodoGroupCard extends ConsumerWidget {
   const _TodoGroupCard({required this.group});
 
   final InfoWorkbenchTodoGroup group;
 
-  String? _groupUrl() {
-    if (group.yyfwId.trim().isNotEmpty) {
-      return _buildRoamingAppUrl(group.yyfwId);
-    }
-    return null;
-  }
+  bool get _hasGroupLink => group.yyfwId.trim().isNotEmpty;
 
-  void _openGroup(BuildContext context) {
-    final url = _groupUrl();
-    if (url == null) {
+  void _openGroup(BuildContext context, WidgetRef ref) {
+    if (!_hasGroupLink) {
       showThudoToast(context, '该待办分组暂无可打开的链接');
       return;
     }
-    _launchPortalWebView(
+    _launchResolvedAppWebView(
       context,
+      ref,
       title: group.appName.isNotEmpty ? group.appName : '系统待办',
-      url: url,
+      yyfwId: group.yyfwId,
       subtitle: group.department.isNotEmpty ? group.department : null,
     );
   }
 
-  void _openItem(BuildContext context, InfoWorkbenchTodoItem item) {
-    final itemUrl = _resolvePortalUrl(item.url) ?? _groupUrl();
-    if (itemUrl == null) {
-      showThudoToast(context, '该待办项暂无可打开的链接');
+  void _openItem(
+    BuildContext context,
+    WidgetRef ref,
+    InfoWorkbenchTodoItem item,
+  ) {
+    final itemUrl = _resolvePortalUrl(item.url);
+    if (itemUrl != null) {
+      _launchPortalWebView(
+        context,
+        title: item.title.isNotEmpty ? item.title : group.appName,
+        url: itemUrl,
+        subtitle: group.appName.isNotEmpty ? group.appName : null,
+      );
       return;
     }
-    _launchPortalWebView(
-      context,
-      title: item.title.isNotEmpty ? item.title : group.appName,
-      url: itemUrl,
-      subtitle: group.appName.isNotEmpty ? group.appName : null,
-    );
+    if (_hasGroupLink) {
+      _launchResolvedAppWebView(
+        context,
+        ref,
+        title: item.title.isNotEmpty ? item.title : group.appName,
+        yyfwId: group.yyfwId,
+        subtitle: group.appName.isNotEmpty ? group.appName : null,
+      );
+      return;
+    }
+    showThudoToast(context, '该待办项暂无可打开的链接');
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final hasGroupLink = _groupUrl() != null;
+    final hasGroupLink = _hasGroupLink;
 
     return ThudoSurface(
       padding: EdgeInsets.zero,
@@ -429,7 +792,7 @@ class _TodoGroupCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: hasGroupLink ? () => _openGroup(context) : null,
+            onTap: hasGroupLink ? () => _openGroup(context, ref) : null,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               child: Row(
@@ -485,7 +848,7 @@ class _TodoGroupCard extends StatelessWidget {
             for (var i = 0; i < group.items.length; i++) ...[
               _TodoItemTile(
                 item: group.items[i],
-                onTap: () => _openItem(context, group.items[i]),
+                onTap: () => _openItem(context, ref, group.items[i]),
               ),
               if (i != group.items.length - 1)
                 const Padding(
@@ -568,16 +931,29 @@ class _DeadlineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final textTheme = Theme.of(context).textTheme;
     final resolvedUrl = _resolvePortalUrl(deadline.url);
     final days = deadline.daysRemaining;
-    final isUrgent = days <= 3;
+    final urgencyColor = days <= 3
+        ? tokens.danger
+        : days <= 10
+        ? tokens.warning
+        : colors.primary;
+    final urgencyFill = days <= 0
+        ? 1.0
+        : (1.0 - (days / 30.0).clamp(0.0, 0.90)).clamp(0.10, 1.0);
 
-    final countdownLabel = days < 0
-        ? '已过 ${days.abs()} 天'
+    final bigNumber = days < 0
+        ? '${days.abs()}'
+        : days == 0
+        ? '0'
+        : '$days';
+    final unitText = days < 0
+        ? '天前'
         : days == 0
         ? '今天截止'
-        : '剩余 $days 天';
+        : '天后';
 
     final dateHint = [
       if (deadline.datePrefix.trim().isNotEmpty) deadline.datePrefix.trim(),
@@ -585,7 +961,7 @@ class _DeadlineCard extends StatelessWidget {
     ].join(' ');
 
     return ThudoSurface(
-      padding: const EdgeInsets.all(15),
+      padding: EdgeInsets.zero,
       onTap: resolvedUrl == null
           ? null
           : () => _launchPortalWebView(
@@ -593,67 +969,115 @@ class _DeadlineCard extends StatelessWidget {
               title: deadline.title.isNotEmpty ? deadline.title : '倒计时详情',
               url: resolvedUrl,
             ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: isUrgent ? colors.amberSoft : colors.violetSoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(15, 14, 15, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  countdownLabel,
-                  style: textTheme.labelLarge?.copyWith(
-                    color: isUrgent ? colors.amber : colors.violet,
-                    fontWeight: FontWeight.w700,
+                Container(
+                  width: 60,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
                   ),
+                  decoration: BoxDecoration(
+                    color: urgencyColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: urgencyColor.withValues(alpha: 0.28),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        bigNumber,
+                        maxLines: 1,
+                        style: textTheme.headlineSmall?.copyWith(
+                          color: urgencyColor,
+                          fontWeight: FontWeight.w800,
+                          height: 1.05,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        unitText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: urgencyColor,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        deadline.title.isNotEmpty ? deadline.title : '未命名日程',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.ink,
+                        ),
+                      ),
+                      if (deadline.contentText.trim().isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          deadline.contentText.trim(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                      if (dateHint.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          dateHint,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: colors.faint,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (resolvedUrl != null) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.open_in_new_rounded,
+                    size: 16,
+                    color: colors.muted,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 4,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: urgencyColor.withValues(alpha: 0.14)),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: urgencyFill,
+                  child: ColoredBox(color: urgencyColor),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  deadline.title.isNotEmpty ? deadline.title : '未命名日程',
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.ink,
-                  ),
-                ),
-                if (deadline.contentText.trim().isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    deadline.contentText.trim(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                  ),
-                ],
-                if (dateHint.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    dateHint,
-                    style: textTheme.labelSmall?.copyWith(color: colors.faint),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (resolvedUrl != null) ...[
-            const SizedBox(width: 8),
-            Icon(
-              Icons.open_in_new_rounded,
-              size: 16,
-              color: colors.muted,
-            ),
-          ],
         ],
       ),
     );
@@ -967,25 +1391,68 @@ class _PortalMessageCard extends StatelessWidget {
   final bool showUnreadDot;
   final VoidCallback onTap;
 
+  String get _departmentInitial {
+    final source = message.source.trim();
+    if (source.isNotEmpty) {
+      return String.fromCharCode(source.runes.first);
+    }
+    final title = message.title.trim();
+    if (title.isNotEmpty) {
+      return String.fromCharCode(title.runes.first);
+    }
+    return '信';
+  }
+
+  Color _departmentColor(BuildContext context, OverviewColors colors) {
+    final tokens = ThudoThemeExtension.of(context);
+    final seed = message.source.trim().isNotEmpty
+        ? message.source.trim()
+        : message.title.trim();
+    final palette = <Color>[
+      colors.primary,
+      colors.violet,
+      tokens.info,
+      tokens.success,
+      colors.amber,
+    ];
+    final hash = seed.runes.fold<int>(0, (acc, r) => acc * 31 + r);
+    return palette[hash.abs() % palette.length];
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final avatarColor = _departmentColor(context, colors);
 
-    return ThudoSurface(
+    return overview.ThudoSurface(
       padding: const EdgeInsets.all(15),
+      radius: 16,
+      leadingAccentColor: showUnreadDot ? colors.primary : null,
+      leadingAccentWidth: 3,
       onTap: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: showUnreadDot ? colors.primary : colors.borderStrong,
-                shape: BoxShape.circle,
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: avatarColor.withValues(alpha: showUnreadDot ? 0.16 : 0.10),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: avatarColor.withValues(alpha: showUnreadDot ? 0.32 : 0.18),
+                width: 0.9,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              _departmentInitial,
+              style: textTheme.titleSmall?.copyWith(
+                color: showUnreadDot
+                    ? avatarColor
+                    : avatarColor.withValues(alpha: 0.78),
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -1000,7 +1467,9 @@ class _PortalMessageCard extends StatelessWidget {
                     fontWeight: showUnreadDot
                         ? FontWeight.w700
                         : FontWeight.w500,
-                    color: colors.ink,
+                    color: showUnreadDot
+                        ? colors.ink
+                        : colors.ink.withValues(alpha: 0.80),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -1251,18 +1720,13 @@ class _WorkbenchAppsTab extends ConsumerWidget {
     }
   }
 
-  void _openApp(BuildContext context, InfoWorkbenchApp app) {
-    final url = app.yyfwId.trim().isNotEmpty
-        ? _buildRoamingAppUrl(app.yyfwId)
-        : _resolvePortalUrl(app.url);
-    if (url == null) {
-      showThudoToast(context, '该应用暂无可用的访问地址');
-      return;
-    }
-    _launchPortalWebView(
+  void _openApp(BuildContext context, WidgetRef ref, InfoWorkbenchApp app) {
+    _launchResolvedAppWebView(
       context,
+      ref,
       title: app.name.isNotEmpty ? app.name : '门户应用',
-      url: url,
+      yyfwId: app.yyfwId,
+      fallbackUrl: app.url,
       subtitle: app.department.isNotEmpty ? app.department : null,
     );
   }
@@ -1334,7 +1798,7 @@ class _WorkbenchAppsTab extends ConsumerWidget {
                     _AppGrid(
                       apps: apps.frequent,
                       isFavoriteSection: false,
-                      onTapApp: (app) => _openApp(context, app),
+                      onTapApp: (app) => _openApp(context, ref, app),
                     ),
                   const SizedBox(height: 22),
                   _SectionHeaderRow(
@@ -1355,7 +1819,7 @@ class _WorkbenchAppsTab extends ConsumerWidget {
                     _AppGrid(
                       apps: apps.favorite,
                       isFavoriteSection: true,
-                      onTapApp: (app) => _openApp(context, app),
+                      onTapApp: (app) => _openApp(context, ref, app),
                     ),
                 ],
               );

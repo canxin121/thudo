@@ -28,36 +28,68 @@ class _InfoPortalDirectoryPageState
     extends ConsumerState<InfoPortalDirectoryPage> {
   final TextEditingController _appSearchController = TextEditingController();
   final TextEditingController _deptSearchController = TextEditingController();
+  final TextEditingController _unifiedSearchController =
+      TextEditingController();
 
   String _appQuery = '';
   String? _selectedCategory;
   bool _favoritesOnly = false;
   final Map<String, bool> _favoriteOverrides = <String, bool>{};
   final Set<String> _togglingAppIds = <String>{};
+  final Map<String, bool> _likedOverrides = <String, bool>{};
+  final Set<String> _togglingLikeAppIds = <String>{};
 
   String _deptQuery = '';
   final Set<String> _expandedUnitCodes = <String>{};
+  String _activeServiceGuideQuery = '';
+  bool _loadingServiceGuide = false;
+  String? _serviceGuideError;
+  List<DepartmentServiceItem> _serviceGuideResults =
+      const <DepartmentServiceItem>[];
+  int _serviceGuideGeneration = 0;
+
+  String _activeUnifiedQuery = '';
+  String? _unifiedKindFilter;
+  bool _loadingUnified = false;
+  bool _loadingMoreUnified = false;
+  String? _unifiedError;
+  PortalUnifiedSearchCounts? _unifiedCounts;
+  List<PortalUnifiedSearchItem> _unifiedItems =
+      const <PortalUnifiedSearchItem>[];
+  int _unifiedPage = 1;
+  bool _unifiedHasMore = false;
+  int _unifiedGeneration = 0;
 
   @override
   void dispose() {
     _appSearchController.dispose();
     _deptSearchController.dispose();
+    _unifiedSearchController.dispose();
     super.dispose();
   }
 
   void _refreshAll() {
     setState(() {
       _favoriteOverrides.clear();
+      _likedOverrides.clear();
     });
     ref.invalidate(infoPortalAppsCatalogProvider);
     ref.invalidate(infoDepartmentGuideUnitsProvider);
     for (final code in _expandedUnitCodes) {
       ref.invalidate(infoDepartmentPhonebookProvider(code));
     }
+    if (_activeServiceGuideQuery.isNotEmpty) {
+      unawaited(_searchServiceGuide(_activeServiceGuideQuery));
+    }
+    if (_activeUnifiedQuery.isNotEmpty) {
+      unawaited(_runUnifiedSearch(reset: true));
+    }
   }
 
   bool _isAppFavorited(PortalAppEntry app) =>
       _favoriteOverrides[app.yyfwId] ?? app.isFavorited;
+
+  bool _isAppLiked(PortalAppEntry app) => _likedOverrides[app.yyfwId] ?? false;
 
   Future<void> _toggleAppFavorite(PortalAppEntry app) async {
     if (_togglingAppIds.contains(app.yyfwId)) return;
@@ -89,6 +121,158 @@ class _InfoPortalDirectoryPageState
     }
   }
 
+  Future<void> _toggleAppLike(PortalAppEntry app) async {
+    if (_togglingLikeAppIds.contains(app.yyfwId)) return;
+    final previous = _isAppLiked(app);
+    final next = !previous;
+
+    setState(() {
+      _togglingLikeAppIds.add(app.yyfwId);
+      _likedOverrides[app.yyfwId] = next;
+    });
+
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      await client.setPortalAppLike(app.yyfwId, liked: next);
+      if (!mounted) return;
+      showThudoToast(context, next ? '已点赞“${app.name}”' : '已取消点赞“${app.name}”');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _likedOverrides[app.yyfwId] = previous;
+      });
+      showThudoToast(context, infoPortalFailureMessage(error));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _togglingLikeAppIds.remove(app.yyfwId);
+        });
+      }
+    }
+  }
+
+  Future<void> _searchServiceGuide(String rawKeyword) async {
+    final keyword = rawKeyword.trim();
+    if (keyword.isEmpty) {
+      setState(() {
+        _activeServiceGuideQuery = '';
+        _loadingServiceGuide = false;
+        _serviceGuideError = null;
+        _serviceGuideResults = const <DepartmentServiceItem>[];
+      });
+      return;
+    }
+
+    final generation = ++_serviceGuideGeneration;
+    setState(() {
+      _activeServiceGuideQuery = keyword;
+      _loadingServiceGuide = true;
+      _serviceGuideError = null;
+    });
+
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      final items = await client.searchDepartmentServiceItems(keyword);
+      if (!mounted || generation != _serviceGuideGeneration) return;
+      setState(() {
+        _serviceGuideResults = items;
+        _loadingServiceGuide = false;
+        _serviceGuideError = null;
+      });
+    } catch (error) {
+      if (!mounted || generation != _serviceGuideGeneration) return;
+      setState(() {
+        _loadingServiceGuide = false;
+        _serviceGuideError = infoPortalFailureMessage(error);
+      });
+    }
+  }
+
+  Future<void> _runUnifiedSearch({required bool reset}) async {
+    final keyword = reset
+        ? _unifiedSearchController.text.trim()
+        : _activeUnifiedQuery;
+    if (keyword.isEmpty) {
+      setState(() {
+        _activeUnifiedQuery = '';
+        _unifiedKindFilter = null;
+        _loadingUnified = false;
+        _loadingMoreUnified = false;
+        _unifiedError = null;
+        _unifiedCounts = null;
+        _unifiedItems = const <PortalUnifiedSearchItem>[];
+        _unifiedPage = 1;
+        _unifiedHasMore = false;
+      });
+      return;
+    }
+
+    final targetPage = reset ? 1 : _unifiedPage + 1;
+    final generation = ++_unifiedGeneration;
+    setState(() {
+      _activeUnifiedQuery = keyword;
+      if (reset) {
+        _unifiedKindFilter = null;
+        _loadingUnified = true;
+        _unifiedError = null;
+      } else {
+        _loadingMoreUnified = true;
+      }
+    });
+
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      if (reset) {
+        final (counts, page) = await (
+          client.unifiedSearchCounts(keyword),
+          client.unifiedSearch(keyword: keyword, page: targetPage),
+        ).wait;
+        if (!mounted || generation != _unifiedGeneration) return;
+        setState(() {
+          _unifiedCounts = counts;
+          _unifiedItems = page.items;
+          _unifiedPage = page.page;
+          _unifiedHasMore = page.hasMore;
+          _loadingUnified = false;
+          _loadingMoreUnified = false;
+          _unifiedError = null;
+        });
+      } else {
+        final page = await client.unifiedSearch(
+          keyword: keyword,
+          page: targetPage,
+        );
+        if (!mounted || generation != _unifiedGeneration) return;
+        setState(() {
+          final seen = _unifiedItems.map((e) => '${e.kind}:${e.id}').toSet();
+          final merged = <PortalUnifiedSearchItem>[..._unifiedItems];
+          for (final item in page.items) {
+            if (seen.add('${item.kind}:${item.id}')) {
+              merged.add(item);
+            }
+          }
+          _unifiedItems = merged;
+          _unifiedPage = page.page;
+          _unifiedHasMore = page.hasMore;
+          _loadingMoreUnified = false;
+        });
+      }
+    } catch (error) {
+      if (!mounted || generation != _unifiedGeneration) return;
+      final message = infoPortalFailureMessage(error);
+      setState(() {
+        _loadingUnified = false;
+        _loadingMoreUnified = false;
+        if (reset) {
+          _unifiedError = message;
+        }
+      });
+      if (!reset) {
+        showThudoToast(context, message);
+      }
+    }
+  }
+
   void _openPortalApp(PortalAppEntry app) {
     final url = '$_roamingAppBaseUrl${Uri.encodeQueryComponent(app.yyfwId)}';
     unawaited(
@@ -97,6 +281,28 @@ class _InfoPortalDirectoryPageState
         title: app.name,
         url: url,
         subtitle: app.departmentName ?? app.categoryName,
+      ),
+    );
+  }
+
+  void _openWebUrl(String title, String rawUrl, {String? subtitle}) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return;
+    final resolved = uri.hasScheme
+        ? trimmed
+        : trimmed.startsWith('//')
+        ? 'https:$trimmed'
+        : trimmed.startsWith('/')
+        ? 'https://info.tsinghua.edu.cn$trimmed'
+        : 'https://info.tsinghua.edu.cn/$trimmed';
+    unawaited(
+      openAuthenticatedWebView(
+        context,
+        title: title,
+        url: resolved,
+        subtitle: subtitle,
       ),
     );
   }
@@ -124,8 +330,8 @@ class _InfoPortalDirectoryPageState
         children: [
           Expanded(
             child: ThudoTabs(
-              initialIndex: widget.initialTabIndex.clamp(0, 1).toInt(),
-              scrollable: false,
+              initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
+              scrollable: true,
               expands: true,
               tabs: [
                 ThudoTabItem(
@@ -135,6 +341,10 @@ class _InfoPortalDirectoryPageState
                 ThudoTabItem(
                   label: '院系服务与电话',
                   child: _buildDepartmentGuideTab(context),
+                ),
+                ThudoTabItem(
+                  label: '全站搜索',
+                  child: _buildUnifiedSearchTab(context),
                 ),
               ],
             ),
@@ -347,9 +557,14 @@ class _InfoPortalDirectoryPageState
                               togglingFavorite: _togglingAppIds.contains(
                                 group.apps[i].yyfwId,
                               ),
+                              liked: _isAppLiked(group.apps[i]),
+                              togglingLike: _togglingLikeAppIds.contains(
+                                group.apps[i].yyfwId,
+                              ),
                               onTap: () => _openPortalApp(group.apps[i]),
                               onToggleFavorite: () =>
                                   _toggleAppFavorite(group.apps[i]),
+                              onToggleLike: () => _toggleAppLike(group.apps[i]),
                             ),
                           ],
                         ],
@@ -412,27 +627,64 @@ class _InfoPortalDirectoryPageState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ThudoTextField(
-                        key: const Key('info_portal_dept_search_field'),
-                        controller: _deptSearchController,
-                        hint: '搜索院系或部处名称（共 ${units.length} 个单位）',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                        suffixIcon: _deptQuery.isEmpty
-                            ? null
-                            : ThudoIconButton(
-                                tooltip: '清空搜索',
-                                onPressed: () {
-                                  _deptSearchController.clear();
-                                  setState(() => _deptQuery = '');
-                                },
-                                icon: const Icon(Icons.close_rounded, size: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ThudoTextField(
+                              key: const Key('info_portal_dept_search_field'),
+                              controller: _deptSearchController,
+                              hint: '搜索院系名称或校机关服务指南（共 ${units.length} 个单位）',
+                              textInputAction: TextInputAction.search,
+                              onSubmitted: _searchServiceGuide,
+                              prefixIcon: const Icon(
+                                Icons.search_rounded,
+                                size: 18,
                               ),
-                        onChanged: (value) =>
-                            setState(() => _deptQuery = value),
+                              suffixIcon: _deptQuery.isEmpty &&
+                                      _activeServiceGuideQuery.isEmpty
+                                  ? null
+                                  : ThudoIconButton(
+                                      tooltip: '清空搜索',
+                                      onPressed: () {
+                                        _deptSearchController.clear();
+                                        setState(() {
+                                          _deptQuery = '';
+                                          _activeServiceGuideQuery = '';
+                                          _loadingServiceGuide = false;
+                                          _serviceGuideError = null;
+                                          _serviceGuideResults =
+                                              const <DepartmentServiceItem>[];
+                                        });
+                                      },
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                      ),
+                                    ),
+                              onChanged: (value) =>
+                                  setState(() => _deptQuery = value),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          ThudoButton(
+                            key: const Key('info_portal_service_search_button'),
+                            variant: FButtonVariant.primary,
+                            size: FButtonSizeVariant.sm,
+                            onPress: _loadingServiceGuide
+                                ? null
+                                : () => _searchServiceGuide(
+                                    _deptSearchController.text,
+                                  ),
+                            prefix: _loadingServiceGuide
+                                ? const ThudoActivityIndicator(size: 14)
+                                : const Icon(Icons.search_rounded, size: 16),
+                            child: const Text('搜服务指南'),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '点击任一院系或部门即可展开查询办公电话、地点与职责，点击电话号码一键复制。',
+                        '输入关键词可实时筛选院系黄页，点击“搜服务指南”可全站检索校机关办事服务事项。',
                         style: Theme.of(
                           context,
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
@@ -440,6 +692,77 @@ class _InfoPortalDirectoryPageState
                     ],
                   ),
                 ),
+                if (_activeServiceGuideQuery.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '校机关服务指南：“$_activeServiceGuideQuery”',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.ink,
+                              ),
+                        ),
+                      ),
+                      ThudoButton(
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.xs,
+                        onPress: () => setState(() {
+                          _activeServiceGuideQuery = '';
+                          _serviceGuideError = null;
+                          _serviceGuideResults =
+                              const <DepartmentServiceItem>[];
+                        }),
+                        child: const Text('收起结果'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_loadingServiceGuide)
+                    const _DirectoryStatusCard(
+                      icon: Icons.support_agent_rounded,
+                      title: '正在检索校机关服务指南…',
+                      loading: true,
+                    )
+                  else if (_serviceGuideError != null)
+                    _DirectoryErrorCard(
+                      message: _serviceGuideError!,
+                      onRetry: () =>
+                          _searchServiceGuide(_activeServiceGuideQuery),
+                    )
+                  else if (_serviceGuideResults.isEmpty)
+                    const _DirectoryStatusCard(
+                      icon: Icons.search_off_rounded,
+                      title: '未找到匹配的校机关服务指南',
+                      subtitle: '可以更换关键词重试，或在下方浏览院系办公电话。',
+                    )
+                  else
+                    for (final item in _serviceGuideResults) ...[
+                      _DepartmentServiceItemCard(
+                        item: item,
+                        onOpenOnline: item.onlineUrl == null ||
+                                item.onlineUrl!.trim().isEmpty
+                            ? null
+                            : () => _openWebUrl(
+                                item.title,
+                                item.onlineUrl!,
+                                subtitle: item.departmentName,
+                              ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                ],
                 const SizedBox(height: 14),
                 if (filteredUnits.isEmpty)
                   const _DirectoryStatusCard(
@@ -463,6 +786,195 @@ class _InfoPortalDirectoryPageState
       ),
     );
   }
+
+  Widget _buildUnifiedSearchTab(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final counts = _unifiedCounts;
+    final filteredItems = _unifiedKindFilter == null
+        ? _unifiedItems
+        : _unifiedItems
+              .where((item) => item.kind == _unifiedKindFilter)
+              .toList(growable: false);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          children: [
+            ThudoSurface(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ThudoTextField(
+                          key: const Key('info_portal_unified_search_field'),
+                          controller: _unifiedSearchController,
+                          hint: '全站联合搜索新闻、活动、应用与个人服务',
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => _runUnifiedSearch(reset: true),
+                          onChanged: (_) => setState(() {}),
+                          prefixIcon: const Icon(
+                            Icons.travel_explore_rounded,
+                            size: 18,
+                          ),
+                          suffixIcon: _unifiedSearchController.text.isEmpty
+                              ? null
+                              : ThudoIconButton(
+                                  tooltip: '清空搜索',
+                                  onPressed: () {
+                                    _unifiedSearchController.clear();
+                                    unawaited(_runUnifiedSearch(reset: true));
+                                  },
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      ThudoButton(
+                        key: const Key('info_portal_unified_search_button'),
+                        variant: FButtonVariant.primary,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _loadingUnified
+                            ? null
+                            : () => _runUnifiedSearch(reset: true),
+                        prefix: const Icon(Icons.search_rounded, size: 16),
+                        child: const Text('搜索'),
+                      ),
+                    ],
+                  ),
+                  if (counts != null) ...[
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ThudoFilterPill(
+                            label: '全部 (${counts.allTotal})',
+                            selected: _unifiedKindFilter == null,
+                            onPressed: () =>
+                                setState(() => _unifiedKindFilter = null),
+                          ),
+                          const SizedBox(width: 8),
+                          ThudoFilterPill(
+                            label: '新闻 (${counts.newsTotal})',
+                            selected: _unifiedKindFilter == 'news',
+                            onPressed: () =>
+                                setState(() => _unifiedKindFilter = 'news'),
+                          ),
+                          const SizedBox(width: 8),
+                          ThudoFilterPill(
+                            label: '活动 (${counts.eventsTotal})',
+                            selected: _unifiedKindFilter == 'event',
+                            onPressed: () =>
+                                setState(() => _unifiedKindFilter = 'event'),
+                          ),
+                          const SizedBox(width: 8),
+                          ThudoFilterPill(
+                            label: '应用 (${counts.appsTotal})',
+                            selected: _unifiedKindFilter == 'app',
+                            onPressed: () =>
+                                setState(() => _unifiedKindFilter = 'app'),
+                          ),
+                          const SizedBox(width: 8),
+                          ThudoFilterPill(
+                            label: '个人 (${counts.personalTotal})',
+                            selected: _unifiedKindFilter == 'personal',
+                            onPressed: () =>
+                                setState(() => _unifiedKindFilter = 'personal'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (_activeUnifiedQuery.isEmpty)
+              const _DirectoryStatusCard(
+                icon: Icons.travel_explore_rounded,
+                title: '全站联合搜索',
+                subtitle: '输入关键词一次性检索信息门户的新闻公告、校内活动、业务应用及个人事项。',
+              )
+            else if (_loadingUnified)
+              const _DirectoryStatusCard(
+                icon: Icons.travel_explore_rounded,
+                title: '正在全站检索…',
+                loading: true,
+              )
+            else if (_unifiedError != null)
+              _DirectoryErrorCard(
+                message: _unifiedError!,
+                onRetry: () => _runUnifiedSearch(reset: true),
+              )
+            else if (filteredItems.isEmpty)
+              const _DirectoryStatusCard(
+                icon: Icons.search_off_rounded,
+                title: '未找到相关全站结果',
+                subtitle: '尝试更换关键词或切换全站分类筛选。',
+              )
+            else ...[
+              for (final item in filteredItems) ...[
+                _UnifiedSearchResultCard(
+                  item: item,
+                  onTap: item.url == null || item.url!.trim().isEmpty
+                      ? null
+                      : () => _openWebUrl(
+                          item.title,
+                          item.url!,
+                          subtitle: item.department ?? item.category,
+                        ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (_unifiedHasMore && _unifiedKindFilter == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Center(
+                    child: ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _loadingMoreUnified
+                          ? null
+                          : () => _runUnifiedSearch(reset: false),
+                      prefix: _loadingMoreUnified
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: ThudoActivityIndicator(size: 14),
+                            )
+                          : const Icon(Icons.expand_more_rounded, size: 16),
+                      child: Text(
+                        _loadingMoreUnified ? '正在加载更多…' : '加载更多结果',
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+            if (_activeUnifiedQuery.isNotEmpty &&
+                counts != null &&
+                !_loadingUnified) ...[
+              const SizedBox(height: 8),
+              Text(
+                '当前共展示 ${filteredItems.length} 条（全站共 ${counts.allTotal} 条）',
+                textAlign: TextAlign.center,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: colors.muted),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PortalAppTile extends StatelessWidget {
@@ -470,15 +982,21 @@ class _PortalAppTile extends StatelessWidget {
     required this.app,
     required this.favorited,
     required this.togglingFavorite,
+    required this.liked,
+    required this.togglingLike,
     required this.onTap,
     required this.onToggleFavorite,
+    required this.onToggleLike,
   });
 
   final PortalAppEntry app;
   final bool favorited;
   final bool togglingFavorite;
+  final bool liked;
+  final bool togglingLike;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
+  final VoidCallback onToggleLike;
 
   @override
   Widget build(BuildContext context) {
@@ -561,6 +1079,16 @@ class _PortalAppTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
+            ThudoIconButton(
+              key: Key('info_portal_app_like_${app.yyfwId}'),
+              tooltip: liked ? '取消点赞' : '点赞应用',
+              onPressed: togglingLike ? null : onToggleLike,
+              icon: Icon(
+                liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
+                size: 18,
+                color: liked ? colors.primary : colors.muted,
+              ),
+            ),
             ThudoIconButton(
               tooltip: favorited ? '取消收藏' : '收藏应用',
               onPressed: togglingFavorite ? null : onToggleFavorite,
@@ -904,6 +1432,266 @@ class _DirectoryErrorCard extends StatelessWidget {
             child: const Text('重试'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DepartmentServiceItemCard extends StatelessWidget {
+  const _DepartmentServiceItemCard({
+    required this.item,
+    required this.onOpenOnline,
+  });
+
+  final DepartmentServiceItem item;
+  final VoidCallback? onOpenOnline;
+
+  Future<void> _copyPhone(BuildContext context, String phone) async {
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (!context.mounted) return;
+    showThudoToast(context, '已复制电话：$phone');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final phone = item.phone?.trim() ?? '';
+    final location = item.location?.trim() ?? '';
+    final description = item.description?.trim() ?? '';
+    final departmentName = item.departmentName?.trim() ?? '';
+
+    return ThudoSurface(
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title.isNotEmpty ? item.title : '服务事项',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                    if (departmentName.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        departmentName,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.primary),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (onOpenOnline != null) ...[
+                const SizedBox(width: 8),
+                ThudoButton(
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.xs,
+                  onPress: onOpenOnline,
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                  child: const Text('在线办理'),
+                ),
+              ],
+            ],
+          ),
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              description,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.ink, height: 1.45),
+            ),
+          ],
+          if (location.isNotEmpty || phone.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (location.isNotEmpty)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: colors.muted,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        location,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      ),
+                    ],
+                  ),
+                if (phone.isNotEmpty)
+                  ThudoTappable(
+                    onTap: () => _copyPhone(context, phone),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.primarySoft,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.phone_outlined,
+                            size: 13,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            phone,
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _UnifiedSearchResultCard extends StatelessWidget {
+  const _UnifiedSearchResultCard({required this.item, required this.onTap});
+
+  final PortalUnifiedSearchItem item;
+  final VoidCallback? onTap;
+
+  String _kindLabel(String kind) => switch (kind) {
+    'news' => '新闻',
+    'event' => '活动',
+    'app' => '应用',
+    'personal' => '个人',
+    _ => kind.isEmpty ? '门户' : kind,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final metaParts = <String>[
+      if (item.department != null && item.department!.trim().isNotEmpty)
+        item.department!.trim(),
+      if (item.publishedAt != null && item.publishedAt!.trim().isNotEmpty)
+        item.publishedAt!.trim(),
+      if (item.location != null && item.location!.trim().isNotEmpty)
+        item.location!.trim(),
+    ];
+
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      child: ThudoTappable(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.primarySoft,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            _kindLabel(item.kind),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                        if (item.category != null &&
+                            item.category!.trim().isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            item.category!.trim(),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: colors.muted),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      item.title.isNotEmpty ? item.title : '无标题结果',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.ink,
+                      ),
+                    ),
+                    if (item.summary != null &&
+                        item.summary!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        item.summary!.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      ),
+                    ],
+                    if (metaParts.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        metaParts.join(' · '),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.labelSmall?.copyWith(color: colors.faint),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.open_in_new_rounded,
+                  size: 16,
+                  color: colors.muted,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

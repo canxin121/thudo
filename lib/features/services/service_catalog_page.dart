@@ -8,6 +8,7 @@ import 'package:thudo/data/service_catalog_repository.dart';
 
 import '../info_portal/info_events_page.dart';
 import '../info_portal/info_portal_directory_page.dart';
+import '../info_portal/info_service_hall_page.dart';
 import '../info_portal/info_workbench_page.dart';
 import '../public_campus/campus_webview_hub_page.dart';
 import '../public_campus/ecollection_page.dart';
@@ -1096,6 +1097,28 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
       'phone',
     ],
     pageBuilder: (_) => const InfoPortalDirectoryPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'service-hall',
+    title: '师生综合服务大厅',
+    subtitle: '538+ 校内办事事项与指南',
+    icon: Icons.account_balance_outlined,
+    categories: const {
+      ServiceCategory.administration,
+      ServiceCategory.campus,
+      ServiceCategory.academics,
+    },
+    keywords: const [
+      '师生综合服务大厅',
+      '服务大厅',
+      '办事',
+      '办事指南',
+      '事项',
+      '线上办理',
+      '538',
+      'service hall',
+    ],
+    pageBuilder: (_) => const InfoServiceHallPage(),
   ),
 ];
 

@@ -19,6 +19,7 @@ enum _EventFilterMode {
   masterDefense('硕士答辩', '20010'),
   doctoralDefense('博士答辩', '20020'),
   extracurricular('课外活动', '800'),
+  subscribed('已订阅活动', null),
   favorites('我的收藏', null);
 
   const _EventFilterMode(this.label, this.categoryCode);
@@ -27,6 +28,7 @@ enum _EventFilterMode {
   final String? categoryCode;
 
   bool get isFavorites => this == _EventFilterMode.favorites;
+  bool get isSubscribed => this == _EventFilterMode.subscribed;
 }
 
 /// Campus Events Schedule page backed by INFO Portal (`hdrc_fg`).
@@ -42,6 +44,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
 
   _EventFilterMode _selectedFilter = _EventFilterMode.all;
   String _activeKeyword = '';
+  String? _selectedDate;
   int _currentPage = 1;
   bool _hasMore = false;
   int _totalRows = 0;
@@ -53,6 +56,8 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   List<InfoEventDateGroup> _groups = const <InfoEventDateGroup>[];
   final Map<String, bool> _favoriteOverrides = <String, bool>{};
   final Set<String> _togglingFavoriteIds = <String>{};
+  final Map<String, bool> _likedOverrides = <String, bool>{};
+  final Set<String> _togglingLikeIds = <String>{};
 
   @override
   void initState() {
@@ -68,6 +73,8 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
 
   bool _isEventFavorited(InfoEventItem event) =>
       _favoriteOverrides[event.id] ?? event.isFavorited;
+
+  bool _isEventLiked(InfoEventItem event) => _likedOverrides[event.id] ?? false;
 
   Future<void> _loadEvents({required bool reset}) async {
     final targetPage = reset ? 1 : _currentPage + 1;
@@ -85,13 +92,31 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     try {
       final client = await ref.read(thuKitInfoPortalProvider.future);
       final InfoEventPage result;
-      if (_activeKeyword.isNotEmpty) {
+      if (_selectedDate != null) {
+        final dayEvents = await client.eventsDay(_selectedDate!);
+        result = InfoEventPage(
+          page: 1,
+          totalPages: 1,
+          totalRows: dayEvents.length,
+          hasMore: false,
+          groups: dayEvents.isEmpty
+              ? const <InfoEventDateGroup>[]
+              : <InfoEventDateGroup>[
+                  InfoEventDateGroup(
+                    dateLabel: _selectedDate!,
+                    events: dayEvents,
+                  ),
+                ],
+        );
+      } else if (_activeKeyword.isNotEmpty) {
         result = await client.searchEvents(
           _activeKeyword,
           page: targetPage,
         );
       } else if (_selectedFilter.isFavorites) {
         result = await client.favoriteEvents(page: targetPage);
+      } else if (_selectedFilter.isSubscribed) {
+        result = await client.subscribedEvents(page: targetPage);
       } else {
         result = await client.events(
           category: _selectedFilter.categoryCode,
@@ -165,11 +190,16 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   }
 
   void _selectFilter(_EventFilterMode mode) {
-    if (_selectedFilter == mode && _activeKeyword.isEmpty) return;
+    if (_selectedFilter == mode &&
+        _activeKeyword.isEmpty &&
+        _selectedDate == null) {
+      return;
+    }
     _searchController.clear();
     setState(() {
       _selectedFilter = mode;
       _activeKeyword = '';
+      _selectedDate = null;
     });
     unawaited(_loadEvents(reset: true));
   }
@@ -178,6 +208,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     final keyword = _searchController.text.trim();
     setState(() {
       _activeKeyword = keyword;
+      _selectedDate = null;
     });
     unawaited(_loadEvents(reset: true));
   }
@@ -190,6 +221,38 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     }
     setState(() {
       _activeKeyword = '';
+    });
+    unawaited(_loadEvents(reset: true));
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final initialDate = _selectedDate != null
+        ? (DateTime.tryParse(_selectedDate!) ?? now)
+        : now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 2),
+    );
+    if (picked == null || !mounted) return;
+    final formatted =
+        '${picked.year.toString().padLeft(4, '0')}-'
+        '${picked.month.toString().padLeft(2, '0')}-'
+        '${picked.day.toString().padLeft(2, '0')}';
+    _searchController.clear();
+    setState(() {
+      _selectedDate = formatted;
+      _activeKeyword = '';
+    });
+    unawaited(_loadEvents(reset: true));
+  }
+
+  void _clearDate() {
+    if (_selectedDate == null) return;
+    setState(() {
+      _selectedDate = null;
     });
     unawaited(_loadEvents(reset: true));
   }
@@ -227,6 +290,36 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     }
   }
 
+  Future<void> _toggleLike(InfoEventItem event) async {
+    if (_togglingLikeIds.contains(event.id)) return;
+    final previous = _isEventLiked(event);
+    final next = !previous;
+
+    setState(() {
+      _togglingLikeIds.add(event.id);
+      _likedOverrides[event.id] = next;
+    });
+
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      await client.setEventLike(event.id, liked: next);
+      if (!mounted) return;
+      showThudoToast(context, next ? '已点赞活动' : '已取消点赞');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _likedOverrides[event.id] = previous;
+      });
+      showThudoToast(context, infoPortalFailureMessage(error));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _togglingLikeIds.remove(event.id);
+        });
+      }
+    }
+  }
+
   Future<void> _openEventDetail(InfoEventItem event) async {
     await showThudoDialog<void>(
       context: context,
@@ -238,6 +331,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
           child: _EventDetailDialogBody(
             event: event,
             initialFavorited: _isEventFavorited(event),
+            initialLiked: _isEventLiked(event),
             onFavoriteChanged: (favorited) {
               if (!mounted) return;
               setState(() {
@@ -246,6 +340,12 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
               if (_selectedFilter.isFavorites && !favorited) {
                 unawaited(_loadEvents(reset: true));
               }
+            },
+            onLikeChanged: (liked) {
+              if (!mounted) return;
+              setState(() {
+                _likedOverrides[event.id] = liked;
+              });
             },
           ),
         ),
@@ -337,20 +437,61 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                         children: [
                           for (final mode in _EventFilterMode.values) ...[
                             ThudoFilterPill(
+                              key: mode.isSubscribed
+                                  ? const Key('info_events_subscribed_pill')
+                                  : null,
                               label: mode.label,
                               icon: mode.isFavorites
                                   ? Icons.star_rounded
+                                  : mode.isSubscribed
+                                  ? Icons.notifications_active_outlined
                                   : null,
                               selected:
                                   _activeKeyword.isEmpty &&
+                                  _selectedDate == null &&
                                   _selectedFilter == mode,
                               onPressed: () => _selectFilter(mode),
                             ),
                             const SizedBox(width: 8),
                           ],
+                          ThudoFilterPill(
+                            key: const Key('info_events_date_picker_pill'),
+                            label: _selectedDate ?? '单日活动',
+                            icon: Icons.calendar_today_rounded,
+                            selected: _selectedDate != null,
+                            onPressed: _pickDate,
+                          ),
                         ],
                       ),
                     ),
+                    if (_selectedDate != null) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.event_rounded,
+                            size: 15,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '正在查看 $_selectedDate 的单日活动'
+                              '${_totalRows > 0 ? '（共 $_totalRows 场）' : ''}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.muted),
+                            ),
+                          ),
+                          ThudoButton(
+                            key: const Key('info_events_clear_date_button'),
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.xs,
+                            onPress: _clearDate,
+                            child: const Text('清除日期'),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (_activeKeyword.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Row(
@@ -398,13 +539,21 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                 _EventsStatusCard(
                   icon: _selectedFilter.isFavorites
                       ? Icons.star_border_rounded
+                      : _selectedFilter.isSubscribed
+                      ? Icons.notifications_none_rounded
                       : Icons.event_busy_rounded,
-                  title: _activeKeyword.isNotEmpty
+                  title: _selectedDate != null
+                      ? '$_selectedDate 暂无校内活动'
+                      : _activeKeyword.isNotEmpty
                       ? '未找到匹配的活动'
                       : _selectedFilter.isFavorites
                       ? '暂无收藏的活动'
+                      : _selectedFilter.isSubscribed
+                      ? '暂无已订阅的活动'
                       : '当前分类暂无活动',
-                  subtitle: _activeKeyword.isNotEmpty
+                  subtitle: _selectedDate != null
+                      ? '可以切换其他日期，或清除日期筛选查看近期全部活动。'
+                      : _activeKeyword.isNotEmpty
                       ? '尝试换个关键词，或清除搜索后按分类浏览。'
                       : '可以切换其他活动分类，或点击右上角打开网页版查看。',
                 )
@@ -444,10 +593,14 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                   for (final event in group.events) ...[
                     _EventItemCard(
                       event: event,
+                      groupDateLabel: group.dateLabel,
                       favorited: _isEventFavorited(event),
                       togglingFavorite: _togglingFavoriteIds.contains(event.id),
+                      liked: _isEventLiked(event),
+                      togglingLike: _togglingLikeIds.contains(event.id),
                       onTap: () => _openEventDetail(event),
                       onToggleFavorite: () => _toggleFavorite(event),
+                      onToggleLike: () => _toggleLike(event),
                     ),
                     const SizedBox(height: 10),
                   ],
@@ -486,118 +639,232 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
 class _EventItemCard extends StatelessWidget {
   const _EventItemCard({
     required this.event,
+    this.groupDateLabel = '',
     required this.favorited,
     required this.togglingFavorite,
+    required this.liked,
+    required this.togglingLike,
     required this.onTap,
     required this.onToggleFavorite,
+    required this.onToggleLike,
   });
 
   final InfoEventItem event;
+  final String groupDateLabel;
   final bool favorited;
   final bool togglingFavorite;
+  final bool liked;
+  final bool togglingLike;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
+  final VoidCallback onToggleLike;
+
+  ({String topLabel, String dayText, String? bottomLabel, bool isToday})
+  _parseBadgeDate() {
+    final now = DateTime.now();
+    final candidates = <String>[
+      event.date.trim(),
+      groupDateLabel.trim(),
+    ];
+    DateTime? parsed;
+    int? parsedMonth;
+    int? parsedDay;
+
+    for (final raw in candidates) {
+      if (raw.isEmpty) continue;
+      final isoMatch = RegExp(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})').firstMatch(raw);
+      if (isoMatch != null) {
+        final y = int.tryParse(isoMatch.group(1)!);
+        final m = int.tryParse(isoMatch.group(2)!);
+        final d = int.tryParse(isoMatch.group(3)!);
+        if (y != null && m != null && d != null) {
+          parsed = DateTime(y, m, d);
+          parsedMonth = m;
+          parsedDay = d;
+          break;
+        }
+      }
+      final cnMatch = RegExp(r'(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?').firstMatch(raw);
+      if (cnMatch != null) {
+        final m = int.tryParse(cnMatch.group(1)!);
+        final d = int.tryParse(cnMatch.group(2)!);
+        if (m != null && d != null) {
+          parsed = DateTime(now.year, m, d);
+          parsedMonth = m;
+          parsedDay = d;
+          break;
+        }
+      }
+    }
+
+    final isToday = parsed != null &&
+        parsed.year == now.year &&
+        parsed.month == now.month &&
+        parsed.day == now.day;
+    final start = event.startTime?.trim() ?? '';
+    final bottom = start.isNotEmpty ? start : null;
+    if (parsedMonth != null && parsedDay != null) {
+      return (
+        topLabel: isToday ? '今天' : '$parsedMonth月',
+        dayText: parsedDay.toString().padLeft(2, '0'),
+        bottomLabel: bottom,
+        isToday: isToday,
+      );
+    }
+    return (
+      topLabel: '活动',
+      dayText: '--',
+      bottomLabel: bottom,
+      isToday: false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final timeText = _formatEventTime(event);
+    final badge = _parseBadgeDate();
+    final visibleTags = event.tags
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
 
     return ThudoSurface(
       padding: EdgeInsets.zero,
       child: ThudoTappable(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  ThudoTearOffDateBadge(
+                    topLabel: badge.topLabel,
+                    dayText: badge.dayText,
+                    bottomLabel: badge.bottomLabel,
+                    accentColor: badge.isToday ? tokens.danger : colors.primary,
+                    width: 52,
+                  ),
+                  const SizedBox(width: 13),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (event.categoryName != null &&
                             event.categoryName!.trim().isNotEmpty) ...[
-                          _EventBadge(
+                          ThudoStatusPill(
                             label: event.categoryName!.trim(),
-                            background: colors.primarySoft,
-                            foreground: colors.primary,
+                            tone: badge.isToday
+                                ? ThudoStatusTone.danger
+                                : ThudoStatusTone.primary,
+                            compact: true,
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                         ],
                         Text(
                           event.title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: colors.ink,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 5,
+                          children: [
+                            if (timeText.isNotEmpty)
+                              _EventMetaRow(
+                                icon: Icons.schedule_rounded,
+                                text: timeText,
                               ),
+                            if (event.location != null &&
+                                event.location!.trim().isNotEmpty)
+                              _EventMetaRow(
+                                icon: Icons.location_on_outlined,
+                                text: event.location!.trim(),
+                              ),
+                            if (event.speaker != null &&
+                                event.speaker!.trim().isNotEmpty)
+                              _EventMetaRow(
+                                icon: Icons.person_outline_rounded,
+                                text: '主讲：${event.speaker!.trim()}',
+                              ),
+                            if (event.publisherName != null &&
+                                event.publisherName!.trim().isNotEmpty)
+                              _EventMetaRow(
+                                icon: Icons.apartment_rounded,
+                                text: event.publisherName!.trim(),
+                              ),
+                          ],
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ThudoIconButton(
-                    tooltip: favorited ? '取消收藏' : '收藏活动',
-                    onPressed: togglingFavorite ? null : onToggleFavorite,
-                    icon: Icon(
-                      favorited
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: favorited ? colors.amber : colors.muted,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  if (timeText.isNotEmpty)
-                    _EventMetaRow(
-                      icon: Icons.schedule_rounded,
-                      text: timeText,
+              Container(
+                padding: const EdgeInsets.only(top: 6),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: colors.border.withValues(alpha: 0.7),
+                      width: 0.75,
                     ),
-                  if (event.location != null &&
-                      event.location!.trim().isNotEmpty)
-                    _EventMetaRow(
-                      icon: Icons.location_on_outlined,
-                      text: event.location!.trim(),
-                    ),
-                  if (event.speaker != null &&
-                      event.speaker!.trim().isNotEmpty)
-                    _EventMetaRow(
-                      icon: Icons.person_outline_rounded,
-                      text: '主讲：${event.speaker!.trim()}',
-                    ),
-                  if (event.publisherName != null &&
-                      event.publisherName!.trim().isNotEmpty)
-                    _EventMetaRow(
-                      icon: Icons.apartment_rounded,
-                      text: event.publisherName!.trim(),
-                    ),
-                ],
-              ),
-              if (event.tags.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    for (final tag in event.tags)
-                      if (tag.trim().isNotEmpty)
-                        _EventBadge(
-                          label: '#${tag.trim()}',
-                          background: colors.surfaceSubtle,
-                          foreground: colors.muted,
-                        ),
+                    Expanded(
+                      child: visibleTags.isNotEmpty
+                          ? Wrap(
+                              spacing: 6,
+                              runSpacing: 5,
+                              children: [
+                                for (final tag in visibleTags)
+                                  ThudoStatusPill(
+                                    label: '#$tag',
+                                    tone: ThudoStatusTone.neutral,
+                                    compact: true,
+                                  ),
+                              ],
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    const SizedBox(width: 8),
+                    ThudoIconButton(
+                      key: Key('info_event_like_${event.id}'),
+                      tooltip: liked ? '取消点赞' : '点赞活动',
+                      onPressed: togglingLike ? null : onToggleLike,
+                      icon: Icon(
+                        liked
+                            ? Icons.thumb_up_rounded
+                            : Icons.thumb_up_outlined,
+                        size: 18,
+                        color: liked ? colors.primary : colors.muted,
+                      ),
+                    ),
+                    ThudoIconButton(
+                      tooltip: favorited ? '取消收藏' : '收藏活动',
+                      onPressed: togglingFavorite ? null : onToggleFavorite,
+                      icon: Icon(
+                        favorited
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        color: favorited ? colors.amber : colors.muted,
+                      ),
+                    ),
                   ],
                 ),
-              ],
+              ),
             ],
           ),
         ),
@@ -610,12 +877,16 @@ class _EventDetailDialogBody extends ConsumerStatefulWidget {
   const _EventDetailDialogBody({
     required this.event,
     required this.initialFavorited,
+    required this.initialLiked,
     required this.onFavoriteChanged,
+    required this.onLikeChanged,
   });
 
   final InfoEventItem event;
   final bool initialFavorited;
+  final bool initialLiked;
   final ValueChanged<bool> onFavoriteChanged;
+  final ValueChanged<bool> onLikeChanged;
 
   @override
   ConsumerState<_EventDetailDialogBody> createState() =>
@@ -629,12 +900,15 @@ class _EventDetailDialogBodyState
   String? _errorMessage;
   bool _exportingIcs = false;
   bool _togglingFavorite = false;
+  bool _togglingLike = false;
   late bool _favorited;
+  late bool _liked;
 
   @override
   void initState() {
     super.initState();
     _favorited = widget.initialFavorited;
+    _liked = widget.initialLiked;
     unawaited(_loadDetail());
   }
 
@@ -706,6 +980,31 @@ class _EventDetailDialogBodyState
     }
   }
 
+  Future<void> _toggleLike() async {
+    if (_togglingLike) return;
+    final previous = _liked;
+    final next = !previous;
+    setState(() {
+      _togglingLike = true;
+      _liked = next;
+    });
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      await client.setEventLike(widget.event.id, liked: next);
+      if (!mounted) return;
+      widget.onLikeChanged(next);
+      showThudoToast(context, next ? '已点赞活动' : '已取消点赞');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _liked = previous);
+      showThudoToast(context, infoPortalFailureMessage(error));
+    } finally {
+      if (mounted) {
+        setState(() => _togglingLike = false);
+      }
+    }
+  }
+
   void _openExternalLink(String url) {
     unawaited(
       openAuthenticatedWebView(
@@ -754,6 +1053,15 @@ class _EventDetailDialogBodyState
                     ),
                   ),
                 ],
+              ),
+            ),
+            ThudoIconButton(
+              tooltip: _liked ? '取消点赞' : '点赞活动',
+              onPressed: _togglingLike ? null : _toggleLike,
+              icon: Icon(
+                _liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
+                size: 18,
+                color: _liked ? colors.primary : colors.muted,
               ),
             ),
             ThudoIconButton(
