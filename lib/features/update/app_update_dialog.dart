@@ -9,6 +9,9 @@ import '../../core/design_system/thudo_spacing.dart';
 import '../../core/design_system/thudo_theme_extension.dart';
 import '../../core/widgets/thudo_activity_indicator.dart';
 import '../../core/widgets/thudo_forui_primitives.dart';
+import '../../core/widgets/thudo_visual_primitives.dart';
+import '../overview/widgets/overview_components.dart'
+    show ThudoSurface, ThudoSurfaceTone;
 import 'update_controller.dart';
 import 'update_models.dart';
 
@@ -62,7 +65,6 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
 
     Widget buildDialog(BuildContext innerContext) {
       final theme = Theme.of(innerContext);
-      final tokens = ThudoThemeExtension.of(innerContext);
       final isTransferring =
           state.phase == UpdatePhase.downloading ||
           state.phase == UpdatePhase.installing;
@@ -84,10 +86,11 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
             const SizedBox(width: ThudoSpacing.xs),
             const Expanded(child: Text('应用更新')),
             if (versionBadge != null)
-              _UpdatePill(
+              ThudoStatusPill(
+                icon: Icons.tag_rounded,
                 label: '当前版本 $versionBadge',
-                backgroundColor: tokens.surfaceSunken,
-                foregroundColor: theme.colorScheme.onSurfaceVariant,
+                tone: ThudoStatusTone.neutral,
+                compact: true,
               ),
           ],
         ),
@@ -139,19 +142,16 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
   }) {
     final theme = Theme.of(context);
     final tokens = ThudoThemeExtension.of(context);
-    final colors = FTheme.of(context).colors;
     final isPrerelease = state.includePrerelease;
     final channelTitle = isPrerelease
         ? '更新通道：测试版 (Alpha / Pre-release)'
         : '更新通道：正式版 (Stable)';
 
-    return Container(
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      radius: 14,
+      leadingAccentColor: isPrerelease ? tokens.warning : tokens.success,
       padding: const EdgeInsets.all(ThudoSpacing.sm),
-      decoration: BoxDecoration(
-        color: tokens.surfaceSubtle,
-        borderRadius: ThudoRadius.medium,
-        border: Border.all(color: colors.border),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -171,14 +171,12 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    _UpdatePill(
+                    ThudoStatusPill(
                       label: isPrerelease ? '测试版' : '正式版',
-                      backgroundColor: isPrerelease
-                          ? tokens.warning.withValues(alpha: 0.16)
-                          : tokens.success.withValues(alpha: 0.16),
-                      foregroundColor: isPrerelease
-                          ? tokens.warning
-                          : tokens.success,
+                      tone: isPrerelease
+                          ? ThudoStatusTone.warning
+                          : ThudoStatusTone.success,
+                      compact: true,
                     ),
                   ],
                 ),
@@ -251,6 +249,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
             ? '当前通道：测试版 (Alpha / Pre-release)'
             : '当前通道：正式版 (Stable)',
         theme: theme,
+        accentColor: theme.colorScheme.primary,
       ),
       UpdatePhase.upToDate => Column(
         mainAxisSize: MainAxisSize.min,
@@ -267,6 +266,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
                 ? '测试版 (Alpha / Pre-release) 通道暂无更新版本'
                 : '正式版 (Stable) 通道暂无更新版本',
             theme: theme,
+            accentColor: tokens.success,
           ),
           if (_nonEmpty(state.result?.fallbackReason) case final reason?) ...[
             const SizedBox(height: ThudoSpacing.sm),
@@ -288,13 +288,13 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         state: state,
         theme: theme,
         tokens: tokens,
-        colors: colors,
       ),
       UpdatePhase.installing => _buildCenteredStatus(
         icon: const ThudoActivityIndicator(size: 20, label: '正在安装更新'),
         title: '正在校验并启动安装程序...',
         subtitle: '请勿关闭应用，安装程序启动后将自动完成更新',
         theme: theme,
+        accentColor: tokens.info,
       ),
       UpdatePhase.error => Column(
         mainAxisSize: MainAxisSize.min,
@@ -327,9 +327,13 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     required String title,
     required String subtitle,
     required ThemeData theme,
+    Color? accentColor,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: ThudoSpacing.md),
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      radius: 14,
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.all(ThudoSpacing.sm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -375,6 +379,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     final installMode =
         result?.installMode ?? UpdateInstallMode.openReleasePage;
 
+    final currentBadge = _formatVersionBadge(state.currentVersion);
     final versionLabel = release == null
         ? '发现新版本'
         : _normalizeTagDisplay(release.tagName);
@@ -385,93 +390,123 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         releaseTitle != release?.tagName &&
         releaseTitle != versionLabel;
     final releaseNotes = release?.body.trim() ?? '';
+    final releaseAccent = release?.prerelease == true
+        ? tokens.warning
+        : theme.colorScheme.primary;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: ThudoSpacing.xs,
-          runSpacing: ThudoSpacing.xxs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              versionLabel,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (release?.prerelease == true)
-              _UpdatePill(
-                label: '测试版',
-                backgroundColor: tokens.warning.withValues(alpha: 0.16),
-                foregroundColor: tokens.warning,
-              )
-            else if (release != null)
-              _UpdatePill(
-                label: '正式版',
-                backgroundColor: tokens.success.withValues(alpha: 0.16),
-                foregroundColor: tokens.success,
-              ),
-          ],
-        ),
-        if (showSubtitleTitle) ...[
-          const SizedBox(height: ThudoSpacing.xxs),
-          Text(
-            releaseTitle,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-        const SizedBox(height: ThudoSpacing.sm),
-        if (asset != null)
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: ThudoSpacing.sm,
-              vertical: ThudoSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: tokens.surfaceSubtle,
-              borderRadius: ThudoRadius.small,
-              border: Border.all(color: colors.border),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.inventory_2_outlined,
-                  size: 16,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: ThudoSpacing.xs),
-                Expanded(
-                  child: Text(
-                    asset.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w500,
+        ThudoSurface(
+          tone: ThudoSurfaceTone.subtle,
+          radius: 14,
+          leadingAccentColor: releaseAccent,
+          padding: const EdgeInsets.all(ThudoSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: ThudoSpacing.xs,
+                runSpacing: ThudoSpacing.xxs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    versionLabel,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                ),
-                const SizedBox(width: ThudoSpacing.xs),
+                  if (currentBadge != null && release != null)
+                    ThudoStatusPill(
+                      icon: Icons.compare_arrows_rounded,
+                      label: '$currentBadge → $versionLabel',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                  if (release?.prerelease == true)
+                    const ThudoStatusPill(
+                      label: '测试版',
+                      tone: ThudoStatusTone.warning,
+                      compact: true,
+                    )
+                  else if (release != null)
+                    const ThudoStatusPill(
+                      label: '正式版',
+                      tone: ThudoStatusTone.success,
+                      compact: true,
+                    ),
+                ],
+              ),
+              if (showSubtitleTitle) ...[
+                const SizedBox(height: ThudoSpacing.xxs),
                 Text(
-                  _formatMegabytes(asset.size),
+                  releaseTitle,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
-            ),
+              if (asset != null) ...[
+                const SizedBox(height: ThudoSpacing.sm),
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.raised,
+                  radius: 10,
+                  leadingAccentColor: tokens.info,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ThudoSpacing.sm,
+                    vertical: ThudoSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.inventory_2_outlined,
+                        size: 16,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: ThudoSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          asset.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: ThudoSpacing.xs),
+                      ThudoStatusPill(
+                        label: _formatPlatformAssetBadge(asset.name),
+                        tone: ThudoStatusTone.info,
+                        compact: true,
+                      ),
+                      const SizedBox(width: ThudoSpacing.xs),
+                      Text(
+                        _formatMegabytes(asset.size),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
+        ),
         if (fallbackReason != null) ...[
-          if (asset != null) const SizedBox(height: ThudoSpacing.xs),
+          const SizedBox(height: ThudoSpacing.xs),
           ThudoAlertBanner(
             icon: const Icon(Icons.info_outline_rounded, size: 16),
             title: Text(fallbackReason),
           ),
         ] else if (asset == null &&
             installMode == UpdateInstallMode.openReleasePage) ...[
+          const SizedBox(height: ThudoSpacing.xs),
           const ThudoAlertBanner(
             icon: Icon(Icons.info_outline_rounded, size: 16),
             title: Text('当前设备暂无可自动安装的更新包，将跳转至 GitHub Release 页面下载'),
@@ -508,7 +543,6 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     required UpdateState state,
     required ThemeData theme,
     required ThudoThemeExtension tokens,
-    required FColors colors,
   }) {
     final progress = state.downloadProgress;
     final percentText = progress == null
@@ -519,13 +553,11 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         : _formatMegabytes(state.downloadedBytes);
     final assetName = state.result?.matchedAsset?.name;
 
-    return Container(
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      radius: 14,
+      leadingAccentColor: theme.colorScheme.primary,
       padding: const EdgeInsets.all(ThudoSpacing.sm),
-      decoration: BoxDecoration(
-        color: tokens.surfaceSubtle,
-        borderRadius: ThudoRadius.medium,
-        border: Border.all(color: colors.border),
-      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -550,6 +582,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: theme.colorScheme.primary,
                   fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -569,6 +602,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
             textAlign: TextAlign.end,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -988,34 +1022,19 @@ TextSpan _parseInlineMarkdown(
   return TextSpan(style: baseStyle, children: spans);
 }
 
-class _UpdatePill extends StatelessWidget {
-  const _UpdatePill({
-    required this.label,
-    required this.backgroundColor,
-    required this.foregroundColor,
-  });
-
-  final String label;
-  final Color backgroundColor;
-  final Color foregroundColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: ThudoRadius.pillRadius,
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: foregroundColor,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
+String _formatPlatformAssetBadge(String assetName) {
+  final lower = assetName.trim().toLowerCase();
+  if (lower.endsWith('.apk')) return 'Android APK';
+  if (lower.endsWith('.dmg') || lower.endsWith('.pkg')) return 'macOS';
+  if (lower.endsWith('.msi') || lower.endsWith('.exe')) return 'Windows';
+  if (lower.endsWith('.appimage') ||
+      lower.endsWith('.deb') ||
+      lower.endsWith('.rpm')) {
+    return 'Linux';
   }
+  if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) return 'TAR.GZ';
+  if (lower.endsWith('.zip')) return 'ZIP';
+  return '安装包';
 }
 
 String? _formatVersionBadge(String raw) {

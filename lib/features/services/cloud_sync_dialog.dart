@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/core.dart';
+import '../../core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import '../../data/app_storage_layout.dart';
 import '../../data/campus_runtime.dart';
 import '../../src/rust/api/runtime.dart' as runtime_api;
@@ -13,6 +13,8 @@ import '../../state/campus_auth_controller.dart';
 import '../../state/overview_controller.dart';
 import '../../state/residence_preferences_controller.dart';
 import '../overview/widgets/campus_todos.dart';
+import '../overview/widgets/overview_components.dart'
+    show ThudoSurface, ThudoSurfaceTone;
 import '../widgets/thudo_widget_config_controller.dart';
 
 /// Opens the centered Tsinghua Cloud Drive sync dialog for inspecting diffs,
@@ -523,6 +525,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final files = _diff?.files ?? const <runtime_api.CloudSyncFileDiffDto>[];
     final pushablePaths = _selectedLocalPaths();
     final pullablePaths = _selectedRemotePaths();
@@ -534,6 +537,44 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         .length;
     final sameCount = files.where((f) => f.status == 'same').length;
 
+    final isSyncing = _loading || _pushing || _pulling;
+    final isConnected = !isSyncing && _diff != null && _error == null;
+    final pulseColor = isSyncing
+        ? scheme.primary
+        : _error != null
+        ? tokens.danger
+        : isConnected
+        ? tokens.success
+        : scheme.outlineVariant;
+    final syncStateLabel = _pushing
+        ? '上传中'
+        : _pulling
+        ? '拉取中'
+        : _loading
+        ? '对比中'
+        : _error != null
+        ? '连接异常'
+        : '已连接';
+    final syncStateTone = isSyncing
+        ? ThudoStatusTone.primary
+        : _error != null
+        ? ThudoStatusTone.danger
+        : ThudoStatusTone.success;
+
+    DateTime? latestTime;
+    for (final file in files) {
+      for (final raw in [file.remoteMtime, file.localMtime]) {
+        final parsed = raw == null ? null : DateTime.tryParse(raw.trim());
+        if (parsed != null &&
+            (latestTime == null || parsed.isAfter(latestTime))) {
+          latestTime = parsed;
+        }
+      }
+    }
+    final latestTimeLabel = latestTime == null
+        ? null
+        : _formatSyncMtime(latestTime.toIso8601String());
+
     return ThudoDialog(
       constraints: const BoxConstraints(
         minWidth: 320,
@@ -542,6 +583,12 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
       ),
       title: Row(
         children: [
+          ThudoPulseDot(
+            color: pulseColor,
+            size: 7,
+            animate: isSyncing || isConnected,
+          ),
+          const SizedBox(width: 6),
           Icon(Icons.cloud_sync_outlined, size: 20, color: scheme.primary),
           const SizedBox(width: 8),
           const Expanded(child: Text('清华云盘同步')),
@@ -563,8 +610,34 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '云盘资料库：${_diff!.repoName.isEmpty ? '默认资料库' : _diff!.repoName}',
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '云盘资料库：${_diff!.repoName.isEmpty ? '默认资料库' : _diff!.repoName}',
+                    ),
+                    ThudoStatusPill(
+                      label: syncStateLabel,
+                      tone: syncStateTone,
+                      compact: true,
+                    ),
+                    const ThudoStatusPill(
+                      icon: Icons.cloud_outlined,
+                      label: '清华云盘',
+                      tone: ThudoStatusTone.info,
+                      variant: ThudoPillVariant.outlined,
+                      compact: true,
+                    ),
+                    if (latestTimeLabel != null)
+                      ThudoStatusPill(
+                        icon: Icons.schedule_rounded,
+                        label: latestTimeLabel,
+                        tone: ThudoStatusTone.neutral,
+                        compact: true,
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -574,22 +647,22 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                     _StatusCountChip(
                       label: '有差异',
                       count: modifiedCount,
-                      color: const Color(0xFFD97706),
+                      tone: ThudoStatusTone.warning,
                     ),
                     _StatusCountChip(
                       label: '仅本地',
                       count: localOnlyCount,
-                      color: scheme.primary,
+                      tone: ThudoStatusTone.primary,
                     ),
                     _StatusCountChip(
                       label: '仅云盘',
                       count: remoteOnlyCount,
-                      color: const Color(0xFF0284C7),
+                      tone: ThudoStatusTone.info,
                     ),
                     _StatusCountChip(
                       label: '已同步',
                       count: sameCount,
-                      color: const Color(0xFF16A34A),
+                      tone: ThudoStatusTone.success,
                     ),
                   ],
                 ),
@@ -667,6 +740,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                   '已选 ${_selectedPaths.length}/${files.length} 项',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -766,30 +840,16 @@ class _StatusCountChip extends StatelessWidget {
   const _StatusCountChip({
     required this.label,
     required this.count,
-    required this.color,
+    required this.tone,
   });
 
   final String label;
   final int count;
-  final Color color;
+  final ThudoStatusTone tone;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        '$label $count',
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
+    return ThudoStatusPill(label: '$label $count', tone: tone, compact: true);
   }
 }
 
@@ -810,28 +870,41 @@ class _CloudSyncFileCard extends StatelessWidget {
   final ValueChanged<bool> onToggleSelected;
   final VoidCallback? onToggleExpanded;
 
-  (String, Color, String) _statusMeta(ColorScheme scheme) =>
-      switch (file.status) {
-        'local_only' => ('仅本地', scheme.primary, '仅保存在当前设备，可上传至云盘'),
-        'remote_only' => (
-          '仅云盘',
-          const Color(0xFF0284C7),
-          '仅保存在清华云盘，可拉取到本机',
-        ),
-        'modified' => (
-          '有差异',
-          const Color(0xFFD97706),
-          '本地与云盘存在配置差异，可展开核对变更',
-        ),
-        'same' => ('已同步', const Color(0xFF16A34A), '本地与云盘内容一致'),
-        _ => ('未知状态', scheme.onSurfaceVariant, ''),
-      };
+  (String, Color, ThudoStatusTone, String) _statusMeta(
+    ColorScheme scheme,
+    ThudoThemeExtension tokens,
+  ) => switch (file.status) {
+    'local_only' => (
+      '仅本地',
+      scheme.primary,
+      ThudoStatusTone.primary,
+      '仅保存在当前设备，可上传至云盘',
+    ),
+    'remote_only' => (
+      '仅云盘',
+      tokens.info,
+      ThudoStatusTone.info,
+      '仅保存在清华云盘，可拉取到本机',
+    ),
+    'modified' => (
+      '有差异',
+      tokens.warning,
+      ThudoStatusTone.warning,
+      '本地与云盘存在配置差异，可展开核对变更',
+    ),
+    'same' => ('已同步', tokens.success, ThudoStatusTone.success, '本地与云盘内容一致'),
+    _ => ('未知状态', scheme.onSurfaceVariant, ThudoStatusTone.neutral, ''),
+  };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (statusLabel, statusColor, statusHint) = _statusMeta(scheme);
+    final tokens = ThudoThemeExtension.of(context);
+    final (statusLabel, statusColor, statusTone, statusHint) = _statusMeta(
+      scheme,
+      tokens,
+    );
     final friendly = cloudSyncFriendlyLabel(file.relativePath);
     final description = cloudSyncFriendlyDescription(file.relativePath);
     final hasLocal = _existsLocally(file.status);
@@ -840,6 +913,8 @@ class _CloudSyncFileCard extends StatelessWidget {
     return ThudoSurface(
       key: ValueKey<String>('cloud-sync-item-${file.relativePath}'),
       tone: ThudoSurfaceTone.subtle,
+      radius: 14,
+      leadingAccentColor: statusColor,
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -870,25 +945,10 @@ class _CloudSyncFileCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: statusColor.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Text(
-                            statusLabel,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: statusColor,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                        ThudoStatusPill(
+                          label: statusLabel,
+                          tone: statusTone,
+                          compact: true,
                         ),
                       ],
                     ),
@@ -918,6 +978,9 @@ class _CloudSyncFileCard extends StatelessWidget {
                             '本地：${_formatSyncBytes(file.localSize)} · ${_formatSyncMtime(file.localMtime)}',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         if (hasRemote)
@@ -925,6 +988,9 @@ class _CloudSyncFileCard extends StatelessWidget {
                             '云盘：${_formatSyncBytes(file.remoteSize)} · ${_formatSyncMtime(file.remoteMtime)}',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                       ],
@@ -979,13 +1045,12 @@ class _CloudSyncDiffPreview extends StatelessWidget {
 
   final List<String> lines;
 
-  (String, Color) _kindBadge(_DiffKind kind, ColorScheme scheme) =>
-      switch (kind) {
-        _DiffKind.added => ('新增', const Color(0xFF16A34A)),
-        _DiffKind.modified => ('修改', const Color(0xFFD97706)),
-        _DiffKind.removed => ('移除', scheme.error),
-        _DiffKind.info => ('变更', scheme.onSurfaceVariant),
-      };
+  (String, ThudoStatusTone) _kindBadge(_DiffKind kind) => switch (kind) {
+    _DiffKind.added => ('新增', ThudoStatusTone.success),
+    _DiffKind.modified => ('修改', ThudoStatusTone.warning),
+    _DiffKind.removed => ('移除', ThudoStatusTone.danger),
+    _DiffKind.info => ('变更', ThudoStatusTone.neutral),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -1010,27 +1075,14 @@ class _CloudSyncDiffPreview extends StatelessWidget {
             Builder(
               builder: (context) {
                 final entry = entries[i];
-                final (badgeLabel, badgeColor) = _kindBadge(entry.kind, scheme);
+                final (badgeLabel, badgeTone) = _kindBadge(entry.kind);
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        badgeLabel,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: badgeColor,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11,
-                        ),
-                      ),
+                    ThudoStatusPill(
+                      label: badgeLabel,
+                      tone: badgeTone,
+                      compact: true,
                     ),
                     const SizedBox(width: 8),
                     Expanded(

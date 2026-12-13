@@ -116,12 +116,22 @@ class SchedulePage extends StatelessWidget {
       title: '课表',
       subtitle: effectiveSubtitle,
       child: ThudoSurface(
+        leadingAccentColor: status == OverviewSectionStatus.error
+            ? ThudoColors.of(context).danger
+            : ThudoColors.of(context).primary,
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ThudoSectionHeader(
               title: '今日课程',
+              statusBuilder: status != null
+                  ? null
+                  : (compact) => core.ThudoStatusPill(
+                      label: '${data.courses.length} 节',
+                      tone: core.ThudoStatusTone.primary,
+                      compact: true,
+                    ),
               actionLabel: onSemesterChanged == null
                   ? null
                   : (activeSemester == null ||
@@ -195,6 +205,9 @@ class CoursesPage extends StatelessWidget {
               ],
             )
           : ThudoSurface(
+              leadingAccentColor: status == OverviewSectionStatus.error
+                  ? ThudoColors.of(context).danger
+                  : ThudoColors.of(context).primary,
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: OverviewSectionStateView(
                 status: status,
@@ -242,6 +255,14 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = core.ThudoThemeExtension.of(context);
+    final freshnessAccent = data.source == OverviewSource.unknown
+        ? tokens.warning
+        : switch (data.freshness) {
+            OverviewFreshness.ready => tokens.success,
+            OverviewFreshness.stale => tokens.info,
+          };
+
     return _DestinationPage(
       title: '设置',
       subtitle: '个性化你的校园工作台',
@@ -250,6 +271,7 @@ class SettingsPage extends StatelessWidget {
         children: [
           accountManagement ??
               ThudoSurface(
+                leadingAccentColor: ThudoColors.of(context).primary,
                 padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
                 child: Row(
                   children: [
@@ -283,7 +305,12 @@ class SettingsPage extends StatelessWidget {
                           const SizedBox(height: 4),
                           Text(
                             data.semesterLabel,
-                            style: Theme.of(context).textTheme.bodyMedium,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                           ),
                         ],
                       ),
@@ -312,6 +339,7 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           ThudoSurface(
+            leadingAccentColor: freshnessAccent,
             padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,12 +350,15 @@ class SettingsPage extends StatelessWidget {
                   icon: Icons.cloud_done_outlined,
                   title: '概览数据',
                   value: _freshnessLabel(data.source, data.freshness),
+                  pillTone: _freshnessTone(data.source, data.freshness),
                 ),
                 const core.ThudoDivider(),
                 const _SettingRow(
                   icon: Icons.sync_outlined,
                   title: '同步方式',
                   value: '按需刷新',
+                  pillTone: core.ThudoStatusTone.info,
+                  pillVariant: core.ThudoPillVariant.outlined,
                 ),
               ],
             ),
@@ -369,7 +400,9 @@ class _ResidencePreferencesCard extends StatelessWidget {
     final dormitory = value.dormitory;
     final laundry = value.laundryBuilding;
     final scheme = Theme.of(context).colorScheme;
+    final tokens = core.ThudoThemeExtension.of(context);
     return ThudoSurface(
+      leadingAccentColor: tokens.success,
       padding: const EdgeInsets.fromLTRB(22, 19, 22, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,12 +446,14 @@ class _ResidencePreferencesCard extends StatelessWidget {
               icon: Icons.apartment_outlined,
               label: '常住位置',
               value: dormitory?.label ?? '尚未选择宿舍楼',
+              isConfigured: dormitory != null,
             ),
             const core.ThudoDivider(),
             _ResidenceValueRow(
               icon: Icons.local_laundry_service_outlined,
               label: '默认洗衣楼',
               value: laundry?.label ?? '尚未选择洗衣楼栋',
+              isConfigured: laundry != null,
             ),
           ],
         ],
@@ -432,27 +467,48 @@ class _ResidenceValueRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.isConfigured = false,
   });
 
   final IconData icon;
   final String label;
   final String value;
+  final bool isConfigured;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(icon, size: 19, color: Theme.of(context).colorScheme.primary),
-      const SizedBox(width: 10),
-      SizedBox(
-        width: 80,
-        child: Text(label, style: Theme.of(context).textTheme.labelLarge),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text(value, style: Theme.of(context).textTheme.bodyMedium),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final tokens = core.ThudoThemeExtension.of(context);
+    return Row(
+      children: [
+        Icon(icon, size: 19, color: tokens.success),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 80,
+          child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            value,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        core.ThudoStatusPill(
+          label: isConfigured ? '已绑定' : '未设置',
+          tone: isConfigured
+              ? core.ThudoStatusTone.success
+              : core.ThudoStatusTone.neutral,
+          variant: isConfigured
+              ? core.ThudoPillVariant.tonal
+              : core.ThudoPillVariant.outlined,
+          compact: true,
+        ),
+      ],
+    );
+  }
 }
 
 class _HomePreferencesCard extends StatelessWidget {
@@ -493,6 +549,7 @@ class _HomePreferencesCard extends StatelessWidget {
         : const <String>[];
 
     return ThudoSurface(
+      leadingAccentColor: ThudoColors.of(context).violet,
       padding: const EdgeInsets.fromLTRB(22, 19, 22, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -546,6 +603,7 @@ class _HomePreferencesCard extends StatelessWidget {
                     _PreferenceChip(
                       label: label,
                       icon: Icons.dashboard_outlined,
+                      tone: core.ThudoStatusTone.primary,
                     ),
                 ],
               ),
@@ -560,7 +618,11 @@ class _HomePreferencesCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   for (final label in visibleServices)
-                    _PreferenceChip(label: label, icon: Icons.bolt_outlined),
+                    _PreferenceChip(
+                      label: label,
+                      icon: Icons.bolt_outlined,
+                      tone: core.ThudoStatusTone.info,
+                    ),
                 ],
               ),
             const SizedBox(height: 16),
@@ -573,16 +635,24 @@ class _HomePreferencesCard extends StatelessWidget {
                   icon: value.autoRefresh
                       ? Icons.sync_rounded
                       : Icons.sync_disabled_rounded,
+                  tone: value.autoRefresh
+                      ? core.ThudoStatusTone.success
+                      : core.ThudoStatusTone.neutral,
                 ),
                 _PreferenceChip(
                   label: value.preload ? '自动获取摘要' : '仅显示已读摘要',
                   icon: value.preload
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
+                  tone: value.preload
+                      ? core.ThudoStatusTone.primary
+                      : core.ThudoStatusTone.neutral,
                 ),
                 _PreferenceChip(
                   label: value.compact ? '紧凑布局' : '标准布局',
                   icon: Icons.view_agenda_outlined,
+                  tone: core.ThudoStatusTone.neutral,
+                  variant: core.ThudoPillVariant.outlined,
                 ),
               ],
             ),
@@ -640,30 +710,25 @@ class _SettingsCardHeader extends StatelessWidget {
 }
 
 class _PreferenceChip extends StatelessWidget {
-  const _PreferenceChip({required this.label, required this.icon});
+  const _PreferenceChip({
+    required this.label,
+    required this.icon,
+    this.tone = core.ThudoStatusTone.neutral,
+    this.variant = core.ThudoPillVariant.tonal,
+  });
 
   final String label;
   final IconData icon;
+  final core.ThudoStatusTone tone;
+  final core.ThudoPillVariant variant;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.62),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: scheme.primary),
-            const SizedBox(width: 6),
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
-          ],
-        ),
-      ),
+    return core.ThudoStatusPill(
+      icon: icon,
+      label: label,
+      tone: tone,
+      variant: variant,
     );
   }
 }
@@ -691,7 +756,12 @@ class _DestinationPage extends StatelessWidget {
           children: [
             Text(title, style: Theme.of(context).textTheme.displaySmall),
             const SizedBox(height: 6),
-            Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
             const SizedBox(height: 24),
             child,
           ],
@@ -721,12 +791,17 @@ class _ScheduleRow extends StatelessWidget {
               children: [
                 Text(
                   course.startTime,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   course.endTime,
-                  style: Theme.of(context).textTheme.labelMedium,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ],
             ),
@@ -769,10 +844,11 @@ class _ScheduleRow extends StatelessWidget {
             ),
           ),
           if (course.isCurrent)
-            ThudoStatusPill(
+            core.ThudoStatusPill(
+              icon: Icons.play_circle_outline_rounded,
               label: '进行中',
-              backgroundColor: ThudoColors.of(context).primarySoft,
-              foregroundColor: ThudoColors.of(context).primary,
+              customColor: course.accent,
+              compact: true,
             ),
         ],
       ),
@@ -788,6 +864,7 @@ class _CourseSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoSurface(
+      leadingAccentColor: course.accent,
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -809,15 +886,40 @@ class _CourseSummary extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              if (course.isCurrent) ...[
+                const SizedBox(width: 8),
+                core.ThudoStatusPill(
+                  label: '进行中',
+                  customColor: course.accent,
+                  compact: true,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 18),
           Text(
             '${course.startTime} – ${course.endTime}',
-            style: Theme.of(context).textTheme.headlineSmall,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           const SizedBox(height: 6),
-          Text(course.location, style: Theme.of(context).textTheme.bodyMedium),
+          Row(
+            children: [
+              Icon(
+                Icons.location_on_outlined,
+                size: 15,
+                color: ThudoColors.of(context).muted,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  course.location,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -829,11 +931,15 @@ class _SettingRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.value,
+    this.pillTone,
+    this.pillVariant = core.ThudoPillVariant.tonal,
   });
 
   final IconData icon;
   final String title;
   final String value;
+  final core.ThudoStatusTone? pillTone;
+  final core.ThudoPillVariant pillVariant;
 
   @override
   Widget build(BuildContext context) {
@@ -844,10 +950,31 @@ class _SettingRow extends StatelessWidget {
         Expanded(
           child: Text(title, style: Theme.of(context).textTheme.bodyLarge),
         ),
-        Text(value, style: Theme.of(context).textTheme.bodyMedium),
+        if (pillTone != null)
+          core.ThudoStatusPill(
+            label: value,
+            tone: pillTone!,
+            variant: pillVariant,
+            compact: true,
+          )
+        else
+          Text(value, style: Theme.of(context).textTheme.bodyMedium),
       ],
     );
   }
+}
+
+core.ThudoStatusTone _freshnessTone(
+  OverviewSource source,
+  OverviewFreshness freshness,
+) {
+  if (source == OverviewSource.unknown) {
+    return core.ThudoStatusTone.neutral;
+  }
+  return switch (freshness) {
+    OverviewFreshness.ready => core.ThudoStatusTone.success,
+    OverviewFreshness.stale => core.ThudoStatusTone.warning,
+  };
 }
 
 String _freshnessLabel(OverviewSource source, OverviewFreshness freshness) {

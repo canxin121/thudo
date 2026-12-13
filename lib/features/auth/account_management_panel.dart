@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/core.dart';
+import '../../core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/campus_runtime.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
+import '../overview/widgets/overview_components.dart'
+    show ThudoSurface, ThudoSurfaceTone;
 import '../services/cloud_sync_dialog.dart';
 import '../update/app_update_dialog.dart';
 import '../widgets/widget_center_dialog.dart';
@@ -147,8 +149,11 @@ class _AccountManagementPanelState
     final settings = ref.watch(appSettingsProvider);
     final busy = _busy || authState?.isBusy == true;
     final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final activeUsername =
         sessions.value?.identity.username ?? authState?.username;
+    final isIdentitySignedIn =
+        sessions.value?.identity.state == 'authenticated';
     if (settings.academicStage == null) {
       _maybeInferAcademicStage(activeUsername);
     }
@@ -158,6 +163,17 @@ class _AccountManagementPanelState
       (null, final inferred?) => '当前培养阶段：${inferred.label}（根据学号自动推断）',
       (null, null) => '用于匹配本科生 / 研究生教务与课表服务',
     };
+    final (stageBadgeLabel, stageBadgeTone) = switch ((
+      settings.academicStage,
+      _inferredStage,
+    )) {
+      (final chosen?, _) => ('${chosen.label} · 已保存', ThudoStatusTone.primary),
+      (null, final inferred?) => (
+        '${inferred.label} · 自动推断',
+        ThudoStatusTone.info,
+      ),
+      (null, null) => ('未设置', ThudoStatusTone.neutral),
+    };
 
     const compactSegmentStyle = ButtonStyle(
       visualDensity: VisualDensity.compact,
@@ -165,6 +181,7 @@ class _AccountManagementPanelState
     );
 
     final panel = ThudoSurface(
+      leadingAccentColor: isIdentitySignedIn ? tokens.success : scheme.primary,
       padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,12 +189,26 @@ class _AccountManagementPanelState
           if (widget.showHeader)
             Row(
               children: [
+                if (isIdentitySignedIn) ...[
+                  ThudoPulseDot(color: tokens.success, size: 7),
+                  const SizedBox(width: 6),
+                ],
                 Expanded(
                   child: Text(
                     '账号管理',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
+                if (sessions.value != null) ...[
+                  ThudoStatusPill(
+                    label: isIdentitySignedIn ? '会话在线' : '待登录',
+                    tone: isIdentitySignedIn
+                        ? ThudoStatusTone.success
+                        : ThudoStatusTone.neutral,
+                    compact: true,
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 ThudoIconButton(
                   tooltip: '更新登录状态',
                   onPressed: busy || sessions.isLoading
@@ -203,9 +234,11 @@ class _AccountManagementPanelState
             ),
           ],
           if (sessions.value case final value?) ...[
+            if (widget.showHeader) const SizedBox(height: 12),
             _AccountRow(
               id: 'identity',
               title: '校园账号 · 一站式',
+              badgeLabel: '统一认证',
               username: value.identity.username,
               phase: value.identity.state,
               description: '用于统一认证及关联校园服务',
@@ -213,10 +246,11 @@ class _AccountManagementPanelState
               onLogin: widget.onIdentityLogin,
               onLogout: () => _action(_logoutIdentity),
             ),
-            const ThudoDivider(),
+            const SizedBox(height: 10),
             _AccountRow(
               id: 'self-service',
               title: '网络自助账号',
+              badgeLabel: '校园网自助',
               username: value.selfService.username,
               phase: value.selfService.state,
               description: value.selfService.requiresIdentity
@@ -276,7 +310,20 @@ class _AccountManagementPanelState
             ),
           ),
           const ThudoDivider(),
-          Text('培养阶段', style: Theme.of(context).textTheme.titleMedium),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('培养阶段', style: Theme.of(context).textTheme.titleMedium),
+              ThudoStatusPill(
+                icon: Icons.school_outlined,
+                label: stageBadgeLabel,
+                tone: stageBadgeTone,
+                compact: true,
+              ),
+            ],
+          ),
           const SizedBox(height: 6),
           Text(
             stageSubtitle,
@@ -400,64 +447,95 @@ class _AccountManagementPanelState
             ],
           ),
           const ThudoDivider(),
-          Text(
-            '账号安全与信息维护',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '免登录直达清华大学统一身份认证与个人档案维护页面',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FButton(
-                key: const ValueKey<String>('account-shortcut-password-change'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                onPress: () => openAuthenticatedWebView(
-                  context,
-                  title: '修改统一身份密码',
-                  url: CampusWebViewRegistry.accountPasswordChangeUrl,
-                  subtitle: '统一身份认证 · 免登录直达',
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            radius: 14,
+            leadingAccentColor: tokens.info,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '账号安全与信息维护',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const ThudoStatusPill(
+                      icon: Icons.verified_user_outlined,
+                      label: '免登录直达',
+                      tone: ThudoStatusTone.info,
+                      compact: true,
+                    ),
+                  ],
                 ),
-                prefix: const Icon(Icons.password_outlined, size: 16),
-                child: const Text('修改统一身份密码'),
-              ),
-              FButton(
-                key: const ValueKey<String>('account-shortcut-personal-info'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                onPress: () => openAuthenticatedWebView(
-                  context,
-                  title: '个人信息维护',
-                  url: CampusWebViewRegistry.personalInfoMaintenanceUrl,
-                  subtitle: '信息门户 · 免登录直达',
+                const SizedBox(height: 6),
+                Text(
+                  '免登录直达清华大学统一身份认证与个人档案维护页面',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-                prefix: const Icon(Icons.manage_accounts_outlined, size: 16),
-                child: const Text('个人信息维护'),
-              ),
-              FButton(
-                key: const ValueKey<String>(
-                  'account-shortcut-campus-card-access',
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FButton(
+                      key: const ValueKey<String>(
+                        'account-shortcut-password-change',
+                      ),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => openAuthenticatedWebView(
+                        context,
+                        title: '修改统一身份密码',
+                        url: CampusWebViewRegistry.accountPasswordChangeUrl,
+                        subtitle: '统一身份认证 · 免登录直达',
+                      ),
+                      prefix: const Icon(Icons.password_outlined, size: 16),
+                      child: const Text('修改统一身份密码'),
+                    ),
+                    FButton(
+                      key: const ValueKey<String>(
+                        'account-shortcut-personal-info',
+                      ),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => openAuthenticatedWebView(
+                        context,
+                        title: '个人信息维护',
+                        url: CampusWebViewRegistry.personalInfoMaintenanceUrl,
+                        subtitle: '信息门户 · 免登录直达',
+                      ),
+                      prefix: const Icon(
+                        Icons.manage_accounts_outlined,
+                        size: 16,
+                      ),
+                      child: const Text('个人信息维护'),
+                    ),
+                    FButton(
+                      key: const ValueKey<String>(
+                        'account-shortcut-campus-card-access',
+                      ),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => openAuthenticatedWebView(
+                        context,
+                        title: '校园卡门禁授权',
+                        url: CampusWebViewRegistry.campusCardAccessAuthUrl,
+                        subtitle: '校园卡服务 · 免登录直达',
+                      ),
+                      prefix: const Icon(Icons.nfc_outlined, size: 16),
+                      child: const Text('校园卡门禁授权'),
+                    ),
+                  ],
                 ),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                onPress: () => openAuthenticatedWebView(
-                  context,
-                  title: '校园卡门禁授权',
-                  url: CampusWebViewRegistry.campusCardAccessAuthUrl,
-                  subtitle: '校园卡服务 · 免登录直达',
-                ),
-                prefix: const Icon(Icons.nfc_outlined, size: 16),
-                child: const Text('校园卡门禁授权'),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -475,6 +553,7 @@ class _AccountRow extends StatelessWidget {
   const _AccountRow({
     required this.id,
     required this.title,
+    required this.badgeLabel,
     required this.username,
     required this.phase,
     required this.description,
@@ -483,14 +562,17 @@ class _AccountRow extends StatelessWidget {
     required this.onLogout,
     this.loginLabel,
   });
-  final String id, title, phase, description;
+  final String id, title, badgeLabel, phase, description;
   final String? username, loginLabel;
   final bool busy;
   final VoidCallback onLogin, onLogout;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final label = switch (phase) {
       'authenticated' => '已登录',
       'expired' => '登录已失效',
@@ -500,63 +582,129 @@ class _AccountRow extends StatelessWidget {
       'signed_out' => '未登录',
       _ => '状态待确认',
     };
+    final isAuthenticated = phase == 'authenticated';
+    final statusAccent = switch (phase) {
+      'authenticated' => tokens.success,
+      'expired' => tokens.danger,
+      'authenticating' => scheme.primary,
+      'requires_second_factor' ||
+      'needs_interaction' ||
+      'restored_unverified' => tokens.warning,
+      _ => scheme.onSurfaceVariant,
+    };
+    final isNeutralStatus =
+        phase != 'authenticated' &&
+        phase != 'expired' &&
+        phase != 'authenticating' &&
+        phase != 'requires_second_factor' &&
+        phase != 'needs_interaction' &&
+        phase != 'restored_unverified';
     final selected = username != null || phase != 'signed_out';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            Text(
-              label,
-              key: ValueKey('$id-status'),
-              style: TextStyle(
-                color: phase == 'authenticated'
-                    ? scheme.primary
-                    : scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      radius: 14,
+      leadingAccentColor: isNeutralStatus
+          ? scheme.outlineVariant
+          : statusAccent,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (isAuthenticated)
+                ThudoPulseDot(color: tokens.success, size: 7),
+              Text(title, style: theme.textTheme.titleMedium),
+              ThudoStatusPill(
+                label: badgeLabel,
+                tone: ThudoStatusTone.neutral,
+                variant: ThudoPillVariant.outlined,
+                compact: true,
+              ),
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: isNeutralStatus
+                      ? scheme.surfaceContainerHigh
+                      : statusAccent.withValues(alpha: isDark ? 0.20 : 0.12),
+                  shape: StadiumBorder(
+                    side: BorderSide(
+                      color: isNeutralStatus
+                          ? scheme.outlineVariant.withValues(
+                              alpha: isDark ? 0.50 : 0.65,
+                            )
+                          : statusAccent.withValues(
+                              alpha: isDark ? 0.28 : 0.16,
+                            ),
+                      width: 0.75,
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    label,
+                    key: ValueKey('$id-status'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: statusAccent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (username?.isNotEmpty == true) ...[
+            const SizedBox(height: 6),
+            SelectableText(
+              username!,
+              key: ValueKey('$id-username'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
-        ),
-        if (username?.isNotEmpty == true) ...[
           const SizedBox(height: 6),
-          SelectableText(username!, key: ValueKey('$id-username')),
-        ],
-        const SizedBox(height: 6),
-        Text(
-          description,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FButton(
-              key: ValueKey('$id-login'),
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              onPress: busy ? null : onLogin,
-              prefix: const Icon(Icons.login, size: 16),
-              child: Text(loginLabel ?? (selected ? '重新登录' : '登录')),
+          Text(
+            description,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
             ),
-            if (selected)
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
               FButton(
-                key: ValueKey('$id-logout'),
-                variant: FButtonVariant.ghost,
+                key: ValueKey('$id-login'),
+                variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                onPress: busy ? null : onLogout,
-                child: const Text('退出此账号'),
+                onPress: busy ? null : onLogin,
+                prefix: const Icon(Icons.login, size: 16),
+                child: Text(loginLabel ?? (selected ? '重新登录' : '登录')),
               ),
-          ],
-        ),
-      ],
+              if (selected)
+                FButton(
+                  key: ValueKey('$id-logout'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: busy ? null : onLogout,
+                  child: const Text('退出此账号'),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
