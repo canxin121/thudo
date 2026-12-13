@@ -159,10 +159,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $flutterRoot = "${{ steps.flutter.outputs['CACHE-PATH'] }}"
+          $flutterRoot = $env:FLUTTER_ROOT
           if ([string]::IsNullOrWhiteSpace($flutterRoot)) {
             $flutterRoot = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)
           }
+          $flutterRoot = (Resolve-Path $flutterRoot).Path
           Write-Host "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
           Write-Host "Flutter root: $flutterRoot"
           Remove-Item -Force "$flutterRoot\bin\cache\engine-dart-sdk.stamp" -ErrorAction SilentlyContinue
