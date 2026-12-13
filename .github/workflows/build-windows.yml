@@ -133,6 +133,9 @@ jobs:
       - name: Build Windows release
         working-directory: thudo
         shell: pwsh
+        env:
+          # MSVC 14.52+ (VS 18 on windows-latest) errors on <experimental/coroutine> used by webview_all_windows
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: |
           flutter build windows --release -v `
             --build-name="${{ steps.meta.outputs.build_name }}" `
