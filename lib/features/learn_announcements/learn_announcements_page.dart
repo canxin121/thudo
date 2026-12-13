@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/core.dart';
 import '../../data/campus_runtime.dart';
+import '../learn_files/learn_course_files_dialog.dart'
+    show openSavedLearnFileOnDesktop;
 import '../services/widgets/service_action_views.dart';
 import '../services/widgets/service_feature_frame.dart';
 
@@ -75,6 +78,8 @@ class LearnAnnouncementsDialog extends StatefulWidget {
     this.onRequestError,
     this.initialCourseId,
     this.savePathPicker,
+    this.fileOpener,
+    this.p3Gateway,
   });
 
   final Future<LearnAnnouncementsRuntimeGateway> gatewayFuture;
@@ -84,6 +89,12 @@ class LearnAnnouncementsDialog extends StatefulWidget {
 
   /// Override only for deterministic widget tests; production uses `file_selector`.
   final Future<String?> Function(String suggestedName)? savePathPicker;
+
+  /// Override only for deterministic widget tests; production opens via host OS.
+  final Future<bool> Function(String filePath)? fileOpener;
+
+  /// Optional P3 gateway override for direct announcement attachment download.
+  final P3CampusRuntimeGateway? p3Gateway;
 
   @override
   State<LearnAnnouncementsDialog> createState() =>
@@ -576,6 +587,11 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         detailGateway: gateway is LearnAnnouncementDetailRuntimeGateway
             ? gateway as LearnAnnouncementDetailRuntimeGateway
             : null,
+        p3Gateway:
+            widget.p3Gateway ??
+            (gateway is P3CampusRuntimeGateway
+                ? gateway as P3CampusRuntimeGateway
+                : null),
         onStateChanged: ({bool? read, bool? favorited}) =>
             _applyAnnouncementStateChange(
               announcement.announcementId,
@@ -585,6 +601,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         onSessionExpired: widget.onSessionExpired,
         onRequestError: widget.onRequestError,
         savePathPicker: widget.savePathPicker,
+        fileOpener: widget.fileOpener,
       ),
     );
   }
@@ -611,16 +628,16 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                 ),
               ),
             if (showCourseSelector) ...[
-              DropdownButtonFormField<String>(
-                isExpanded: true,
+              ThudoSelect<String>(
                 key: const ValueKey<String>('learn-announcements-course'),
-                initialValue: _selectedCourseId,
-                decoration: const InputDecoration(labelText: '课程'),
-                items: [
+                label: '课程',
+                value: _selectedCourseId,
+                enabled: !_isBusy,
+                options: [
                   for (final course in _courses)
-                    DropdownMenuItem<String>(
+                    ThudoSelectOption<String>(
                       value: course.courseId,
-                      child: Text(_courseLabel(course)),
+                      label: _courseLabel(course),
                     ),
                 ],
                 onChanged: _isBusy ? null : _selectCourse,
@@ -648,8 +665,11 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       ),
       actions: [
         if (_hasSessionProblem)
-          TextButton(
-            onPressed: _isBusy
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _isBusy
                 ? null
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
@@ -660,19 +680,24 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
             (_phase == _LearnAnnouncementsPhase.ready ||
                 _phase == _LearnAnnouncementsPhase.emptyAnnouncements ||
                 _phase == _LearnAnnouncementsPhase.emptyCourses))
-          TextButton.icon(
-            onPressed: _refreshing ? null : _retry,
-            icon: _refreshing
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh),
-            label: Text(_refreshing ? '正在更新' : '刷新'),
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _refreshing ? null : _retry,
+            prefix: _refreshing
+                ? const ThudoActivityIndicator(size: 16)
+                : const Icon(Icons.refresh, size: 16),
+            child: Text(_refreshing ? '正在更新' : '刷新'),
           ),
         if (_phase == _LearnAnnouncementsPhase.error)
-          TextButton(onPressed: _retry, child: const Text('重试')),
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _retry,
+            child: const Text('重试'),
+          ),
         ServiceCloseButton(enabled: !_isBusy),
       ],
     );
@@ -952,10 +977,12 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
     this.status,
     this.runtime,
     this.detailGateway,
+    this.p3Gateway,
     this.onStateChanged,
     this.onSessionExpired,
     this.onRequestError,
     this.savePathPicker,
+    this.fileOpener,
   });
 
   final LearnAnnouncement announcement;
@@ -963,12 +990,16 @@ class LearnAnnouncementDetailDialog extends StatefulWidget {
   final String? status;
   final CampusRuntimeGateway? runtime;
   final LearnAnnouncementDetailRuntimeGateway? detailGateway;
+  final P3CampusRuntimeGateway? p3Gateway;
   final LearnAnnouncementStateChanged? onStateChanged;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onRequestError;
 
   /// Override only for deterministic widget tests; production uses `file_selector`.
   final Future<String?> Function(String suggestedName)? savePathPicker;
+
+  /// Override only for deterministic widget tests; production opens via host OS.
+  final Future<bool> Function(String filePath)? fileOpener;
 
   @override
   State<LearnAnnouncementDetailDialog> createState() =>
@@ -991,6 +1022,7 @@ class _LearnAnnouncementDetailDialogState
   bool _downloadingAttachment = false;
   String? _downloadNotice;
   String? _downloadError;
+  String? _lastSavedAttachmentPath;
   int _downloadGeneration = 0;
 
   LearnAnnouncementDetailRuntimeGateway? get _detailGateway {
@@ -1000,6 +1032,22 @@ class _LearnAnnouncementDetailDialogState
     }
     final runtime = widget.runtime;
     if (runtime case final LearnAnnouncementDetailRuntimeGateway gateway) {
+      return gateway;
+    }
+    return null;
+  }
+
+  P3CampusRuntimeGateway? get _p3Gateway {
+    final direct = widget.p3Gateway;
+    if (direct != null) {
+      return direct;
+    }
+    final runtime = widget.runtime;
+    if (runtime case final P3CampusRuntimeGateway gateway) {
+      return gateway;
+    }
+    final detail = widget.detailGateway;
+    if (detail case final P3CampusRuntimeGateway gateway) {
       return gateway;
     }
     return null;
@@ -1049,6 +1097,21 @@ class _LearnAnnouncementDetailDialogState
       );
       if (!mounted || generation != _detailGeneration) {
         return;
+      }
+      if (_read != true && gateway is SafeCampusActionsRuntimeGateway) {
+        unawaited(
+          (gateway as SafeCampusActionsRuntimeGateway)
+              .markLearnAnnouncementRead(
+                courseId: widget.announcement.courseId,
+                announcementId: widget.announcement.announcementId,
+              )
+              .then((res) {
+                if (mounted && res.read && _read != true) {
+                  setState(() => _read = true);
+                }
+              })
+              .catchError((_) {}),
+        );
       }
       final markedRead = detail.markedRead;
       setState(() {
@@ -1123,26 +1186,35 @@ class _LearnAnnouncementDetailDialogState
     }
   }
 
-  Future<void> _downloadAttachment(
-    LearnAnnouncementAttachment attachment,
-  ) async {
-    final gateway = _detailGateway;
-    if (gateway == null || _downloadingAttachment) {
+  Future<void> _downloadAttachment({
+    LearnAnnouncementAttachment? attachment,
+    String? fallbackName,
+  }) async {
+    final detailGateway = _detailGateway;
+    final p3Gateway = _p3Gateway;
+    if ((p3Gateway == null && (detailGateway == null || attachment == null)) ||
+        _downloadingAttachment) {
       return;
     }
+    final trimmedFallback = _trimmed(fallbackName);
+    final suggestedName =
+        attachment?.suggestedFilename ??
+        (trimmedFallback.isNotEmpty ? trimmedFallback : 'announcement_attachment');
+    final displayName =
+        attachment?.name ??
+        (trimmedFallback.isNotEmpty ? trimmedFallback : '附件');
     final generation = ++_downloadGeneration;
     var choosingLocation = true;
     setState(() {
       _downloadingAttachment = true;
       _downloadNotice = null;
       _downloadError = null;
+      _lastSavedAttachmentPath = null;
     });
     try {
       final path = widget.savePathPicker != null
-          ? await widget.savePathPicker!(attachment.suggestedFilename)
-          : (await getSaveLocation(
-              suggestedName: attachment.suggestedFilename,
-            ))?.path;
+          ? await widget.savePathPicker!(suggestedName)
+          : (await getSaveLocation(suggestedName: suggestedName))?.path;
       if (!mounted || generation != _downloadGeneration) {
         return;
       }
@@ -1151,23 +1223,43 @@ class _LearnAnnouncementDetailDialogState
         return;
       }
       choosingLocation = false;
-      final result = validateLearnFileDownload(
-        await gateway.downloadLearnAnnouncementAttachment(
-          selector: attachment.selector,
-          outputPath: path,
-        ),
-        courseId: widget.announcement.courseId,
-        fileId: widget.announcement.announcementId,
-      );
+      final String savedPath;
+      final BigInt bytesWritten;
+      final String resolvedName;
+      if (p3Gateway != null) {
+        final dto = await p3Gateway.downloadLearnAnnouncementAttachmentById(
+          courseId: widget.announcement.courseId,
+          announcementId: widget.announcement.announcementId,
+          savePath: path,
+        );
+        savedPath = dto.savePath.trim().isNotEmpty ? dto.savePath.trim() : path;
+        bytesWritten = dto.bytesWritten;
+        resolvedName = dto.fileName.trim().isNotEmpty
+            ? dto.fileName.trim()
+            : displayName;
+      } else {
+        final result = validateLearnFileDownload(
+          await detailGateway!.downloadLearnAnnouncementAttachment(
+            selector: attachment!.selector,
+            outputPath: path,
+          ),
+          courseId: widget.announcement.courseId,
+          fileId: widget.announcement.announcementId,
+        );
+        savedPath = path;
+        bytesWritten = result.bytesWritten;
+        resolvedName = displayName;
+      }
       if (!mounted || generation != _downloadGeneration) {
         return;
       }
       final notice =
-          '已保存附件（${attachment.name} · ${_formatBytes(result.bytesWritten)}）';
+          '已保存附件（$resolvedName · ${_formatBytes(bytesWritten)}）';
       setState(() {
         _downloadingAttachment = false;
         _downloadNotice = notice;
         _downloadError = null;
+        _lastSavedAttachmentPath = savedPath;
       });
       _showSnackBar(notice);
     } on Object catch (error) {
@@ -1188,6 +1280,39 @@ class _LearnAnnouncementDetailDialogState
     }
   }
 
+  Future<void> _openSavedAttachment() async {
+    final savedPath = _lastSavedAttachmentPath;
+    if (savedPath == null || savedPath.isEmpty) {
+      return;
+    }
+    final opener = widget.fileOpener ?? openSavedLearnFileOnDesktop;
+    final opened = await opener(savedPath);
+    if (!mounted) {
+      return;
+    }
+    if (!opened) {
+      setState(() {
+        _downloadError = '无法直接拉起默认应用打开文件，请使用「复制路径」手动查看';
+      });
+    } else {
+      setState(() {
+        _downloadError = null;
+      });
+    }
+  }
+
+  Future<void> _copySavedAttachmentPath() async {
+    final savedPath = _lastSavedAttachmentPath;
+    if (savedPath == null || savedPath.isEmpty) {
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: savedPath));
+    if (!mounted) {
+      return;
+    }
+    _showSnackBar('已复制保存路径');
+  }
+
   Future<void> _copyLink(String url) async {
     await Clipboard.setData(ClipboardData(text: url));
     _showSnackBar('已复制链接');
@@ -1197,23 +1322,7 @@ class _LearnAnnouncementDetailDialogState
     if (!mounted) {
       return;
     }
-    if (Scaffold.maybeOf(context) == null) {
-      return;
-    }
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) {
-      return;
-    }
-    final scheme = Theme.of(context).colorScheme;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: isError ? scheme.error : null,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    showThudoToast(context, message, isError: isError);
   }
 
   @override
@@ -1235,15 +1344,12 @@ class _LearnAnnouncementDetailDialogState
       title: Text(announcement.title),
       actions: [
         if (hasDetailGateway)
-          IconButton(
+          ThudoIconButton(
             key: const ValueKey<String>('learn-announcement-favorite-button'),
             tooltip: _favorited ? '取消收藏' : '收藏公告',
             onPressed: _togglingFavorite ? null : _toggleFavorite,
             icon: _togglingFavorite
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const ThudoActivityIndicator(size: 18)
                 : Icon(
                     _favorited
                         ? Icons.star_rounded
@@ -1298,7 +1404,11 @@ class _LearnAnnouncementDetailDialogState
                 Text(line, style: Theme.of(context).textTheme.bodySmall),
                 const SizedBox(height: 4),
               ],
-              if (metadata.isNotEmpty) const Divider(height: 24),
+              if (metadata.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const ThudoDivider(),
+                const SizedBox(height: 12),
+              ],
               if (_favoriteError != null) ...[
                 _buildInlineErrorBanner(
                   context,
@@ -1574,36 +1684,68 @@ class _LearnAnnouncementDetailDialogState
                 ),
               ),
               const SizedBox(width: 12),
-              if (attachment != null)
-                FilledButton.tonalIcon(
+              if (attachment != null ||
+                  (_p3Gateway != null && _trimmed(fallbackName).isNotEmpty))
+                _foruiButton(
+        context,
                   key: const ValueKey<String>(
                     'learn-announcement-attachment-download',
                   ),
-                  onPressed: _downloadingAttachment
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: _downloadingAttachment
                       ? null
-                      : () => _downloadAttachment(attachment),
-                  icon: _downloadingAttachment
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.download_rounded, size: 18),
-                  label: Text(_downloadingAttachment ? '保存中…' : '下载保存'),
+                      : () => _downloadAttachment(
+                          attachment: attachment,
+                          fallbackName: fallbackName,
+                        ),
+                  prefix: _downloadingAttachment
+                      ? const ThudoActivityIndicator(size: 16)
+                      : const Icon(Icons.download_rounded, size: 16),
+                  child: Text(_downloadingAttachment ? '保存中…' : '下载保存'),
                 )
               else if (loadingMetadata)
-                const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+                const ThudoActivityIndicator(size: 18),
             ],
           ),
           if (_downloadNotice != null) ...[
             const SizedBox(height: 10),
-            Text(
-              _downloadNotice!,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.primary),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  _downloadNotice!,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: scheme.primary),
+                ),
+                if (_lastSavedAttachmentPath != null) ...[
+                  _foruiButton(
+        context,
+                    key: const ValueKey<String>(
+                      'learn-announcement-attachment-open',
+                    ),
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _openSavedAttachment,
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                    child: const Text('打开文件'),
+                  ),
+                  _foruiButton(
+        context,
+                    key: const ValueKey<String>(
+                      'learn-announcement-attachment-copy-path',
+                    ),
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _copySavedAttachmentPath,
+                    prefix: const Icon(Icons.copy_rounded, size: 16),
+                    child: const Text('复制路径'),
+                  ),
+                ],
+              ],
             ),
           ],
           if (_downloadError != null) ...[
@@ -1653,22 +1795,30 @@ class _LearnAnnouncementDetailDialogState
             ),
             if (onLogin != null) ...[
               const SizedBox(width: 6),
-              TextButton(onPressed: onLogin, child: const Text('登录')),
+              _foruiButton(
+        context,
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: onLogin,
+                child: const Text('登录'),
+              ),
             ],
             if (onRetry != null) ...[
               const SizedBox(width: 6),
-              OutlinedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('重试'),
+              _foruiButton(
+        context,
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: onRetry,
+                prefix: const Icon(Icons.refresh, size: 16),
+                child: const Text('重试'),
               ),
             ],
             if (onDismiss != null)
-              IconButton(
+              ThudoIconButton(
                 tooltip: '关闭提示',
                 onPressed: onDismiss,
                 icon: const Icon(Icons.close, size: 16),
-                visualDensity: VisualDensity.compact,
               ),
           ],
         ),
@@ -1792,8 +1942,7 @@ class _AnnouncementRichTextBlockState
               for (final entry in linkEntries)
                 Tooltip(
                   message: '复制链接：${entry.url}',
-                  child: InkWell(
-                    borderRadius: ThudoRadius.pillRadius,
+                  child: ThudoTappable(
                     onTap: () => widget.onCopyLink(entry.url),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -1934,7 +2083,7 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
     LearnAnnouncementImage image,
   ) async {
     final alt = _trimmed(widget.alt);
-    await showDialog<void>(
+    await showThudoDialog<void>(
       context: context,
       builder: (dialogContext) {
         final size = MediaQuery.sizeOf(dialogContext);
@@ -1960,7 +2109,7 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
                           style: Theme.of(dialogContext).textTheme.titleMedium,
                         ),
                       ),
-                      IconButton(
+                      ThudoIconButton(
                         tooltip: '关闭预览',
                         onPressed: () => Navigator.of(dialogContext).pop(),
                         icon: const Icon(Icons.close),
@@ -1968,7 +2117,7 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
                     ],
                   ),
                 ),
-                const Divider(height: 1),
+                const ThudoDivider(),
                 Expanded(
                   child: ColoredBox(
                     color: Colors.white,
@@ -2009,10 +2158,7 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox.square(
-                dimension: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
+              const ThudoActivityIndicator(size: 24),
               const SizedBox(height: 10),
               Text(
                 alt.isEmpty ? '正在加载图片…' : '正在加载图片：$alt',
@@ -2049,10 +2195,13 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
               ),
             ),
             const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: _load,
-              icon: const Icon(Icons.refresh, size: 16),
-              label: const Text('重试'),
+            _foruiButton(
+        context,
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: _load,
+              prefix: const Icon(Icons.refresh, size: 16),
+              child: const Text('重试'),
             ),
           ],
         ),
@@ -2061,8 +2210,7 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
 
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        borderRadius: ThudoRadius.medium,
+      child: ThudoTappable(
         onTap: () => _openZoomDialog(context, image),
         child: Container(
           clipBehavior: Clip.antiAlias,
@@ -2100,8 +2248,11 @@ class _AnnouncementInlineImageState extends State<_AnnouncementInlineImage> {
                           ).textTheme.bodySmall?.copyWith(color: scheme.error),
                         ),
                         const SizedBox(height: 6),
-                        OutlinedButton(
-                          onPressed: _load,
+                        _foruiButton(
+        context,
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _load,
                           child: const Text('重试'),
                         ),
                       ],
@@ -2384,5 +2535,31 @@ List<LearnAnnouncement> _validatedAnnouncements(
 bool _isSafeText(String first, [String? second, String? third]) {
   return [first, second, third].whereType<String>().every(
     (value) => !value.contains(RegExp(r'[\u0000-\u001F\u007F]')),
+  );
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
   );
 }

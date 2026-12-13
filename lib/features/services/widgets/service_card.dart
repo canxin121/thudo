@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:thudo/core/core.dart';
 
@@ -104,7 +104,7 @@ class ServiceCard extends StatelessWidget {
                   ),
                 ),
                 if (editMode)
-                  IconButton(
+                  ThudoIconButton(
                     tooltip: '移除${service.title}',
                     onPressed: onRemove,
                     icon: Icon(
@@ -115,12 +115,6 @@ class ServiceCard extends StatelessWidget {
                               alpha: 0.35,
                             )
                           : theme.colorScheme.error,
-                    ),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 26,
-                      height: 26,
                     ),
                   ),
               ],
@@ -208,28 +202,16 @@ class ServiceCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  IconButton(
+                  ThudoIconButton(
                     tooltip: '前移${service.title}',
                     onPressed: onMoveBackward,
                     icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 28,
-                      height: 26,
-                    ),
                   ),
                   const SizedBox(width: 4),
-                  IconButton(
+                  ThudoIconButton(
                     tooltip: '后移${service.title}',
                     onPressed: onMoveForward,
                     icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 28,
-                      height: 26,
-                    ),
                   ),
                 ],
               ),

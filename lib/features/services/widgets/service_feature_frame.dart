@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/core.dart';
 
 /// Presentation only: a feature keeps the same Rust gateway and request
 /// state whether it is displayed as a full page or an older dialog.
@@ -144,75 +146,87 @@ class _ServicePageHostState extends State<ServicePageHost> {
     readRefreshRevision: widget.readRefreshRevision,
     toolbar: _toolbar,
     onLogin: widget.onLogin,
-    child: Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(56),
-        child: ListenableBuilder(
-          listenable: _toolbar,
-          builder: (context, _) {
-            final metadata = _toolbar.metadata.values.join(' · ');
-            return AppBar(
-              toolbarHeight: 56,
-              automaticallyImplyLeading: widget.showBack,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  DefaultTextStyle.merge(
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    child: widget.title ?? _toolbar.title ?? const Text('校园服务'),
-                  ),
-                ],
-              ),
-              actions: [
-                if (metadata.isNotEmpty)
-                  IconButton(
-                    tooltip: '数据状态',
-                    icon: Icon(
-                      _toolbar.metadataWarnings.isEmpty
-                          ? Icons.info_outline
-                          : Icons.error_outline,
-                      size: 20,
-                      color: _toolbar.metadataWarnings.isEmpty
-                          ? null
-                          : Theme.of(context).colorScheme.tertiary,
-                    ),
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('数据状态'),
-                        content: SingleChildScrollView(child: Text(metadata)),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('关闭'),
-                          ),
-                        ],
+    child: LayoutBuilder(
+      builder: (context, constraints) => ListenableBuilder(
+        listenable: _toolbar,
+        builder: (context, _) {
+          final metadata = _toolbar.metadata.values.join(' · ');
+          final showInlineMetadata =
+              metadata.isNotEmpty && constraints.maxWidth >= 640;
+          return ThudoPageScaffold(
+            showBackButton: widget.showBack,
+            title: DefaultTextStyle.merge(
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              child: widget.title ?? _toolbar.title ?? const Text('校园服务'),
+            ),
+            actions: [
+              if (showInlineMetadata)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 220),
+                      child: Text(
+                        metadata.split('\n').first,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: _toolbar.metadataWarnings.isEmpty
+                              ? Theme.of(context).colorScheme.onSurfaceVariant
+                              : Theme.of(context).colorScheme.tertiary,
+                        ),
                       ),
                     ),
                   ),
-                if (_toolbar.actions.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.sizeOf(context).width * 0.55,
-                    ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: _toolbar.actions,
-                      ),
+                ),
+              if (metadata.isNotEmpty)
+                ThudoIconButton(
+                  tooltip: '数据状态',
+                  icon: Icon(
+                    _toolbar.metadataWarnings.isEmpty
+                        ? Icons.info_outline
+                        : Icons.error_outline,
+                    size: 20,
+                    color: _toolbar.metadataWarnings.isEmpty
+                        ? null
+                        : Theme.of(context).colorScheme.tertiary,
+                  ),
+                  onPressed: () => showThudoDialog<void>(
+                    context: context,
+                    builder: (context) => ThudoDialog(
+                      title: const Text('数据状态'),
+                      body: SingleChildScrollView(child: Text(metadata)),
+                      actions: [
+                        ThudoButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => Navigator.of(context).pop(),
+                          child: const Text('关闭'),
+                        ),
+                      ],
                     ),
                   ),
-                ...widget.actions,
-                if (_toolbar.actions.isNotEmpty || widget.actions.isNotEmpty)
-                  const SizedBox(width: 8),
-              ],
-            );
-          },
-        ),
+                ),
+              if (_toolbar.actions.isNotEmpty)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.55,
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: _toolbar.actions,
+                    ),
+                  ),
+                ),
+              ...widget.actions,
+            ],
+            child: SafeArea(top: false, child: widget.child),
+          );
+        },
       ),
-      body: SafeArea(top: false, child: widget.child),
     ),
   );
 }
@@ -357,8 +371,10 @@ class ServiceCloseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ServicePageScope.contains(context)
       ? const SizedBox.shrink()
-      : FilledButton(
-          onPressed: enabled ? () => Navigator.of(context).pop() : null,
+      : ThudoButton(
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: enabled ? () => Navigator.of(context).pop() : null,
           child: const Text('关闭'),
         );
 }
@@ -380,11 +396,10 @@ class ServiceFeatureFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!ServicePageScope.contains(context)) {
-      return AlertDialog(
+      return ThudoDialog(
         title: title,
-        content: content,
-        actions: actions,
-        scrollable: scrollable,
+        body: scrollable ? SingleChildScrollView(child: content) : content,
+        actions: actions ?? const [],
       );
     }
     // Legacy feature widgets constrain their content to a dialog size. In

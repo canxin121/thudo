@@ -1,8 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoDivider, ThudoIconButton, ThudoMenuItem, ThudoPageScaffold, ThudoPopoverMenu, ThudoTappable, ThudoTextField, hasForuiTheme, showThudoDialog;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../data/campus_clock.dart';
 import '../../../data/campus_runtime.dart';
@@ -18,27 +24,503 @@ import 'overview_freshness.dart';
 import 'overview_glance_strip.dart' show overviewProvenance;
 import 'overview_states.dart';
 
-/// One card for both Rust-owned assignment deadlines and online service hall
-/// tasks. Each source keeps its own loading, error and provenance state, so an
-/// unavailable source is never rendered as a verified empty list.
+/// Filter options for campus todos across all sources.
+enum CampusTodoSourceFilter {
+  all,
+  homework,
+  thos,
+  custom;
+
+  String get label => switch (this) {
+    CampusTodoSourceFilter.all => '全部',
+    CampusTodoSourceFilter.homework => '学堂作业',
+    CampusTodoSourceFilter.thos => 'THOS',
+    CampusTodoSourceFilter.custom => '自定义',
+  };
+}
+
+/// Locally persisted user-created todo item.
+class CustomTodoItem {
+  const CustomTodoItem({
+    required this.id,
+    required this.title,
+    this.dueAt,
+    this.note,
+    this.completed = false,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String title;
+  final DateTime? dueAt;
+  final String? note;
+  final bool completed;
+  final DateTime createdAt;
+
+  CustomTodoItem copyWith({
+    String? id,
+    String? title,
+    DateTime? dueAt,
+    bool clearDueAt = false,
+    String? note,
+    bool clearNote = false,
+    bool? completed,
+    DateTime? createdAt,
+  }) {
+    return CustomTodoItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      dueAt: clearDueAt ? null : (dueAt ?? this.dueAt),
+      note: clearNote ? null : (note ?? this.note),
+      completed: completed ?? this.completed,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'title': title,
+    if (dueAt != null) 'dueAt': dueAt!.toUtc().toIso8601String(),
+    if (note != null && note!.isNotEmpty) 'note': note,
+    'completed': completed,
+    'createdAt': createdAt.toUtc().toIso8601String(),
+  };
+
+  static CustomTodoItem? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    final title = raw['title'];
+    if (id is! String || id.isEmpty || title is! String || title.trim().isEmpty) {
+      return null;
+    }
+    final rawDue = raw['dueAt'];
+    final rawNote = raw['note'];
+    final rawCreated = raw['createdAt'];
+    return CustomTodoItem(
+      id: id,
+      title: title.trim(),
+      dueAt: rawDue is String ? DateTime.tryParse(rawDue) : null,
+      note: rawNote is String && rawNote.trim().isNotEmpty
+          ? rawNote.trim()
+          : null,
+      completed: raw['completed'] == true,
+      createdAt: (rawCreated is String ? DateTime.tryParse(rawCreated) : null) ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CustomTodoItem &&
+      other.id == id &&
+      other.title == title &&
+      other.dueAt == dueAt &&
+      other.note == note &&
+      other.completed == completed &&
+      other.createdAt == createdAt;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, title, dueAt, note, completed, createdAt);
+}
+
+abstract interface class CustomTodoStore {
+  Future<List<CustomTodoItem>> load();
+
+  Future<void> save(List<CustomTodoItem> items);
+}
+
+class FileCustomTodoStore implements CustomTodoStore {
+  const FileCustomTodoStore({this.supportDirectoryProvider});
+
+  final Future<Directory> Function()? supportDirectoryProvider;
+
+  static const _fileName = 'custom-todos-v1.json';
+
+  Future<File?> _resolveFile() async {
+    try {
+      final dir =
+          await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
+      return File('${dir.path}${Platform.pathSeparator}$_fileName');
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<CustomTodoItem>> load() async {
+    final file = await _resolveFile();
+    if (file == null || !await file.exists()) {
+      return const <CustomTodoItem>[];
+    }
+    try {
+      final raw = await file.readAsString();
+      final decoded = jsonDecode(raw);
+      final List<Object?>? entries;
+      if (decoded is Map<String, dynamic> && decoded['items'] is List) {
+        entries = (decoded['items'] as List).cast<Object?>();
+      } else if (decoded is List) {
+        entries = decoded.cast<Object?>();
+      } else {
+        entries = null;
+      }
+      if (entries == null) return const <CustomTodoItem>[];
+      return [
+        for (final entry in entries) ?CustomTodoItem.fromJson(entry),
+      ];
+    } on Object {
+      return const <CustomTodoItem>[];
+    }
+  }
+
+  @override
+  Future<void> save(List<CustomTodoItem> items) async {
+    final file = await _resolveFile();
+    if (file == null) return;
+    try {
+      await file.parent.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(
+        jsonEncode(<String, Object?>{
+          'version': 1,
+          'items': [for (final item in items) item.toJson()],
+        }),
+        flush: true,
+      );
+      if (await file.exists()) {
+        await file.delete();
+      }
+      await tmp.rename(file.path);
+    } on Object {
+      // Keep in-memory todo updates responsive even if disk write fails.
+    }
+  }
+}
+
+final customTodoStoreProvider = Provider<CustomTodoStore>(
+  (ref) => const FileCustomTodoStore(),
+);
+
+final customTodosProvider =
+    NotifierProvider<CustomTodosController, List<CustomTodoItem>>(
+      CustomTodosController.new,
+    );
+
+class CustomTodosController extends Notifier<List<CustomTodoItem>> {
+  int _mutationVersion = 0;
+  int _idSequence = 0;
+
+  @override
+  List<CustomTodoItem> build() {
+    _mutationVersion = 0;
+    final store = ref.watch(customTodoStoreProvider);
+    unawaited(_hydrate(store, version: _mutationVersion));
+    return const <CustomTodoItem>[];
+  }
+
+  Future<void> _hydrate(CustomTodoStore store, {required int version}) async {
+    final loaded = await store.load();
+    if (!ref.mounted || _mutationVersion != version) return;
+    state = List.unmodifiable(_sorted(loaded));
+  }
+
+  /// Explicitly reloads persisted custom todos from [CustomTodoStore].
+  Future<void> reload() async {
+    final version = ++_mutationVersion;
+    final store = ref.read(customTodoStoreProvider);
+    final loaded = await store.load();
+    if (!ref.mounted || _mutationVersion != version) return;
+    state = List.unmodifiable(_sorted(loaded));
+  }
+
+  Future<CustomTodoItem> add({
+    required String title,
+    DateTime? dueAt,
+    String? note,
+    DateTime? now,
+  }) async {
+    final normalizedTitle = title.trim();
+    if (normalizedTitle.isEmpty) {
+      throw ArgumentError.value(title, 'title', '待办标题不能为空');
+    }
+    final normalizedNote = note?.trim();
+    final createdAt = (now ?? DateTime.now()).toUtc();
+    _idSequence++;
+    final item = CustomTodoItem(
+      id: 'custom-${createdAt.microsecondsSinceEpoch}-$_idSequence',
+      title: normalizedTitle,
+      dueAt: dueAt,
+      note: normalizedNote == null || normalizedNote.isEmpty
+          ? null
+          : normalizedNote,
+      completed: false,
+      createdAt: createdAt,
+    );
+    _mutationVersion++;
+    final next = List<CustomTodoItem>.unmodifiable(_sorted([...state, item]));
+    state = next;
+    await ref.read(customTodoStoreProvider).save(next);
+    return item;
+  }
+
+  Future<void> toggleCompleted(String id) async {
+    final idx = state.indexWhere((item) => item.id == id);
+    if (idx < 0) return;
+    _mutationVersion++;
+    final updated = [
+      for (final item in state)
+        if (item.id == id)
+          item.copyWith(completed: !item.completed)
+        else
+          item,
+    ];
+    final next = List<CustomTodoItem>.unmodifiable(_sorted(updated));
+    state = next;
+    await ref.read(customTodoStoreProvider).save(next);
+  }
+
+  Future<void> remove(String id) async {
+    final updated = [
+      for (final item in state)
+        if (item.id != id) item,
+    ];
+    if (updated.length == state.length) return;
+    _mutationVersion++;
+    final next = List<CustomTodoItem>.unmodifiable(_sorted(updated));
+    state = next;
+    await ref.read(customTodoStoreProvider).save(next);
+  }
+
+  static List<CustomTodoItem> _sorted(List<CustomTodoItem> items) {
+    final copy = [...items];
+    copy.sort((a, b) {
+      if (a.completed != b.completed) {
+        return a.completed ? 1 : -1;
+      }
+      if (a.dueAt != null && b.dueAt != null) {
+        final cmp = a.dueAt!.compareTo(b.dueAt!);
+        if (cmp != 0) return cmp;
+      } else if (a.dueAt != null || b.dueAt != null) {
+        return a.dueAt != null ? -1 : 1;
+      }
+      return b.createdAt.compareTo(a.createdAt);
+    });
+    return copy;
+  }
+}
+
+/// Opens a [ThudoDialog] to create a new custom personal todo.
+Future<CustomTodoItem?> showCreateCustomTodoDialog(
+  BuildContext context,
+  WidgetRef ref, {
+  DateTime? now,
+}) async {
+  final result = await showThudoDialog<_CreateCustomTodoDraft>(
+    context: context,
+    builder: (context) => _CreateCustomTodoDialog(now: now),
+  );
+  if (result == null) return null;
+  return ref
+      .read(customTodosProvider.notifier)
+      .add(
+        title: result.title,
+        dueAt: result.dueAt,
+        note: result.note,
+        now: now,
+      );
+}
+
+class _CreateCustomTodoDraft {
+  const _CreateCustomTodoDraft({
+    required this.title,
+    this.dueAt,
+    this.note,
+  });
+
+  final String title;
+  final DateTime? dueAt;
+  final String? note;
+}
+
+class _CreateCustomTodoDialog extends StatefulWidget {
+  const _CreateCustomTodoDialog({this.now});
+
+  final DateTime? now;
+
+  @override
+  State<_CreateCustomTodoDialog> createState() =>
+      _CreateCustomTodoDialogState();
+}
+
+class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
+  final _titleController = TextEditingController();
+  final _noteController = TextEditingController();
+  DateTime? _dueAt;
+  String? _validationError;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDueDate() async {
+    final anchor = widget.now ?? DateTime.now();
+    final initial = _dueAt ?? anchor;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(anchor.year - 1),
+      lastDate: DateTime(anchor.year + 5),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _dueAt = DateTime(picked.year, picked.month, picked.day, 23, 59);
+    });
+  }
+
+  void _submit() {
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      setState(() => _validationError = '请输入待办标题');
+      return;
+    }
+    final note = _noteController.text.trim();
+    Navigator.of(context).pop(
+      _CreateCustomTodoDraft(
+        title: title,
+        dueAt: _dueAt,
+        note: note.isEmpty ? null : note,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dueLabel = _dueAt == null
+        ? '未设置截止日期'
+        : DateFormat('yyyy年M月d日').format(_dueAt!);
+    return ThudoDialog(
+      title: const Text('新建待办'),
+      constraints: const BoxConstraints(minWidth: 300, maxWidth: 440),
+      body: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ThudoTextField(
+              key: CampusTodoCard.customTodoTitleFieldKey,
+              controller: _titleController,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              label: const Text('待办标题'),
+              hint: '例如：准备组会汇报材料',
+              error: _validationError == null ? null : Text(_validationError!),
+              onChanged: (_) {
+                if (_validationError != null) {
+                  setState(() => _validationError = null);
+                }
+              },
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _foruiSafe(
+                    context,
+                    FButton(
+                      key: CampusTodoCard.customTodoDueDateButtonKey,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _pickDueDate,
+                      prefix: const Icon(Icons.event_outlined, size: 16),
+                      child: Text(dueLabel),
+                    ),
+                  ),
+                ),
+                if (_dueAt != null) ...[
+                  const SizedBox(width: 4),
+                  ThudoIconButton(
+                    tooltip: '清除截止日期',
+                    onPressed: () => setState(() => _dueAt = null),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            ThudoTextField(
+              key: CampusTodoCard.customTodoNoteFieldKey,
+              controller: _noteController,
+              minLines: 2,
+              maxLines: 4,
+              label: const Text('备注（可选）'),
+              hint: '补充地点、注意事项或链接说明',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        _foruiSafe(
+          context,
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+        ),
+        _foruiSafe(
+          context,
+          FButton(
+            key: CampusTodoCard.customTodoSubmitButtonKey,
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: _submit,
+            child: const Text('保存'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One card for Rust-owned assignment deadlines, online service hall tasks,
+/// and locally persisted custom personal todos. Each source keeps its own
+/// loading, error and provenance state, so an unavailable source is never
+/// rendered as a verified empty list.
 class CampusTodosSection extends StatelessWidget {
-  const CampusTodosSection({super.key, this.onViewAll, this.onLogin, this.now});
+  const CampusTodosSection({
+    super.key,
+    this.onViewAll,
+    this.onHomeworkTap,
+    this.onLogin,
+    this.now,
+  });
 
   final VoidCallback? onViewAll;
+  final ValueChanged<TodoItem>? onHomeworkTap;
   final VoidCallback? onLogin;
   final DateTime? now;
 
   @override
-  Widget build(BuildContext context) =>
-      CampusTodoCard(onViewAll: onViewAll, onLogin: onLogin, now: now);
+  Widget build(BuildContext context) => CampusTodoCard(
+    onViewAll: onViewAll,
+    onHomeworkTap: onHomeworkTap,
+    onLogin: onLogin,
+    now: now,
+  );
 }
 
-class CampusTodoCard extends ConsumerWidget {
+class CampusTodoCard extends ConsumerStatefulWidget {
   const CampusTodoCard({
     super.key,
     this.preview = true,
     this.title = '待办事项',
     this.onViewAll,
+    this.onHomeworkTap,
     this.onHallTap,
     this.onLogin,
     this.now,
@@ -46,10 +528,19 @@ class CampusTodoCard extends ConsumerWidget {
 
   static const _homeworkPreviewLimit = 5;
   static const _hallPreviewLimit = 5;
+  static const _customPreviewLimit = 5;
 
   static const Key overdueCountBadgeKey = Key('campus_todos_overdue_badge');
   static const Key overdueSectionToggleKey = Key('campus_todos_overdue_toggle');
   static const Key overdueSectionCountKey = Key('campus_todos_overdue_count');
+  static const Key addCustomTodoButtonKey = Key('campus_todos_add_custom');
+  static const Key customTodoTitleFieldKey = Key('custom_todo_title_field');
+  static const Key customTodoNoteFieldKey = Key('custom_todo_note_field');
+  static const Key customTodoDueDateButtonKey = Key('custom_todo_due_button');
+  static const Key customTodoSubmitButtonKey = Key('custom_todo_submit_button');
+
+  static Key filterChipKey(CampusTodoSourceFilter filter) =>
+      Key('campus_todos_filter_${filter.name}');
 
   final bool preview;
 
@@ -57,28 +548,49 @@ class CampusTodoCard extends ConsumerWidget {
   /// the section.
   final String? title;
   final VoidCallback? onViewAll;
+  final ValueChanged<TodoItem>? onHomeworkTap;
   final VoidCallback? onHallTap;
   final VoidCallback? onLogin;
   final DateTime? now;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CampusTodoCard> createState() => _CampusTodoCardState();
+}
+
+class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
+  CampusTodoSourceFilter _filter = CampusTodoSourceFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
     final overview = ref.watch(overviewProvider);
     final thos = ref.watch(thosPendingProvider);
+    final customTodos = ref.watch(customTodosProvider);
     final data = overview.value;
     final thosData = thos.value;
 
     final homework = data?.todos ?? const <TodoItem>[];
     final hall = thosData?.items ?? const <ThosTask>[];
-    final (:upcoming, :overdue) = partitionTodos(homework, now: now);
+    final (:upcoming, :overdue) = partitionTodos(homework, now: widget.now);
     final upcomingHomework = upcoming;
     final overdueHomework = overdue;
 
-    final homeworkLoading = overview.isLoading && data == null;
-    final hallLoading = thos.isLoading && thosData == null;
+    final showHomework =
+        _filter == CampusTodoSourceFilter.all ||
+        _filter == CampusTodoSourceFilter.homework;
+    final showHall =
+        _filter == CampusTodoSourceFilter.all ||
+        _filter == CampusTodoSourceFilter.thos;
+    final showCustom =
+        _filter == CampusTodoSourceFilter.all ||
+        _filter == CampusTodoSourceFilter.custom;
+
+    final homeworkLoading = showHomework && overview.isLoading && data == null;
+    final hallLoading = showHall && thos.isLoading && thosData == null;
 
     final String? homeworkError;
-    if (overview.hasError && data == null) {
+    if (!showHomework) {
+      homeworkError = null;
+    } else if (overview.hasError && data == null) {
       homeworkError = runtimeErrorMessage(overview.error!);
     } else if (!homeworkLoading &&
         (data == null || data.source == OverviewSource.unknown)) {
@@ -88,9 +600,13 @@ class CampusTodoCard extends ConsumerWidget {
     }
 
     final hallNeedsLogin =
-        thos.hasError && isServiceSessionProblem(thos.error.toString());
+        showHall &&
+        thos.hasError &&
+        isServiceSessionProblem(thos.error.toString());
     final String? hallError;
-    if (thos.hasError) {
+    if (!showHall) {
+      hallError = null;
+    } else if (thos.hasError) {
       hallError = hallNeedsLogin ? '登录后查看待办' : thosErrorMessage(thos.error!);
     } else if (!hallLoading && thosData == null) {
       hallError = '待办暂时无法加载';
@@ -98,52 +614,77 @@ class CampusTodoCard extends ConsumerWidget {
       hallError = null;
     }
 
-    final verifiedEmpty =
-        !homeworkLoading &&
-        homeworkError == null &&
-        data != null &&
-        data.source != OverviewSource.unknown &&
-        upcomingHomework.isEmpty &&
-        overdueHomework.isEmpty &&
-        !hallLoading &&
-        hallError == null &&
-        thosData != null &&
-        thosData.complete &&
-        hall.isEmpty;
+    final pendingCustomCount = customTodos
+        .where((item) => !item.completed)
+        .length;
 
-    final homeworkRows = homeworkError == null
-        ? (preview
+    final verifiedEmpty = switch (_filter) {
+      CampusTodoSourceFilter.all =>
+        !homeworkLoading &&
+            homeworkError == null &&
+            data != null &&
+            data.source != OverviewSource.unknown &&
+            upcomingHomework.isEmpty &&
+            overdueHomework.isEmpty &&
+            !hallLoading &&
+            hallError == null &&
+            thosData != null &&
+            thosData.complete &&
+            hall.isEmpty &&
+            customTodos.isEmpty,
+      CampusTodoSourceFilter.homework =>
+        !homeworkLoading &&
+            homeworkError == null &&
+            data != null &&
+            data.source != OverviewSource.unknown &&
+            upcomingHomework.isEmpty &&
+            overdueHomework.isEmpty,
+      CampusTodoSourceFilter.thos =>
+        !hallLoading &&
+            hallError == null &&
+            thosData != null &&
+            thosData.complete &&
+            hall.isEmpty,
+      CampusTodoSourceFilter.custom => customTodos.isEmpty,
+    };
+
+    final homeworkRows = showHomework && homeworkError == null
+        ? (widget.preview
               ? upcomingHomework
-                    .take(_homeworkPreviewLimit)
+                    .take(CampusTodoCard._homeworkPreviewLimit)
                     .toList(growable: false)
               : upcomingHomework)
         : const <TodoItem>[];
-    final visibleOverdueHomework = homeworkError == null
+    final visibleOverdueHomework = showHomework && homeworkError == null
         ? overdueHomework
         : const <TodoItem>[];
-    final hallRows = hallError == null
-        ? (preview
-              ? hall.take(_hallPreviewLimit).toList(growable: false)
+    final hallRows = showHall && hallError == null
+        ? (widget.preview
+              ? hall.take(CampusTodoCard._hallPreviewLimit).toList(growable: false)
               : hall)
         : const <ThosTask>[];
-    final hallTap = onHallTap ?? onViewAll;
+    final customRows = showCustom
+        ? (widget.preview
+              ? customTodos
+                    .take(CampusTodoCard._customPreviewLimit)
+                    .toList(growable: false)
+              : customTodos)
+        : const <CustomTodoItem>[];
+
+    final hallTap = widget.onHallTap ?? widget.onViewAll;
     final refreshing = (data?.isRefreshing ?? false) || thos.isLoading;
 
     final allHomeworkOverdueOnly =
-        preview &&
+        widget.preview &&
+        showHomework &&
         !homeworkLoading &&
         homeworkError == null &&
         data != null &&
         upcomingHomework.isEmpty &&
         visibleOverdueHomework.isNotEmpty &&
-        !hallLoading &&
-        hallError == null &&
-        hall.isEmpty;
+        (!showHall || (!hallLoading && hallError == null && hall.isEmpty)) &&
+        (!showCustom || customTodos.isEmpty);
 
-    /// Both halves of this card are re-read through the controllers that
-    /// already own them.  The service-hall half is only re-read when the card
-    /// is actually showing it, so a refresh never starts a read whose result
-    /// the card would not display.
     void refreshCard() {
       unawaited(ref.read(overviewProvider.notifier).refresh());
       if (thosData != null || thos.hasError) {
@@ -154,20 +695,28 @@ class CampusTodoCard extends ConsumerWidget {
     final countParts = <String>[
       if (!verifiedEmpty &&
           !allHomeworkOverdueOnly &&
+          showHomework &&
           data != null &&
           homeworkError == null)
         '作业 ${upcomingHomework.length} 项',
       if (!verifiedEmpty &&
           !allHomeworkOverdueOnly &&
+          showHall &&
           thosData != null &&
           hallError == null)
         thosData.complete
             ? '服务大厅 ${hall.length} 项待处理'
             : '服务大厅已读取 ${hall.length} 项',
+      if (!verifiedEmpty &&
+          !allHomeworkOverdueOnly &&
+          showCustom &&
+          customTodos.isNotEmpty)
+        '自定义 $pendingCustomCount 项',
     ];
     final showSummaryOverdueChip =
         !verifiedEmpty &&
         !allHomeworkOverdueOnly &&
+        showHomework &&
         data != null &&
         homeworkError == null &&
         visibleOverdueHomework.isNotEmpty;
@@ -186,20 +735,42 @@ class CampusTodoCard extends ConsumerWidget {
       ),
     );
 
+    final emptyMessage = switch (_filter) {
+      CampusTodoSourceFilter.all => '暂无待办',
+      CampusTodoSourceFilter.homework => '暂无学堂作业',
+      CampusTodoSourceFilter.thos => '暂无 THOS 待办',
+      CampusTodoSourceFilter.custom => '暂无自定义待办',
+    };
+
     return ThudoSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (title != null)
+          if (widget.title != null)
             ThudoSectionHeader(
-              title: title!,
+              title: widget.title!,
               actionLabel: '全部',
-              onAction: onViewAll,
+              onAction: widget.onViewAll,
+              statusBuilder: data != null && data.source != OverviewSource.unknown
+                  ? (compact) => OverviewFreshnessBadge(
+                      scope: '待办',
+                      source: data.source,
+                      freshness: data.freshness,
+                      generatedAt: data.generatedAt,
+                      showTag: !compact,
+                    )
+                  : null,
               onRefresh: refreshCard,
               refreshing: refreshing,
               refreshTooltip: '刷新待办事项',
             ),
+          _TodoToolbar(
+            selectedFilter: _filter,
+            onFilterChanged: (next) => setState(() => _filter = next),
+            onAddCustomTodo: () =>
+                showCreateCustomTodoDialog(context, ref, now: widget.now),
+          ),
           if (homeworkLoading || hallLoading)
             const Padding(
               padding: EdgeInsets.only(top: 8),
@@ -209,9 +780,9 @@ class CampusTodoCard extends ConsumerWidget {
               ),
             ),
           if (verifiedEmpty)
-            const OverviewInlineEmptyState(
+            OverviewInlineEmptyState(
               icon: Icons.task_alt,
-              message: '暂无待办',
+              message: emptyMessage,
             )
           else ...[
             if (allHomeworkOverdueOnly)
@@ -239,9 +810,9 @@ class CampusTodoCard extends ConsumerWidget {
                                 ),
                               ),
                               _OverdueCountBadge(
-                                key: overdueCountBadgeKey,
+                                key: CampusTodoCard.overdueCountBadgeKey,
                                 count: visibleOverdueHomework.length,
-                                onTap: onViewAll,
+                                onTap: widget.onViewAll,
                               ),
                             ],
                           ),
@@ -253,7 +824,8 @@ class CampusTodoCard extends ConsumerWidget {
                           generatedAt: data.generatedAt,
                           showTag: !compact,
                         ),
-                        if (thosData != null) buildHallTooltip(thosData),
+                        if (showHall && thosData != null)
+                          buildHallTooltip(thosData),
                       ],
                     ),
                   );
@@ -278,14 +850,14 @@ class CampusTodoCard extends ConsumerWidget {
                               ),
                             if (showSummaryOverdueChip)
                               _OverdueCountBadge(
-                                key: overdueCountBadgeKey,
+                                key: CampusTodoCard.overdueCountBadgeKey,
                                 count: visibleOverdueHomework.length,
-                                onTap: preview ? onViewAll : null,
+                                onTap: widget.preview ? widget.onViewAll : null,
                               ),
                           ],
                         ),
                       ),
-                      if (data != null && homeworkError == null)
+                      if (showHomework && data != null && homeworkError == null)
                         OverviewFreshnessBadge(
                           scope: '作业',
                           source: data.source,
@@ -293,13 +865,31 @@ class CampusTodoCard extends ConsumerWidget {
                           generatedAt: data.generatedAt,
                           showTag: !compact,
                         ),
-                      if (thosData != null) buildHallTooltip(thosData),
+                      if (showHall && thosData != null)
+                        buildHallTooltip(thosData),
                     ],
                   );
                 },
               ),
-            for (final item in homeworkRows) _HomeworkTodoRow(item: item),
-            if (!preview &&
+            for (final item in customRows)
+              _CustomTodoRow(
+                item: item,
+                now: widget.now,
+                onToggle: () => ref
+                    .read(customTodosProvider.notifier)
+                    .toggleCompleted(item.id),
+                onDelete: () =>
+                    ref.read(customTodosProvider.notifier).remove(item.id),
+              ),
+            for (final item in homeworkRows)
+              _HomeworkTodoRow(
+                item: item,
+                onTap: widget.onHomeworkTap == null
+                    ? null
+                    : () => widget.onHomeworkTap!(item),
+              ),
+            if (!widget.preview &&
+                showHomework &&
                 homeworkError == null &&
                 data != null &&
                 upcomingHomework.isEmpty &&
@@ -323,41 +913,319 @@ class CampusTodoCard extends ConsumerWidget {
             if (hallError != null)
               _TodoSourceMessage(
                 message: hallError,
-                actionLabel: hallNeedsLogin && onLogin != null ? '登录' : '重试',
-                needsLogin: hallNeedsLogin && onLogin != null,
-                onAction: hallNeedsLogin && onLogin != null
-                    ? onLogin
+                actionLabel: hallNeedsLogin && widget.onLogin != null
+                    ? '登录'
+                    : '重试',
+                needsLogin: hallNeedsLogin && widget.onLogin != null,
+                onAction: hallNeedsLogin && widget.onLogin != null
+                    ? widget.onLogin
                     : () => ref.read(thosPendingProvider.notifier).refresh(),
               )
-            else if (thosData != null &&
+            else if (showHall &&
+                thosData != null &&
                 !thosData.complete &&
                 thosData.error != null)
               _TodoSourceMessage(message: thosData.error!, warning: true),
-            if (!preview && visibleOverdueHomework.isNotEmpty)
-              _OverdueHomeworkSection(items: visibleOverdueHomework),
-            if (data != null) ...[
+            if (!widget.preview && visibleOverdueHomework.isNotEmpty)
+              _OverdueHomeworkSection(
+                items: visibleOverdueHomework,
+                onHomeworkTap: widget.onHomeworkTap,
+              ),
+            if ((showHomework && data != null) ||
+                (widget.preview &&
+                    showCustom &&
+                    customTodos.length > CampusTodoCard._customPreviewLimit)) ...[
               const SizedBox(height: 8),
               Text(
                 [
-                  if (preview &&
+                  if (widget.preview &&
+                      showHomework &&
                       homeworkError == null &&
-                      upcomingHomework.length > _homeworkPreviewLimit)
-                    '作业显示前 $_homeworkPreviewLimit 项，共 ${upcomingHomework.length} 项',
-                  if (preview &&
+                      upcomingHomework.length >
+                          CampusTodoCard._homeworkPreviewLimit)
+                    '作业显示前 ${CampusTodoCard._homeworkPreviewLimit} 项，共 ${upcomingHomework.length} 项',
+                  if (widget.preview &&
+                      showHall &&
                       hallError == null &&
-                      hall.length > _hallPreviewLimit)
-                    '服务大厅显示前 $_hallPreviewLimit 项，共 ${hall.length} 项',
-                  overviewProvenance(data),
-                  if (data.isRefreshing) '正在更新',
-                  if (data.refreshError != null)
-                    data.refreshError!
-                  else if (data.freshness == OverviewFreshness.stale)
+                      hall.length > CampusTodoCard._hallPreviewLimit)
+                    '服务大厅显示前 ${CampusTodoCard._hallPreviewLimit} 项，共 ${hall.length} 项',
+                  if (widget.preview &&
+                      showCustom &&
+                      customTodos.length > CampusTodoCard._customPreviewLimit)
+                    '自定义显示前 ${CampusTodoCard._customPreviewLimit} 项，共 ${customTodos.length} 项',
+                  if (showHomework && data != null) overviewProvenance(data),
+                  if (showHomework && data?.isRefreshing == true) '正在更新',
+                  if (showHomework && data?.refreshError != null)
+                    data!.refreshError!
+                  else if (showHomework &&
+                      data?.freshness == OverviewFreshness.stale)
                     '正在显示上次记录，内容可能已有变化',
                 ].join(' · '),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _TodoToolbar extends StatelessWidget {
+  const _TodoToolbar({
+    required this.selectedFilter,
+    required this.onFilterChanged,
+    required this.onAddCustomTodo,
+  });
+
+  final CampusTodoSourceFilter selectedFilter;
+  final ValueChanged<CampusTodoSourceFilter> onFilterChanged;
+  final VoidCallback onAddCustomTodo;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final addButton = ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: ThudoTappable(
+        key: CampusTodoCard.addCustomTodoButtonKey,
+        onTap: onAddCustomTodo,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: scheme.primaryContainer.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.add_rounded,
+                size: 13,
+                color: scheme.onPrimaryContainer,
+              ),
+              const SizedBox(width: 2),
+              Text(
+                '新建待办',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 2),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 260) {
+            return Row(
+              children: [
+                ThudoPopoverMenu<CampusTodoSourceFilter>(
+                  tooltip: '筛选待办来源',
+                  onSelected: onFilterChanged,
+                  items: [
+                    for (final filter in CampusTodoSourceFilter.values)
+                      ThudoMenuItem<CampusTodoSourceFilter>(
+                        value: filter,
+                        label: filter.label,
+                      ),
+                  ],
+                  triggerBuilder: (context, toggle) => Tooltip(
+                    message: '筛选待办来源',
+                    child: ThudoTappable(
+                      onTap: toggle,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              selectedFilter.label,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSecondaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_drop_down_rounded,
+                              size: 14,
+                              color: scheme.onSecondaryContainer,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                addButton,
+              ],
+            );
+          }
+          return Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final filter in CampusTodoSourceFilter.values)
+                _FilterPill(
+                  key: CampusTodoCard.filterChipKey(filter),
+                  label: filter.label,
+                  selected: filter == selectedFilter,
+                  onTap: () => onFilterChanged(filter),
+                ),
+              addButton,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: ThudoTappable(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: selected
+                ? scheme.secondaryContainer
+                : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: selected
+                  ? scheme.onSecondaryContainer
+                  : scheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CustomTodoRow extends StatelessWidget {
+  const _CustomTodoRow({
+    required this.item,
+    required this.onToggle,
+    required this.onDelete,
+    this.now,
+  });
+
+  final CustomTodoItem item;
+  final VoidCallback onToggle;
+  final VoidCallback onDelete;
+  final DateTime? now;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    final referenceNow = now ?? DateTime.now();
+    final isOverdue =
+        !item.completed &&
+        item.dueAt != null &&
+        item.dueAt!.isBefore(referenceNow);
+    final dueText = item.dueAt == null
+        ? null
+        : (isOverdue
+              ? '已过期 · 截止 ${DateFormat('M月d日').format(item.dueAt!.toLocal())}'
+              : '截止 ${DateFormat('M月d日').format(item.dueAt!.toLocal())}');
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 24,
+            height: 24,
+            child: Center(
+              child: ThudoCheckbox(
+                key: ValueKey<String>('custom-todo-checkbox-${item.id}'),
+                value: item.completed,
+                onChanged: (_) => onToggle(),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    decoration: item.completed
+                        ? TextDecoration.lineThrough
+                        : null,
+                    color: item.completed ? colors.muted : null,
+                  ),
+                ),
+                if (item.note != null && item.note!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    item.note!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Text(
+                  ['自定义待办', ?dueText].join(' · '),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: isOverdue ? colors.danger : colors.muted,
+                    fontWeight: isOverdue ? FontWeight.w600 : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ThudoIconButton(
+            key: ValueKey<String>('custom-todo-delete-${item.id}'),
+            tooltip: '删除待办',
+            onPressed: onDelete,
+            icon: Icon(Icons.delete_outline, size: 18, color: colors.muted),
+          ),
         ],
       ),
     );
@@ -402,11 +1270,10 @@ class _OverdueCountBadge extends StatelessWidget {
     if (onTap == null) {
       return badge;
     }
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: ThudoTappable(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
         child: badge,
       ),
     );
@@ -414,9 +1281,10 @@ class _OverdueCountBadge extends StatelessWidget {
 }
 
 class _OverdueHomeworkSection extends StatefulWidget {
-  const _OverdueHomeworkSection({required this.items});
+  const _OverdueHomeworkSection({required this.items, this.onHomeworkTap});
 
   final List<TodoItem> items;
+  final ValueChanged<TodoItem>? onHomeworkTap;
 
   @override
   State<_OverdueHomeworkSection> createState() =>
@@ -446,12 +1314,11 @@ class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Material(
-              type: MaterialType.transparency,
-              child: InkWell(
+            ClipRRect(
+              borderRadius: BorderRadius.circular(ThudoMetrics.smallRadius),
+              child: ThudoTappable(
                 key: CampusTodoCard.overdueSectionToggleKey,
                 onTap: () => setState(() => _expanded = !_expanded),
-                borderRadius: BorderRadius.circular(ThudoMetrics.smallRadius),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -497,12 +1364,15 @@ class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Divider(
-                      height: 1,
-                      color: danger.withValues(alpha: isDark ? 0.24 : 0.16),
-                    ),
+                    const ThudoDivider(),
                     for (final item in widget.items)
-                      _HomeworkTodoRow(item: item, overdue: true),
+                      _HomeworkTodoRow(
+                        item: item,
+                        overdue: true,
+                        onTap: widget.onHomeworkTap == null
+                            ? null
+                            : () => widget.onHomeworkTap!(item),
+                      ),
                   ],
                 ),
               ),
@@ -514,10 +1384,15 @@ class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
 }
 
 class _HomeworkTodoRow extends StatelessWidget {
-  const _HomeworkTodoRow({required this.item, this.overdue = false});
+  const _HomeworkTodoRow({
+    required this.item,
+    this.overdue = false,
+    this.onTap,
+  });
 
   final TodoItem item;
   final bool overdue;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -526,8 +1401,8 @@ class _HomeworkTodoRow extends StatelessWidget {
     final deadlineText = item.dueAtUtc == null
         ? item.dueLabel
         : (overdue ? '已过期 · 截止 ${item.dueLabel}' : '截止 ${item.dueLabel}');
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
+    final row = Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -565,7 +1440,26 @@ class _HomeworkTodoRow extends StatelessWidget {
               ],
             ),
           ),
+          if (onTap != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, left: 4),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: colors.muted,
+              ),
+            ),
         ],
+      ),
+    );
+    if (onTap == null) {
+      return row;
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: ThudoTappable(
+        onTap: onTap,
+        child: row,
       ),
     );
   }
@@ -634,10 +1528,12 @@ class _HallTodoRow extends StatelessWidget {
       padding: const EdgeInsets.only(top: 6),
       child: onTap == null
           ? content
-          : InkWell(
-              onTap: onTap,
+          : ClipRRect(
               borderRadius: BorderRadius.circular(ThudoMetrics.smallRadius),
-              child: content,
+              child: ThudoTappable(
+                onTap: onTap,
+                child: content,
+              ),
             ),
     );
   }
@@ -689,10 +1585,15 @@ class _TodoSourceMessage extends StatelessWidget {
           ),
           if (onAction != null) ...[
             const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: onAction,
-              icon: Icon(needsLogin ? Icons.login : Icons.refresh, size: 18),
-              label: Text(actionLabel),
+            _foruiSafe(
+              context,
+              FButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: onAction,
+                prefix: Icon(needsLogin ? Icons.login : Icons.refresh, size: 16),
+                child: Text(actionLabel),
+              ),
             ),
           ],
         ],
@@ -702,41 +1603,81 @@ class _TodoSourceMessage extends StatelessWidget {
 }
 
 class CampusTodosPage extends ConsumerWidget {
-  const CampusTodosPage({super.key, this.onLogin, this.now});
+  const CampusTodosPage({
+    super.key,
+    this.onLogin,
+    this.onHomeworkTap,
+    this.now,
+  });
+
+  static const Key pageAddCustomTodoButtonKey = Key(
+    'campus_todos_page_add_custom',
+  );
 
   final VoidCallback? onLogin;
+  final ValueChanged<TodoItem>? onHomeworkTap;
   final DateTime? now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final overview = ref.watch(overviewProvider);
     final thos = ref.watch(thosPendingProvider);
+    final data = overview.value;
     void openHall() => Navigator.of(context).push<void>(
       MaterialPageRoute<void>(builder: (_) => const ThosPendingPage()),
     );
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('待办事项'),
-        actions: [
-          TextButton(onPressed: openHall, child: const Text('服务大厅')),
-          IconButton(
-            tooltip: '刷新待办事项',
-            onPressed:
-                overview.isLoading ||
-                    overview.value?.isRefreshing == true ||
-                    thos.isLoading
-                ? null
-                : () async {
-                    await Future.wait([
-                      ref.read(overviewProvider.notifier).refresh(),
-                      ref.read(thosPendingProvider.notifier).refresh(),
-                    ]);
-                  },
-            icon: const Icon(Icons.refresh),
+    return ThudoPageScaffold(
+      title: const Text('待办事项'),
+      actions: [
+        if (data != null && data.source != OverviewSource.unknown)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: OverviewFreshnessBadge(
+                scope: '待办',
+                source: data.source,
+                freshness: data.freshness,
+                generatedAt: data.generatedAt,
+              ),
+            ),
           ),
-        ],
-      ),
-      body: ListView(
+        _foruiSafe(
+          context,
+          FButton(
+            key: pageAddCustomTodoButtonKey,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => showCreateCustomTodoDialog(context, ref, now: now),
+            prefix: const Icon(Icons.add_rounded, size: 16),
+            child: const Text('新建待办'),
+          ),
+        ),
+        _foruiSafe(
+          context,
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: openHall,
+            child: const Text('服务大厅'),
+          ),
+        ),
+        ThudoIconButton(
+          tooltip: '刷新待办事项',
+          onPressed:
+              overview.isLoading ||
+                  overview.value?.isRefreshing == true ||
+                  thos.isLoading
+              ? null
+              : () async {
+                  await Future.wait([
+                    ref.read(overviewProvider.notifier).refresh(),
+                    ref.read(thosPendingProvider.notifier).refresh(),
+                  ]);
+                },
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+      child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Center(
@@ -746,6 +1687,7 @@ class CampusTodosPage extends ConsumerWidget {
                 preview: false,
                 title: null,
                 onLogin: onLogin,
+                onHomeworkTap: onHomeworkTap,
                 onHallTap: openHall,
                 now: now,
               ),
@@ -755,4 +1697,13 @@ class CampusTodosPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+Widget _foruiSafe(BuildContext context, Widget child) {
+  if (hasForuiTheme(context)) return child;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: child,
+  );
 }

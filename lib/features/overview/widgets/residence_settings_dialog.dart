@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/core.dart' show ThudoDialog, ThudoIconButton, ThudoSelect, ThudoSelectOption;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/residence_catalog.dart';
@@ -125,11 +128,10 @@ class _ResidenceSettingsDialogState
     );
     return PopScope(
       canPop: !_saving,
-      child: AlertDialog(
+      child: ThudoDialog(
         title: Text(canEditDormitory ? '宿舍位置' : '默认洗衣位置'),
-        content: SizedBox(
-          width: 480,
-          child: SingleChildScrollView(
+        constraints: const BoxConstraints(minWidth: 300, maxWidth: 520),
+        body: SingleChildScrollView(
             child: AbsorbPointer(
               absorbing: _saving,
               child: Form(
@@ -179,7 +181,7 @@ class _ResidenceSettingsDialogState
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ),
-                            IconButton(
+                            ThudoIconButton(
                               tooltip: '重新获取楼栋目录',
                               onPressed: () =>
                                   ref.invalidate(residenceDirectoryProvider),
@@ -201,15 +203,18 @@ class _ResidenceSettingsDialogState
                 ),
               ),
             ),
-          ),
         ),
         actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _saving ? null : () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
-          FilledButton(
-            onPressed: _saving ? null : () => _save(directory),
+          FButton(
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: _saving ? null : () => _save(directory),
             child: Text(
               _saving
                   ? '正在保存…'
@@ -262,19 +267,18 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DropdownButtonFormField<ResidenceArea>(
+        ThudoSelect<ResidenceArea>(
           key: ValueKey('${widget.label}-area-${area?.name}'),
-          initialValue: area,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: '${widget.label}区域',
-            prefixIcon: const Icon(Icons.location_on_outlined),
-          ),
-          hint: const Text('选择区域'),
-          items: [
-            for (final area in ResidenceArea.values)
-              if (widget.buildings.any((b) => b.area == area))
-                DropdownMenuItem(value: area, child: Text(area.label)),
+          value: area,
+          label: '${widget.label}区域',
+          hint: '选择区域',
+          options: [
+            for (final optionArea in ResidenceArea.values)
+              if (widget.buildings.any((b) => b.area == optionArea))
+                ThudoSelectOption(
+                  value: optionArea,
+                  label: optionArea.label,
+                ),
           ],
           onChanged: (value) {
             setState(() => _area = value);
@@ -282,34 +286,52 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
           },
         ),
         const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
-          key: ValueKey('${widget.label}-building-${selected?.id}-$area'),
+        FormField<String>(
+          key: ValueKey('${widget.label}-building-field-${selected?.id}-$area'),
           initialValue: selected?.area == area ? selected?.id : null,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: widget.label == '宿舍' ? '宿舍楼' : '洗衣楼栋',
-            prefixIcon: const Icon(Icons.apartment_outlined),
-          ),
-          hint: Text(area == null ? '先选择区域' : '选择楼栋'),
           validator: (value) => area != null && value == null ? '请选择楼栋' : null,
-          items: [
-            for (final building in buildings)
-              DropdownMenuItem(
-                value: building.id,
-                child: Text(
-                  building.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+          builder: (field) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ThudoSelect<String>(
+                key: ValueKey('${widget.label}-building-${selected?.id}-$area'),
+                value: selected?.area == area ? selected?.id : null,
+                label: widget.label == '宿舍' ? '宿舍楼' : '洗衣楼栋',
+                hint: area == null ? '先选择区域' : '选择楼栋',
+                enabled: buildings.isNotEmpty,
+                options: [
+                  for (final building in buildings)
+                    ThudoSelectOption(
+                      value: building.id,
+                      label: building.name,
+                    ),
+                ],
+                onChanged: buildings.isEmpty
+                    ? null
+                    : (value) {
+                        field.didChange(value);
+                        widget.onChanged(value);
+                      },
               ),
-          ],
-          onChanged: buildings.isEmpty ? null : widget.onChanged,
+              if (field.hasError) ...[
+                const SizedBox(height: 6),
+                Text(
+                  field.errorText!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
         if (widget.selectedId != null)
           Align(
             alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {
+            child: FButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: () {
                 setState(() => _area = null);
                 widget.onChanged(null);
               },

@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
 
@@ -8,11 +9,14 @@ class ThudoLoadingState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ThudoThemeExtension.of(context);
 
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      body: SafeArea(
+    return thudoEnsureForuiTheme(
+      context,
+      FScaffold(
+        childPad: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(ThudoSpacing.lg),
@@ -23,13 +27,9 @@ class ThudoLoadingState extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        color: theme.colorScheme.primary,
-                      ),
+                    const ThudoActivityIndicator(
+                      size: 36,
+                      label: '正在加载',
                     ),
                     const SizedBox(height: ThudoSpacing.lg),
                     Text('正在加载', style: theme.textTheme.titleMedium),
@@ -38,6 +38,8 @@ class ThudoLoadingState extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
         ),
       ),
     );

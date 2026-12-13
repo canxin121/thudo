@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/campus_runtime.dart';
+import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
-import '../overview/widgets/overview_components.dart';
 
 class AccountManagementPanel extends ConsumerStatefulWidget {
   const AccountManagementPanel({
@@ -27,7 +32,47 @@ class AccountManagementPanel extends ConsumerStatefulWidget {
 class _AccountManagementPanelState
     extends ConsumerState<AccountManagementPanel> {
   bool _busy = false;
+  bool _clearingCache = false;
   String? _error;
+  String? _statusNotice;
+  String? _inferredForUsername;
+  AcademicStage? _inferredStage;
+
+  void _showFeedback(String message) {
+    if (!mounted) return;
+    setState(() => _statusNotice = message);
+    showThudoToast(context, message);
+  }
+
+  void _maybeInferAcademicStage(String? username) {
+    final normalized = username?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      if (_inferredForUsername != null || _inferredStage != null) {
+        _inferredForUsername = null;
+        _inferredStage = null;
+      }
+      return;
+    }
+    if (_inferredForUsername == normalized) return;
+    _inferredForUsername = normalized;
+    unawaited(_inferAcademicStage(normalized));
+  }
+
+  Future<void> _inferAcademicStage(String username) async {
+    try {
+      final inferred = await ref
+          .read(campusAuthProvider.notifier)
+          .inferAcademicStage(username);
+      if (!mounted || _inferredForUsername != username) return;
+      setState(() {
+        _inferredStage = inferred == null
+            ? null
+            : AcademicStage.fromGraduateFlag(inferred);
+      });
+    } on Object {
+      // Advisory only: keep stage unselected if inference is unavailable.
+    }
+  }
 
   Future<void> _action(Future<void> Function() action) async {
     if (_busy || ref.read(campusAuthProvider).value?.isBusy == true) return;
@@ -63,12 +108,60 @@ class _AccountManagementPanelState
     await (runtime as CampusAccountManagementRuntimeGateway).logoutUsereg();
   }
 
+  Future<void> _selectAcademicStage(AcademicStage stage) async {
+    await syncAcademicStageToRuntime(ref, stage);
+    await ref.read(appSettingsProvider.notifier).setAcademicStage(stage);
+    if (!mounted) return;
+    ref.invalidate(campusAccountSessionsProvider);
+    widget.onSessionsChanged?.call();
+    _showFeedback('已切换培养阶段为：${stage.label}');
+  }
+
+  Future<void> _clearCache() async {
+    if (_clearingCache) return;
+    setState(() {
+      _clearingCache = true;
+      _error = null;
+    });
+    try {
+      await clearLocalCampusCaches(ref);
+      _showFeedback('已清除本地缓存');
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _error = runtimeErrorMessage(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _clearingCache = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final sessions = ref.watch(campusAccountSessionsProvider);
-    final busy = _busy || ref.watch(campusAuthProvider).value?.isBusy == true;
+    final authState = ref.watch(campusAuthProvider).value;
+    final settings = ref.watch(appSettingsProvider);
+    final busy = _busy || authState?.isBusy == true;
     final scheme = Theme.of(context).colorScheme;
-    return ThudoSurface(
+    final activeUsername =
+        sessions.value?.identity.username ?? authState?.username;
+    if (settings.academicStage == null) {
+      _maybeInferAcademicStage(activeUsername);
+    }
+    final effectiveStage = settings.academicStage ?? _inferredStage;
+    final stageSubtitle = switch ((settings.academicStage, _inferredStage)) {
+      (final chosen?, _) => '当前培养阶段：${chosen.label}（已保存并立即生效）',
+      (null, final inferred?) => '当前培养阶段：${inferred.label}（根据学号自动推断）',
+      (null, null) => '用于匹配本科生 / 研究生教务与课表服务',
+    };
+
+    const compactSegmentStyle = ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+
+    final panel = ThudoSurface(
       padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -82,7 +175,7 @@ class _AccountManagementPanelState
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-                IconButton(
+                ThudoIconButton(
                   tooltip: '更新登录状态',
                   onPressed: busy || sessions.isLoading
                       ? null
@@ -96,8 +189,10 @@ class _AccountManagementPanelState
             Text('登录状态暂时无法读取，请重试。', style: TextStyle(color: scheme.error)),
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: busy
+              child: FButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: busy
                     ? null
                     : () => ref.invalidate(campusAccountSessionsProvider),
                 child: const Text('重试读取状态'),
@@ -115,7 +210,7 @@ class _AccountManagementPanelState
               onLogin: widget.onIdentityLogin,
               onLogout: () => _action(_logoutIdentity),
             ),
-            const Divider(height: 28),
+            const ThudoDivider(),
             _AccountRow(
               id: 'self-service',
               title: '网络自助账号',
@@ -136,8 +231,190 @@ class _AccountManagementPanelState
             const SizedBox(height: 12),
             Text(_error!, style: TextStyle(color: scheme.error)),
           ],
+          const ThudoDivider(),
+          Text('外观主题', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            '切换浅色、深色或跟随系统外观',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<ThemeMode>(
+              key: const ValueKey<String>('settings-theme-mode'),
+              showSelectedIcon: false,
+              style: compactSegmentStyle,
+              segments: const [
+                ButtonSegment<ThemeMode>(
+                  value: ThemeMode.system,
+                  label: Text('跟随系统'),
+                ),
+                ButtonSegment<ThemeMode>(
+                  value: ThemeMode.light,
+                  label: Text('浅色'),
+                ),
+                ButtonSegment<ThemeMode>(
+                  value: ThemeMode.dark,
+                  label: Text('深色'),
+                ),
+              ],
+              selected: {settings.themeMode},
+              onSelectionChanged: (selected) {
+                if (selected.isEmpty) return;
+                unawaited(
+                  ref
+                      .read(appSettingsProvider.notifier)
+                      .setThemeMode(selected.first),
+                );
+              },
+            ),
+          ),
+          const ThudoDivider(),
+          Text('培养阶段', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            stageSubtitle,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedButton<AcademicStage>(
+              key: const ValueKey<String>('settings-academic-stage'),
+              showSelectedIcon: false,
+              emptySelectionAllowed: true,
+              style: compactSegmentStyle,
+              segments: const [
+                ButtonSegment<AcademicStage>(
+                  value: AcademicStage.undergraduate,
+                  label: Text('本科生'),
+                ),
+                ButtonSegment<AcademicStage>(
+                  value: AcademicStage.graduate,
+                  label: Text('研究生'),
+                ),
+              ],
+              selected: effectiveStage == null ? const {} : {effectiveStage},
+              onSelectionChanged: busy
+                  ? null
+                  : (selected) {
+                      if (selected.isEmpty) return;
+                      unawaited(_selectAcademicStage(selected.first));
+                    },
+            ),
+          ),
+          const ThudoDivider(),
+          Text('缓存管理', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            '清理校园扩展服务及可安全重置的本地数据缓存，不影响账号登录、个人设置和自定义待办',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FButton(
+                key: const ValueKey<String>('settings-clear-cache-button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: _clearingCache ? null : _clearCache,
+                prefix: _clearingCache
+                    ? const ThudoActivityIndicator(
+                        size: 16,
+                        label: '正在清除缓存',
+                      )
+                    : const Icon(Icons.cleaning_services_outlined, size: 16),
+                child: Text(_clearingCache ? '正在清除…' : '清除本地缓存'),
+              ),
+              if (_statusNotice != null)
+                Text(
+                  _statusNotice!,
+                  key: const ValueKey<String>('settings-status-notice'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+            ],
+          ),
+          const ThudoDivider(),
+          Text(
+            '账号安全与信息维护',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '免登录直达清华大学统一身份认证与个人档案维护页面',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FButton(
+                key: const ValueKey<String>('account-shortcut-password-change'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => openAuthenticatedWebView(
+                  context,
+                  title: '修改统一身份密码',
+                  url: CampusWebViewRegistry.accountPasswordChangeUrl,
+                  subtitle: '统一身份认证 · 免登录直达',
+                ),
+                prefix: const Icon(Icons.password_outlined, size: 16),
+                child: const Text('修改统一身份密码'),
+              ),
+              FButton(
+                key: const ValueKey<String>('account-shortcut-personal-info'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => openAuthenticatedWebView(
+                  context,
+                  title: '个人信息维护',
+                  url: CampusWebViewRegistry.personalInfoMaintenanceUrl,
+                  subtitle: '信息门户 · 免登录直达',
+                ),
+                prefix: const Icon(Icons.manage_accounts_outlined, size: 16),
+                child: const Text('个人信息维护'),
+              ),
+              FButton(
+                key: const ValueKey<String>(
+                  'account-shortcut-campus-card-access',
+                ),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => openAuthenticatedWebView(
+                  context,
+                  title: '校园卡门禁授权',
+                  url: CampusWebViewRegistry.campusCardAccessAuthUrl,
+                  subtitle: '校园卡服务 · 免登录直达',
+                ),
+                prefix: const Icon(Icons.nfc_outlined, size: 16),
+                child: const Text('校园卡门禁授权'),
+              ),
+            ],
+          ),
         ],
       ),
+    );
+    if (hasForuiTheme(context)) return panel;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return FTheme(
+      data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+      child: panel,
     );
   }
 }
@@ -209,16 +486,20 @@ class _AccountRow extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            OutlinedButton.icon(
+            FButton(
               key: ValueKey('$id-login'),
-              onPressed: busy ? null : onLogin,
-              icon: const Icon(Icons.login, size: 18),
-              label: Text(loginLabel ?? (selected ? '重新登录' : '登录')),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: busy ? null : onLogin,
+              prefix: const Icon(Icons.login, size: 16),
+              child: Text(loginLabel ?? (selected ? '重新登录' : '登录')),
             ),
             if (selected)
-              TextButton(
+              FButton(
                 key: ValueKey('$id-logout'),
-                onPressed: busy ? null : onLogout,
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: busy ? null : onLogout,
                 child: const Text('退出此账号'),
               ),
           ],

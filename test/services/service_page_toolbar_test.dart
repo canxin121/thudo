@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/features/services/widgets/service_action_views.dart';
@@ -38,11 +38,23 @@ void main() {
       find.descendant(of: find.byType(AppBar), matching: find.text('刷新')),
       findsOneWidget,
     );
-    expect(find.text('成绩：缓存 · 可能已变化'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('成绩：缓存 · 可能已变化'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('在线读取暂不可用'), findsNothing);
     await tester.tap(find.byTooltip('数据状态'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('成绩：缓存 · 可能已变化'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('成绩：缓存 · 可能已变化'),
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('在线读取暂不可用'), findsOneWidget);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();

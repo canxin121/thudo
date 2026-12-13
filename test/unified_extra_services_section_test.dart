@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/core.dart';
 import 'package:forui/forui.dart';
-import 'package:thudo/core/design_system/thudo_theme.dart';
 import 'package:thudo/features/overview/widgets/service_glance_preview.dart';
 import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_catalog_page.dart';
@@ -55,10 +55,10 @@ const _sampleCoreServices = [
 
 void main() {
   group('peer_service_registry', () {
-    test('registers all 20 peer services and all 29 dashboard labels', () {
-      expect(allPeerServices, hasLength(20));
-      expect(peerServiceById.length, 20);
-      expect(allDashboardServiceLabels.length, 29);
+    test('registers all 24 peer services and all 33 dashboard labels', () {
+      expect(allPeerServices, hasLength(24));
+      expect(peerServiceById.length, 24);
+      expect(allDashboardServiceLabels.length, 33);
 
       const expectedPeerIds = {
         'laundry',
@@ -72,6 +72,9 @@ void main() {
         'academic_physical_exam',
         'academic_assessment',
         'academic_course_score',
+        'academic_course_selection',
+        'academic_yuketang',
+        'campus_mail',
         'campus_reserves',
         'campus_library_rooms',
         'campus_water',
@@ -80,12 +83,13 @@ void main() {
         'extra_hall',
         'extra_career',
         'extra_discover',
+        'extra_discover_library_account',
         'extra_bus',
       };
       expect(peerServiceById.keys.toSet(), expectedPeerIds);
 
       final items = buildPeerServiceItems();
-      expect(items, hasLength(20));
+      expect(items, hasLength(24));
       for (final item in items) {
         expect(item.canRead, isTrue);
         expect(item.summary?.trim(), isNotEmpty);
@@ -140,25 +144,25 @@ void main() {
         expect(find.text('扩展直达'), findsNothing);
         expect(find.text('扩展校园服务'), findsNothing);
         expect(find.text('点开读取最新概况'), findsNothing);
-        // 2 core + 20 peer (laundry deduplicated once) = 22 equal ServiceCards.
-        expect(find.byType(ServiceCard), findsNWidgets(22));
+        // 2 core + 24 peer (laundry deduplicated once) = 26 equal ServiceCards.
+        expect(find.byType(ServiceCard), findsNWidgets(26));
         expect(find.text('网络学堂'), findsOneWidget);
         expect(find.text('体育场馆余量'), findsOneWidget);
         expect(find.text('校园班车'), findsOneWidget);
         expect(find.text('查询场馆空闲时段与快速预约'), findsOneWidget);
 
         await tester.tap(find.text('网络学堂'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(tappedCore, ['learn']);
 
         await tester.ensureVisible(find.text('体育场馆余量'));
         await tester.tap(find.text('体育场馆余量'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(tappedPeer, ['sports_availability']);
 
         await tester.ensureVisible(find.text('洗衣机'));
         await tester.tap(find.text('洗衣机'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(laundryTaps, 1);
       },
     );
@@ -201,12 +205,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.enterText(find.byType(TextField), 'GPA');
+        await tester.enterText(find.byType(ThudoTextField), 'GPA');
         await tester.pumpAndSettle();
         expect(find.byType(ServiceCard), findsOneWidget);
         expect(find.text('单科成绩速查'), findsOneWidget);
 
-        await tester.enterText(find.byType(TextField), '校车');
+        await tester.enterText(find.byType(ThudoTextField), '校车');
         await tester.pumpAndSettle();
         expect(find.byType(ServiceCard), findsOneWidget);
         expect(find.text('校园班车'), findsOneWidget);
@@ -233,11 +237,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('核心服务目录暂不可用'), findsOneWidget);
-        expect(find.byType(ServiceCard), findsNWidgets(20));
+        expect(find.byType(ServiceCard), findsNWidgets(24));
         expect(find.text('校园班车'), findsOneWidget);
 
         await tester.tap(find.text('重试'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(retries, 1);
       },
     );
@@ -271,11 +275,11 @@ void main() {
 
       await tester.ensureVisible(find.text('图书馆研讨间'));
       await tester.tap(find.text('图书馆研讨间'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('宿舍订水'));
       await tester.tap(find.text('宿舍订水'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(opened, [
         ExtraServiceDestination.campusLibraryRooms,

@@ -11,5 +11,12 @@ export 'widgets/thudo_section_header.dart';
 export 'widgets/thudo_surface.dart';
 
 export 'widgets/thudo_activity_indicator.dart';
+export 'widgets/thudo_forui_primitives.dart';
 
 export 'swr_resource.dart';
+
+export 'course_color.dart';
+export 'navigation/app_input_navigation.dart';
+export 'webview/authenticated_webview_page.dart';
+export 'webview/campus_webview_models.dart';
+export 'webview/campus_webview_registry.dart';

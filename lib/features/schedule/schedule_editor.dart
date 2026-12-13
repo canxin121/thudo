@@ -1,5 +1,8 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/core.dart';
 import 'schedule_layout.dart';
 import '../../data/campus_runtime.dart';
 import '../../src/rust/api/campus.dart';
@@ -50,7 +53,7 @@ Future<void> editScheduleEvent(
   CampusScheduleDto? event,
   int? selectedWeek,
 }) async {
-  final value = await showDialog<ScheduleWorkspace>(
+  final value = await showThudoDialog<ScheduleWorkspace>(
     context: context,
     builder: (_) => _ScheduleEditor(
       workspace: workspace,
@@ -157,61 +160,62 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
-    child: AlertDialog(
+    child: ThudoDialog(
       title: Text(widget.event == null ? '添加课程安排' : '编辑课程安排'),
-      content: SizedBox(
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+      body: SizedBox(
         width: 520,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
+              ThudoTextField(
                 controller: _title,
                 enabled: !_busy,
-                maxLength: 160,
-                decoration: const InputDecoration(
-                  labelText: '课程名称',
-                  counterText: '',
-                ),
+                label: const Text('课程名称'),
               ),
               const SizedBox(height: 12),
               if (widget.event == null &&
                   widget.workspace.courses.isNotEmpty) ...[
-                DropdownButtonFormField<String>(
-                  isExpanded: true,
-                  initialValue: _courseId,
-                  decoration: const InputDecoration(labelText: '关联网络学堂课程（可选）'),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('暂不关联')),
+                ThudoSelect<String>(
+                  label: '关联网络学堂课程（可选）',
+                  value: _courseId ?? '',
+                  enabled: !_busy,
+                  options: [
+                    const ThudoSelectOption(value: '', label: '暂不关联'),
                     for (final course in widget.workspace.courses)
-                      DropdownMenuItem(
+                      ThudoSelectOption(
                         value: course.courseId,
-                        child: Text(
-                          '${course.title}${course.instructor == null ? '' : ' · ${course.instructor}'}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        label:
+                            '${course.title}${course.instructor == null ? '' : ' · ${course.instructor}'}',
                       ),
                   ],
                   onChanged: _busy
                       ? null
-                      : (value) => setState(() {
-                          _courseId = value;
-                          if (_title.text.trim().isEmpty && value != null) {
-                            _title.text = widget.workspace.courses
-                                .firstWhere((c) => c.courseId == value)
-                                .title;
-                          }
-                        }),
+                      : (value) {
+                          final normalized = (value == null || value.isEmpty)
+                              ? null
+                              : value;
+                          setState(() {
+                            _courseId = normalized;
+                            if (_title.text.trim().isEmpty &&
+                                normalized != null) {
+                              _title.text = widget.workspace.courses
+                                  .firstWhere((c) => c.courseId == normalized)
+                                  .title;
+                            }
+                          });
+                        },
                 ),
                 const SizedBox(height: 12),
               ],
-              OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_today, size: 18),
-                label: Text(
-                  '${_date.year}/${_date.month}/${_date.day} ${_days[_date.weekday - 1]}',
-                ),
-                onPressed: _busy
+              _foruiButton(
+        context,
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                prefix: const Icon(Icons.calendar_today, size: 16),
+                onPress: _busy
                     ? null
                     : () async {
                         final day = await showDatePicker(
@@ -222,12 +226,19 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                         );
                         if (day != null && mounted) setState(() => _date = day);
                       },
+                child: Text(
+                  '${_date.year}/${_date.month}/${_date.day} ${_days[_date.weekday - 1]}',
+                ),
               ),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: _busy
+                    child: _foruiButton(
+        context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _busy
                           ? null
                           : () async {
                               final value = await showTimePicker(
@@ -243,8 +254,11 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: _busy
+                    child: _foruiButton(
+        context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _busy
                           ? null
                           : () async {
                               final value = await showTimePicker(
@@ -261,20 +275,16 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 ],
               ),
               const SizedBox(height: 10),
-              TextField(
+              ThudoTextField(
                 controller: _location,
                 enabled: !_busy,
-                decoration: const InputDecoration(labelText: '上课地点'),
+                label: const Text('上课地点'),
               ),
               const SizedBox(height: 12),
-              TextField(
+              ThudoTextField(
                 controller: _notes,
                 enabled: !_busy,
-                maxLength: 2000,
-                decoration: const InputDecoration(
-                  labelText: '教师 / 备注',
-                  counterText: '',
-                ),
+                label: const Text('教师 / 备注'),
               ),
               if (widget.event == null) ...[
                 SwitchListTile(
@@ -300,8 +310,11 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                     spacing: 8,
                     children: [
                       for (final mode in ['每周', '单周', '双周', '清空'])
-                        TextButton(
-                          onPressed: _busy
+                        _foruiButton(
+        context,
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _busy
                               ? null
                               : () => setState(() {
                                   _weeks.clear();
@@ -330,16 +343,16 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                         week <= widget.workspace.schedule.weekCount;
                         week++
                       )
-                        FilterChip(
-                          label: Text('$week'),
+                        ThudoFilterPill(
+                          label: '$week',
                           selected: _weeks.contains(week),
-                          onSelected: _busy
+                          onPressed: _busy
                               ? null
-                              : (selected) => setState(() {
-                                  if (selected) {
-                                    _weeks.add(week);
-                                  } else {
+                              : () => setState(() {
+                                  if (_weeks.contains(week)) {
                                     _weeks.remove(week);
+                                  } else {
+                                    _weeks.add(week);
                                   }
                                 }),
                         ),
@@ -352,16 +365,21 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           1) >
                       1) ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _scope,
-                  decoration: const InputDecoration(labelText: '修改范围'),
-                  items: const [
-                    DropdownMenuItem(value: 'single', child: Text('仅本次安排')),
-                    DropdownMenuItem(value: 'series', child: Text('所有重复周次')),
+                ThudoSelect<String>(
+                  label: '修改范围',
+                  value: _scope,
+                  enabled: !_busy,
+                  options: const [
+                    ThudoSelectOption(value: 'single', label: '仅本次安排'),
+                    ThudoSelectOption(value: 'series', label: '所有重复周次'),
                   ],
                   onChanged: _busy
                       ? null
-                      : (value) => setState(() => _scope = value!),
+                      : (value) {
+                          if (value != null) {
+                            setState(() => _scope = value);
+                          }
+                        },
                 ),
               ],
               if (_message != null)
@@ -379,12 +397,18 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _busy ? null : () => Navigator.pop(context),
           child: const Text('取消'),
         ),
-        FilledButton(
-          onPressed: _busy ? null : _save,
+        _foruiButton(
+        context,
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: _busy ? null : _save,
           child: Text(_busy ? '保存中…' : '保存到我的课表'),
         ),
       ],
@@ -397,7 +421,7 @@ Future<ScheduleWorkspace?> _chooseCourse(
   ScheduleWorkspace workspace,
   ScheduleEditingRuntimeGateway gateway,
   CampusScheduleDto event,
-) => showDialog<ScheduleWorkspace>(
+) => showThudoDialog<ScheduleWorkspace>(
   context: context,
   builder: (_) =>
       _CourseMatcher(workspace: workspace, gateway: gateway, event: event),
@@ -455,18 +479,17 @@ class _CourseMatcherState extends State<_CourseMatcher> {
           );
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
+      child: ThudoDialog(
         title: const Text('关联网络学堂课程'),
-        content: SizedBox(
+        constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+        body: SizedBox(
           width: 520,
           height: 390,
           child: Column(
             children: [
-              TextField(
-                decoration: const InputDecoration(
-                  hintText: '搜索课程、教师或课程号',
-                  prefixIcon: Icon(Icons.search),
-                ),
+              ThudoTextField(
+                hint: '搜索课程、教师或课程号',
+                prefixIcon: const Icon(Icons.search),
                 onChanged: (value) => setState(() => _query = value),
               ),
               if (widget.workspace.courseError != null)
@@ -488,7 +511,7 @@ class _CourseMatcherState extends State<_CourseMatcher> {
                         itemCount: courses.length,
                         itemBuilder: (_, index) {
                           final course = courses[index];
-                          return ListTile(
+                          return ThudoTile(
                             title: Text(course.title),
                             subtitle: Text(
                               [
@@ -496,7 +519,7 @@ class _CourseMatcherState extends State<_CourseMatcher> {
                                 ?course.courseCode,
                               ].join(' · '),
                             ),
-                            trailing: link?.courseId == course.courseId
+                            suffix: link?.courseId == course.courseId
                                 ? const Icon(Icons.check_circle)
                                 : null,
                             onTap: _busy
@@ -510,16 +533,25 @@ class _CourseMatcherState extends State<_CourseMatcher> {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: _busy ? null : () => _select(null),
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _busy ? null : () => _select(null),
             child: const Text('不关联'),
           ),
-          TextButton(
-            onPressed: _busy ? null : () => _select(null, automatic: true),
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _busy ? null : () => _select(null, automatic: true),
             child: const Text('恢复自动匹配'),
           ),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _busy ? null : () => Navigator.pop(context),
             child: const Text('取消'),
           ),
         ],
@@ -536,17 +568,21 @@ Future<void> showEditableScheduleDetails(
   required Object runtime,
   required ValueChanged<ScheduleWorkspace> onChanged,
   VoidCallback? onLogin,
-}) => showModalBottomSheet<void>(
+}) => showThudoDialog<void>(
   context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  builder: (_) => _ScheduleDetails(
-    event: event,
-    workspace: workspace,
-    gateway: gateway,
-    runtime: runtime,
-    onChanged: onChanged,
-    onLogin: onLogin,
+  builder: (_) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 540, maxHeight: 640),
+      child: _ScheduleDetails(
+        event: event,
+        workspace: workspace,
+        gateway: gateway,
+        runtime: runtime,
+        onChanged: onChanged,
+        onLogin: onLogin,
+      ),
+    ),
   ),
 );
 
@@ -638,10 +674,11 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                     ),
                   ),
                 ),
-              const Divider(height: 28),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.school_outlined),
+              const SizedBox(height: 14),
+              const ThudoDivider(),
+              const SizedBox(height: 14),
+              ThudoTile(
+                prefix: const Icon(Icons.school_outlined),
                 title: Text(
                   course?.title ??
                       (link?.method == 'ambiguous'
@@ -653,8 +690,11 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                     : Text(
                         '${course.instructor ?? '网络学堂'} · ${link?.method == 'manual' ? '手动关联' : '自动匹配'}',
                       ),
-                trailing: TextButton(
-                  onPressed: _busy
+                suffix: _foruiButton(
+        context,
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: _busy
                       ? null
                       : () async {
                           final value = await _chooseCourse(
@@ -675,10 +715,12 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                   children: [
                     if (widget.runtime
                         case final LearnAnnouncementsRuntimeGateway gateway)
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.campaign_outlined, size: 18),
-                        label: const Text('课程公告'),
-                        onPressed: () => showServicePage(
+                      _foruiButton(
+        context,
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        prefix: const Icon(Icons.campaign_outlined, size: 16),
+                        onPress: () => showServicePage(
                           context: context,
                           builder: (_) => LearnAnnouncementsDialog(
                             gatewayFuture: Future.value(gateway),
@@ -686,13 +728,16 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                             onSessionExpired: widget.onLogin ?? () {},
                           ),
                         ),
+                        child: const Text('课程公告'),
                       ),
                     if (widget.runtime
                         case final LearnHomeworkRuntimeGateway gateway)
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.assignment_outlined, size: 18),
-                        label: const Text('课程作业'),
-                        onPressed: () => showServicePage(
+                      _foruiButton(
+        context,
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        prefix: const Icon(Icons.assignment_outlined, size: 16),
+                        onPress: () => showServicePage(
                           context: context,
                           builder: (_) => LearnCourseHomeworkDialog(
                             course: course,
@@ -700,13 +745,16 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                             onSessionExpired: widget.onLogin ?? () {},
                           ),
                         ),
+                        child: const Text('课程作业'),
                       ),
                     if (widget.runtime
                         case final LearnFilesRuntimeGateway gateway)
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.folder_outlined, size: 18),
-                        label: const Text('课程文件'),
-                        onPressed: () => showServicePage(
+                      _foruiButton(
+        context,
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        prefix: const Icon(Icons.folder_outlined, size: 16),
+                        onPress: () => showServicePage(
                           context: context,
                           builder: (_) => LearnCourseFilesDialog(
                             course: course,
@@ -714,6 +762,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                             onSessionExpired: widget.onLogin ?? () {},
                           ),
                         ),
+                        child: const Text('课程文件'),
                       ),
                   ],
                 ),
@@ -722,8 +771,11 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  FilledButton.icon(
-                    onPressed: _busy
+                  _foruiButton(
+        context,
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _busy
                         ? null
                         : () => editScheduleEvent(
                             context,
@@ -732,35 +784,46 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                             event: event,
                             onChanged: _changed,
                           ),
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('编辑'),
+                    prefix: const Icon(Icons.edit_outlined, size: 16),
+                    child: const Text('编辑'),
                   ),
                   if (link?.locallyEdited == true &&
                       !event.id.startsWith('local:'))
-                    TextButton(
-                      onPressed: _busy
+                    _foruiButton(
+        context,
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _busy
                           ? null
                           : () => _change('reset', 'single'),
                       child: const Text('恢复教务安排'),
                     ),
-                  PopupMenuButton<String>(
+                  ThudoPopoverMenu<String>(
                     tooltip: '删除安排',
-                    enabled: !_busy,
                     onSelected: (scope) => _change('delete', scope),
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
+                    items: [
+                      ThudoMenuItem(
                         value: 'single',
-                        child: Text('删除本次安排'),
+                        label: '删除本次安排',
+                        destructive: true,
+                        enabled: !_busy,
                       ),
                       if ((link?.seriesCount ?? 1) > 1)
-                        const PopupMenuItem(
+                        ThudoMenuItem(
                           value: 'series',
-                          child: Text('删除所有重复周次'),
+                          label: '删除所有重复周次',
+                          destructive: true,
+                          enabled: !_busy,
                         ),
                     ],
-                    child: const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text('删除'),
+                    triggerBuilder: (context, toggle) => Tooltip(
+                      message: '删除安排',
+                      child: ThudoButton(
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _busy ? null : toggle,
+                        child: const Text('删除'),
+                      ),
                     ),
                   ),
                 ],
@@ -785,7 +848,7 @@ Future<void> showScheduleManager(
   required Object runtime,
   required ValueChanged<ScheduleWorkspace> onChanged,
   VoidCallback? onLogin,
-}) => showDialog<void>(
+}) => showThudoDialog<void>(
   context: context,
   builder: (_) => _ScheduleManager(
     workspace: workspace,
@@ -834,26 +897,25 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
                   .contains(_query.toLowerCase()),
             )
             .toList();
-    return AlertDialog(
+    return ThudoDialog(
       title: const Text('课程与安排'),
-      content: SizedBox(
+      constraints: const BoxConstraints(minWidth: 340, maxWidth: 720),
+      body: SizedBox(
         width: 660,
         height: 520,
         child: Column(
           children: [
-            TextField(
-              decoration: const InputDecoration(
-                hintText: '搜索课程、地点或教师',
-                prefixIcon: Icon(Icons.search),
-              ),
+            ThudoTextField(
+              hint: '搜索课程、地点或教师',
+              prefixIcon: const Icon(Icons.search),
               onChanged: (value) => setState(() => _query = value),
             ),
             Row(
               children: [
-                FilterChip(
-                  label: Text('已删除 ${_workspace.removedEvents.length}'),
+                ThudoFilterPill(
+                  label: '已删除 ${_workspace.removedEvents.length}',
                   selected: _removed,
-                  onSelected: (value) => setState(() => _removed = value),
+                  onPressed: () => setState(() => _removed = !_removed),
                 ),
                 const Spacer(),
                 Text('${events.length} 次安排'),
@@ -868,15 +930,17 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
                       itemBuilder: (context, index) {
                         final event = events[index];
                         final course = _course(_workspace, event.id);
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
+                        return ThudoTile(
                           title: Text(event.title),
                           subtitle: Text(
                             '${scheduleEventWhen(event)}${event.location == null ? '' : ' · ${event.location}'}${_removed ? '' : '\n${course == null ? '未关联网络学堂' : '网络学堂：${course.title}'}'}',
                           ),
-                          trailing: _removed
-                              ? TextButton(
-                                  onPressed: _busy
+                          suffix: _removed
+                              ? _foruiButton(
+        context,
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.sm,
+                                  onPress: _busy
                                       ? null
                                       : () async {
                                           setState(() => _busy = true);
@@ -923,21 +987,53 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.pop(context),
           child: const Text('关闭'),
         ),
-        FilledButton.icon(
-          onPressed: () => editScheduleEvent(
+        _foruiButton(
+        context,
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: () => editScheduleEvent(
             context,
             workspace: _workspace,
             gateway: widget.gateway,
             onChanged: _changed,
           ),
-          icon: const Icon(Icons.add),
-          label: const Text('添加'),
+          prefix: const Icon(Icons.add, size: 16),
+          child: const Text('添加'),
         ),
       ],
     );
   }
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
+  );
 }

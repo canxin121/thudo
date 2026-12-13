@@ -1,8 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thudo/core/core.dart';
+import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/registrar_repository.dart';
@@ -47,11 +51,22 @@ class SemesterSchedulePage extends StatefulWidget {
     required this.gateway,
     this.onSessionExpired,
     this.onChanged,
+    this.onOpenLearnCourse,
+    this.onOpenExams,
+    this.availableSemesters,
+    this.initialSemester,
+    this.onSemesterChanged,
   });
 
   final SemesterScheduleRuntimeGateway gateway;
   final VoidCallback? onSessionExpired;
   final VoidCallback? onChanged;
+  final void Function(campus_api.CampusScheduleDto event, String section)?
+  onOpenLearnCourse;
+  final VoidCallback? onOpenExams;
+  final List<String>? availableSemesters;
+  final String? initialSemester;
+  final ValueChanged<String>? onSemesterChanged;
 
   @override
   State<SemesterSchedulePage> createState() => _SemesterSchedulePageState();
@@ -68,6 +83,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
   SemesterScheduleReport? _report;
   int? _selectedWeek;
   ScheduleWorkspace? _workspace;
+  late String _selectedSemester;
 
   Future<SemesterScheduleReport> _load({
     RuntimeReadPolicy policy = RuntimeReadPolicy.preferFreshCache,
@@ -150,19 +166,149 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
         onLogin: widget.onSessionExpired,
       );
     } else {
-      _showEventDetails(context, event);
+      _showEventDetails(
+        context,
+        event,
+        onOpenLearnCourse: widget.onOpenLearnCourse,
+        onOpenExams: widget.onOpenExams,
+      );
+    }
+  }
+
+  ProviderContainer? _maybeProviderContainer() {
+    try {
+      return ProviderScope.containerOf(context, listen: false);
+    } on Object {
+      return null;
     }
   }
 
   @override
   void initState() {
     super.initState();
+    final explicitInitial = widget.initialSemester?.trim();
+    if (explicitInitial != null && explicitInitial.isNotEmpty) {
+      _selectedSemester = explicitInitial;
+    } else {
+      final persisted = _maybeProviderContainer()
+          ?.read(appSettingsProvider)
+          .selectedSemester;
+      _selectedSemester = persisted != null && persisted.trim().isNotEmpty
+          ? persisted.trim()
+          : defaultCampusSemester;
+    }
     _future = _loadInitial(++_loadGeneration);
+  }
+
+  List<String> _semesterOptions() {
+    final result = <String>[defaultCampusSemester];
+    final provided = widget.availableSemesters;
+    if (provided != null && provided.isNotEmpty) {
+      for (final item in provided) {
+        final trimmed = item.trim();
+        if (trimmed.isNotEmpty && !result.contains(trimmed)) {
+          result.add(trimmed);
+        }
+      }
+    } else {
+      final reportSem = _report?.semester.trim();
+      if (reportSem != null &&
+          reportSem.isNotEmpty &&
+          !result.contains(reportSem)) {
+        result.add(reportSem);
+      }
+      for (final item in _recentTsinghuaSemesters(DateTime.now())) {
+        if (!result.contains(item)) {
+          result.add(item);
+        }
+      }
+    }
+    return result;
+  }
+
+  Future<void> _showSemesterSwitcherDialog() async {
+    final options = _semesterOptions();
+    final picked = await showThudoDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        final scheme = theme.colorScheme;
+        return ThudoDialog(
+          key: const ValueKey('schedule-semester-dialog'),
+          title: const Text('切换学期'),
+          body: SizedBox(
+            width: 340,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final option in options)
+                    ThudoTile(
+                      key: ValueKey<String>('schedule-semester-option-$option'),
+                      selected: option == _selectedSemester,
+                      title: Text(
+                        option == defaultCampusSemester
+                            ? '自动当前学期'
+                            : _semesterLabel(option),
+                      ),
+                      subtitle: option == defaultCampusSemester
+                          ? const Text('由系统自动识别当前教学学期')
+                          : Text(option),
+                      suffix: option == _selectedSemester
+                          ? Icon(
+                              Icons.check_rounded,
+                              size: 18,
+                              color: scheme.primary,
+                            )
+                          : null,
+                      onTap: () => Navigator.of(dialogContext).pop(option),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            _foruiButton(
+        context,
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: () => Navigator.of(dialogContext).pop(),
+              child: const Text('取消'),
+            ),
+          ],
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    final container = _maybeProviderContainer();
+    if (widget.gateway is P3CampusRuntimeGateway) {
+      await syncSemesterToGateway(widget.gateway, picked);
+    } else if (container != null) {
+      await syncSemesterToRuntimeWithContainer(container, picked);
+    }
+    if (container != null) {
+      await container
+          .read(appSettingsProvider.notifier)
+          .setSelectedSemester(picked);
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedSemester = picked;
+      _selectedWeek = null;
+    });
+    widget.onSemesterChanged?.call(picked);
+    _retry();
   }
 
   @override
   void didUpdateWidget(covariant SemesterSchedulePage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final nextInitial = widget.initialSemester?.trim();
+    if (nextInitial != null &&
+        nextInitial.isNotEmpty &&
+        nextInitial != oldWidget.initialSemester?.trim()) {
+      _selectedSemester = nextInitial;
+    }
     if (oldWidget.gateway != widget.gateway) {
       _selectedWeek = null;
       _workspace = null;
@@ -176,6 +322,98 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     setState(() {
       _future = _load(policy: RuntimeReadPolicy.refresh);
     });
+  }
+
+  String _formatIcsTimestamp(String iso) {
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) {
+      return iso.replaceAll(RegExp(r'[^0-9T]'), '');
+    }
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${dt.year}${two(dt.month)}${two(dt.day)}T${two(dt.hour)}${two(dt.minute)}${two(dt.second)}';
+  }
+
+  String _buildIcsContent(CampusSemesterSchedule schedule) {
+    final buf = StringBuffer()
+      ..writeln('BEGIN:VCALENDAR')
+      ..writeln('VERSION:2.0')
+      ..writeln('PRODID:-//THUdo//Campus Schedule//ZH');
+    for (final event in schedule.events) {
+      final dtStart = _formatIcsTimestamp(event.startsAt);
+      final dtEnd = event.endsAt != null && event.endsAt!.trim().isNotEmpty
+          ? _formatIcsTimestamp(event.endsAt!)
+          : dtStart;
+      buf
+        ..writeln('BEGIN:VEVENT')
+        ..writeln('UID:${event.id}@thudo.tsinghua.edu.cn')
+        ..writeln('SUMMARY:${event.title}')
+        ..writeln('DTSTART;TZID=Asia/Shanghai:$dtStart')
+        ..writeln('DTEND;TZID=Asia/Shanghai:$dtEnd');
+      if (event.location != null && event.location!.trim().isNotEmpty) {
+        buf.writeln('LOCATION:${event.location!.trim()}');
+      }
+      if (event.description != null && event.description!.trim().isNotEmpty) {
+        final escaped = event.description!.replaceAll('\n', r'\n');
+        buf.writeln('DESCRIPTION:$escaped');
+      }
+      buf.writeln('END:VEVENT');
+    }
+    buf.writeln('END:VCALENDAR');
+    return buf.toString();
+  }
+
+  Future<void> _exportScheduleIcs(CampusSemesterSchedule schedule) async {
+    final ics = _buildIcsContent(schedule);
+    await showThudoDialog<void>(
+      context: context,
+      builder: (dialogContext) => ThudoDialog(
+        title: const Text('导出课表 ICS'),
+        constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+        body: SizedBox(
+          width: 520,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('已生成 ${schedule.events.length} 条日程的 iCalendar (.ics) 内容，可复制到系统日历导入。'),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    ics,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('关闭'),
+          ),
+          _foruiButton(
+        context,
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: () async {
+              await Clipboard.setData(ClipboardData(text: ics));
+              if (!dialogContext.mounted) return;
+              Navigator.of(dialogContext).pop();
+              if (!mounted) return;
+              showThudoToast(context, '已复制课表 ICS 到剪贴板');
+            },
+            prefix: const Icon(Icons.copy_rounded, size: 16),
+            child: const Text('复制 ICS'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -198,12 +436,14 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
           }
           return _ScheduleReady(
             report: report,
+            selectedSemester: _selectedSemester,
             updating: waiting,
             updateError: snapshot.hasError
                 ? registrarErrorMessage(snapshot.error!)
                 : null,
             selectedWeek: _selectedWeek,
             onWeekChanged: (value) => setState(() => _selectedWeek = value),
+            onSwitchSemester: _showSemesterSwitcherDialog,
             onRetry: _retry,
             onEventTap: _openEvent,
           );
@@ -212,9 +452,22 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
         return ServicePageActions(
           title: const Text('课表'),
           actions: [
+            _foruiButton(
+        context,
+              key: const ValueKey('schedule-semester-switcher'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: _showSemesterSwitcherDialog,
+              prefix: const Icon(Icons.calendar_month_outlined, size: 16),
+              child: Text(
+                _selectedSemester == defaultCampusSemester
+                    ? '切换学期'
+                    : _semesterLabel(_selectedSemester),
+              ),
+            ),
             if (_workspace != null &&
                 widget.gateway is ScheduleEditingRuntimeGateway) ...[
-              IconButton(
+              ThudoIconButton(
                 tooltip: '课程与安排',
                 icon: const Icon(Icons.manage_search),
                 onPressed: () => showScheduleManager(
@@ -226,7 +479,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                   onLogin: widget.onSessionExpired,
                 ),
               ),
-              IconButton(
+              ThudoIconButton(
                 tooltip: '添加课程安排',
                 icon: const Icon(Icons.add),
                 onPressed: () => editScheduleEvent(
@@ -238,8 +491,14 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                 ),
               ),
             ],
+            if (_report != null)
+              ThudoIconButton(
+                tooltip: '导出课表 ICS',
+                icon: const Icon(Icons.event_note_outlined),
+                onPressed: () => _exportScheduleIcs(_report!),
+              ),
             if (snapshot.hasData || _report != null)
-              IconButton(
+              ThudoIconButton(
                 tooltip: snapshot.connectionState == ConnectionState.waiting
                     ? '正在更新课表'
                     : '刷新课表',
@@ -247,10 +506,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                     ? null
                     : _retry,
                 icon: snapshot.connectionState == ConnectionState.waiting
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const ThudoActivityIndicator(size: 18)
                     : const Icon(Icons.refresh_rounded),
               ),
           ],
@@ -285,7 +541,7 @@ class _ScheduleLoading extends StatelessWidget {
               const SizedBox(height: 1),
               for (var index = 0; index < 8; index++) ...[
                 _Skeleton(height: 68, color: scheme.surfaceContainerLow),
-                if (index != 7) const Divider(height: 1),
+                if (index != 7) const ThudoDivider(),
               ],
             ],
           ),
@@ -371,13 +627,19 @@ class _ScheduleError extends StatelessWidget {
                   spacing: 10,
                   children: [
                     if (!needsSession || onSessionExpired == null)
-                      OutlinedButton(
-                        onPressed: onRetry,
+                      _foruiButton(
+        context,
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: onRetry,
                         child: const Text('重试'),
                       ),
                     if (needsSession && onSessionExpired != null)
-                      FilledButton(
-                        onPressed: onSessionExpired,
+                      _foruiButton(
+        context,
+                        variant: FButtonVariant.primary,
+                        size: FButtonSizeVariant.sm,
+                        onPress: onSessionExpired,
                         child: const Text('登录'),
                       ),
                   ],
@@ -394,8 +656,10 @@ class _ScheduleError extends StatelessWidget {
 class _ScheduleReady extends StatefulWidget {
   const _ScheduleReady({
     required this.report,
+    required this.selectedSemester,
     required this.selectedWeek,
     required this.onWeekChanged,
+    required this.onSwitchSemester,
     required this.onRetry,
     required this.onEventTap,
     this.updating = false,
@@ -403,8 +667,10 @@ class _ScheduleReady extends StatefulWidget {
   });
 
   final SemesterScheduleReport report;
+  final String selectedSemester;
   final int? selectedWeek;
   final ValueChanged<int> onWeekChanged;
+  final VoidCallback onSwitchSemester;
   final VoidCallback onRetry;
   final ValueChanged<campus_api.CampusScheduleDto> onEventTap;
 
@@ -428,6 +694,7 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
       widget.report,
     );
     _pageController = PageController(initialPage: _week - 1);
+    AppNavigationBus.instance.pushPageKeyHandler(_handlePageKey);
   }
 
   @override
@@ -454,8 +721,44 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
 
   @override
   void dispose() {
+    AppNavigationBus.instance.removePageKeyHandler(_handlePageKey);
     _pageController.dispose();
     super.dispose();
+  }
+
+  bool _handlePageKey(KeyEvent event) {
+    if (!mounted || !TickerMode.valuesOf(context).enabled) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return false;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isAltPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed) {
+      return false;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      if (_week > 1) {
+        _setWeek(_week - 1);
+      }
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      if (_week < widget.report.weekCount) {
+        _setWeek(_week + 1);
+      }
+      return true;
+    }
+    if (event is KeyDownEvent &&
+        (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.keyT)) {
+      _setWeek(widget.report.currentWeek);
+      return true;
+    }
+    return false;
   }
 
   void _setWeek(int value) {
@@ -492,7 +795,7 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
               if (ServicePageScope.toolbarOf(context) != null)
                 ServiceReadMetadata(
                   label:
-                      '${_semesterLabel(widget.report.semester)} · '
+                      '${_semesterLabel(widget.selectedSemester == defaultCampusSemester ? widget.report.semester : widget.selectedSemester)} · '
                       '${widget.report.stage == 'graduate' ? '研究生' : '本科生'} · '
                       '${widget.report.source == 'cache' ? '上次课表' : '在线课表'}'
                       '${widget.updating ? ' · 正在更新' : ''}',
@@ -507,6 +810,9 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
                 report: widget.report,
                 week: week,
                 onSelected: _setWeek,
+                onSwitchSemester: ServicePageScope.toolbarOf(context) == null
+                    ? widget.onSwitchSemester
+                    : null,
               ),
               const SizedBox(height: 6),
               Expanded(
@@ -573,10 +879,7 @@ class _ScheduleUpdateNotice extends StatelessWidget {
         child: Row(
           children: [
             if (updating)
-              const SizedBox.square(
-                dimension: 13,
-                child: CircularProgressIndicator(strokeWidth: 1.6),
-              )
+              const ThudoActivityIndicator(size: 13)
             else
               Icon(Icons.error_outline, size: 15, color: scheme.error),
             const SizedBox(width: 7),
@@ -604,11 +907,13 @@ class _ScheduleWeekStrip extends StatefulWidget {
     required this.report,
     required this.week,
     required this.onSelected,
+    this.onSwitchSemester,
   });
 
   final SemesterScheduleReport report;
   final int week;
   final ValueChanged<int> onSelected;
+  final VoidCallback? onSwitchSemester;
 
   @override
   State<_ScheduleWeekStrip> createState() => _ScheduleWeekStripState();
@@ -702,9 +1007,8 @@ class _ScheduleWeekStripState extends State<_ScheduleWeekStrip> {
                             ? scheme.primaryContainer
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
-                        child: InkWell(
+                        child: ThudoTappable(
                           key: ValueKey('schedule-week-${index + 1}'),
-                          borderRadius: BorderRadius.circular(8),
                           onTap: () => widget.onSelected(index + 1),
                           child: Padding(
                             padding: const EdgeInsets.all(6),
@@ -772,19 +1076,23 @@ class _ScheduleWeekStripState extends State<_ScheduleWeekStrip> {
               Icons.today_outlined,
               () => widget.onSelected(widget.report.currentWeek),
             ),
+          if (widget.onSwitchSemester != null)
+            ThudoIconButton(
+              key: const ValueKey('schedule-semester-switcher'),
+              tooltip: '切换学期',
+              onPressed: widget.onSwitchSemester,
+              icon: const Icon(Icons.calendar_month_outlined, size: 19),
+            ),
         ],
       ),
     );
   }
 
   Widget _arrow(String label, IconData icon, VoidCallback? onPressed) =>
-      IconButton(
+      ThudoIconButton(
         tooltip: label,
         onPressed: onPressed,
         icon: Icon(icon, size: 20),
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 30, height: 48),
-        visualDensity: VisualDensity.compact,
       );
 }
 
@@ -1390,27 +1698,68 @@ class _AllDayCell extends StatelessWidget {
       ),
       child: events.isEmpty
           ? const SizedBox.shrink()
-          : InkWell(
+          : ThudoTappable(
               onTap: () async {
                 if (events.length == 1) {
                   onEventTap(events.single);
                   return;
                 }
-                final event =
-                    await showModalBottomSheet<campus_api.CampusScheduleDto>(
-                      context: context,
-                      showDragHandle: true,
-                      builder: (context) => ListView(
-                        shrinkWrap: true,
+                final event = await showThudoDialog<campus_api.CampusScheduleDto>(
+                  context: context,
+                  builder: (dialogContext) => Dialog(
+                    insetPadding: const EdgeInsets.all(24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 440,
+                        maxHeight: 480,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final event in events)
-                            ListTile(
-                              title: Text(event.title),
-                              onTap: () => Navigator.of(context).pop(event),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '全天日程',
+                                    style: Theme.of(
+                                      dialogContext,
+                                    ).textTheme.titleMedium,
+                                  ),
+                                ),
+                                ThudoIconButton(
+                                  tooltip: '关闭',
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(),
+                                  icon: const Icon(Icons.close, size: 20),
+                                ),
+                              ],
                             ),
+                          ),
+                          const ThudoDivider(),
+                          Flexible(
+                            child: ListView(
+                              shrinkWrap: true,
+                              children: [
+                                for (final item in events)
+                                  ThudoTile(
+                                    title: Text(item.title),
+                                    subtitle: item.location == null
+                                        ? null
+                                        : Text(item.location!),
+                                    onTap: () =>
+                                        Navigator.of(dialogContext).pop(item),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
-                    );
+                    ),
+                  ),
+                );
                 if (event != null) onEventTap(event);
               },
               child: Tooltip(
@@ -1805,19 +2154,30 @@ class _CourseBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isExam = isExamScheduleEvent(kind: event.kind, title: event.title);
+    final detail = parseScheduleDetailInfo(
+      location: event.location,
+      description: event.description,
+    );
     final color = _eventColor(context, event);
-    final textColor = Color.lerp(scheme.onSurface, color, 0.22)!;
+    final textColor = Color.lerp(scheme.onSurface, color, isExam ? 0.32 : 0.22)!;
     final start = campusWallDateTime(event.startsAt);
     final end = event.endsAt == null ? null : campusWallDateTime(event.endsAt!);
     final timeLabel = start == null
         ? null
         : '${_formatMinute(start.hour * 60 + start.minute)}'
               '${end == null ? '' : '–${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${_formatMinute(end.hour * 60 + end.minute)}'}';
-    final location = event.location?.trim();
+    final rawLocation = event.location?.trim();
+    final location = [
+      if (rawLocation != null && rawLocation.isNotEmpty) rawLocation,
+      if (isExam && detail.seat != null && detail.seat!.isNotEmpty)
+        '座 ${detail.seat!}',
+    ].join(' · ');
     final label = [
+      if (isExam) '考试',
       event.title,
       timeLabel,
-      location,
+      if (location.isNotEmpty) location,
       if (hasConflict) '与其他课程重叠',
     ].whereType<String>().where((value) => value.isNotEmpty).join('，');
 
@@ -1828,7 +2188,7 @@ class _CourseBlock extends StatelessWidget {
         color: color.withValues(alpha: compact ? 0.25 : 0.22),
         borderRadius: ThudoRadius.small,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: ThudoTappable(
           onTap: onTap,
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -1851,10 +2211,13 @@ class _CourseBlock extends StatelessWidget {
                   !narrow &&
                   timeLabel != null &&
                   available >= titleHeight * 2 + detailHeight * 3 + 6;
+              final showExamTag = isExam && available >= titleHeight + detailHeight + 4;
               final showLocation =
-                  location != null &&
                   location.isNotEmpty &&
-                  available >= titleHeight * 2 + detailHeight * 2 + 4;
+                  available >=
+                      titleHeight * 2 +
+                          detailHeight * 2 +
+                          (showExamTag ? detailHeight + 4 : 4);
               final titleLines =
                   ((available -
                               (showLocation ? detailHeight * 2 + 3 : 0) -
@@ -1869,7 +2232,10 @@ class _CourseBlock extends StatelessWidget {
               );
               return Container(
                 decoration: BoxDecoration(
-                  border: Border.all(color: color.withValues(alpha: 0.58)),
+                  border: Border.all(
+                    color: color.withValues(alpha: isExam ? 0.85 : 0.58),
+                    width: isExam ? 1.5 : 1.0,
+                  ),
                   borderRadius: ThudoRadius.small,
                 ),
                 child: Stack(
@@ -1903,7 +2269,12 @@ class _CourseBlock extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(width: narrow ? 1.5 : 3, color: color),
+                        Container(
+                          width: isExam
+                              ? (narrow ? 2.5 : 4.5)
+                              : (narrow ? 1.5 : 3),
+                          color: color,
+                        ),
                         Expanded(
                           child: Padding(
                             padding: padding,
@@ -1911,6 +2282,29 @@ class _CourseBlock extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  if (showExamTag) ...[
+                                    Container(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: narrow ? 3 : 5,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        '考试',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          color: scheme.onError,
+                                          fontSize: narrow ? 8 : 9.5,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                  ],
                                   Flexible(
                                     child: Text(
                                       event.title,
@@ -1976,42 +2370,57 @@ class _CourseBlock extends StatelessWidget {
 
 Future<void> _showEventDetails(
   BuildContext context,
-  campus_api.CampusScheduleDto event,
-) async {
+  campus_api.CampusScheduleDto event, {
+  void Function(campus_api.CampusScheduleDto event, String section)?
+  onOpenLearnCourse,
+  VoidCallback? onOpenExams,
+}) async {
   final day = campusWallDate(event.startsAt);
   final start = campusWallDateTime(event.startsAt);
   final end = event.endsAt == null ? null : campusWallDateTime(event.endsAt!);
   final scheme = Theme.of(context).colorScheme;
-  await showModalBottomSheet<void>(
+  final isExam = isExamScheduleEvent(kind: event.kind, title: event.title);
+  final detail = parseScheduleDetailInfo(
+    location: event.location,
+    description: event.description,
+  );
+  final isCourseLike = isExam || event.kind.trim() == 'course';
+
+  await showThudoDialog<void>(
     context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 6, 24, 28),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        event.title,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
+    builder: (sheetContext) => Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540, maxHeight: 620),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      event.title,
+                      style: Theme.of(sheetContext).textTheme.headlineSmall,
                     ),
-                    _ScheduleBadge(
-                      icon: _eventIcon(event),
-                      label: _eventKindLabel(event.kind),
-                      color: _eventColor(context, event),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  _ScheduleBadge(
+                    icon: _eventIcon(event),
+                    label: isExam ? '考试' : _eventKindLabel(event.kind),
+                    color: _eventColor(sheetContext, event),
+                  ),
+                  const SizedBox(width: 4),
+                  ThudoIconButton(
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
+              ),
                 const SizedBox(height: 18),
                 if (day != null)
                   _DetailLine(
@@ -2021,32 +2430,105 @@ Future<void> _showEventDetails(
                         '${start == null ? '' : ' · ${_formatMinute(start.hour * 60 + start.minute)}'}'
                         '${end == null ? '' : '–${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${_formatMinute(end.hour * 60 + end.minute)}'}',
                   ),
-                if (event.location?.trim().isNotEmpty == true)
+                if (detail.room != null)
                   _DetailLine(
                     icon: Icons.location_on_outlined,
-                    text: event.location!.trim(),
+                    text: isExam ? '考场：${detail.room!}' : detail.room!,
+                  ),
+                if (detail.seat != null)
+                  _DetailLine(
+                    icon: Icons.event_seat_outlined,
+                    text: '座位号：${detail.seat!}',
+                  ),
+                if (detail.instructor != null)
+                  _DetailLine(
+                    icon: Icons.person_outline_rounded,
+                    text: '教师：${detail.instructor!}',
                   ),
                 if (event.courseId?.trim().isNotEmpty == true)
                   _DetailLine(
                     icon: Icons.tag_outlined,
                     text: '课程号 ${event.courseId!.trim()}',
                   ),
-                if (event.description?.trim().isNotEmpty == true)
-                  _DetailLine(
-                    icon: Icons.notes_outlined,
-                    text: event.description!.trim(),
-                  ),
-                if (day == null &&
-                    event.location?.trim().isNotEmpty != true &&
-                    event.description?.trim().isNotEmpty != true)
+                for (final note in detail.notes)
+                  _DetailLine(icon: Icons.notes_outlined, text: note),
+                if (day == null && !detail.hasAny)
                   Text(
                     '暂无更多信息',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-              ],
-            ),
+                if ((isExam && onOpenExams != null) ||
+                    (isCourseLike && onOpenLearnCourse != null)) ...[
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (isExam && onOpenExams != null)
+                        _foruiButton(
+        context,
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () {
+                            Navigator.of(sheetContext).pop();
+                            onOpenExams();
+                          },
+                          prefix: const Icon(
+                            Icons.fact_check_outlined,
+                            size: 16,
+                          ),
+                          child: const Text('教务考试安排'),
+                        ),
+                      if (isCourseLike && onOpenLearnCourse != null) ...[
+                        _foruiButton(
+        context,
+                          variant: FButtonVariant.secondary,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () {
+                            Navigator.of(sheetContext).pop();
+                            onOpenLearnCourse(event, 'announcements');
+                          },
+                          prefix: const Icon(
+                            Icons.campaign_outlined,
+                            size: 16,
+                          ),
+                          child: const Text('网络学堂公告'),
+                        ),
+                        _foruiButton(
+        context,
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () {
+                            Navigator.of(sheetContext).pop();
+                            onOpenLearnCourse(event, 'homework');
+                          },
+                          prefix: const Icon(
+                            Icons.assignment_outlined,
+                            size: 16,
+                          ),
+                          child: const Text('课程作业'),
+                        ),
+                        _foruiButton(
+        context,
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () {
+                            Navigator.of(sheetContext).pop();
+                            onOpenLearnCourse(event, 'files');
+                          },
+                          prefix: const Icon(
+                            Icons.folder_outlined,
+                            size: 16,
+                          ),
+                          child: const Text('课程课件'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+            ],
           ),
         ),
       ),
@@ -2128,26 +2610,19 @@ String _semesterLabel(String semester) {
 }
 
 Color _eventColor(BuildContext context, campus_api.CampusScheduleDto event) {
-  final scheme = Theme.of(context).colorScheme;
-  final tokens = ThudoThemeExtension.of(context);
-  return switch (event.kind.trim()) {
-    'exam' => scheme.error,
-    'deadline' => scheme.tertiary,
-    'event' => scheme.secondary,
-    'reminder' => scheme.primary,
-    _ => <Color>[
-      scheme.primary,
-      scheme.secondary,
-      scheme.tertiary,
-      tokens.info,
-      tokens.success,
-    ][event.id.hashCode.abs() % 5],
-  };
+  return scheduleEventAccent(
+    context,
+    kind: event.kind,
+    title: event.title,
+    courseId: event.courseId,
+  );
 }
 
 IconData _eventIcon(campus_api.CampusScheduleDto event) {
+  if (isExamScheduleEvent(kind: event.kind, title: event.title)) {
+    return Icons.edit_calendar_outlined;
+  }
   return switch (event.kind.trim()) {
-    'exam' => Icons.assignment_outlined,
     'deadline' => Icons.alarm_outlined,
     'event' => Icons.event_outlined,
     'reminder' => Icons.notifications_none_outlined,
@@ -2163,4 +2638,46 @@ String _eventKindLabel(String kind) {
     'reminder' => '提醒',
     _ => '课程',
   };
+}
+
+List<String> _recentTsinghuaSemesters(DateTime anchor, {int count = 6}) {
+  var startYear = anchor.month >= 8 ? anchor.year : anchor.year - 1;
+  var term = anchor.month >= 8 ? 1 : 2;
+  final items = <String>[];
+  for (var i = 0; i < count; i++) {
+    items.add('$startYear-${startYear + 1}-$term');
+    if (term == 2) {
+      term = 1;
+    } else {
+      startYear -= 1;
+      term = 2;
+    }
+  }
+  return items;
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
+  );
 }

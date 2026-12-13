@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:thudo/core/core.dart';
 
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/services/widgets/service_action_views.dart';
@@ -54,21 +56,19 @@ class _TermCard extends StatelessWidget {
   final String heading;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(heading, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          if (heading != term.label) Text(term.label),
-          Text(term.id),
-          const SizedBox(height: 8),
-          Text('学期日期：${term.startDate} 至 ${term.endDate}'),
-          Text('教学周起点：${term.firstDay} · 共 ${term.weekCount} 周'),
-        ],
-      ),
+  Widget build(BuildContext context) => ThudoSurface(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(heading, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        if (heading != term.label) Text(term.label),
+        Text(term.id),
+        const SizedBox(height: 8),
+        Text('学期日期：${term.startDate} 至 ${term.endDate}'),
+        Text('教学周起点：${term.firstDay} · 共 ${term.weekCount} 周'),
+      ],
     ),
   );
 }

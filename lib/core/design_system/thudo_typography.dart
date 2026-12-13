@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class ThudoTypography {
   static const List<String> fontFamilyFallback = <String>[

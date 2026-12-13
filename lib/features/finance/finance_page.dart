@@ -1,12 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:file_selector/file_selector.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/bank.dart' as bank_sdk;
 import 'package:thukit/invoice.dart' as invoice_sdk;
 import 'package:thukit/read.dart' show ReadResult;
 
-import '../../core/widgets/thudo_responsive.dart';
-import '../../core/widgets/thudo_surface.dart';
+import '../../core/core.dart' hide ThudoColors;
+import '../../data/campus_runtime.dart';
+import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_finance_controller.dart';
+import '../learn_files/learn_course_files_dialog.dart'
+    show openSavedLearnFileOnDesktop;
 import '../overview/overview_theme.dart';
 
 const _tabularFigures = <FontFeature>[FontFeature.tabularFigures()];
@@ -18,20 +24,22 @@ class GraduateIncomePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ThudoColors.of(context);
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        title: const Text('研究生补助'),
-        actions: [
-          IconButton(
-            tooltip: '刷新研究生补助',
-            onPressed: () => ref.read(graduateIncomeProvider.notifier).refresh(),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+    return ThudoPageScaffold(
+      title: const Text('研究生补助'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新研究生补助',
+          onPressed: () => ref.read(graduateIncomeProvider.notifier).refresh(),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _FinanceQuickActionsBar(),
+          Expanded(child: _GraduateIncomeTab()),
         ],
       ),
-      body: const _GraduateIncomeTab(),
     );
   }
 }
@@ -43,21 +51,23 @@ class BankLedgerPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ThudoColors.of(context);
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        title: const Text('银行缴费流水'),
-        actions: [
-          IconButton(
-            tooltip: '刷新银行缴费流水',
-            onPressed: () =>
-                ref.read(bankPaymentLedgerProvider.notifier).refresh(),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+    return ThudoPageScaffold(
+      title: const Text('银行缴费流水'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新银行缴费流水',
+          onPressed: () =>
+              ref.read(bankPaymentLedgerProvider.notifier).refresh(),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _FinanceQuickActionsBar(),
+          Expanded(child: _BankLedgerTab()),
         ],
       ),
-      body: const _BankLedgerTab(),
     );
   }
 }
@@ -65,59 +75,88 @@ class BankLedgerPage extends ConsumerWidget {
 /// Standalone page for issued electronic invoices (`电子发票`) with no bundled
 /// category wrapper or [TabBar].
 class InvoicesPage extends ConsumerWidget {
-  const InvoicesPage({super.key});
+  const InvoicesPage({
+    super.key,
+    this.p3Gateway,
+    this.invoiceRefResolver,
+    this.savePathPicker,
+    this.fileOpener,
+  });
+
+  /// Optional P3 gateway override for native invoice PDF downloads in tests.
+  final P3CampusRuntimeGateway? p3Gateway;
+
+  /// Optional [InvoiceRef] resolver override for deterministic widget tests.
+  final Future<InvoiceRef?> Function(invoice_sdk.InvoiceRecord record)?
+  invoiceRefResolver;
+
+  /// Optional save location picker override for deterministic widget tests.
+  final Future<String?> Function(String suggestedName)? savePathPicker;
+
+  /// Optional desktop file opener override for deterministic widget tests.
+  final Future<bool> Function(String filePath)? fileOpener;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = ThudoColors.of(context);
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        title: const Text('电子发票'),
-        actions: [
-          IconButton(
-            tooltip: '刷新电子发票',
-            onPressed: () => ref.read(invoiceListProvider.notifier).refresh(),
-            icon: const Icon(Icons.refresh_rounded),
+    return ThudoPageScaffold(
+      title: const Text('电子发票'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新电子发票',
+          onPressed: () => ref.read(invoiceListProvider.notifier).refresh(),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _FinanceQuickActionsBar(),
+          Expanded(
+            child: _InvoiceListTab(
+              p3Gateway: p3Gateway,
+              invoiceRefResolver: invoiceRefResolver,
+              savePathPicker: savePathPicker,
+              fileOpener: fileOpener,
+            ),
           ),
         ],
       ),
-      body: const _InvoiceListTab(),
     );
   }
 }
 
 class FinancePage extends ConsumerStatefulWidget {
-  const FinancePage({super.key, this.initialTabIndex = 0});
+  const FinancePage({
+    super.key,
+    this.initialTabIndex = 0,
+    this.p3Gateway,
+    this.invoiceRefResolver,
+    this.savePathPicker,
+    this.fileOpener,
+  });
 
   final int initialTabIndex;
+  final P3CampusRuntimeGateway? p3Gateway;
+  final Future<InvoiceRef?> Function(invoice_sdk.InvoiceRecord record)?
+  invoiceRefResolver;
+  final Future<String?> Function(String suggestedName)? savePathPicker;
+  final Future<bool> Function(String filePath)? fileOpener;
 
   @override
   ConsumerState<FinancePage> createState() => _FinancePageState();
 }
 
-class _FinancePageState extends ConsumerState<FinancePage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _FinancePageState extends ConsumerState<FinancePage> {
+  late int _tabIndex;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: 3,
-      initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
-      vsync: this,
-    );
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+    _tabIndex = widget.initialTabIndex.clamp(0, 2).toInt();
   }
 
   Future<void> _refreshCurrentTab() {
-    return switch (_tabController.index) {
+    return switch (_tabIndex) {
       0 => ref.read(graduateIncomeProvider.notifier).refresh(),
       1 => ref.read(bankPaymentLedgerProvider.notifier).refresh(),
       _ => ref.read(invoiceListProvider.notifier).refresh(),
@@ -126,37 +165,46 @@ class _FinancePageState extends ConsumerState<FinancePage>
 
   @override
   Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        title: const Text('财务与补助'),
-        actions: [
-          IconButton(
-            tooltip: '刷新当前页面',
-            onPressed: _refreshCurrentTab,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          dividerColor: Colors.transparent,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-          tabs: const [
-            Tab(text: '研究生补助'),
-            Tab(text: '银行缴费'),
-            Tab(text: '电子发票'),
-          ],
+    return ThudoPageScaffold(
+      title: const Text('财务与补助'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新当前页面',
+          onPressed: _refreshCurrentTab,
+          icon: const Icon(Icons.refresh_rounded),
         ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: const [
-          _GraduateIncomeTab(),
-          _BankLedgerTab(),
-          _InvoiceListTab(),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _FinanceQuickActionsBar(),
+          Expanded(
+            child: ThudoTabs(
+              index: _tabIndex,
+              onChanged: (index) => setState(() => _tabIndex = index),
+              scrollable: true,
+              expands: true,
+              tabs: [
+                const ThudoTabItem(
+                  label: '研究生补助',
+                  child: _GraduateIncomeTab(),
+                ),
+                const ThudoTabItem(
+                  label: '银行缴费',
+                  child: _BankLedgerTab(),
+                ),
+                ThudoTabItem(
+                  label: '电子发票',
+                  child: _InvoiceListTab(
+                    p3Gateway: widget.p3Gateway,
+                    invoiceRefResolver: widget.invoiceRefResolver,
+                    savePathPicker: widget.savePathPicker,
+                    fileOpener: widget.fileOpener,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -224,22 +272,22 @@ class _GraduateIncomeBody extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        ChoiceChip(
-          label: const Text('近一年'),
+        ThudoFilterPill(
+          label: '近一年',
           selected: currentBegin == lastYearBegin && currentEnd == todayEnd,
-          onSelected: (_) => onSelectRange(lastYearBegin, todayEnd),
+          onPressed: () => onSelectRange(lastYearBegin, todayEnd),
         ),
-        ChoiceChip(
-          label: Text('${now.year} 年'),
+        ThudoFilterPill(
+          label: '${now.year} 年',
           selected: currentBegin == thisYearBegin && currentEnd == todayEnd,
-          onSelected: (_) => onSelectRange(thisYearBegin, todayEnd),
+          onPressed: () => onSelectRange(thisYearBegin, todayEnd),
         ),
-        ChoiceChip(
-          label: Text('${now.year - 1} 年'),
+        ThudoFilterPill(
+          label: '${now.year - 1} 年',
           selected:
               currentBegin == lastCalendarBegin &&
               currentEnd == lastCalendarEnd,
-          onSelected: (_) => onSelectRange(lastCalendarBegin, lastCalendarEnd),
+          onPressed: () => onSelectRange(lastCalendarBegin, lastCalendarEnd),
         ),
       ],
     );
@@ -671,11 +719,234 @@ class _BankReceiptCard extends StatelessWidget {
   }
 }
 
-class _InvoiceListTab extends ConsumerWidget {
-  const _InvoiceListTab();
+class _SavedInvoicePdf {
+  const _SavedInvoicePdf({
+    required this.savePath,
+    required this.fileName,
+    required this.bytesWritten,
+  });
+
+  final String savePath;
+  final String fileName;
+  final int bytesWritten;
+}
+
+String _invoiceRecordKey(invoice_sdk.InvoiceRecord record) {
+  final refId = record.referenceId?.trim() ?? '';
+  if (refId.isNotEmpty) return refId;
+  if (record.invoiceNo.trim().isNotEmpty) return record.invoiceNo.trim();
+  if (record.businessNo.trim().isNotEmpty) return record.businessNo.trim();
+  return '${record.title}-${record.issuedOn}-${record.invoiceAmountCents}';
+}
+
+String _suggestedInvoiceFilename(invoice_sdk.InvoiceRecord record) {
+  final raw = record.invoiceNo.trim().isNotEmpty
+      ? 'invoice_${record.invoiceNo.trim()}'
+      : (record.businessNo.trim().isNotEmpty
+            ? 'invoice_${record.businessNo.trim()}'
+            : 'invoice');
+  final sanitized = raw.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+  return '$sanitized.pdf';
+}
+
+class _InvoiceListTab extends ConsumerStatefulWidget {
+  const _InvoiceListTab({
+    this.p3Gateway,
+    this.invoiceRefResolver,
+    this.savePathPicker,
+    this.fileOpener,
+  });
+
+  final P3CampusRuntimeGateway? p3Gateway;
+  final Future<InvoiceRef?> Function(invoice_sdk.InvoiceRecord record)?
+  invoiceRefResolver;
+  final Future<String?> Function(String suggestedName)? savePathPicker;
+  final Future<bool> Function(String filePath)? fileOpener;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_InvoiceListTab> createState() => _InvoiceListTabState();
+}
+
+class _InvoiceListTabState extends ConsumerState<_InvoiceListTab> {
+  final Set<String> _downloadingKeys = <String>{};
+  final Map<String, _SavedInvoicePdf> _savedPdfs = <String, _SavedInvoicePdf>{};
+  final Map<String, String> _downloadErrors = <String, String>{};
+
+  Future<P3CampusRuntimeGateway?> _resolveP3Gateway() async {
+    if (widget.p3Gateway != null) {
+      return widget.p3Gateway;
+    }
+    try {
+      final runtime = await ref.read(campusRuntimeProvider.future);
+      return runtime is P3CampusRuntimeGateway
+          ? runtime as P3CampusRuntimeGateway
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<InvoiceRef?> _resolveInvoiceRef(
+    invoice_sdk.InvoiceRecord record,
+    int currentPage,
+  ) async {
+    if (widget.invoiceRefResolver != null) {
+      return widget.invoiceRefResolver!(record);
+    }
+    try {
+      final runtime = await ref.read(campusRuntimeProvider.future);
+      if (runtime is! ExtraCampusModulesRuntimeGateway) {
+        return null;
+      }
+      final extraGateway = runtime as ExtraCampusModulesRuntimeGateway;
+      final listDto = await extraGateway.loadInvoiceListResult(
+        page: currentPage,
+      );
+      if (listDto.records.isEmpty) {
+        return null;
+      }
+      final refId = record.referenceId ?? '';
+      final parts = refId.split(':');
+      if (parts.length == 3 && parts[0] == 'invoice') {
+        final idx = int.tryParse(parts[2]);
+        if (idx != null && idx >= 0 && idx < listDto.records.length) {
+          final candidate = listDto.records[idx];
+          if ((record.invoiceNo.isEmpty ||
+                  candidate.invoiceNo == record.invoiceNo) &&
+              (record.businessNo.isEmpty ||
+                  candidate.businessNo == record.businessNo)) {
+            return candidate.reference;
+          }
+        }
+      }
+      for (final item in listDto.records) {
+        if (record.invoiceNo.isNotEmpty && item.invoiceNo == record.invoiceNo) {
+          return item.reference;
+        }
+        if (record.businessNo.isNotEmpty &&
+            item.businessNo == record.businessNo) {
+          return item.reference;
+        }
+      }
+      for (final item in listDto.records) {
+        if (item.title == record.title && item.issuedOn == record.issuedOn) {
+          return item.reference;
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _downloadInvoicePdf(
+    invoice_sdk.InvoiceRecord record,
+    int currentPage,
+  ) async {
+    final key = _invoiceRecordKey(record);
+    if (_downloadingKeys.contains(key)) {
+      return;
+    }
+    final suggestedName = _suggestedInvoiceFilename(record);
+    var choosingLocation = true;
+    setState(() {
+      _downloadingKeys.add(key);
+      _downloadErrors.remove(key);
+    });
+    try {
+      final savePath = widget.savePathPicker != null
+          ? await widget.savePathPicker!(suggestedName)
+          : (await getSaveLocation(suggestedName: suggestedName))?.path;
+      if (!mounted) return;
+      if (savePath == null || savePath.trim().isEmpty) {
+        setState(() {
+          _downloadingKeys.remove(key);
+        });
+        return;
+      }
+      choosingLocation = false;
+      final p3Gateway = await _resolveP3Gateway();
+      final reference = await _resolveInvoiceRef(record, currentPage);
+      if (!mounted) return;
+      if (p3Gateway == null || reference == null) {
+        setState(() {
+          _downloadingKeys.remove(key);
+          _downloadErrors[key] = '当前运行时未启用电子发票原生 PDF 下载，请点击「在浏览器中查看」';
+        });
+        return;
+      }
+      final result = await p3Gateway.downloadInvoiceDocument(
+        reference: reference,
+        savePath: savePath,
+      );
+      if (!mounted) return;
+      final resolvedPath = result.savePath.trim().isNotEmpty
+          ? result.savePath.trim()
+          : savePath;
+      final resolvedName = result.fileName.trim().isNotEmpty
+          ? result.fileName.trim()
+          : suggestedName;
+      final saved = _SavedInvoicePdf(
+        savePath: resolvedPath,
+        fileName: resolvedName,
+        bytesWritten: result.bytesWritten.toInt(),
+      );
+      setState(() {
+        _downloadingKeys.remove(key);
+        _savedPdfs[key] = saved;
+        _downloadErrors.remove(key);
+      });
+      showThudoToast(
+        context,
+        '已保存电子发票 PDF（${_formatBytes(saved.bytesWritten)}）',
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _downloadingKeys.remove(key);
+        _downloadErrors[key] = choosingLocation
+            ? '无法选择保存位置，请重试'
+            : financeFailureMessage(error);
+      });
+    }
+  }
+
+  Future<void> _openSavedPdf(String key) async {
+    final saved = _savedPdfs[key];
+    if (saved == null || saved.savePath.isEmpty) return;
+    final opener = widget.fileOpener ?? openSavedLearnFileOnDesktop;
+    final opened = await opener(saved.savePath);
+    if (!mounted) return;
+    if (!opened) {
+      setState(() {
+        _downloadErrors[key] = '无法直接拉起默认应用打开 PDF，请使用「复制路径」手动查看';
+      });
+    } else {
+      setState(() {
+        _downloadErrors.remove(key);
+      });
+    }
+  }
+
+  Future<void> _copySavedPdfPath(String key) async {
+    final saved = _savedPdfs[key];
+    if (saved == null || saved.savePath.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: saved.savePath));
+    if (!mounted) return;
+    showThudoToast(context, '已复制保存路径');
+  }
+
+  void _openInvoiceWebView(BuildContext context) {
+    openAuthenticatedWebView(
+      context,
+      title: '电子发票 · 财务平台',
+      url: CampusWebViewRegistry.financePlatformUrl,
+      subtitle: '财务服务 · 免登录直达',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final asyncResult = ref.watch(invoiceListProvider);
     final notifier = ref.read(invoiceListProvider.notifier);
 
@@ -692,7 +963,15 @@ class _InvoiceListTab extends ConsumerWidget {
           currentPage: notifier.currentPage,
           onLoadPage: notifier.loadPage,
           onRefresh: notifier.refresh,
-          onOpenInvoice: (record) => showDialog<void>(
+          downloadingKeys: _downloadingKeys,
+          savedPdfs: _savedPdfs,
+          downloadErrors: _downloadErrors,
+          onDownloadPdf: (record) =>
+              _downloadInvoicePdf(record, notifier.currentPage),
+          onOpenSavedPdf: _openSavedPdf,
+          onCopySavedPdfPath: _copySavedPdfPath,
+          onOpenWebView: () => _openInvoiceWebView(context),
+          onOpenInvoice: (record) => showThudoDialog<void>(
             context: context,
             builder: (_) => _InvoiceDetailDialog(record: record),
           ),
@@ -708,6 +987,13 @@ class _InvoiceListBody extends StatelessWidget {
     required this.currentPage,
     required this.onLoadPage,
     required this.onRefresh,
+    required this.downloadingKeys,
+    required this.savedPdfs,
+    required this.downloadErrors,
+    required this.onDownloadPdf,
+    required this.onOpenSavedPdf,
+    required this.onCopySavedPdfPath,
+    required this.onOpenWebView,
     required this.onOpenInvoice,
   });
 
@@ -715,6 +1001,13 @@ class _InvoiceListBody extends StatelessWidget {
   final int currentPage;
   final Future<void> Function(int page) onLoadPage;
   final Future<void> Function() onRefresh;
+  final Set<String> downloadingKeys;
+  final Map<String, _SavedInvoicePdf> savedPdfs;
+  final Map<String, String> downloadErrors;
+  final ValueChanged<invoice_sdk.InvoiceRecord> onDownloadPdf;
+  final ValueChanged<String> onOpenSavedPdf;
+  final ValueChanged<String> onCopySavedPdfPath;
+  final VoidCallback onOpenWebView;
   final ValueChanged<invoice_sdk.InvoiceRecord> onOpenInvoice;
 
   @override
@@ -769,26 +1062,37 @@ class _InvoiceListBody extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        ...page.records.map(
-          (record) => Padding(
+        ...page.records.map((record) {
+          final key = _invoiceRecordKey(record);
+          return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: _InvoiceRecordCard(
               record: record,
+              recordKey: key,
+              downloading: downloadingKeys.contains(key),
+              savedPdf: savedPdfs[key],
+              downloadError: downloadErrors[key],
+              onDownloadPdf: () => onDownloadPdf(record),
+              onOpenSavedPdf: () => onOpenSavedPdf(key),
+              onCopySavedPdfPath: () => onCopySavedPdfPath(key),
+              onOpenWebView: onOpenWebView,
               onTap: () => onOpenInvoice(record),
             ),
-          ),
-        ),
+          );
+        }),
         if (totalPages > 1) ...[
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              OutlinedButton.icon(
-                onPressed: currentPage > 1
+              _foruiButton(
+                context,
+                variant: FButtonVariant.outline,
+                onPress: currentPage > 1
                     ? () => onLoadPage(currentPage - 1)
                     : null,
-                icon: const Icon(Icons.chevron_left_rounded),
-                label: const Text('上一页'),
+                prefix: const Icon(Icons.chevron_left_rounded, size: 16),
+                child: const Text('上一页'),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -799,12 +1103,14 @@ class _InvoiceListBody extends StatelessWidget {
                   ),
                 ),
               ),
-              OutlinedButton.icon(
-                onPressed: currentPage < totalPages
+              _foruiButton(
+                context,
+                variant: FButtonVariant.outline,
+                onPress: currentPage < totalPages
                     ? () => onLoadPage(currentPage + 1)
                     : null,
-                icon: const Icon(Icons.chevron_right_rounded),
-                label: const Text('下一页'),
+                prefix: const Icon(Icons.chevron_right_rounded, size: 16),
+                child: const Text('下一页'),
               ),
             ],
           ),
@@ -815,9 +1121,28 @@ class _InvoiceListBody extends StatelessWidget {
 }
 
 class _InvoiceRecordCard extends StatelessWidget {
-  const _InvoiceRecordCard({required this.record, required this.onTap});
+  const _InvoiceRecordCard({
+    required this.record,
+    required this.recordKey,
+    required this.downloading,
+    required this.savedPdf,
+    required this.downloadError,
+    required this.onDownloadPdf,
+    required this.onOpenSavedPdf,
+    required this.onCopySavedPdfPath,
+    required this.onOpenWebView,
+    required this.onTap,
+  });
 
   final invoice_sdk.InvoiceRecord record;
+  final String recordKey;
+  final bool downloading;
+  final _SavedInvoicePdf? savedPdf;
+  final String? downloadError;
+  final VoidCallback onDownloadPdf;
+  final VoidCallback onOpenSavedPdf;
+  final VoidCallback onCopySavedPdfPath;
+  final VoidCallback onOpenWebView;
   final VoidCallback onTap;
 
   @override
@@ -831,6 +1156,8 @@ class _InvoiceRecordCard extends StatelessWidget {
       if (record.issuerDepartment.isNotEmpty) record.issuerDepartment,
       if (record.issuedOn.isNotEmpty) record.issuedOn,
     ];
+    final hasReference =
+        record.referenceId != null && record.referenceId!.isNotEmpty;
 
     return ThudoSurface(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -909,6 +1236,74 @@ class _InvoiceRecordCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (hasReference) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _foruiButton(
+                  context,
+                  key: ValueKey<String>('invoice-download-pdf-$recordKey'),
+                  variant: FButtonVariant.secondary,
+                  onPress: downloading ? null : onDownloadPdf,
+                  prefix: downloading
+                      ? const ThudoActivityIndicator(size: 14)
+                      : const Icon(Icons.download_rounded, size: 16),
+                  child: Text(downloading ? '下载中…' : '下载 PDF'),
+                ),
+                _foruiButton(
+                  context,
+                  key: ValueKey<String>('invoice-open-webview-$recordKey'),
+                  variant: FButtonVariant.outline,
+                  onPress: onOpenWebView,
+                  prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+                  child: const Text('在浏览器中查看'),
+                ),
+              ],
+            ),
+          ],
+          if (savedPdf != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '已保存 PDF（${_formatBytes(savedPdf!.bytesWritten)}）',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.primary,
+                    fontFeatures: _tabularFigures,
+                  ),
+                ),
+                _foruiButton(
+                  context,
+                  key: ValueKey<String>('invoice-open-pdf-$recordKey'),
+                  variant: FButtonVariant.secondary,
+                  onPress: onOpenSavedPdf,
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                  child: const Text('打开 PDF'),
+                ),
+                _foruiButton(
+                  context,
+                  key: ValueKey<String>('invoice-copy-path-$recordKey'),
+                  variant: FButtonVariant.outline,
+                  onPress: onCopySavedPdfPath,
+                  prefix: const Icon(Icons.copy_rounded, size: 16),
+                  child: const Text('复制路径'),
+                ),
+              ],
+            ),
+          ],
+          if (downloadError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              downloadError!,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
+            ),
+          ],
         ],
       ),
     );
@@ -963,9 +1358,9 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
     final hasReference =
         record.referenceId != null && record.referenceId!.isNotEmpty;
 
-    return AlertDialog(
+    return ThudoDialog(
       title: Text(record.title.isNotEmpty ? record.title : '电子发票详情'),
-      content: SingleChildScrollView(
+      body: SingleChildScrollView(
         child: SizedBox(
           width: 420,
           child: Column(
@@ -1018,10 +1413,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
                     else if (_loading)
                       const Row(
                         children: [
-                          SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
+                          ThudoActivityIndicator(size: 16),
                           SizedBox(width: 10),
                           Text('正在获取电子发票 PDF…'),
                         ],
@@ -1068,14 +1460,30 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
         ),
       ),
       actions: [
-        if (hasReference)
-          FilledButton.icon(
-            onPressed: _loading ? null : _downloadDocument,
-            icon: const Icon(Icons.download_rounded),
-            label: Text(_document == null ? '获取票据文件' : '重新获取'),
+        _foruiButton(
+          context,
+          variant: FButtonVariant.outline,
+          onPress: () => openAuthenticatedWebView(
+            context,
+            title: '电子发票 · 财务平台',
+            url: CampusWebViewRegistry.financePlatformUrl,
+            subtitle: '财务服务 · 免登录直达',
           ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+          child: const Text('在浏览器中查看'),
+        ),
+        if (hasReference)
+          _foruiButton(
+            context,
+            variant: FButtonVariant.primary,
+            onPress: _loading ? null : _downloadDocument,
+            prefix: const Icon(Icons.download_rounded, size: 16),
+            child: Text(_document == null ? '获取票据文件' : '重新获取'),
+          ),
+        _foruiButton(
+          context,
+          variant: FButtonVariant.ghost,
+          onPress: () => Navigator.of(context).pop(),
           child: const Text('关闭'),
         ),
       ],
@@ -1251,7 +1659,7 @@ class _FinanceLoadingView extends StatelessWidget {
         Center(
           child: Column(
             children: [
-              const CircularProgressIndicator(),
+              const ThudoActivityIndicator(),
               const SizedBox(height: 14),
               Text(
                 label,
@@ -1299,10 +1707,12 @@ class _FinanceEmptyCard extends StatelessWidget {
             ).textTheme.bodySmall?.copyWith(color: colors.muted),
           ),
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: onRefresh,
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('刷新'),
+          _foruiButton(
+            context,
+            variant: FButtonVariant.outline,
+            onPress: onRefresh,
+            prefix: const Icon(Icons.refresh_rounded, size: 16),
+            child: const Text('刷新'),
           ),
         ],
       ),
@@ -1328,10 +1738,12 @@ class _FinanceErrorView extends StatelessWidget {
               const SizedBox(height: 8),
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('重试'),
+              _foruiButton(
+                context,
+                variant: FButtonVariant.primary,
+                onPress: onRetry,
+                prefix: const Icon(Icons.refresh_rounded, size: 16),
+                child: const Text('重试'),
               ),
             ],
           ),
@@ -1347,4 +1759,107 @@ String _formatBytes(int bytes) {
   if (kb < 1024) return '${kb.toStringAsFixed(1)} KB';
   final mb = kb / 1024;
   return '${mb.toStringAsFixed(2)} MB';
+}
+
+
+class _FinanceQuickActionsBar extends StatelessWidget {
+  const _FinanceQuickActionsBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+      ),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _foruiButton(
+            context,
+            key: const ValueKey<String>('finance-shortcut-online-payment'),
+            variant: FButtonVariant.outline,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '网上交费',
+              url: CampusWebViewRegistry.onlinePaymentUrl,
+              subtitle: '财务服务 · 免登录直达',
+            ),
+            prefix: const Icon(Icons.payment_outlined, size: 16),
+            child: const Text('网上交费'),
+          ),
+          _foruiButton(
+            context,
+            key: const ValueKey<String>(
+              'finance-shortcut-self-service-reimbursement',
+            ),
+            variant: FButtonVariant.outline,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '自助报账',
+              url: CampusWebViewRegistry.selfServiceReimbursementUrl,
+              subtitle: '财务服务 · 免登录直达',
+            ),
+            prefix: const Icon(Icons.receipt_long_outlined, size: 16),
+            child: const Text('自助报账'),
+          ),
+          _foruiButton(
+            context,
+            key: const ValueKey<String>('finance-shortcut-travel-platform'),
+            variant: FButtonVariant.outline,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '差旅平台',
+              url: CampusWebViewRegistry.travelPlatformUrl,
+              subtitle: '财务服务 · 免登录直达',
+            ),
+            prefix: const Icon(Icons.flight_outlined, size: 16),
+            child: const Text('差旅平台'),
+          ),
+          _foruiButton(
+            context,
+            key: const ValueKey<String>('finance-shortcut-bank-account'),
+            variant: FButtonVariant.outline,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '银行账号',
+              url: CampusWebViewRegistry.bankAccountUrl,
+              subtitle: '财务服务 · 免登录直达',
+            ),
+            prefix: const Icon(Icons.account_balance_outlined, size: 16),
+            child: const Text('银行账号'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
+  );
 }

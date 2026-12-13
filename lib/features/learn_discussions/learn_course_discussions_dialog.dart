@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:thudo/core/core.dart';
 
 import '../../data/campus_runtime.dart';
 import '../services/widgets/service_feature_frame.dart';
@@ -93,15 +96,91 @@ class _LearnCourseDiscussionsDialogState
     return learnRuntimeErrorMessage(error) ?? '网络学堂课程讨论加载失败，请稍后重试';
   }
 
+  Future<void> _openCreatePostDialog() async {
+    final gateway = widget.gateway;
+    if (gateway is! SafeCampusActionsRuntimeGateway) return;
+    final safeGateway = gateway as SafeCampusActionsRuntimeGateway;
+    final draft = await showThudoDialog<({String title, String content})>(
+      context: context,
+      builder: (_) => const _NewDiscussionDialog(),
+    );
+    if (draft == null || !mounted) return;
+    final title = draft.title;
+    final content = draft.content;
+    try {
+      final result = await safeGateway.createLearnDiscussionPost(
+        courseId: widget.course.courseId,
+        title: title,
+        content: content,
+      );
+      if (!mounted) return;
+      showThudoToast(
+        context,
+        result.error == null ? '已发布讨论「$title」' : (result.error ?? '发布失败'),
+        isError: result.error != null,
+      );
+      if (result.error == null) {
+        await _load();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, '发布讨论失败：$error', isError: true);
+    }
+  }
+
+  Future<void> _openReplyDialog(LearnDiscussion item) async {
+    final gateway = widget.gateway;
+    if (gateway is! SafeCampusActionsRuntimeGateway) return;
+    final safeGateway = gateway as SafeCampusActionsRuntimeGateway;
+    final content = await showThudoDialog<String>(
+      context: context,
+      builder: (_) => _ReplyDiscussionDialog(topicTitle: item.title),
+    );
+    if (content == null || content.isEmpty || !mounted) return;
+    try {
+      final result = await safeGateway.replyLearnDiscussion(
+        courseId: widget.course.courseId,
+        topicId: item.selector,
+        content: content,
+      );
+      if (!mounted) return;
+      showThudoToast(
+        context,
+        result.error == null
+            ? '已回复「${item.title}」'
+            : (result.error ?? '回复失败'),
+        isError: result.error != null,
+      );
+      if (result.error == null) {
+        await _load();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, '回复失败：$error', isError: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ServiceFeatureFrame(
     title: const Text('网络学堂 · 课程讨论'),
     actions: [
+      if (widget.gateway is SafeCampusActionsRuntimeGateway)
+        _foruiButton(
+        context,
+          variant: FButtonVariant.secondary,
+          size: FButtonSizeVariant.sm,
+          onPress: _loading ? null : _openCreatePostDialog,
+          prefix: const Icon(Icons.edit_note_outlined, size: 16),
+          child: const Text('发起讨论'),
+        ),
       if (!_loading && _error == null && _result != null)
-        TextButton.icon(
-          onPressed: _load,
-          icon: const Icon(Icons.refresh),
-          label: const Text('刷新讨论'),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _load,
+          prefix: const Icon(Icons.refresh, size: 16),
+          child: const Text('刷新讨论'),
         ),
     ],
     content: SizedBox(
@@ -116,7 +195,7 @@ class _LearnCourseDiscussionsDialogState
           ),
           const SizedBox(height: 12),
           if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: Center(child: ThudoActivityIndicator()))
           else if (_error != null)
             Expanded(
               child: Center(
@@ -130,10 +209,13 @@ class _LearnCourseDiscussionsDialogState
                       ),
                     ),
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('重试'),
+                    _foruiButton(
+        context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _load,
+                      prefix: const Icon(Icons.refresh, size: 16),
+                      child: const Text('重试'),
                     ),
                   ],
                 ),
@@ -159,13 +241,23 @@ class _LearnCourseDiscussionsDialogState
                       itemCount: _result!.items.length,
                       itemBuilder: (context, index) {
                         final item = _result!.items[index];
-                        return ListTile(
+                        return ThudoTile(
                           key: ValueKey(item.selector),
-                          leading: const Icon(Icons.forum_outlined),
+                          prefix: const Icon(Icons.forum_outlined),
                           title: Text(item.title),
                           subtitle: Text(
                             '${item.publisherName} · ${item.publishedAt} · ${item.replyCount} 条回复',
                           ),
+                          suffix:
+                              widget.gateway is SafeCampusActionsRuntimeGateway
+                              ? _foruiButton(
+        context,
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.sm,
+                                  onPress: () => _openReplyDialog(item),
+                                  child: const Text('回复'),
+                                )
+                              : null,
                         );
                       },
                     ),
@@ -174,5 +266,153 @@ class _LearnCourseDiscussionsDialogState
         ],
       ),
     ),
+  );
+}
+
+
+class _NewDiscussionDialog extends StatefulWidget {
+  const _NewDiscussionDialog();
+
+  @override
+  State<_NewDiscussionDialog> createState() => _NewDiscussionDialogState();
+}
+
+class _NewDiscussionDialogState extends State<_NewDiscussionDialog> {
+  final TextEditingController _titleCtrl = TextEditingController();
+  final TextEditingController _contentCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _contentCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoDialog(
+      title: const Text('发起课程讨论'),
+      body: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThudoTextField(
+                controller: _titleCtrl,
+                label: const Text('讨论标题'),
+              ),
+              const SizedBox(height: 12),
+              ThudoTextField(
+                controller: _contentCtrl,
+                maxLines: 5,
+                label: const Text('讨论正文'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        _foruiButton(
+        context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: () {
+            final title = _titleCtrl.text.trim();
+            final content = _contentCtrl.text.trim();
+            if (title.isEmpty || content.isEmpty) return;
+            Navigator.of(context).pop((title: title, content: content));
+          },
+          child: const Text('发布'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReplyDiscussionDialog extends StatefulWidget {
+  const _ReplyDiscussionDialog({required this.topicTitle});
+
+  final String topicTitle;
+
+  @override
+  State<_ReplyDiscussionDialog> createState() => _ReplyDiscussionDialogState();
+}
+
+class _ReplyDiscussionDialogState extends State<_ReplyDiscussionDialog> {
+  final TextEditingController _replyCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _replyCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoDialog(
+      title: Text('回复：${widget.topicTitle}'),
+      body: SizedBox(
+        width: 440,
+        child: ThudoTextField(
+          controller: _replyCtrl,
+          maxLines: 4,
+          label: const Text('回复内容'),
+        ),
+      ),
+      actions: [
+        _foruiButton(
+        context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: () {
+            final content = _replyCtrl.text.trim();
+            if (content.isEmpty) return;
+            Navigator.of(context).pop(content);
+          },
+          child: const Text('发送回复'),
+        ),
+      ],
+    );
+  }
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
   );
 }

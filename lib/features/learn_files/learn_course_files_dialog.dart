@@ -1,10 +1,42 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:thudo/core/core.dart';
+import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 
 import '../../data/campus_runtime.dart';
 import '../services/widgets/service_feature_frame.dart';
+
+/// Opens a locally saved file with the host desktop OS default application
+/// without adding native plugin dependencies.
+Future<bool> openSavedLearnFileOnDesktop(String filePath) async {
+  if (kIsWeb || filePath.trim().isEmpty) return false;
+  try {
+    final String executable;
+    final List<String> arguments;
+    if (Platform.isLinux) {
+      executable = 'xdg-open';
+      arguments = [filePath];
+    } else if (Platform.isMacOS) {
+      executable = 'open';
+      arguments = [filePath];
+    } else if (Platform.isWindows) {
+      executable = 'explorer';
+      arguments = [filePath];
+    } else {
+      return false;
+    }
+    final result = await Process.run(executable, arguments);
+    return result.exitCode == 0;
+  } on Object {
+    return false;
+  }
+}
 
 /// One selected course's live, read-only file metadata. Rust retains file IDs,
 /// download routes, authentication, and the full-response limit check.
@@ -16,6 +48,7 @@ class LearnCourseFilesDialog extends StatefulWidget {
     required this.onSessionExpired,
     this.onRequestError,
     this.savePathPicker,
+    this.fileOpener,
   });
 
   final LearnCourse course;
@@ -25,6 +58,9 @@ class LearnCourseFilesDialog extends StatefulWidget {
 
   /// Override only for deterministic widget tests; production uses the OS dialog.
   final Future<String?> Function(String suggestedName)? savePathPicker;
+
+  /// Override only for deterministic widget tests; production uses desktop OS open.
+  final Future<bool> Function(String filePath)? fileOpener;
 
   @override
   State<LearnCourseFilesDialog> createState() => _LearnCourseFilesDialogState();
@@ -38,6 +74,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   String? _downloadNotice;
   String? _downloadError;
   String? _downloadingFileId;
+  String? _lastSavedFilePath;
   bool _loading = true;
   bool _categoriesLoading = false;
   String? _selectedCategory;
@@ -74,6 +111,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       _downloadNotice = null;
       _downloadError = null;
       _downloadingFileId = null;
+      _lastSavedFilePath = null;
     });
     try {
       final result = validateLearnFileList(
@@ -167,6 +205,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       if (!mounted || generation != _downloadGeneration) return;
       setState(() {
         _downloadingFileId = null;
+        _lastSavedFilePath = path;
         _downloadNotice = '已保存 ${file.title} · ${result.bytesWritten} 字节';
       });
     } on Object catch (error) {
@@ -186,6 +225,31 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
         _downloadError = message;
       });
     }
+  }
+
+  Future<void> _openSavedFile() async {
+    final savedPath = _lastSavedFilePath;
+    if (savedPath == null || savedPath.isEmpty) return;
+    final opener = widget.fileOpener ?? openSavedLearnFileOnDesktop;
+    final opened = await opener(savedPath);
+    if (!mounted) return;
+    if (!opened) {
+      setState(() {
+        _downloadError = '无法直接拉起默认应用打开文件，请使用「复制路径」手动查看';
+      });
+    } else {
+      setState(() {
+        _downloadError = null;
+      });
+    }
+  }
+
+  Future<void> _copySavedPath() async {
+    final savedPath = _lastSavedFilePath;
+    if (savedPath == null || savedPath.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: savedPath));
+    if (!mounted) return;
+    showThudoToast(context, '已复制保存路径');
   }
 
   String _fileErrorMessage(Object error) {
@@ -242,11 +306,30 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   Widget build(BuildContext context) => ServiceFeatureFrame(
     title: const Text('网络学堂 · 课程资料'),
     actions: [
+      _foruiButton(
+        context,
+        key: const ValueKey<String>('learn-files-open-webview'),
+        variant: FButtonVariant.outline,
+        size: FButtonSizeVariant.sm,
+        onPress: () => openAuthenticatedWebView(
+          context,
+          title: '${widget.course.title} · 课程文件',
+          url: CampusWebViewRegistry.learnCourseFilesUrl(
+            widget.course.courseId,
+          ),
+          subtitle: '网络学堂 · 免登录文件页',
+        ),
+        prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+        child: const Text('学堂文件页'),
+      ),
       if (!_loading && _error == null && _result != null)
-        TextButton.icon(
-          onPressed: _downloadingFileId == null ? _load : null,
-          icon: const Icon(Icons.refresh),
-          label: const Text('刷新资料'),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _downloadingFileId == null ? _load : null,
+          prefix: const Icon(Icons.refresh, size: 16),
+          child: const Text('刷新资料'),
         ),
     ],
     content: SizedBox(
@@ -261,7 +344,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
           ),
           const SizedBox(height: 12),
           if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
+            const Expanded(child: Center(child: ThudoActivityIndicator()))
           else if (_error != null)
             Expanded(
               child: Center(
@@ -275,10 +358,13 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('重试'),
+                    _foruiButton(
+        context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _load,
+                      prefix: const Icon(Icons.refresh, size: 16),
+                      child: const Text('重试'),
                     ),
                   ],
                 ),
@@ -298,8 +384,11 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                       ),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _loadCategories,
+                  _foruiButton(
+        context,
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _loadCategories,
                     child: const Text('重试分类'),
                   ),
                 ],
@@ -307,10 +396,13 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
             else if (_categories == null)
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _loadCategories,
-                  icon: const Icon(Icons.category_outlined),
-                  label: const Text('查看资料分类'),
+                child: _foruiButton(
+        context,
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: _loadCategories,
+                  prefix: const Icon(Icons.category_outlined, size: 16),
+                  child: const Text('查看资料分类'),
                 ),
               )
             else if (_categories!.categories.isEmpty)
@@ -320,18 +412,18 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    ChoiceChip(
-                      label: const Text('全部'),
+                    ThudoFilterPill(
+                      label: '全部',
                       selected: _selectedCategory == null,
-                      onSelected: (_) =>
+                      onPressed: () =>
                           setState(() => _selectedCategory = null),
                     ),
                     const SizedBox(width: 8),
                     for (final category in _categories!.categories) ...[
-                      ChoiceChip(
-                        label: Text(category.title),
+                      ThudoFilterPill(
+                        label: category.title,
                         selected: _selectedCategory == category.selector,
-                        onSelected: (_) => setState(
+                        onPressed: () => setState(
                           () => _selectedCategory = category.selector,
                         ),
                       ),
@@ -360,7 +452,35 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
               const SizedBox(height: 6),
               const Text('正在保存所选课程资料…'),
             ],
-            if (_downloadNotice != null) Text(_downloadNotice!),
+            if (_downloadNotice != null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(_downloadNotice!),
+                  if (_lastSavedFilePath != null) ...[
+                    _foruiButton(
+        context,
+                      key: const ValueKey<String>('learn-files-open-saved'),
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _openSavedFile,
+                      prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                      child: const Text('打开文件'),
+                    ),
+                    _foruiButton(
+        context,
+                      key: const ValueKey<String>('learn-files-copy-path'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _copySavedPath,
+                      prefix: const Icon(Icons.copy_rounded, size: 16),
+                      child: const Text('复制路径'),
+                    ),
+                  ],
+                ],
+              ),
             if (_downloadError != null)
               Text(
                 _downloadError!,
@@ -382,14 +502,14 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                           if (file.uploadedAt != null) file.uploadedAt!,
                           if (file.description != null) file.description!,
                         ];
-                        return ListTile(
+                        return ThudoTile(
                           key: ValueKey(file.id),
-                          leading: const Icon(Icons.insert_drive_file_outlined),
+                          prefix: const Icon(Icons.insert_drive_file_outlined),
                           title: Text(file.title),
                           subtitle: details.isEmpty
                               ? null
                               : Text(details.join(' · ')),
-                          trailing: IconButton(
+                          suffix: ThudoIconButton(
                             tooltip: '保存 ${file.title}',
                             onPressed: _downloadingFileId == null
                                 ? () => _download(file)
@@ -412,4 +532,30 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     if (selector == null) return files;
     return files.where((file) => file.categorySelector == selector).toList();
   }
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
+  );
 }

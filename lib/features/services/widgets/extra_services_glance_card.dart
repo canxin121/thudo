@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
@@ -311,23 +311,13 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
-                IconButton(
+                ThudoIconButton(
                   tooltip: '刷新扩展服务概况',
                   onPressed: _refreshing ? null : () => unawaited(_refreshAll(manual: true)),
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
                   icon: _refreshing
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: accent,
-                          ),
+                      ? const ThudoActivityIndicator(
+                          size: 16,
+                          label: '正在刷新',
                         )
                       : Icon(Icons.refresh_rounded, size: 18, color: muted),
                 ),

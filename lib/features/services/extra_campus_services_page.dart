@@ -1,8 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'p2_campus_read_views.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
+import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
+import 'package:thudo/state/campus_auth_controller.dart';
 
 /// Public campus services backed by ThuKit extra-services endpoints.
 enum PublicCampusServiceKind {
@@ -28,7 +34,7 @@ enum PublicCampusServiceKind {
 /// Stale-While-Revalidate (SWR): instantiates and loads ONLY that single
 /// service's [SwrController], showing cached data immediately (0ms) and
 /// revalidating in the background without wiping visible content on error.
-class PublicCampusServicePage extends StatefulWidget {
+class PublicCampusServicePage extends ConsumerStatefulWidget {
   const PublicCampusServicePage({
     super.key,
     required this.kind,
@@ -39,7 +45,7 @@ class PublicCampusServicePage extends StatefulWidget {
   final ThukitExtraServicesRepository repository;
 
   @override
-  State<PublicCampusServicePage> createState() =>
+  ConsumerState<PublicCampusServicePage> createState() =>
       _PublicCampusServicePageState();
 }
 
@@ -77,7 +83,8 @@ class ExtraCampusServicesPage extends StatelessWidget {
   }
 }
 
-class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
+class _PublicCampusServicePageState
+    extends ConsumerState<PublicCampusServicePage> {
   SwrController<LibraryTrafficDto>? _trafficCtrl;
   SwrController<CloudServerInfoDto>? _cloudCtrl;
   SwrController<CampusBusInfoDto>? _busCtrl;
@@ -88,6 +95,13 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
 
   String _activeDiscoverQuery = '';
   bool _discoverSearched = false;
+
+  runtime_api.DiscoverLibLoansResultDto? _myLoansResult;
+  bool _myLoansLoading = false;
+  String? _myLoansError;
+  final Set<String> _renewingLoanIds = <String>{};
+  bool _renewingAllLoans = false;
+  int _myLoansGeneration = 0;
 
   @override
   void initState() {
@@ -184,6 +198,7 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
       case PublicCampusServiceKind.discover:
         _searchController = TextEditingController();
         _discoverCtrl = _createDiscoverController('');
+        unawaited(Future<void>.microtask(_loadMyLoans));
       case PublicCampusServiceKind.bus:
         _busCtrl = SwrController<CampusBusInfoDto>(
           loadCache: () => widget.repository.fetchCampusBusInfoWithPolicy(
@@ -241,6 +256,12 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
     _searchController = null;
     _activeDiscoverQuery = '';
     _discoverSearched = false;
+    _myLoansGeneration++;
+    _myLoansResult = null;
+    _myLoansLoading = false;
+    _myLoansError = null;
+    _renewingLoanIds.clear();
+    _renewingAllLoans = false;
   }
 
   String _todayYyyymmdd() {
@@ -262,15 +283,127 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
     };
   }
 
-  Future<void> _refreshDiscover() {
+  Future<void> _refreshDiscover() async {
+    final futures = <Future<void>>[_loadMyLoans()];
     final pendingQuery = _searchController?.text.trim() ?? '';
     if (pendingQuery.isNotEmpty && pendingQuery != _activeDiscoverQuery) {
-      return _runDiscoverSearch();
+      futures.add(_runDiscoverSearch());
+    } else if (_activeDiscoverQuery.isNotEmpty && _discoverCtrl != null) {
+      futures.add(_discoverCtrl!.refresh());
     }
-    if (_activeDiscoverQuery.isNotEmpty && _discoverCtrl != null) {
-      return _discoverCtrl!.refresh();
+    await Future.wait<void>(futures);
+  }
+
+  Future<SafeCampusActionsRuntimeGateway?> _resolveSafeActionsGateway() async {
+    final gateway = await ref.read(campusRuntimeProvider.future);
+    if (gateway is SafeCampusActionsRuntimeGateway) {
+      return gateway as SafeCampusActionsRuntimeGateway;
     }
-    return Future<void>.value();
+    return null;
+  }
+
+  Future<void> _loadMyLoans() async {
+    final generation = ++_myLoansGeneration;
+    if (mounted) {
+      setState(() {
+        _myLoansLoading = true;
+        _myLoansError = null;
+      });
+    }
+    try {
+      final gateway = await _resolveSafeActionsGateway();
+      if (!mounted || generation != _myLoansGeneration) return;
+      if (gateway == null) {
+        setState(() {
+          _myLoansLoading = false;
+          _myLoansError = '当前运行时暂不支持读取我的借阅，请登录后重试';
+        });
+        return;
+      }
+      final result = await gateway.loadDiscoverLibMyLoans();
+      if (!mounted || generation != _myLoansGeneration) return;
+      setState(() {
+        _myLoansResult = result;
+        _myLoansLoading = false;
+        final err = result.error?.trim();
+        _myLoansError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _myLoansGeneration) return;
+      setState(() {
+        _myLoansLoading = false;
+        _myLoansError = '加载我的借阅失败：$error';
+      });
+    }
+  }
+
+  Future<void> _renewLoans(
+    List<String> loanIds, {
+    bool isBatch = false,
+  }) async {
+    if (loanIds.isEmpty) return;
+    if (isBatch && _renewingAllLoans) return;
+    setState(() {
+      if (isBatch) {
+        _renewingAllLoans = true;
+      } else {
+        _renewingLoanIds.addAll(loanIds);
+      }
+    });
+    try {
+      final gateway = await _resolveSafeActionsGateway();
+      if (!mounted) return;
+      if (gateway == null) {
+        showThudoToast(context, '当前运行时暂不支持续借操作，请登录后重试', isError: true);
+        return;
+      }
+      final result = await gateway.renewDiscoverLibLoans(loanIds: loanIds);
+      if (!mounted) return;
+      final message = _formatRenewResultMessage(result);
+      showThudoToast(context, message);
+      await _loadMyLoans();
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, '续借失败：$error', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (isBatch) {
+            _renewingAllLoans = false;
+          } else {
+            _renewingLoanIds.removeAll(loanIds);
+          }
+        });
+      }
+    }
+  }
+
+  String _formatRenewResultMessage(runtime_api.DiscoverLibRenewResultDto result) {
+    final err = result.error?.trim();
+    if (err != null && err.isNotEmpty) {
+      return '续借失败：$err';
+    }
+    final renewed = result.renewedCount.toInt();
+    final failed = result.failedCount.toInt();
+    if (failed == 0 && renewed > 0) {
+      if (result.items.length == 1) {
+        final due = result.items.first.newDueDate?.trim();
+        if (due != null && due.isNotEmpty) {
+          return '续借成功，新应还日期：$due';
+        }
+      }
+      return '续借成功（共 $renewed 本）';
+    }
+    if (renewed > 0 && failed > 0) {
+      return '部分续借完成：成功 $renewed 本，失败 $failed 本';
+    }
+    if (result.items.length == 1) {
+      final status = result.items.first.loanStatus?.trim();
+      if (status != null && status.isNotEmpty) {
+        return '续借未成功：$status';
+      }
+    }
+    return '未能完成续借（失败 ${failed > 0 ? failed : 1} 本）';
   }
 
   Future<void> _runDiscoverSearch() async {
@@ -297,18 +430,32 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.kind.title),
-        actions: [
-          IconButton(
-            tooltip: '刷新',
-            icon: const Icon(Icons.refresh),
-            onPressed: _handleRefresh,
-          ),
-        ],
-      ),
-      body: SafeArea(
+    return ThudoPageScaffold(
+      title: Text(widget.kind.title),
+      actions: [
+        _foruiButton(
+          context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => unawaited(showCampusMailReadDialog(context)),
+          prefix: const Icon(Icons.mail_outline_rounded, size: 16),
+          child: const Text('清华邮箱'),
+        ),
+        _foruiButton(
+          context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => unawaited(showCourseSelectionReadDialog(context)),
+          prefix: const Icon(Icons.school_outlined, size: 16),
+          child: const Text('选课查询'),
+        ),
+        ThudoIconButton(
+          tooltip: '刷新',
+          icon: const Icon(Icons.refresh),
+          onPressed: _handleRefresh,
+        ),
+      ],
+      child: SafeArea(
         top: false,
         child: RefreshIndicator(
           onRefresh: _handleRefresh,
@@ -443,6 +590,56 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
     );
   }
 
+  Widget _buildCloudLaunchCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.folder_shared_outlined,
+                size: 18,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 7),
+              Text(
+                '在线文件管理',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '免登录直达清华云盘，浏览、上传、分享与管理课程资料与个人文件。',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          _foruiButton(
+          context,
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '清华云盘',
+              url: CampusWebViewRegistry.campusCloudDriveUrl,
+              subtitle: 'cloud.tsinghua.edu.cn · 免登录文件管理',
+            ),
+            prefix: const Icon(Icons.cloud_done_outlined, size: 16),
+            child: const Text('免登录打开清华云盘'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCloudBody(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -452,6 +649,7 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
       builder: (context, _) {
         final state = ctrl.state;
         final data = state.data;
+        final launchCard = _buildCloudLaunchCard(context);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -464,53 +662,83 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
                   onDismissError: ctrl.dismissRefreshError,
                 ),
               ),
-            if (state.isInitialLoading)
-              const _ExtraCompactStatus(loading: true, text: '正在加载清华云盘信息…')
-            else if (state.error != null && !state.hasData)
+            if (state.isInitialLoading) ...[
+              launchCard,
+              const SizedBox(height: 12),
+              const _ExtraCompactStatus(loading: true, text: '正在加载清华云盘信息…'),
+            ] else if (state.error != null && !state.hasData) ...[
+              launchCard,
+              const SizedBox(height: 12),
               _ExtraCompactError(
                 text: '清华云盘信息加载失败：${state.error}',
                 onRetry: ctrl.refresh,
-              )
-            else if (data == null)
-              const _ExtraCompactStatus(text: '暂无云盘服务信息')
-            else ...[
-              ThudoSurface(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              ),
+            ] else if (data == null) ...[
+              launchCard,
+              const SizedBox(height: 12),
+              const _ExtraCompactStatus(text: '暂无云盘服务信息'),
+            ] else ...[
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final serverInfoCard = ThudoSurface(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.cloud_outlined,
-                          size: 18,
-                          color: scheme.primary,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.cloud_outlined,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              '服务端信息',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(height: 12),
                         Text(
-                          '服务端信息',
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          'Seafile ${data.version}',
+                          style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '已启用特性：${data.features.length} 项',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Seafile ${data.version}',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                  );
+                  if (constraints.maxWidth >= 600) {
+                    return IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: serverInfoCard),
+                          const SizedBox(width: 12),
+                          Expanded(child: launchCard),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '已启用特性：${data.features.length} 项',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      launchCard,
+                      const SizedBox(height: 12),
+                      serverInfoCard,
+                    ],
+                  );
+                },
               ),
               if (data.features.isNotEmpty) ...[
                 const SizedBox(height: 12),
@@ -553,6 +781,8 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
                 ),
               ],
             ],
+            const SizedBox(height: 16),
+            const CloudLibrariesBrowserCard(),
           ],
         );
       },
@@ -606,7 +836,30 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(events[i].title, style: theme.textTheme.titleSmall),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              events[i].title,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                          if (events[i].id.trim().isNotEmpty)
+                            _foruiButton(
+          context,
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => unawaited(
+                                showHallEventDetailDialog(
+                                  context,
+                                  eventId: events[i].id,
+                                  title: events[i].title,
+                                ),
+                              ),
+                              child: const Text('详情'),
+                            ),
+                        ],
+                      ),
                       if (events[i].category.isNotEmpty ||
                           events[i].showTime.isNotEmpty ||
                           events[i].venue.isNotEmpty ||
@@ -704,9 +957,237 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
                 ),
               ],
             ],
+            const SizedBox(height: 16),
+            const CareerJobsReadSection(),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildMyLibraryLoansCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final loans = _myLoansResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
+    final renewableLoanIds = [
+      for (final loan in loans)
+        if (loan.renewable) loan.loanId,
+    ];
+    final canRenewAll =
+        renewableLoanIds.isNotEmpty &&
+        !_renewingAllLoans &&
+        _renewingLoanIds.isEmpty &&
+        !_myLoansLoading;
+
+    return ThudoSurface(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.library_books_outlined,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    '我的借阅与续借',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (_myLoansResult != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '${loans.length} 本在借',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _foruiButton(
+          context,
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () =>
+                        unawaited(showDiscoverLibraryAccountDialog(context)),
+                    prefix: const Icon(Icons.account_balance_outlined, size: 16),
+                    child: const Text('我的图书馆'),
+                  ),
+                  _foruiButton(
+          context,
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: canRenewAll
+                        ? () => unawaited(
+                              _renewLoans(renewableLoanIds, isBatch: true),
+                            )
+                        : null,
+                    prefix: _renewingAllLoans
+                        ? const ThudoActivityIndicator(size: 14, label: '正在续借')
+                        : const Icon(Icons.autorenew_rounded, size: 16),
+                    child: const Text('一键全部续借'),
+                  ),
+                  const SizedBox(width: 4),
+                  ThudoIconButton(
+                    tooltip: '刷新借阅',
+                    onPressed: _myLoansLoading
+                        ? null
+                        : () => unawaited(_loadMyLoans()),
+                    icon: const Icon(Icons.refresh, size: 18),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_myLoansLoading && _myLoansResult == null)
+            Row(
+              children: [
+                const ThudoActivityIndicator(size: 15, label: '正在加载我的借阅列表'),
+                const SizedBox(width: 10),
+                Text(
+                  '正在加载我的借阅列表…',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            )
+          else if (_myLoansError != null && loans.isEmpty)
+            Row(
+              children: [
+                Icon(Icons.error_outline_rounded, size: 18, color: scheme.error),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _myLoansError!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _foruiButton(
+          context,
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => unawaited(_loadMyLoans()),
+                  child: const Text('重试'),
+                ),
+              ],
+            )
+          else if (loans.isEmpty)
+            Text(
+              '当前暂无在借图书',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            )
+          else ...[
+            if (_myLoansError != null) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _myLoansError!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+            ],
+            for (var i = 0; i < loans.length; i++) ...[
+              if (i > 0) ...[
+                const SizedBox(height: 8),
+                const ThudoDivider(),
+                const SizedBox(height: 8),
+              ],
+              _buildLoanRow(context, loans[i]),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoanRow(
+    BuildContext context,
+    runtime_api.DiscoverLibLoanRecordDto loan,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isRenewing = _renewingAllLoans || _renewingLoanIds.contains(loan.loanId);
+    final dueParts = [
+      if (loan.dueDate != null && loan.dueDate!.trim().isNotEmpty)
+        loan.dueDate!.trim(),
+      if (loan.dueHour != null && loan.dueHour!.trim().isNotEmpty)
+        loan.dueHour!.trim(),
+    ];
+    final dueText = dueParts.isEmpty ? '应还日期未知' : '应还：${dueParts.join(' ')}';
+    final statusText = loan.renewed == true
+        ? '已续借'
+        : (loan.loanStatus != null && loan.loanStatus!.trim().isNotEmpty)
+            ? loan.loanStatus!.trim()
+            : (loan.renewable ? '可续借' : '不可续借');
+    final metaParts = [
+      dueText,
+      statusText,
+      if (loan.location != null && loan.location!.trim().isNotEmpty)
+        loan.location!.trim(),
+      if (loan.callNumber != null && loan.callNumber!.trim().isNotEmpty)
+        loan.callNumber!.trim(),
+    ];
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                loan.title,
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                metaParts.join(' · '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        _foruiButton(
+          context,
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          onPress: (!loan.renewable || isRenewing)
+              ? null
+              : () => unawaited(_renewLoans([loan.loanId])),
+          child: isRenewing
+              ? const ThudoActivityIndicator(size: 14, label: '正在续借')
+              : const Text('续借'),
+        ),
+      ],
     );
   }
 
@@ -724,6 +1205,8 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _buildMyLibraryLoansCard(context),
+            const SizedBox(height: 12),
             ThudoSurface(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -753,20 +1236,19 @@ class _PublicCampusServicePageState extends State<PublicCampusServicePage> {
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
+                        child: ThudoTextField(
                           controller: searchController,
                           textInputAction: TextInputAction.search,
-                          decoration: const InputDecoration(
-                            hintText: '搜索清华图书馆馆藏书目…',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
+                          hint: '搜索清华图书馆馆藏书目…',
                           onSubmitted: (_) => unawaited(_runDiscoverSearch()),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: busy
+                      _foruiButton(
+          context,
+                        variant: FButtonVariant.primary,
+                        size: FButtonSizeVariant.sm,
+                        onPress: busy
                             ? null
                             : () => unawaited(_runDiscoverSearch()),
                         child: const Text('检索'),
@@ -1051,11 +1533,7 @@ class _ExtraCompactStatus extends StatelessWidget {
       child: Row(
         children: [
           if (loading) ...[
-            const SizedBox(
-              width: 15,
-              height: 15,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
+            const ThudoActivityIndicator(size: 15, label: '正在加载'),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -1098,9 +1576,1720 @@ class _ExtraCompactError extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          OutlinedButton(onPressed: onRetry, child: const Text('重试')),
+          _foruiButton(
+          context,
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: onRetry,
+            child: const Text('重试'),
+          ),
         ],
       ),
     );
   }
+}
+
+
+/// Opens the centered read-only course selection, catalog search, and wish list dialog.
+Future<void> showCourseSelectionReadDialog(
+  BuildContext context, {
+  SafeCampusActionsRuntimeGateway? gateway,
+  P3CampusRuntimeGateway? p3Gateway,
+  String? initialTerm,
+}) {
+  return showThudoDialog<void>(
+    context: context,
+    builder: (_) => CourseSelectionReadDialog(
+      gateway: gateway,
+      p3Gateway: p3Gateway,
+      initialTerm: initialTerm,
+    ),
+  );
+}
+
+/// Read-only dialog displaying selected courses, course catalog search, and
+/// undergraduate wish list, paired with one-tap authenticated WebView handoffs
+/// for course add/drop.
+class CourseSelectionReadDialog extends ConsumerStatefulWidget {
+  const CourseSelectionReadDialog({
+    super.key,
+    this.gateway,
+    this.p3Gateway,
+    this.initialTerm,
+  });
+
+  final SafeCampusActionsRuntimeGateway? gateway;
+  final P3CampusRuntimeGateway? p3Gateway;
+  final String? initialTerm;
+
+  @override
+  ConsumerState<CourseSelectionReadDialog> createState() =>
+      _CourseSelectionReadDialogState();
+}
+
+class _CourseSelectionReadDialogState
+    extends ConsumerState<CourseSelectionReadDialog> {
+  int _activeTabIndex = 0;
+  final TextEditingController _catalogQueryController = TextEditingController();
+
+  runtime_api.CourseSelectionSelectedResultDto? _selectedResult;
+  bool _selectedLoading = true;
+  String? _selectedError;
+  int _selectedGeneration = 0;
+
+  runtime_api.CourseCatalogSearchResultDto? _catalogResult;
+  bool _catalogLoading = false;
+  bool _catalogSearched = false;
+  String? _catalogError;
+  int _catalogGeneration = 0;
+
+  runtime_api.CourseSelectionSelectedResultDto? _wishListResult;
+  bool _wishListLoading = false;
+  bool _wishListLoaded = false;
+  String? _wishListError;
+  bool _wishListUnsupported = false;
+  int _wishListGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Tab state managed by _activeTabIndex + ThudoTabs.
+    unawaited(Future<void>.microtask(_loadSelectedCourses));
+  }
+
+  @override
+  void dispose() {
+    _selectedGeneration++;
+    _catalogGeneration++;
+    _wishListGeneration++;
+    _catalogQueryController.dispose();
+    super.dispose();
+  }
+
+  void _handleTabChange(int index) {
+    if (index == _activeTabIndex) return;
+    setState(() => _activeTabIndex = index);
+    if (index == 2 && !_wishListLoaded && !_wishListLoading) {
+      unawaited(_loadWishList());
+    }
+  }
+
+  Future<SafeCampusActionsRuntimeGateway?> _resolveGateway() async {
+    final injected = widget.gateway;
+    if (injected != null) return injected;
+    final runtime = await ref.read(campusRuntimeProvider.future);
+    if (runtime is SafeCampusActionsRuntimeGateway) {
+      return runtime as SafeCampusActionsRuntimeGateway;
+    }
+    return null;
+  }
+
+  Future<P3CampusRuntimeGateway?> _resolveP3Gateway() async {
+    final injectedP3 = widget.p3Gateway;
+    if (injectedP3 != null) return injectedP3;
+    final injected = widget.gateway;
+    if (injected is P3CampusRuntimeGateway) {
+      return injected as P3CampusRuntimeGateway;
+    }
+    final runtime = await ref.read(campusRuntimeProvider.future);
+    if (runtime is P3CampusRuntimeGateway) {
+      return runtime as P3CampusRuntimeGateway;
+    }
+    return null;
+  }
+
+  bool _isWishListUnsupported(runtime_api.CourseSelectionSelectedResultDto res) {
+    final status = res.status.toLowerCase();
+    final err = (res.error ?? '').toLowerCase();
+    return status.contains('unsupported') ||
+        err.contains('不支持') ||
+        err.contains('仅支持本科') ||
+        err.contains('研究生') ||
+        err.contains('unsupported') ||
+        err.contains('undergrad');
+  }
+
+  Future<void> _loadSelectedCourses() async {
+    final generation = ++_selectedGeneration;
+    if (mounted) {
+      setState(() {
+        _selectedLoading = true;
+        _selectedError = null;
+      });
+    }
+    try {
+      final gateway = await _resolveGateway();
+      if (!mounted || generation != _selectedGeneration) return;
+      if (gateway == null) {
+        setState(() {
+          _selectedLoading = false;
+          _selectedError = '当前运行时暂不支持选课查询，请登录后重试';
+        });
+        return;
+      }
+      final result = await gateway.loadCourseSelectionSelected(
+        term: widget.initialTerm,
+      );
+      if (!mounted || generation != _selectedGeneration) return;
+      final err = result.error?.trim();
+      setState(() {
+        _selectedResult = result;
+        _selectedLoading = false;
+        _selectedError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _selectedGeneration) return;
+      setState(() {
+        _selectedLoading = false;
+        _selectedError = '加载已选课程失败：$error';
+      });
+    }
+  }
+
+  Future<void> _searchCatalog({bool switchToCatalogTab = false}) async {
+    final query = _catalogQueryController.text.trim();
+    if (query.isEmpty) return;
+    if (switchToCatalogTab && _activeTabIndex != 1) {
+      setState(() => _activeTabIndex = 1);
+    }
+    final generation = ++_catalogGeneration;
+    setState(() {
+      _catalogLoading = true;
+      _catalogSearched = true;
+      _catalogError = null;
+    });
+    try {
+      final gateway = await _resolveGateway();
+      if (!mounted || generation != _catalogGeneration) return;
+      if (gateway == null) {
+        setState(() {
+          _catalogLoading = false;
+          _catalogError = '当前运行时暂不支持课程目录检索，请登录后重试';
+        });
+        return;
+      }
+      final result = await gateway.searchCourseCatalog(
+        query: query,
+        term: widget.initialTerm,
+      );
+      if (!mounted || generation != _catalogGeneration) return;
+      final err = result.error?.trim();
+      setState(() {
+        _catalogResult = result;
+        _catalogLoading = false;
+        _catalogError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _catalogGeneration) return;
+      setState(() {
+        _catalogLoading = false;
+        _catalogError = '检索课程目录失败：$error';
+      });
+    }
+  }
+
+  Future<void> _loadWishList() async {
+    final generation = ++_wishListGeneration;
+    if (mounted) {
+      setState(() {
+        _wishListLoading = true;
+        _wishListError = null;
+        _wishListUnsupported = false;
+      });
+    }
+    try {
+      final gateway = await _resolveP3Gateway();
+      if (!mounted || generation != _wishListGeneration) return;
+      if (gateway == null) {
+        setState(() {
+          _wishListLoading = false;
+          _wishListLoaded = true;
+          _wishListUnsupported = true;
+          _wishListError = '当前运行时暂不支持志愿单查询';
+        });
+        return;
+      }
+      final result = await gateway.loadCourseSelectionWishList(
+        term: widget.initialTerm,
+      );
+      if (!mounted || generation != _wishListGeneration) return;
+      final err = result.error?.trim();
+      final unsupported = _isWishListUnsupported(result);
+      setState(() {
+        _wishListResult = result;
+        _wishListLoading = false;
+        _wishListLoaded = true;
+        _wishListUnsupported = unsupported;
+        _wishListError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _wishListGeneration) return;
+      setState(() {
+        _wishListLoading = false;
+        _wishListLoaded = true;
+        _wishListError = '加载选课志愿单失败：$error';
+      });
+    }
+  }
+
+  void _refreshActiveTab() {
+    switch (_activeTabIndex) {
+      case 0:
+        unawaited(_loadSelectedCourses());
+      case 1:
+        unawaited(_searchCatalog());
+      case 2:
+        unawaited(_loadWishList());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final selectedCourses =
+        _selectedResult?.courses ?? const <runtime_api.SelectedCourseRecordDto>[];
+    final catalogEntries =
+        _catalogResult?.entries ?? const <runtime_api.CourseCatalogEntryDto>[];
+    final wishCourses =
+        _wishListResult?.courses ?? const <runtime_api.SelectedCourseRecordDto>[];
+    final activeBusy = switch (_activeTabIndex) {
+      0 => _selectedLoading,
+      1 => _catalogLoading,
+      _ => _wishListLoading,
+    };
+
+    final dialogHeight = (MediaQuery.sizeOf(context).height - 140).clamp(
+      320.0,
+      620.0,
+    );
+    return ThudoDialog(
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 780),
+      title: Row(
+        children: [
+          Icon(Icons.school_outlined, color: scheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '选课查询与课程目录',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '只读查看已选课程、课程目录与本科生志愿单；退补选请前往选课系统',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ThudoIconButton(
+            tooltip: '刷新当前标签',
+            onPressed: activeBusy ? null : _refreshActiveTab,
+            icon: const Icon(Icons.refresh),
+          ),
+          ThudoIconButton(
+            tooltip: '关闭',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+      body: SizedBox(
+        width: 720,
+        height: dialogHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ThudoSurface(
+              tone: ThudoSurfaceTone.subtle,
+              padding: const EdgeInsets.all(10),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _foruiButton(
+          context,
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => openAuthenticatedWebView(
+                      context,
+                      title: '研究生选课系统',
+                      url: CampusWebViewRegistry.gradCourseSelectionUrl,
+                    ),
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                    child: const Text('前往选课系统退补选'),
+                  ),
+                  _foruiButton(
+          context,
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => openAuthenticatedWebView(
+                      context,
+                      title: '本科生选课',
+                      url: CampusWebViewRegistry.undergradCourseSelectionUrl,
+                    ),
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                    child: const Text('本科生选课'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ThudoTabs(
+                index: _activeTabIndex,
+                onChanged: _handleTabChange,
+                expands: true,
+                tabs: [
+                  ThudoTabItem(
+                    label: '已选课程',
+                    child: _buildSelectedTab(context, selectedCourses),
+                  ),
+                  ThudoTabItem(
+                    label: '课程目录',
+                    child: _buildCatalogTab(context, catalogEntries),
+                  ),
+                  ThudoTabItem(
+                    label: '志愿单',
+                    child: _buildWishListTab(context, wishCourses),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCatalogSearchBar({required bool switchToCatalogTab}) {
+    return ThudoSurface(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Expanded(
+            child: ThudoTextField(
+              controller: _catalogQueryController,
+              textInputAction: TextInputAction.search,
+              hint: '输入课程名、课程号或教师关键词…',
+              onSubmitted: (_) => unawaited(
+                _searchCatalog(switchToCatalogTab: switchToCatalogTab),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _foruiButton(
+          context,
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: _catalogLoading
+                ? null
+                : () => unawaited(
+                    _searchCatalog(switchToCatalogTab: switchToCatalogTab),
+                  ),
+            child: const Text('检索'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectedTab(
+    BuildContext context,
+    List<runtime_api.SelectedCourseRecordDto> selectedCourses,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        _ExtraSectionSummary(
+          icon: Icons.fact_check_outlined,
+          title: '已选课程',
+          trailing: _selectedResult == null
+              ? null
+              : [
+                  if (_selectedResult!.term.isNotEmpty) _selectedResult!.term,
+                  '${selectedCourses.length} 门',
+                ].join(' · '),
+        ),
+        const SizedBox(height: 8),
+        if (_selectedLoading && _selectedResult == null)
+          const _ExtraCompactStatus(loading: true, text: '正在加载已选课程…')
+        else if (_selectedError != null && selectedCourses.isEmpty)
+          _ExtraCompactError(
+            text: _selectedError!,
+            onRetry: () => unawaited(_loadSelectedCourses()),
+          )
+        else if (selectedCourses.isEmpty)
+          const _ExtraCompactStatus(text: '当前学期暂无已选课程')
+        else ...[
+          for (var i = 0; i < selectedCourses.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _buildSelectedCourseCard(context, selectedCourses[i]),
+          ],
+        ],
+        const SizedBox(height: 18),
+        const _ExtraSectionSummary(
+          icon: Icons.search_rounded,
+          title: '快捷目录检索',
+        ),
+        const SizedBox(height: 8),
+        _buildCatalogSearchBar(switchToCatalogTab: true),
+      ],
+    );
+  }
+
+  Widget _buildCatalogTab(
+    BuildContext context,
+    List<runtime_api.CourseCatalogEntryDto> catalogEntries,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        _ExtraSectionSummary(
+          icon: Icons.search_rounded,
+          title: '课程目录检索',
+          trailing: _catalogSearched && _catalogResult != null
+              ? '${catalogEntries.length} 门'
+              : null,
+        ),
+        const SizedBox(height: 8),
+        _buildCatalogSearchBar(switchToCatalogTab: false),
+        const SizedBox(height: 10),
+        if (_catalogLoading)
+          const _ExtraCompactStatus(loading: true, text: '正在检索课程目录…')
+        else if (_catalogError != null && catalogEntries.isEmpty)
+          _ExtraCompactError(
+            text: _catalogError!,
+            onRetry: () => unawaited(_searchCatalog()),
+          )
+        else if (!_catalogSearched)
+          const _ExtraCompactStatus(text: '输入关键词以检索开课目录')
+        else if (catalogEntries.isEmpty)
+          const _ExtraCompactStatus(text: '未找到匹配的课程目录条目')
+        else ...[
+          for (var i = 0; i < catalogEntries.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _buildCatalogEntryCard(context, catalogEntries[i]),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildWishListTab(
+    BuildContext context,
+    List<runtime_api.SelectedCourseRecordDto> wishCourses,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        _ExtraSectionSummary(
+          icon: Icons.playlist_add_check_rounded,
+          title: '本科生选课志愿单',
+          trailing: _wishListResult == null || _wishListUnsupported
+              ? null
+              : [
+                  if (_wishListResult!.term.isNotEmpty) _wishListResult!.term,
+                  '${wishCourses.length} 门',
+                ].join(' · '),
+        ),
+        const SizedBox(height: 8),
+        if (_wishListLoading && _wishListResult == null)
+          const _ExtraCompactStatus(loading: true, text: '正在加载选课志愿单…')
+        else if (_wishListUnsupported)
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '志愿单仅支持本科生选课系统',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _wishListError ??
+                            '当前账号（如研究生选课系统）不支持志愿单接口，请点击上方「前往选课系统退补选」在网页端查看。',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (_wishListError != null && wishCourses.isEmpty)
+          _ExtraCompactError(
+            text: _wishListError!,
+            onRetry: () => unawaited(_loadWishList()),
+          )
+        else if (wishCourses.isEmpty)
+          const _ExtraCompactStatus(text: '当前学期志愿单为空')
+        else ...[
+          for (var i = 0; i < wishCourses.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _buildSelectedCourseCard(context, wishCourses[i]),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSelectedCourseCard(
+    BuildContext context,
+    runtime_api.SelectedCourseRecordDto course,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final code = course.courseSequence.isNotEmpty
+        ? '${course.courseCode}-${course.courseSequence}'
+        : course.courseCode;
+    final meta = [
+      if (code.isNotEmpty) code,
+      if (course.credits != null) '${course.credits} 学分',
+      if (course.instructor != null && course.instructor!.trim().isNotEmpty)
+        course.instructor!.trim(),
+      if (course.scheduleText != null && course.scheduleText!.trim().isNotEmpty)
+        course.scheduleText!.trim(),
+      if (course.location != null && course.location!.trim().isNotEmpty)
+        course.location!.trim(),
+      if (course.remark != null && course.remark!.trim().isNotEmpty)
+        course.remark!.trim(),
+    ];
+
+    return ThudoSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  course.courseName,
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              if (course.priorityTier != null &&
+                  course.priorityTier!.trim().isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    course.priorityTier!.trim(),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+              if (course.status.trim().isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    course.status.trim(),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              meta.join(' · '),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCatalogEntryCard(
+    BuildContext context,
+    runtime_api.CourseCatalogEntryDto entry,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final code = entry.courseSequence.isNotEmpty
+        ? '${entry.courseCode}-${entry.courseSequence}'
+        : entry.courseCode;
+    final seatInfo = (entry.remainingSeats != null && entry.capacity != null)
+        ? '余量 ${entry.remainingSeats}/${entry.capacity}'
+        : (entry.capacity != null ? '容量 ${entry.capacity}' : null);
+    final meta = [
+      if (code.isNotEmpty) code,
+      if (entry.credits != null) '${entry.credits} 学分',
+      if (entry.instructor != null && entry.instructor!.trim().isNotEmpty)
+        entry.instructor!.trim(),
+      if (entry.department != null && entry.department!.trim().isNotEmpty)
+        entry.department!.trim(),
+      if (entry.scheduleText != null && entry.scheduleText!.trim().isNotEmpty)
+        entry.scheduleText!.trim(),
+    ];
+
+    return ThudoSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  entry.courseName,
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              if (seatInfo != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  seatInfo,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (meta.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              meta.join(' · '),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Opens the centered multi-tab Tsinghua Waterwood Discover Library account &
+/// catalog dialog (Current Loans, Loan History, Holds, Fines, Catalog Search).
+Future<void> showDiscoverLibraryAccountDialog(
+  BuildContext context, {
+  SafeCampusActionsRuntimeGateway? safeGateway,
+  P3CampusRuntimeGateway? p3Gateway,
+}) {
+  return showThudoDialog<void>(
+    context: context,
+    builder: (_) => DiscoverLibraryAccountDialog(
+      safeGateway: safeGateway,
+      p3Gateway: p3Gateway,
+    ),
+  );
+}
+
+class DiscoverLibraryAccountDialog extends ConsumerStatefulWidget {
+  const DiscoverLibraryAccountDialog({
+    super.key,
+    this.safeGateway,
+    this.p3Gateway,
+  });
+
+  final SafeCampusActionsRuntimeGateway? safeGateway;
+  final P3CampusRuntimeGateway? p3Gateway;
+
+  @override
+  ConsumerState<DiscoverLibraryAccountDialog> createState() =>
+      _DiscoverLibraryAccountDialogState();
+}
+
+class _DiscoverLibraryAccountDialogState
+    extends ConsumerState<DiscoverLibraryAccountDialog> {
+  int _activeTabIndex = 0;
+  final TextEditingController _catalogSearchController =
+      TextEditingController();
+
+  runtime_api.DiscoverAccountCountersResultDto? _counters;
+
+  runtime_api.DiscoverLibLoansResultDto? _loansResult;
+  bool _loansLoading = true;
+  String? _loansError;
+  final Set<String> _renewingLoanIds = <String>{};
+  bool _renewingAllLoans = false;
+
+  runtime_api.DiscoverLibLoansResultDto? _historyResult;
+  bool _historyLoading = false;
+  bool _historyLoaded = false;
+  String? _historyError;
+
+  runtime_api.DiscoverHoldsResultDto? _holdsResult;
+  bool _holdsLoading = false;
+  bool _holdsLoaded = false;
+  String? _holdsError;
+  final Set<String> _cancellingHoldIds = <String>{};
+
+  runtime_api.DiscoverFinesResultDto? _finesResult;
+  bool _finesLoading = false;
+  bool _finesLoaded = false;
+  String? _finesError;
+
+  runtime_api.DiscoverCatalogSearchResultDto? _catalogResult;
+  bool _catalogLoading = false;
+  bool _catalogSearched = false;
+  String? _catalogError;
+
+  @override
+  void initState() {
+    super.initState();
+    // Tab state managed by _activeTabIndex + ThudoTabs.
+    unawaited(Future<void>.microtask(() async {
+      await Future.wait<void>([_loadCounters(), _loadLoans()]);
+    }));
+  }
+
+  @override
+  void dispose() {
+    _catalogSearchController.dispose();
+    super.dispose();
+  }
+
+  void _handleTabChanged(int index) {
+    if (index == _activeTabIndex) return;
+    setState(() => _activeTabIndex = index);
+    switch (index) {
+      case 1:
+        if (!_historyLoaded && !_historyLoading) {
+          unawaited(_loadHistory());
+        }
+      case 2:
+        if (!_holdsLoaded && !_holdsLoading) {
+          unawaited(_loadHolds());
+        }
+      case 3:
+        if (!_finesLoaded && !_finesLoading) {
+          unawaited(_loadFines());
+        }
+    }
+  }
+
+  Future<SafeCampusActionsRuntimeGateway?> _resolveSafeGateway() async {
+    if (widget.safeGateway != null) return widget.safeGateway;
+    final runtime = await ref.read(campusRuntimeProvider.future);
+    return runtime is SafeCampusActionsRuntimeGateway
+        ? runtime as SafeCampusActionsRuntimeGateway
+        : null;
+  }
+
+  Future<P3CampusRuntimeGateway?> _resolveP3Gateway() async {
+    if (widget.p3Gateway != null) return widget.p3Gateway;
+    if (widget.safeGateway is P3CampusRuntimeGateway) {
+      return widget.safeGateway as P3CampusRuntimeGateway;
+    }
+    final runtime = await ref.read(campusRuntimeProvider.future);
+    return runtime is P3CampusRuntimeGateway
+        ? runtime as P3CampusRuntimeGateway
+        : null;
+  }
+
+  Future<void> _loadCounters() async {
+    try {
+      final p3 = await _resolveP3Gateway();
+      if (!mounted || p3 == null) return;
+      final res = await p3.loadDiscoverAccountCounters();
+      if (!mounted) return;
+      setState(() => _counters = res);
+    } catch (_) {
+      // Optional top counters strip.
+    }
+  }
+
+  Future<void> _loadLoans() async {
+    if (mounted) {
+      setState(() {
+        _loansLoading = true;
+        _loansError = null;
+      });
+    }
+    try {
+      final gw = await _resolveSafeGateway();
+      if (!mounted) return;
+      if (gw == null) {
+        setState(() {
+          _loansLoading = false;
+          _loansError = '当前运行时暂不支持读取当前借阅';
+        });
+        return;
+      }
+      final res = await gw.loadDiscoverLibMyLoans();
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _loansResult = res;
+        _loansLoading = false;
+        _loansError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loansLoading = false;
+        _loansError = '加载当前借阅失败：$e';
+      });
+    }
+  }
+
+  Future<void> _renewLoans(
+    List<String> loanIds, {
+    bool isBatch = false,
+  }) async {
+    if (loanIds.isEmpty) return;
+    if (isBatch && _renewingAllLoans) return;
+    setState(() {
+      if (isBatch) {
+        _renewingAllLoans = true;
+      } else {
+        _renewingLoanIds.addAll(loanIds);
+      }
+    });
+    try {
+      final gw = await _resolveSafeGateway();
+      if (!mounted) return;
+      if (gw == null) {
+        showThudoToast(context, '当前运行时暂不支持续借', isError: true);
+        return;
+      }
+      final res = await gw.renewDiscoverLibLoans(loanIds: loanIds);
+      if (!mounted) return;
+      final err = res.error?.trim();
+      final msg = (err != null && err.isNotEmpty)
+          ? '续借失败：$err'
+          : res.failedCount == BigInt.zero && res.renewedCount > BigInt.zero
+          ? '续借成功（共 ${res.renewedCount} 本）'
+          : '续借完成：成功 ${res.renewedCount} 本，失败 ${res.failedCount} 本';
+      showThudoToast(context, msg, isError: err != null && err.isNotEmpty);
+      await Future.wait<void>([_loadLoans(), _loadCounters()]);
+    } catch (e) {
+      if (!mounted) return;
+      showThudoToast(context, '续借失败：$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (isBatch) {
+            _renewingAllLoans = false;
+          } else {
+            _renewingLoanIds.removeAll(loanIds);
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    if (mounted) {
+      setState(() {
+        _historyLoading = true;
+        _historyError = null;
+      });
+    }
+    try {
+      final p3 = await _resolveP3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        setState(() {
+          _historyLoading = false;
+          _historyLoaded = true;
+          _historyError = '当前运行时暂不支持借阅历史查询';
+        });
+        return;
+      }
+      final res = await p3.loadDiscoverLoanHistory(offset: 0, bulk: 20);
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _historyResult = res;
+        _historyLoading = false;
+        _historyLoaded = true;
+        _historyError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _historyLoading = false;
+        _historyLoaded = true;
+        _historyError = '加载借阅历史失败：$e';
+      });
+    }
+  }
+
+  Future<void> _loadHolds() async {
+    if (mounted) {
+      setState(() {
+        _holdsLoading = true;
+        _holdsError = null;
+      });
+    }
+    try {
+      final p3 = await _resolveP3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        setState(() {
+          _holdsLoading = false;
+          _holdsLoaded = true;
+          _holdsError = '当前运行时暂不支持预约书查询';
+        });
+        return;
+      }
+      final res = await p3.loadDiscoverHolds();
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _holdsResult = res;
+        _holdsLoading = false;
+        _holdsLoaded = true;
+        _holdsError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _holdsLoading = false;
+        _holdsLoaded = true;
+        _holdsError = '加载预约书失败：$e';
+      });
+    }
+  }
+
+  Future<void> _confirmAndCancelHold(runtime_api.DiscoverHoldRecordDto hold) async {
+    if (_cancellingHoldIds.contains(hold.requestId)) return;
+    final confirmed = await showThudoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => ThudoDialog(
+        title: const Text('确认取消预约'),
+        body: Text('确定要取消《${hold.title}》的图书预约吗？'),
+        actions: [
+          _foruiButton(
+          context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('返回'),
+          ),
+          _foruiButton(
+          context,
+            variant: FButtonVariant.destructive,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确认取消'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _cancellingHoldIds.add(hold.requestId));
+    try {
+      final p3 = await _resolveP3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        showThudoToast(context, '当前运行时暂不支持取消预约', isError: true);
+        return;
+      }
+      final res = await p3.cancelDiscoverHold(requestId: hold.requestId);
+      if (!mounted) return;
+      final err = res.error?.trim();
+      if (res.cancelled && (err == null || err.isEmpty)) {
+        showThudoToast(context, '已取消《${hold.title}》的预约');
+        await Future.wait<void>([_loadHolds(), _loadCounters()]);
+      } else {
+        showThudoToast(context, '取消预约失败：${err ?? '请稍后重试'}', isError: true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      showThudoToast(context, '取消预约失败：$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _cancellingHoldIds.remove(hold.requestId));
+      }
+    }
+  }
+
+  Future<void> _loadFines() async {
+    if (mounted) {
+      setState(() {
+        _finesLoading = true;
+        _finesError = null;
+      });
+    }
+    try {
+      final p3 = await _resolveP3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        setState(() {
+          _finesLoading = false;
+          _finesLoaded = true;
+          _finesError = '当前运行时暂不支持欠费记录查询';
+        });
+        return;
+      }
+      final res = await p3.loadDiscoverFines();
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _finesResult = res;
+        _finesLoading = false;
+        _finesLoaded = true;
+        _finesError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _finesLoading = false;
+        _finesLoaded = true;
+        _finesError = '加载欠费记录失败：$e';
+      });
+    }
+  }
+
+  Future<void> _searchCatalog() async {
+    final keyword = _catalogSearchController.text.trim();
+    if (keyword.isEmpty) return;
+    setState(() {
+      _catalogLoading = true;
+      _catalogSearched = true;
+      _catalogError = null;
+    });
+    try {
+      final p3 = await _resolveP3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        setState(() {
+          _catalogLoading = false;
+          _catalogError = '当前运行时暂不支持馆藏检索';
+        });
+        return;
+      }
+      final res = await p3.searchDiscoverCatalog(
+        keyword: keyword,
+        offset: 0,
+        pageSize: 20,
+      );
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _catalogResult = res;
+        _catalogLoading = false;
+        _catalogError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _catalogLoading = false;
+        _catalogError = '馆藏检索失败：$e';
+      });
+    }
+  }
+
+  void _refreshActiveTab() {
+    unawaited(_loadCounters());
+    switch (_activeTabIndex) {
+      case 0:
+        unawaited(_loadLoans());
+      case 1:
+        unawaited(_loadHistory());
+      case 2:
+        unawaited(_loadHolds());
+      case 3:
+        unawaited(_loadFines());
+      case 4:
+        unawaited(_searchCatalog());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final counters = _counters;
+
+    final dialogHeight = (MediaQuery.sizeOf(context).height - 140).clamp(
+      320.0,
+      620.0,
+    );
+    return ThudoDialog(
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 780),
+      title: Row(
+        children: [
+          Icon(Icons.local_library_outlined, color: scheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '我的图书馆（账户与馆藏）',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          ThudoIconButton(
+            tooltip: '刷新',
+            onPressed: _refreshActiveTab,
+            icon: const Icon(Icons.refresh),
+          ),
+          ThudoIconButton(
+            tooltip: '关闭',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+      body: SizedBox(
+        width: 740,
+        height: dialogHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (counters != null && (counters.error ?? '').trim().isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                child: ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        '在借 ${counters.loans} 本',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '预约 ${counters.requests} 本',
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      Text(
+                        '欠费 ${counters.fines} 条',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: counters.fines > BigInt.zero
+                              ? scheme.error
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(
+              child: ThudoTabs(
+                index: _activeTabIndex,
+                onChanged: _handleTabChanged,
+                scrollable: true,
+                expands: true,
+                tabs: [
+                  ThudoTabItem(
+                    label: '当前借阅',
+                    child: _buildCurrentLoansTab(context),
+                  ),
+                  ThudoTabItem(
+                    label: '借阅历史',
+                    child: _buildHistoryTab(context),
+                  ),
+                  ThudoTabItem(
+                    label: '我的预约',
+                    child: _buildHoldsTab(context),
+                  ),
+                  ThudoTabItem(
+                    label: '欠费记录',
+                    child: _buildFinesTab(context),
+                  ),
+                  ThudoTabItem(
+                    label: '馆藏检索',
+                    child: _buildCatalogTab(context),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCurrentLoansTab(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final loans =
+        _loansResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
+    final renewableIds = [
+      for (final loan in loans)
+        if (loan.renewable) loan.loanId,
+    ];
+    final canRenewAll =
+        renewableIds.isNotEmpty &&
+        !_renewingAllLoans &&
+        _renewingLoanIds.isEmpty &&
+        !_loansLoading;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '当前借阅（${loans.length} 本）',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            _foruiButton(
+          context,
+              variant: FButtonVariant.secondary,
+              size: FButtonSizeVariant.sm,
+              onPress: canRenewAll
+                  ? () => unawaited(_renewLoans(renewableIds, isBatch: true))
+                  : null,
+              prefix: _renewingAllLoans
+                  ? const ThudoActivityIndicator(size: 14, label: '正在续借')
+                  : const Icon(Icons.autorenew_rounded, size: 16),
+              child: const Text('一键全部续借'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_loansLoading && _loansResult == null)
+          const _ExtraCompactStatus(loading: true, text: '正在加载当前借阅…')
+        else if (_loansError != null && loans.isEmpty)
+          _ExtraCompactError(
+            text: _loansError!,
+            onRetry: () => unawaited(_loadLoans()),
+          )
+        else if (loans.isEmpty)
+          const _ExtraCompactStatus(text: '当前没有在借图书')
+        else
+          for (var i = 0; i < loans.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            ThudoSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(loans[i].title, style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 3),
+                        Text(
+                          [
+                            if ((loans[i].dueDate ?? '').trim().isNotEmpty)
+                              '应还：${loans[i].dueDate!.trim()}',
+                            if ((loans[i].location ?? '').trim().isNotEmpty)
+                              loans[i].location!.trim(),
+                            if ((loans[i].callNumber ?? '').trim().isNotEmpty)
+                              loans[i].callNumber!.trim(),
+                            loans[i].renewed == true
+                                ? '已续借'
+                                : (loans[i].loanStatus?.trim().isNotEmpty ==
+                                      true)
+                                ? loans[i].loanStatus!.trim()
+                                : (loans[i].renewable ? '可续借' : '不可续借'),
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _foruiButton(
+          context,
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress:
+                        (!loans[i].renewable ||
+                            _renewingAllLoans ||
+                            _renewingLoanIds.contains(loans[i].loanId))
+                        ? null
+                        : () => unawaited(_renewLoans([loans[i].loanId])),
+                    child: const Text('续借'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildHistoryTab(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final items =
+        _historyResult?.loans ?? const <runtime_api.DiscoverLibLoanRecordDto>[];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        if (_historyLoading && _historyResult == null)
+          const _ExtraCompactStatus(loading: true, text: '正在加载借阅历史…')
+        else if (_historyError != null && items.isEmpty)
+          _ExtraCompactError(
+            text: _historyError!,
+            onRetry: () => unawaited(_loadHistory()),
+          )
+        else if (items.isEmpty)
+          const _ExtraCompactStatus(text: '暂无历史借阅记录')
+        else
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            ThudoSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(items[i].title, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if ((items[i].author ?? '').trim().isNotEmpty)
+                        items[i].author!.trim(),
+                      if ((items[i].loanDate ?? '').trim().isNotEmpty)
+                        '借阅：${items[i].loanDate!.trim()}',
+                      if ((items[i].returnTime ?? '').trim().isNotEmpty)
+                        '归还：${items[i].returnTime!.trim()}',
+                      if ((items[i].location ?? '').trim().isNotEmpty)
+                        items[i].location!.trim(),
+                    ].join(' · '),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildHoldsTab(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final holds =
+        _holdsResult?.holds ?? const <runtime_api.DiscoverHoldRecordDto>[];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        if (_holdsLoading && _holdsResult == null)
+          const _ExtraCompactStatus(loading: true, text: '正在加载我的预约书…')
+        else if (_holdsError != null && holds.isEmpty)
+          _ExtraCompactError(
+            text: _holdsError!,
+            onRetry: () => unawaited(_loadHolds()),
+          )
+        else if (holds.isEmpty)
+          const _ExtraCompactStatus(text: '当前没有预约中的图书')
+        else
+          for (var i = 0; i < holds.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            ThudoSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(holds[i].title, style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 3),
+                        Text(
+                          [
+                            if ((holds[i].author ?? '').trim().isNotEmpty)
+                              holds[i].author!.trim(),
+                            if ((holds[i].holdStatus ?? '').trim().isNotEmpty)
+                              holds[i].holdStatus!.trim(),
+                            if ((holds[i].pickupLocation ?? '')
+                                .trim()
+                                .isNotEmpty)
+                              '取书点：${holds[i].pickupLocation!.trim()}',
+                            if ((holds[i].requestDate ?? '').trim().isNotEmpty)
+                              holds[i].requestDate!.trim(),
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _foruiButton(
+          context,
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _cancellingHoldIds.contains(holds[i].requestId)
+                        ? null
+                        : () => unawaited(_confirmAndCancelHold(holds[i])),
+                    child: _cancellingHoldIds.contains(holds[i].requestId)
+                        ? const ThudoActivityIndicator(size: 14, label: '正在取消预约')
+                        : const Text('取消预约'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildFinesTab(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final fines =
+        _finesResult?.fines ?? const <runtime_api.DiscoverFineRecordDto>[];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        if (_finesLoading && _finesResult == null)
+          const _ExtraCompactStatus(loading: true, text: '正在加载欠费记录…')
+        else if (_finesError != null && fines.isEmpty)
+          _ExtraCompactError(
+            text: _finesError!,
+            onRetry: () => unawaited(_loadFines()),
+          )
+        else if (fines.isEmpty)
+          const _ExtraCompactStatus(text: '当前无欠费记录')
+        else
+          for (var i = 0; i < fines.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            ThudoSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          (fines[i].title ?? '').trim().isNotEmpty
+                              ? fines[i].title!.trim()
+                              : ((fines[i].description ?? '').trim().isNotEmpty
+                                    ? fines[i].description!.trim()
+                                    : '图书馆欠费记录'),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          [
+                            if ((fines[i].description ?? '').trim().isNotEmpty)
+                              fines[i].description!.trim(),
+                            if ((fines[i].fineDate ?? '').trim().isNotEmpty)
+                              fines[i].fineDate!.trim(),
+                            if ((fines[i].fineStatus ?? '').trim().isNotEmpty)
+                              fines[i].fineStatus!.trim(),
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    fines[i].amount,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.error,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+      ],
+    );
+  }
+
+  Widget _buildCatalogTab(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final hits =
+        _catalogResult?.hits ?? const <runtime_api.DiscoverBookHitDto>[];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      children: [
+        ThudoSurface(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: ThudoTextField(
+                  controller: _catalogSearchController,
+                  textInputAction: TextInputAction.search,
+                  hint: '输入书名、作者或索书号检索馆藏…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  onSubmitted: (_) => unawaited(_searchCatalog()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _foruiButton(
+          context,
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: _catalogLoading
+                    ? null
+                    : () => unawaited(_searchCatalog()),
+                child: const Text('检索'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (_catalogLoading)
+          const _ExtraCompactStatus(loading: true, text: '正在检索清华图书馆馆藏…')
+        else if (_catalogError != null && hits.isEmpty)
+          _ExtraCompactError(
+            text: _catalogError!,
+            onRetry: () => unawaited(_searchCatalog()),
+          )
+        else if (!_catalogSearched)
+          const _ExtraCompactStatus(text: '输入关键词检索清华图书馆馆藏书目')
+        else if (hits.isEmpty)
+          const _ExtraCompactStatus(text: '未找到匹配的馆藏书目')
+        else ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '共 ${_catalogResult?.total ?? BigInt.from(hits.length)} 条馆藏结果',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          for (var i = 0; i < hits.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            ThudoSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(hits[i].title, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if (hits[i].creators.isNotEmpty)
+                        hits[i].creators.join(' / '),
+                      if ((hits[i].publisher ?? '').trim().isNotEmpty)
+                        hits[i].publisher!.trim(),
+                      if ((hits[i].creationDate ?? '').trim().isNotEmpty)
+                        hits[i].creationDate!.trim(),
+                      if ((hits[i].callNumber ?? '').trim().isNotEmpty)
+                        hits[i].callNumber!.trim(),
+                      if ((hits[i].location ?? '').trim().isNotEmpty)
+                        hits[i].location!.trim(),
+                    ].join(' · '),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (hits[i].holdings.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      hits[i].holdings
+                          .map(
+                            (h) =>
+                                '${h.mainLocation} ${h.subLocation} · ${h.callNumber} · ${h.availabilityStatus}',
+                          )
+                          .join('；'),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ] else if (hits[i].availability.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      hits[i].availability.join(' · '),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.primary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  FButtonVariant variant = FButtonVariant.primary,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = ThudoButton(
+    key: key,
+    variant: variant,
+    size: size,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.desktop : FTheme.neutral.light.desktop,
+    child: button,
+  );
 }

@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:thudo/core/core.dart';
 
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/runtime_lifecycle.dart';
@@ -105,14 +108,17 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
     return ServiceFeatureFrame(
       title: const Text('学校校历'),
       actions: [
-        IconButton(
+        ThudoIconButton(
           tooltip: '刷新校历',
           onPressed: _loading ? null : () => unawaited(_load()),
           icon: const Icon(Icons.refresh),
         ),
         if (sessionProblem && widget.onSessionExpired != null)
-          TextButton(
-            onPressed: () =>
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () =>
                 recoverServiceSession(context, widget.onSessionExpired!),
             child: const Text('继续登录'),
           ),
@@ -130,14 +136,20 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('年份：${_year ?? '最新发布'}'),
-                OutlinedButton(
-                  onPressed: !_loading && _year != null && _year! > 2000
+                _foruiButton(
+        context,
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  onPress: !_loading && _year != null && _year! > 2000
                       ? () => _choose(year: _year! - 1)
                       : null,
                   child: const Text('上一年'),
                 ),
-                OutlinedButton(
-                  onPressed:
+                _foruiButton(
+        context,
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  onPress:
                       !_loading &&
                           _year != null &&
                           _latestYear != null &&
@@ -221,4 +233,30 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
       ),
     );
   }
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
+  );
 }

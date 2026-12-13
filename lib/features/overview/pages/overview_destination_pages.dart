@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../../../core/core.dart' as core;
@@ -17,11 +17,82 @@ class SchedulePage extends StatelessWidget {
     required this.data,
     this.sectionErrors,
     this.onRetry,
+    this.selectedSemester,
+    this.availableSemesters,
+    this.onSemesterChanged,
   });
 
   final OverviewData data;
   final OverviewSectionErrors? sectionErrors;
   final VoidCallback? onRetry;
+  final String? selectedSemester;
+  final List<String>? availableSemesters;
+  final ValueChanged<String>? onSemesterChanged;
+
+  Future<void> _showSemesterDialog(BuildContext context) async {
+    final callback = onSemesterChanged;
+    if (callback == null) return;
+    final active = selectedSemester?.trim().isNotEmpty == true
+        ? selectedSemester!.trim()
+        : 'auto';
+    final options = <String>['auto'];
+    final provided = availableSemesters;
+    if (provided != null && provided.isNotEmpty) {
+      for (final item in provided) {
+        final trimmed = item.trim();
+        if (trimmed.isNotEmpty && !options.contains(trimmed)) {
+          options.add(trimmed);
+        }
+      }
+    } else if (active != 'auto' && !options.contains(active)) {
+      options.add(active);
+    }
+    final picked = await core.showThudoDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final scheme = Theme.of(dialogContext).colorScheme;
+        return core.ThudoDialog(
+          key: const ValueKey('overview-schedule-semester-dialog'),
+          title: const Text('切换学期'),
+          constraints: const BoxConstraints(minWidth: 300, maxWidth: 380),
+          body: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final option in options)
+                  core.ThudoTile(
+                    key: ValueKey<String>(
+                      'overview-schedule-semester-option-$option',
+                    ),
+                    selected: option == active,
+                    title: Text(option == 'auto' ? '自动当前学期' : option),
+                    suffix: option == active
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: scheme.primary,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(dialogContext).pop(option),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            FButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: () => Navigator.of(dialogContext).pop(),
+              child: const Text('取消'),
+            ),
+          ],
+        );
+      },
+    );
+    if (picked != null) {
+      callback(picked);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,16 +103,35 @@ class SchedulePage extends StatelessWidget {
       isEmpty: data.courses.isEmpty,
       errorMessage: scheduleError,
     );
+    final activeSemester = selectedSemester?.trim();
+    final effectiveSubtitle =
+        activeSemester != null &&
+            activeSemester.isNotEmpty &&
+            activeSemester != 'auto'
+        ? activeSemester
+        : data.semesterLabel;
 
     return _DestinationPage(
       title: '课表',
-      subtitle: data.semesterLabel,
+      subtitle: effectiveSubtitle,
       child: ThudoSurface(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ThudoSectionHeader(title: '今日课程'),
+            ThudoSectionHeader(
+              title: '今日课程',
+              actionLabel: onSemesterChanged == null
+                  ? null
+                  : (activeSemester == null ||
+                            activeSemester.isEmpty ||
+                            activeSemester == 'auto'
+                        ? '切换学期'
+                        : activeSemester),
+              onAction: onSemesterChanged == null
+                  ? null
+                  : () => _showSemesterDialog(context),
+            ),
             if (status != null)
               OverviewSectionStateView(
                 status: status,
@@ -213,7 +303,7 @@ class SettingsPage extends StatelessWidget {
             ready: residencePreferencesReady,
             error: residencePreferencesError,
             onOpenLaundry: onOpenLaundry,
-            onEdit: () => showDialog<void>(
+            onEdit: () => core.showThudoDialog<void>(
               context: context,
               builder: (_) =>
                   ResidenceSettingsDialog(initialValue: residencePreferences),
@@ -232,7 +322,7 @@ class SettingsPage extends StatelessWidget {
                   title: '概览数据',
                   value: _freshnessLabel(data.source, data.freshness),
                 ),
-                const Divider(height: 24),
+                const core.ThudoDivider(),
                 const _SettingRow(
                   icon: Icons.sync_outlined,
                   title: '同步方式',
@@ -288,15 +378,18 @@ class _ResidencePreferencesCard extends StatelessWidget {
             description: '选择常住宿舍和默认洗衣楼栋。',
             actions: [
               if (onOpenLaundry != null)
-                IconButton.filledTonal(
+                core.ThudoIconButton(
+                  variant: FButtonVariant.secondary,
                   tooltip: '查看洗衣设备',
                   onPressed: onOpenLaundry,
                   icon: const Icon(Icons.local_laundry_service_outlined),
                 ),
-              OutlinedButton.icon(
-                onPressed: ready ? onEdit : null,
-                icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-                label: Text(ready ? '设置位置' : '正在读取'),
+              FButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: ready ? onEdit : null,
+                prefix: const Icon(Icons.edit_location_alt_outlined, size: 16),
+                child: Text(ready ? '设置位置' : '正在读取'),
               ),
             ],
           ),
@@ -319,7 +412,7 @@ class _ResidencePreferencesCard extends StatelessWidget {
               label: '常住位置',
               value: dormitory?.label ?? '尚未选择宿舍楼',
             ),
-            const Divider(height: 22),
+            const core.ThudoDivider(),
             _ResidenceValueRow(
               icon: Icons.local_laundry_service_outlined,
               label: '默认洗衣楼',
@@ -406,10 +499,12 @@ class _HomePreferencesCard extends StatelessWidget {
             title: '首页与常用服务',
             description: '已启用内容会直接显示在首页入口卡片中。',
             actions: [
-              OutlinedButton.icon(
-                onPressed: ready ? onCustomize : null,
-                icon: const Icon(Icons.tune_rounded, size: 18),
-                label: Text(error == null ? '定制首页' : '重新设置'),
+              FButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: ready ? onCustomize : null,
+                prefix: const Icon(Icons.tune_rounded, size: 16),
+                child: Text(error == null ? '定制首页' : '重新设置'),
               ),
             ],
           ),

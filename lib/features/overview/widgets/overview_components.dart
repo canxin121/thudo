@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 
+import 'package:thudo/core/core.dart' show ThudoIconButton;
 import 'package:thudo/core/widgets/thudo_surface.dart' as core_surface;
 
 import '../overview_theme.dart';
@@ -92,32 +94,25 @@ class ThudoSectionHeader extends StatelessWidget {
             ),
             if (statusBuilder != null) statusBuilder!(compact),
             if (onRefresh != null)
-              IconButton(
+              ThudoIconButton(
                 tooltip: refreshTooltip,
                 onPressed: refreshing ? null : onRefresh,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 26,
-                  height: 32,
-                ),
               ),
             if (actionLabel != null && onAction != null)
               if (compact)
-                IconButton(
+                ThudoIconButton(
                   tooltip: actionLabel,
                   onPressed: onAction,
                   icon: const Icon(Icons.chevron_right, size: 18),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 24,
-                    height: 32,
-                  ),
                 )
               else
-                TextButton(onPressed: onAction, child: Text(actionLabel!)),
+                FButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: onAction,
+                  child: Text(actionLabel!),
+                ),
           ],
         );
       },

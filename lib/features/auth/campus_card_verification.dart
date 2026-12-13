@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/core.dart';
 
 import '../../data/campus_runtime.dart';
 
@@ -48,7 +51,7 @@ Future<void> _verify(
   BuildContext context,
   CampusCardPasswordRuntimeGateway gateway,
 ) async {
-  final password = await showDialog<String>(
+  final password = await showThudoDialog<String>(
     context: context,
     barrierDismissible: false,
     builder: (_) => const _CardPasswordDialog(),
@@ -86,34 +89,37 @@ class _CardPasswordDialogState extends State<_CardPasswordDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => ThudoDialog(
     title: const Text('验证校园卡访问'),
-    content: SizedBox(
-      width: 360,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('校园卡需要再次验证当前校园账号。请输入统一认证密码，本次输入不会保存。'),
-          const SizedBox(height: 18),
-          TextField(
-            controller: _password,
-            autofocus: true,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: const InputDecoration(labelText: '统一认证密码'),
-            onSubmitted: (_) => _submit(),
-          ),
-        ],
-      ),
+    constraints: const BoxConstraints(minWidth: 300, maxWidth: 400),
+    body: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('校园卡需要再次验证当前校园账号。请输入统一认证密码，本次输入不会保存。'),
+        const SizedBox(height: 18),
+        ThudoTextField(
+          controller: _password,
+          autofocus: true,
+          obscureText: true,
+          label: const Text('统一认证密码'),
+          onSubmitted: (_) => _submit(),
+        ),
+      ],
     ),
     actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
+      FButton(
+        variant: FButtonVariant.ghost,
+        size: FButtonSizeVariant.sm,
+        onPress: () => Navigator.of(context).pop(),
         child: const Text('取消'),
       ),
-      FilledButton(onPressed: _submit, child: const Text('验证')),
+      FButton(
+        variant: FButtonVariant.primary,
+        size: FButtonSizeVariant.sm,
+        onPress: _submit,
+        child: const Text('验证'),
+      ),
     ],
   );
 }

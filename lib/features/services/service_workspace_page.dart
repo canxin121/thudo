@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/core.dart';
 import 'service_models.dart';
@@ -451,24 +452,23 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       readRefreshRevision: _readerRefreshRevision,
       actions: [
         if (widget.serviceId == 'learn' && _features.length > 1)
-          PopupMenuButton<String>(
+          ThudoPopoverMenu<String>(
             tooltip: '更多课程功能',
-            enabled: !_loading && !_connecting,
-            icon: const Icon(Icons.more_horiz),
+            icon: Icons.more_horiz,
             onSelected: _select,
-            itemBuilder: (_) => [
+            triggerBuilder: (context, toggle) => ThudoIconButton(
+              icon: const Icon(Icons.more_horiz),
+              tooltip: '更多课程功能',
+              onPressed: (!_loading && !_connecting) ? toggle : null,
+            ),
+            items: [
               for (final feature in _features)
                 if (feature.key != _selected)
-                  PopupMenuItem(
-                    key: ValueKey('workspace-menu-${feature.key}'),
+                  ThudoMenuItem<String>(
                     value: feature.key,
-                    child: Row(
-                      children: [
-                        Icon(feature.icon, size: 18),
-                        const SizedBox(width: 10),
-                        Text(feature.title),
-                      ],
-                    ),
+                    label: feature.title,
+                    icon: feature.icon,
+                    enabled: !_loading && !_connecting,
                   ),
             ],
           ),
@@ -577,9 +577,8 @@ class _WorkspaceFeatureTab extends StatelessWidget {
       child: Material(
         color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
         borderRadius: ThudoRadius.pillRadius,
-        child: InkWell(
+        child: ThudoTappable(
           onTap: disabled ? null : onTap,
-          borderRadius: ThudoRadius.pillRadius,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
             child: Row(
@@ -653,13 +652,16 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 22),
-                FilledButton.icon(
+                ThudoButton(
                   key: const ValueKey('workspace-connect'),
-                  onPressed: onConnect,
-                  icon: Icon(
+                  variant: FButtonVariant.primary,
+                  size: FButtonSizeVariant.md,
+                  onPress: onConnect,
+                  prefix: Icon(
                     secondFactor ? Icons.verified_user_outlined : Icons.login,
+                    size: 18,
                   ),
-                  label: Text(
+                  child: Text(
                     secondFactor
                         ? '继续验证'
                         : service.availability == 'requires_service_session'

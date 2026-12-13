@@ -1,7 +1,12 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/registrar_repository.dart';
+import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 
@@ -11,31 +16,107 @@ import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 /// states. This wrapper supplies the Registrar repository and the shared
 /// identity-session recovery callback, so the page cannot turn a failed read
 /// into a blank grade list.
-class RegistrarGradesActionDialog extends StatelessWidget {
+class RegistrarGradesActionDialog extends StatefulWidget {
   const RegistrarGradesActionDialog({
     super.key,
     required this.repository,
     this.onSessionExpired,
     this.onError,
+    this.availableSemesters,
+    this.initialSemester,
+    this.onSemesterChanged,
   });
 
   final RegistrarReadRepository repository;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onError;
+  final List<String>? availableSemesters;
+  final String? initialSemester;
+  final ValueChanged<String>? onSemesterChanged;
+
+  @override
+  State<RegistrarGradesActionDialog> createState() =>
+      _RegistrarGradesActionDialogState();
+}
+
+ProviderContainer? _maybeRegistrarProviderContainer(BuildContext context) {
+  try {
+    return ProviderScope.containerOf(context, listen: false);
+  } on Object {
+    return null;
+  }
+}
+
+class _RegistrarGradesActionDialogState
+    extends State<RegistrarGradesActionDialog> {
+  late String _selectedSemester;
+  int _reloadEpoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final explicitInitial = widget.initialSemester?.trim();
+    if (explicitInitial != null && explicitInitial.isNotEmpty) {
+      _selectedSemester = explicitInitial;
+    } else {
+      final persisted = _maybeRegistrarProviderContainer(
+        context,
+      )?.read(appSettingsProvider).selectedSemester;
+      _selectedSemester = persisted != null && persisted.trim().isNotEmpty
+          ? persisted.trim()
+          : _registrarAutoSemester;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RegistrarGradesActionDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextInitial = widget.initialSemester?.trim();
+    if (nextInitial != null &&
+        nextInitial.isNotEmpty &&
+        nextInitial != oldWidget.initialSemester?.trim()) {
+      _selectedSemester = nextInitial;
+    }
+  }
+
+  Future<void> _handleSemesterChanged(String semester) async {
+    final container = _maybeRegistrarProviderContainer(context);
+    if (container != null) {
+      await syncSemesterToRuntimeWithContainer(container, semester);
+      await container
+          .read(appSettingsProvider.notifier)
+          .setSelectedSemester(semester);
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedSemester = semester;
+      _reloadEpoch++;
+    });
+    widget.onSemesterChanged?.call(semester);
+  }
 
   @override
   Widget build(BuildContext context) {
     return ServiceActionDialog<RegistrarGradeReport>(
+      key: ValueKey<String>('registrar-grades-$_selectedSemester-$_reloadEpoch'),
       title: '成绩',
       width: 620,
       height: 460,
-      load: repository.loadGrades,
-      peekCached: repository.peekCachedGrades,
-      refresh: repository.refreshGrades,
+      load: _reloadEpoch == 0
+          ? widget.repository.loadGrades
+          : widget.repository.refreshGrades,
+      peekCached: _reloadEpoch == 0 ? widget.repository.peekCachedGrades : null,
+      refresh: widget.repository.refreshGrades,
       errorMessage: registrarErrorMessage,
-      onError: onError,
-      onSessionExpired: onSessionExpired,
-      contentBuilder: (_, report) => RegistrarGradeReportView(report: report),
+      onError: widget.onError,
+      onSessionExpired: widget.onSessionExpired,
+      contentBuilder: (_, report) => RegistrarGradeReportView(
+        report: report,
+        availableSemesters: widget.availableSemesters,
+        initialSemester: _selectedSemester,
+        onSemesterChanged: (semester) =>
+            unawaited(_handleSemesterChanged(semester)),
+      ),
     );
   }
 }
@@ -77,42 +158,187 @@ class RegistrarScheduleActionDialog extends StatelessWidget {
 
 /// The examination surface. Rust selects the account-bound academic stage
 /// and source; Flutter only presents the normalized report.
-class RegistrarExamsActionDialog extends StatelessWidget {
+class RegistrarExamsActionDialog extends StatefulWidget {
   const RegistrarExamsActionDialog({
     super.key,
     required this.repository,
     this.onSessionExpired,
     this.onError,
+    this.availableSemesters,
+    this.initialSemester,
+    this.onSemesterChanged,
   });
 
   final RegistrarReadRepository repository;
   final VoidCallback? onSessionExpired;
   final void Function(Object error)? onError;
+  final List<String>? availableSemesters;
+  final String? initialSemester;
+  final ValueChanged<String>? onSemesterChanged;
+
+  @override
+  State<RegistrarExamsActionDialog> createState() =>
+      _RegistrarExamsActionDialogState();
+}
+
+class _RegistrarExamsActionDialogState
+    extends State<RegistrarExamsActionDialog> {
+  late String _selectedSemester;
+  int _reloadEpoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final explicitInitial = widget.initialSemester?.trim();
+    if (explicitInitial != null && explicitInitial.isNotEmpty) {
+      _selectedSemester = explicitInitial;
+    } else {
+      final persisted = _maybeRegistrarProviderContainer(
+        context,
+      )?.read(appSettingsProvider).selectedSemester;
+      _selectedSemester = persisted != null && persisted.trim().isNotEmpty
+          ? persisted.trim()
+          : _registrarAutoSemester;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RegistrarExamsActionDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextInitial = widget.initialSemester?.trim();
+    if (nextInitial != null &&
+        nextInitial.isNotEmpty &&
+        nextInitial != oldWidget.initialSemester?.trim()) {
+      _selectedSemester = nextInitial;
+    }
+  }
+
+  Future<void> _handleSemesterChanged(String semester) async {
+    final container = _maybeRegistrarProviderContainer(context);
+    if (container != null) {
+      await syncSemesterToRuntimeWithContainer(container, semester);
+      await container
+          .read(appSettingsProvider.notifier)
+          .setSelectedSemester(semester);
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedSemester = semester;
+      _reloadEpoch++;
+    });
+    widget.onSemesterChanged?.call(semester);
+  }
 
   @override
   Widget build(BuildContext context) {
     return ServiceActionDialog<RegistrarExamReport>(
+      key: ValueKey<String>('registrar-exams-$_selectedSemester-$_reloadEpoch'),
       title: '考试安排',
       width: 700,
       height: 500,
-      load: repository.loadExams,
-      peekCached: repository.peekCachedExams,
-      refresh: repository.refreshExams,
+      load: _reloadEpoch == 0
+          ? widget.repository.loadExams
+          : widget.repository.refreshExams,
+      peekCached: _reloadEpoch == 0 ? widget.repository.peekCachedExams : null,
+      refresh: widget.repository.refreshExams,
       errorMessage: registrarErrorMessage,
-      onError: onError,
-      onSessionExpired: onSessionExpired,
-      contentBuilder: (_, report) => RegistrarExamReportView(report: report),
+      onError: widget.onError,
+      onSessionExpired: widget.onSessionExpired,
+      contentBuilder: (_, report) => RegistrarExamReportView(
+        report: report,
+        availableSemesters: widget.availableSemesters,
+        initialSemester: _selectedSemester,
+        onSemesterChanged: (semester) =>
+            unawaited(_handleSemesterChanged(semester)),
+      ),
     );
   }
 }
 
-class RegistrarGradeReportView extends StatelessWidget {
-  const RegistrarGradeReportView({super.key, required this.report});
+class RegistrarGradeReportView extends StatefulWidget {
+  const RegistrarGradeReportView({
+    super.key,
+    required this.report,
+    this.availableSemesters,
+    this.initialSemester,
+    this.onSemesterChanged,
+  });
 
   final RegistrarGradeReport report;
+  final List<String>? availableSemesters;
+  final String? initialSemester;
+  final ValueChanged<String>? onSemesterChanged;
+
+  @override
+  State<RegistrarGradeReportView> createState() =>
+      _RegistrarGradeReportViewState();
+}
+
+class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
+  late String _selectedSemester;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSemester = widget.initialSemester?.trim().isNotEmpty == true
+        ? widget.initialSemester!.trim()
+        : _registrarAutoSemester;
+  }
+
+  @override
+  void didUpdateWidget(covariant RegistrarGradeReportView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextInitial = widget.initialSemester?.trim();
+    if (nextInitial != null &&
+        nextInitial.isNotEmpty &&
+        nextInitial != oldWidget.initialSemester?.trim()) {
+      _selectedSemester = nextInitial;
+    }
+  }
+
+  List<String> _semesterOptions() {
+    final options = <String>[_registrarAutoSemester];
+    final provided = widget.availableSemesters;
+    if (provided != null && provided.isNotEmpty) {
+      for (final item in provided) {
+        final trimmed = item.trim();
+        if (trimmed.isNotEmpty && !options.contains(trimmed)) {
+          options.add(trimmed);
+        }
+      }
+      return options;
+    }
+    final fromCourses =
+        widget.report.courses
+            .map((course) => course.semester.trim())
+            .where((sem) => sem.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort((a, b) => b.compareTo(a));
+    if (fromCourses.isNotEmpty) {
+      options.addAll(fromCourses);
+      return options;
+    }
+    options.addAll(_recentRegistrarSemesters(DateTime.now()));
+    return options;
+  }
+
+  Future<void> _pickSemester() async {
+    final picked = await _showRegistrarSemesterDialog(
+      context,
+      options: _semesterOptions(),
+      selected: _selectedSemester,
+      dialogKey: const ValueKey('registrar-grades-semester-dialog'),
+      optionKeyPrefix: 'registrar-grades-semester-option-',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _selectedSemester = picked);
+    widget.onSemesterChanged?.call(picked);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final report = widget.report;
     final provenance = _registrarProvenanceNotice(
       context,
       generatedAt: report.generatedAt,
@@ -120,12 +346,57 @@ class RegistrarGradeReportView extends StatelessWidget {
       status: report.status,
       error: report.error,
     );
+    const gradeShortcuts = <_RegistrarQuickAction>[
+      _RegistrarQuickAction(
+        keyName: 'registrar-shortcut-chinese-transcript',
+        label: '中文成绩单',
+        url: CampusWebViewRegistry.chineseTranscriptUrl,
+        icon: Icons.description_outlined,
+      ),
+      _RegistrarQuickAction(
+        keyName: 'registrar-shortcut-english-transcript',
+        label: '英文成绩单',
+        url: CampusWebViewRegistry.englishTranscriptUrl,
+        icon: Icons.translate_outlined,
+      ),
+      _RegistrarQuickAction(
+        keyName: 'registrar-shortcut-enrollment-certificate',
+        label: '在读证明',
+        url: CampusWebViewRegistry.enrollmentCertificateUrl,
+        icon: Icons.verified_user_outlined,
+      ),
+    ];
+    final stageLabel = _academicStageLabel(report.stage);
+    final switcherButton = _foruiButton(
+        context,
+      key: const ValueKey('registrar-grades-semester-switcher'),
+      variant: FButtonVariant.outline,
+      size: FButtonSizeVariant.sm,
+      onPress: _pickSemester,
+      prefix: const Icon(Icons.calendar_month_outlined, size: 16),
+      child: Text(
+        _selectedSemester == _registrarAutoSemester
+            ? '切换学期'
+            : _registrarSemesterLabel(_selectedSemester),
+      ),
+    );
+
     if (report.courses.isEmpty) {
       final emptyMessage = report.source == null ? '暂无成绩' : '暂无成绩';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?provenance,
+          Row(
+            children: [
+              Expanded(
+                child: const _RegistrarQuickActionsBar(actions: gradeShortcuts),
+              ),
+              const SizedBox(width: 8),
+              switcherButton,
+            ],
+          ),
+          const SizedBox(height: 12),
           Expanded(
             child: ServiceActionEmptyView(
               title: '当前没有成绩记录',
@@ -136,10 +407,16 @@ class RegistrarGradeReportView extends StatelessWidget {
       );
     }
 
-    final graded = report.courses
+    final visibleCourses = _selectedSemester == _registrarAutoSemester
+        ? report.courses
+        : report.courses
+              .where((course) => course.semester.trim() == _selectedSemester)
+              .toList(growable: false);
+
+    final graded = visibleCourses
         .where((course) => course.gradePoint != null)
         .toList(growable: false);
-    final credits = report.courses.fold<double>(
+    final credits = visibleCourses.fold<double>(
       0,
       (sum, course) => sum + course.credit,
     );
@@ -149,11 +426,12 @@ class RegistrarGradeReportView extends StatelessWidget {
                   .map((course) => course.gradePoint!)
                   .reduce((left, right) => left + right) /
               graded.length;
-    final stageLabel = _academicStageLabel(report.stage);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?provenance,
+        const _RegistrarQuickActionsBar(actions: gradeShortcuts),
+        const SizedBox(height: 12),
         Row(
           children: [
             Icon(
@@ -168,12 +446,14 @@ class RegistrarGradeReportView extends StatelessWidget {
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
+            const Spacer(),
+            switcherButton,
           ],
         ),
         const SizedBox(height: 12),
         _RegistrarMetricStrip(
           items: [
-            _RegistrarMetric(label: '课程数', value: '${report.courses.length}'),
+            _RegistrarMetric(label: '课程数', value: '${visibleCourses.length}'),
             _RegistrarMetric(label: '学分', value: _formatNumber(credits)),
             _RegistrarMetric(
               label: '平均绩点',
@@ -183,67 +463,94 @@ class RegistrarGradeReportView extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         Expanded(
-          child: ListView.separated(
-            itemCount: report.courses.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 9),
-            itemBuilder: (_, index) {
-              final grade = report.courses[index];
-              final point = grade.gradePoint == null
-                  ? ''
-                  : ' · 绩点 ${grade.gradePoint!.toStringAsFixed(2)}';
-              final color = _registrarGradeColor(context, grade.grade);
-              return ThudoSurface(
-                padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-                child: Row(
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.13),
-                        borderRadius: ThudoRadius.medium,
+          child: visibleCourses.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '所选学期（${_registrarSemesterLabel(_selectedSemester)}）暂无成绩记录',
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
-                      child: SizedBox(
-                        width: 56,
-                        height: 54,
-                        child: Center(
-                          child: Icon(
-                            Icons.workspace_premium_outlined,
-                            color: color,
-                            size: 26,
-                          ),
-                        ),
+                      const SizedBox(height: 8),
+                      _foruiButton(
+        context,
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () {
+                          setState(
+                            () => _selectedSemester = _registrarAutoSemester,
+                          );
+                          widget.onSemesterChanged?.call(
+                            _registrarAutoSemester,
+                          );
+                        },
+                        child: const Text('查看全部学期'),
                       ),
-                    ),
-                    const SizedBox(width: 13),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ],
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: visibleCourses.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  itemBuilder: (_, index) {
+                    final grade = visibleCourses[index];
+                    final point = grade.gradePoint == null
+                        ? ''
+                        : ' · 绩点 ${grade.gradePoint!.toStringAsFixed(2)}';
+                    final color = _registrarGradeColor(context, grade.grade);
+                    return ThudoSurface(
+                      padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+                      child: Row(
                         children: [
-                          Text(
-                            grade.courseName,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            '${grade.semester} · ${_formatNumber(grade.credit)} 学分$point',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.13),
+                              borderRadius: ThudoRadius.medium,
+                            ),
+                            child: SizedBox(
+                              width: 56,
+                              height: 54,
+                              child: Center(
+                                child: Icon(
+                                  Icons.workspace_premium_outlined,
+                                  color: color,
+                                  size: 26,
                                 ),
+                              ),
+                            ),
                           ),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  grade.courseName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  '${grade.semester} · ${_formatNumber(grade.credit)} 学分$point',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _RegistrarPill(label: grade.grade, color: color),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    _RegistrarPill(label: grade.grade, color: color),
-                  ],
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ],
     );
@@ -299,7 +606,7 @@ class RegistrarScheduleReportView extends StatelessWidget {
         Expanded(
           child: ListView.separated(
             itemCount: records.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
+            separatorBuilder: (_, _) => const ThudoDivider(),
             itemBuilder: (_, index) {
               final record = records[index];
               final details = <String>[
@@ -340,25 +647,133 @@ class RegistrarScheduleReportView extends StatelessWidget {
   }
 }
 
-class RegistrarExamReportView extends StatelessWidget {
-  const RegistrarExamReportView({super.key, required this.report});
+class RegistrarExamReportView extends StatefulWidget {
+  const RegistrarExamReportView({
+    super.key,
+    required this.report,
+    this.availableSemesters,
+    this.initialSemester,
+    this.onSemesterChanged,
+  });
 
   final RegistrarExamReport report;
+  final List<String>? availableSemesters;
+  final String? initialSemester;
+  final ValueChanged<String>? onSemesterChanged;
+
+  static const _examShortcuts = <_RegistrarQuickAction>[
+    _RegistrarQuickAction(
+      keyName: 'registrar-shortcut-exam-deferment',
+      label: '缓考申请',
+      url: CampusWebViewRegistry.examDefermentUrl,
+      icon: Icons.event_busy_outlined,
+    ),
+    _RegistrarQuickAction(
+      keyName: 'registrar-shortcut-cet-ticket',
+      label: '四六级准考证',
+      url: CampusWebViewRegistry.cetAdmissionTicketUrl,
+      icon: Icons.badge_outlined,
+    ),
+  ];
+
+  @override
+  State<RegistrarExamReportView> createState() =>
+      _RegistrarExamReportViewState();
+}
+
+class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
+  late String _selectedSemester;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSemester = widget.initialSemester?.trim().isNotEmpty == true
+        ? widget.initialSemester!.trim()
+        : _registrarAutoSemester;
+  }
+
+  @override
+  void didUpdateWidget(covariant RegistrarExamReportView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextInitial = widget.initialSemester?.trim();
+    if (nextInitial != null &&
+        nextInitial.isNotEmpty &&
+        nextInitial != oldWidget.initialSemester?.trim()) {
+      _selectedSemester = nextInitial;
+    }
+  }
+
+  List<String> _semesterOptions() {
+    final options = <String>[_registrarAutoSemester];
+    final provided = widget.availableSemesters;
+    if (provided != null && provided.isNotEmpty) {
+      for (final item in provided) {
+        final trimmed = item.trim();
+        if (trimmed.isNotEmpty && !options.contains(trimmed)) {
+          options.add(trimmed);
+        }
+      }
+      return options;
+    }
+    options.addAll(_recentRegistrarSemesters(DateTime.now()));
+    return options;
+  }
+
+  Future<void> _pickSemester() async {
+    final picked = await _showRegistrarSemesterDialog(
+      context,
+      options: _semesterOptions(),
+      selected: _selectedSemester,
+      dialogKey: const ValueKey('registrar-exams-semester-dialog'),
+      optionKeyPrefix: 'registrar-exams-semester-option-',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _selectedSemester = picked);
+    widget.onSemesterChanged?.call(picked);
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (report.exams.isEmpty) {
-      final provenance = _registrarProvenanceNotice(
+    final report = widget.report;
+    final provenance = _registrarProvenanceNotice(
+      context,
+      generatedAt: report.generatedAt,
+      source: report.source,
+      status: report.status,
+      error: report.error,
+    );
+    final switcherButton = _foruiButton(
         context,
-        generatedAt: report.generatedAt,
-        source: report.source,
-        status: report.status,
-        error: report.error,
-      );
+      key: const ValueKey('registrar-exams-semester-switcher'),
+      variant: FButtonVariant.outline,
+      size: FButtonSizeVariant.sm,
+      onPress: _pickSemester,
+      prefix: const Icon(Icons.calendar_month_outlined, size: 16),
+      child: Text(
+        _selectedSemester == _registrarAutoSemester
+            ? '切换学期'
+            : _registrarSemesterLabel(_selectedSemester),
+      ),
+    );
+    final headerRow = Row(
+      children: [
+        const Expanded(
+          child: _RegistrarQuickActionsBar(
+            actions: RegistrarExamReportView._examShortcuts,
+          ),
+        ),
+        const SizedBox(width: 8),
+        switcherButton,
+      ],
+    );
+
+    if (report.exams.isEmpty) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?provenance,
+          headerRow,
+          const SizedBox(height: 12),
           Expanded(
             child: ServiceActionEmptyView(
               title: report.stage == 'graduate'
@@ -373,25 +788,65 @@ class RegistrarExamReportView extends StatelessWidget {
       );
     }
 
-    final provenance = _registrarProvenanceNotice(
-      context,
-      generatedAt: report.generatedAt,
-      source: report.source,
-      status: report.status,
-      error: report.error,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?provenance,
+        headerRow,
+        const SizedBox(height: 12),
         Expanded(
           child: ListView.separated(
             itemCount: report.exams.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
+            separatorBuilder: (_, _) => const ThudoDivider(),
             itemBuilder: (_, index) =>
                 RegistrarExamCard(exam: report.exams[index]),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _RegistrarQuickAction {
+  const _RegistrarQuickAction({
+    required this.keyName,
+    required this.label,
+    required this.url,
+    required this.icon,
+  });
+
+  final String keyName;
+  final String label;
+  final String url;
+  final IconData icon;
+}
+
+class _RegistrarQuickActionsBar extends StatelessWidget {
+  const _RegistrarQuickActionsBar({required this.actions});
+
+  final List<_RegistrarQuickAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final action in actions)
+          _foruiButton(
+        context,
+            key: ValueKey<String>(action.keyName),
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: action.label,
+              url: action.url,
+              subtitle: '教务服务 · 免登录直达',
+            ),
+            prefix: Icon(action.icon, size: 16),
+            child: Text(action.label),
+          ),
       ],
     );
   }
@@ -592,18 +1047,16 @@ class RegistrarUnsupportedPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(capability.title),
-        leading: onBack == null
-            ? null
-            : IconButton(
-                tooltip: '返回',
-                onPressed: onBack,
-                icon: const Icon(Icons.arrow_back),
-              ),
-      ),
-      body: Center(
+    return ThudoPageScaffold(
+      title: Text(capability.title),
+      leading: onBack == null
+          ? null
+          : ThudoIconButton(
+              tooltip: '返回',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back),
+            ),
+      child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: Padding(
@@ -717,4 +1170,119 @@ String _scheduleTimeLabel(RegistrarSchedule record) {
 String _clockLabel(DateTime value) {
   return '${value.hour.toString().padLeft(2, '0')}'
       ':${value.minute.toString().padLeft(2, '0')}';
+}
+
+
+const _registrarAutoSemester = 'auto';
+
+List<String> _recentRegistrarSemesters(DateTime anchor, {int count = 6}) {
+  var startYear = anchor.month >= 8 ? anchor.year : anchor.year - 1;
+  var term = anchor.month >= 8 ? 1 : 2;
+  final items = <String>[];
+  for (var i = 0; i < count; i++) {
+    items.add('$startYear-${startYear + 1}-$term');
+    if (term == 2) {
+      term = 1;
+    } else {
+      startYear -= 1;
+      term = 2;
+    }
+  }
+  return items;
+}
+
+String _registrarSemesterLabel(String semester) {
+  if (semester == _registrarAutoSemester) return '自动当前学期';
+  final parts = semester.split('-');
+  if (parts.length == 3) {
+    final term = switch (parts[2]) {
+      '1' => '秋季',
+      '2' => '春季',
+      '3' => '夏季',
+      _ => parts[2],
+    };
+    return '${parts[0]}-${parts[1]} $term';
+  }
+  return semester;
+}
+
+Future<String?> _showRegistrarSemesterDialog(
+  BuildContext context, {
+  required List<String> options,
+  required String selected,
+  required Key dialogKey,
+  required String optionKeyPrefix,
+}) {
+  return showThudoDialog<String>(
+    context: context,
+    builder: (dialogContext) {
+      final scheme = Theme.of(dialogContext).colorScheme;
+      return ThudoDialog(
+        key: dialogKey,
+        title: const Text('切换学期'),
+        body: SizedBox(
+          width: 340,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final option in options)
+                  ThudoTile(
+                    key: ValueKey<String>('$optionKeyPrefix$option'),
+                    selected: option == selected,
+                    title: Text(_registrarSemesterLabel(option)),
+                    subtitle: option == _registrarAutoSemester
+                        ? const Text('自动识别或显示全部当前学期记录')
+                        : Text(option),
+                    suffix: option == selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 18,
+                            color: scheme.primary,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(dialogContext).pop(option),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
+  );
 }

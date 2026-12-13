@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:thudo/core/core.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../service_models.dart';
@@ -53,7 +54,7 @@ class _CategoryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FButton(
+    return ThudoButton(
       key: ValueKey<String>('service-category-${category?.name ?? 'all'}'),
       variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
       size: FButtonSizeVariant.sm,

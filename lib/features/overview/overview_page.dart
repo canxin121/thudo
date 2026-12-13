@@ -1,12 +1,16 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/core.dart' show ThudoActivityIndicator, ThudoDialog, ThudoIconButton, ThudoMenuItem, ThudoPopoverMenu, showThudoDialog, thudoEnsureForuiTheme;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_catalog_page.dart';
 import 'package:thudo/features/services/service_detail_page.dart';
 import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/core/navigation/app_input_navigation.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/widgets/thudo_responsive.dart';
 
@@ -16,12 +20,14 @@ import '../../data/campus_clock.dart';
 import '../../data/runtime_lifecycle.dart';
 import 'widgets/overview_customization_dialog.dart';
 import 'widgets/overview_glance_strip.dart';
+import '../../state/thukit_registrar_controller.dart';
 import 'overview_data.dart';
 import 'overview_theme.dart';
 import 'pages/overview_destination_pages.dart';
 import 'widgets/overview_cards.dart';
 import 'widgets/overview_hero_card.dart';
 import 'widgets/overview_components.dart';
+import 'widgets/overview_freshness.dart';
 import 'widgets/overview_navigation.dart';
 import 'widgets/overview_states.dart';
 import 'widgets/service_glance_preview.dart';
@@ -53,6 +59,7 @@ class OverviewPage extends StatefulWidget {
     this.onRequestLogin,
     this.schedulePageBuilder,
     this.coursesPageBuilder,
+    this.onCourseTap,
     this.preferences = const DashboardPreferences(),
     this.preferencesReady = true,
     this.preferencesError,
@@ -99,6 +106,7 @@ class OverviewPage extends StatefulWidget {
   final VoidCallback? onRequestLogin;
   final WidgetBuilder? schedulePageBuilder;
   final WidgetBuilder? coursesPageBuilder;
+  final ValueChanged<Course>? onCourseTap;
 
   final DashboardPreferences preferences;
   final bool preferencesReady;
@@ -125,6 +133,7 @@ class _OverviewPageState extends State<OverviewPage>
     with WidgetsBindingObserver {
   int _selectedIndex = 0;
   final _visited = <int>{0};
+  final _tabHistory = AppTabHistoryController();
   Timer? _preparationTimer;
   Timer? _refreshTimer;
   String? _revalidatedSnapshot;
@@ -145,6 +154,12 @@ class _OverviewPageState extends State<OverviewPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppNavigationBus.instance.registerShell(
+      selectTab: _selectDestination,
+      goBackTab: _goBackTab,
+      goForwardTab: _goForwardTab,
+      onRefresh: () => (widget.onRefreshOverview ?? widget.onRetry)?.call(),
+    );
     _resetTodoCompletion();
     _homepageServiceState = _initialServiceCatalogState();
     _schedulePreparation();
@@ -161,6 +176,7 @@ class _OverviewPageState extends State<OverviewPage>
 
   @override
   void dispose() {
+    AppNavigationBus.instance.unregisterShell(selectTab: _selectDestination);
     WidgetsBinding.instance.removeObserver(this);
     _preparationTimer?.cancel();
     _refreshTimer?.cancel();
@@ -435,7 +451,7 @@ class _OverviewPageState extends State<OverviewPage>
     final catalogServices = catalog is ServiceCatalogReadyState
         ? catalog.services
         : const <ServiceItem>[];
-    await showDialog<void>(
+    await showThudoDialog<void>(
       context: context,
       builder: (_) => OverviewCustomizationDialog(
         value: widget.preferences,
@@ -462,9 +478,29 @@ class _OverviewPageState extends State<OverviewPage>
     _todoCompletion = [for (final item in widget.data.todos) item.isCompleted];
   }
 
-  void _selectDestination(int index) {
+  bool _goBackTab() {
+    final previous = _tabHistory.popBack(_selectedIndex);
+    if (previous == null) return false;
+    _selectDestination(previous, recordHistory: false);
+    return true;
+  }
+
+  bool _goForwardTab() {
+    final next = _tabHistory.popForward(_selectedIndex);
+    if (next == null) return false;
+    _selectDestination(next, recordHistory: false);
+    return true;
+  }
+
+  void _selectDestination(int index, {bool recordHistory = true}) {
+    if (index < 0 || index >= overviewDestinations.length) {
+      return;
+    }
     if (_selectedIndex == index) {
       return;
+    }
+    if (recordHistory) {
+      _tabHistory.recordNavigation(from: _selectedIndex, to: index);
     }
     setState(() {
       _selectedIndex = index;
@@ -506,9 +542,22 @@ class _OverviewPageState extends State<OverviewPage>
             container: true,
             namesRoute: true,
             label: overviewDestinations[visibleIndex].label,
-            child: Scaffold(
-              backgroundColor: ThudoColors.of(context).background,
-              body: Row(
+            child: thudoEnsureForuiTheme(
+              context,
+              FScaffold(
+                childPad: false,
+                scaffoldStyle: FScaffoldStyleDelta.delta(
+                  backgroundColor: ThudoColors.of(context).background,
+                ),
+                footer: showSidebar
+                    ? null
+                    : OverviewBottomNavigation(
+                        selectedIndex: visibleIndex,
+                        onSelected: _selectDestination,
+                      ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Row(
                 children: [
                   if (showSidebar)
                     OverviewSidebar(
@@ -581,6 +630,7 @@ class _OverviewPageState extends State<OverviewPage>
                                         onSchedule:
                                             widget.onSchedule ??
                                             () => _selectDestination(1),
+                                        onCourseTap: widget.onCourseTap,
                                         onTodos: widget.onTodos,
                                         onServices:
                                             widget.onServices ??
@@ -612,12 +662,8 @@ class _OverviewPageState extends State<OverviewPage>
                   ),
                 ],
               ),
-              bottomNavigationBar: showSidebar
-                  ? null
-                  : OverviewBottomNavigation(
-                      selectedIndex: visibleIndex,
-                      onSelected: _selectDestination,
-                    ),
+                ),
+              ),
             ),
           ),
         );
@@ -836,6 +882,7 @@ class _OverviewContent extends StatelessWidget {
     this.onPullToRefresh,
     required this.onNotifications,
     required this.onSchedule,
+    this.onCourseTap,
     required this.onTodos,
     this.todosSection,
     required this.onServices,
@@ -870,6 +917,7 @@ class _OverviewContent extends StatelessWidget {
   final Future<void> Function()? onPullToRefresh;
   final VoidCallback? onNotifications;
   final VoidCallback? onSchedule;
+  final ValueChanged<Course>? onCourseTap;
   final VoidCallback? onTodos;
   final Widget? todosSection;
   final VoidCallback? onServices;
@@ -1031,10 +1079,12 @@ class _OverviewContent extends StatelessWidget {
                     else if (cacheOnly && onLogin != null)
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: onLogin,
-                          icon: const Icon(Icons.login, size: 18),
-                          label: const Text('登录'),
+                        child: FButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: onLogin,
+                          prefix: const Icon(Icons.login, size: 16),
+                          child: const Text('登录'),
                         ),
                       ),
                     if (preferencesError != null)
@@ -1105,31 +1155,66 @@ class _OverviewHeader extends StatelessWidget {
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
               ),
-              IconButton(
-                tooltip: '概览数据状态',
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('概览数据状态'),
-                    content: Text(
-                      [
-                        data.semesterLabel,
-                        overviewProvenance(data),
-                        if (data.date != null) '课程记录日期：${data.date}',
-                        if (data.refreshError != null)
-                          data.refreshError!
-                        else if (data.freshness == OverviewFreshness.stale)
-                          '正在显示上次记录，内容可能已有变化',
-                      ].join('\n'),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('关闭'),
-                      ),
-                    ],
+              if (data.source != OverviewSource.unknown &&
+                  constraints.maxWidth >= 520)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: OverviewFreshnessBadge(
+                    scope: '概览',
+                    source: data.source,
+                    freshness: data.freshness,
+                    generatedAt: data.generatedAt,
                   ),
                 ),
+              ThudoIconButton(
+                tooltip: '概览数据状态',
+                onPressed: () {
+                  int? resolvedWeek = data.currentWeek;
+                  int? resolvedWeekCount = data.weekCount;
+                  if ((resolvedWeek == null || resolvedWeek <= 0) &&
+                      context.findAncestorWidgetOfExactType<
+                              UncontrolledProviderScope>() !=
+                          null) {
+                    final schedule = ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    ).read(thuKitSemesterScheduleProvider).asData?.value.data;
+                    if (schedule != null && schedule.currentWeek > 0) {
+                      resolvedWeek = schedule.currentWeek;
+                      resolvedWeekCount = schedule.weekCount;
+                    }
+                  }
+                  showThudoDialog<void>(
+                    context: context,
+                    builder: (context) => ThudoDialog(
+                      title: const Text('概览数据状态'),
+                      body: Text(
+                        [
+                          data.semesterLabel,
+                          if (resolvedWeek != null && resolvedWeek > 0)
+                            resolvedWeekCount != null &&
+                                    resolvedWeekCount >= resolvedWeek
+                                ? '当前教学周：第 $resolvedWeek / $resolvedWeekCount 周'
+                                : '当前教学周：第 $resolvedWeek 周',
+                          overviewProvenance(data),
+                          if (data.date != null) '课程记录日期：${data.date}',
+                          if (data.refreshError != null)
+                            data.refreshError!
+                          else if (data.freshness == OverviewFreshness.stale)
+                            '正在显示上次记录，内容可能已有变化',
+                        ].join('\n'),
+                      ),
+                      actions: [
+                        FButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => Navigator.of(context).pop(),
+                          child: const Text('关闭'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
                 icon: Icon(
                   data.refreshError != null
                       ? Icons.error_outline
@@ -1142,33 +1227,31 @@ class _OverviewHeader extends StatelessWidget {
                       : Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
-              IconButton(
+              ThudoIconButton(
                 tooltip: '更新概览',
                 onPressed: isLoading || data.isRefreshing ? null : onRefresh,
                 icon: data.isRefreshing
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                    ? const ThudoActivityIndicator(
+                        size: 20,
+                        label: '正在更新概览',
                       )
                     : const Icon(Icons.refresh_rounded),
               ),
               if (onCustomize != null)
                 if (showEditLabel)
-                  TextButton.icon(
+                  FButton(
                     key: const ValueKey('edit-overview-button'),
-                    onPressed: onCustomize,
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    icon: const Icon(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: onCustomize,
+                    prefix: const Icon(
                       Icons.dashboard_customize_outlined,
-                      size: 18,
+                      size: 16,
                     ),
-                    label: const Text('编辑概览'),
+                    child: const Text('编辑概览'),
                   )
                 else
-                  IconButton(
+                  ThudoIconButton(
                     key: const ValueKey('edit-overview-button'),
                     tooltip: '编辑概览',
                     onPressed: onCustomize,
@@ -1180,9 +1263,9 @@ class _OverviewHeader extends StatelessWidget {
               if (onCustomize != null ||
                   onNotifications != null ||
                   onLogout != null)
-                PopupMenuButton<String>(
+                ThudoPopoverMenu<String>(
                   tooltip: '概览操作',
-                  icon: const Icon(Icons.more_horiz),
+                  icon: Icons.more_horiz,
                   onSelected: (value) {
                     switch (value) {
                       case 'customize':
@@ -1193,21 +1276,21 @@ class _OverviewHeader extends StatelessWidget {
                         onLogout?.call();
                     }
                   },
-                  itemBuilder: (_) => [
+                  items: [
                     if (onCustomize != null)
-                      const PopupMenuItem(
+                      const ThudoMenuItem(
                         value: 'customize',
-                        child: Text('定制首页'),
+                        label: '定制首页',
                       ),
                     if (onNotifications != null)
-                      const PopupMenuItem(
+                      const ThudoMenuItem(
                         value: 'notifications',
-                        child: Text('通知'),
+                        label: '通知',
                       ),
                     if (onLogout != null)
-                      const PopupMenuItem(
+                      const ThudoMenuItem(
                         value: 'logout',
-                        child: Text('退出校园账号'),
+                        label: '退出校园账号',
                       ),
                   ],
                 ),
@@ -1217,9 +1300,17 @@ class _OverviewHeader extends StatelessWidget {
           if (isLoading)
             const ThudoSkeletonBox(width: 220, height: 16)
           else
-            Text(
-              '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
-              style: Theme.of(context).textTheme.bodyMedium,
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '${data.greeting}  ·  ${_formatToday(campusWallTime(DateTime.now()))}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                _OverviewCurrentWeekBadge(data: data),
+              ],
             ),
         ],
       );
@@ -1256,4 +1347,77 @@ class _SectionPlaceholder extends StatelessWidget {
 String _formatToday(DateTime date) {
   const weekdays = <String>['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
   return '${date.month}月${date.day}日 · ${weekdays[date.weekday - 1]}';
+}
+
+class _OverviewCurrentWeekBadge extends StatelessWidget {
+  const _OverviewCurrentWeekBadge({required this.data});
+
+  final OverviewData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final directWeek = data.currentWeek;
+    if (directWeek != null && directWeek > 0) {
+      return _WeekChip(currentWeek: directWeek, weekCount: data.weekCount);
+    }
+    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() ==
+        null) {
+      return const SizedBox.shrink();
+    }
+    return Consumer(
+      builder: (context, ref, _) {
+        final scheduleAsync = ref.watch(thuKitSemesterScheduleProvider);
+        final schedule = scheduleAsync.asData?.value.data;
+        if (schedule == null || schedule.currentWeek <= 0) {
+          return const SizedBox.shrink();
+        }
+        return _WeekChip(
+          currentWeek: schedule.currentWeek,
+          weekCount: schedule.weekCount,
+        );
+      },
+    );
+  }
+}
+
+class _WeekChip extends StatelessWidget {
+  const _WeekChip({required this.currentWeek, this.weekCount});
+
+  final int currentWeek;
+  final int? weekCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = weekCount != null && weekCount! >= currentWeek
+        ? '第 $currentWeek / $weekCount 周'
+        : '第 $currentWeek 周';
+    return Container(
+      key: const ValueKey('overview-current-week-badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.calendar_view_week_rounded,
+            size: 13,
+            color: scheme.onPrimaryContainer,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: scheme.onPrimaryContainer,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

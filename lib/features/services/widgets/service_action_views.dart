@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
-import '../../../core/widgets/thudo_activity_indicator.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/core.dart';
 import '../../../data/runtime_lifecycle.dart';
 
 import '../../../state/service_action_state.dart';
@@ -223,16 +224,14 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
 
     final actions = <Widget>[
       if (hasDisplayableContent)
-        TextButton.icon(
-          onPressed: _inFlight ? null : () => _load(forceRefresh: true),
-          icon: _refreshing
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh),
-          label: Text(_refreshing ? '正在更新' : '刷新'),
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _inFlight ? null : () => _load(forceRefresh: true),
+          prefix: _refreshing
+              ? const ThudoActivityIndicator(size: 16, label: '正在更新')
+              : const Icon(Icons.refresh, size: 16),
+          child: Text(_refreshing ? '正在更新' : '刷新'),
         ),
       if (state.phase == ServiceRequestPhase.ready &&
           state.value != null &&
@@ -288,27 +287,19 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
                                 ?.copyWith(color: scheme.error),
                           ),
                         ),
-                        TextButton(
-                          onPressed: _inFlight
+                        ThudoButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _inFlight
                               ? null
                               : () => _load(forceRefresh: true),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
                           child: const Text('重试'),
                         ),
-                        IconButton(
+                        ThudoIconButton(
                           tooltip: '关闭提示',
                           onPressed: () =>
                               setState(() => _refreshError = null),
                           icon: const Icon(Icons.close, size: 16),
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 28,
-                          ),
                         ),
                       ],
                     ),
@@ -422,16 +413,20 @@ class ServiceActionErrorView extends StatelessWidget {
                 Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 14),
               if (sessionExpired && login != null)
-                FilledButton.icon(
-                  onPressed: login,
-                  icon: const Icon(Icons.login),
-                  label: const Text('登录'),
+                ThudoButton(
+                  variant: FButtonVariant.primary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: login,
+                  prefix: const Icon(Icons.login, size: 16),
+                  child: const Text('登录'),
                 )
               else
-                OutlinedButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('重试'),
+                ThudoButton(
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  onPress: onRetry,
+                  prefix: const Icon(Icons.refresh, size: 16),
+                  child: const Text('重试'),
                 ),
             ],
           ),

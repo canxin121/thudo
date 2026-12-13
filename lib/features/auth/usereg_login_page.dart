@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/core.dart';
 
 import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart' show runtimeErrorMessage;
@@ -281,23 +284,18 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                       : '请使用校园网络账号；如果与学号不同，请修改。',
                 ),
                 const SizedBox(height: 16),
-                TextField(
+                ThudoTextField(
                   controller: _username,
                   enabled: !_busy,
-                  autocorrect: false,
-                  decoration: const InputDecoration(labelText: '网络自助账号'),
+                  label: const Text('网络自助账号'),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                ThudoTextField(
                   controller: _password,
                   enabled: !_busy,
                   obscureText: true,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: '网络自助密码',
-                    hintText: _pending ? '留空使用已填写的密码，或输入新密码' : '留空使用本机已保存的密码',
-                  ),
+                  label: const Text('网络自助密码'),
+                  hint: _pending ? '留空使用已填写的密码，或输入新密码' : '留空使用本机已保存的密码',
                   onSubmitted: (_) =>
                       _captcha == null ? _getImage() : _submit(),
                 ),
@@ -318,20 +316,20 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                               ),
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: _busy ? null : _getImage,
-                      icon: const Icon(Icons.refresh),
-                      label: Text(_pending ? '刷新验证码' : '获取验证码'),
+                    FButton(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _busy ? null : _getImage,
+                      prefix: const Icon(Icons.refresh, size: 16),
+                      child: Text(_pending ? '刷新验证码' : '获取验证码'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                ThudoTextField(
                   controller: _code,
                   enabled: !_busy && _captcha != null,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: const InputDecoration(labelText: '图片验证码'),
+                  label: const Text('图片验证码'),
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _submit(),
                 ),
@@ -349,16 +347,20 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: _busy ? null : _close,
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _busy ? null : _close,
             child: Text(widget.onFinished == null ? '取消' : '稍后登录网络自助'),
           ),
-          FilledButton(
-            onPressed: _busy || _captcha == null ? null : _submit,
+          FButton(
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: _busy || _captcha == null ? null : _submit,
             child: _busy
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                ? const ThudoActivityIndicator(
+                    size: 18,
+                    label: '正在登录',
                   )
                 : const Text('登录'),
           ),

@@ -1,9 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:thudo/core/core.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:forui/forui.dart';
 
-import '../../../core/design_system/thudo_radius.dart';
-import '../../../core/design_system/thudo_spacing.dart';
-import '../../../core/widgets/thudo_responsive.dart';
-import '../../../core/widgets/thudo_surface.dart';
+import '../peer_service_registry.dart';
 import '../service_models.dart';
 import 'service_card.dart';
 
@@ -301,6 +300,318 @@ class _ExtraServiceTile extends StatelessWidget {
             Icon(
               Icons.chevron_right_rounded,
               size: 18,
+              color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Categorized, searchable Tsinghua Info Portal quick-launch section backed by
+/// verified [CampusWebViewRegistry] destinations.
+///
+/// Every shortcut opens directly in the full-page authenticated WebView via
+/// [openInfoPortalService] (`openAuthenticatedWebView`).
+class InfoPortalServicesSection extends StatefulWidget {
+  const InfoPortalServicesSection({
+    super.key,
+    this.searchQuery = '',
+    this.initialGroup = InfoPortalGroup.academics,
+    this.onGroupChanged,
+    this.onOpen,
+  });
+
+  final String searchQuery;
+  final InfoPortalGroup? initialGroup;
+  final ValueChanged<InfoPortalGroup?>? onGroupChanged;
+  final ValueChanged<InfoPortalServiceSpec>? onOpen;
+
+  @override
+  State<InfoPortalServicesSection> createState() =>
+      _InfoPortalServicesSectionState();
+}
+
+class _InfoPortalServicesSectionState extends State<InfoPortalServicesSection> {
+  late InfoPortalGroup? _selectedGroup = widget.initialGroup;
+  InfoPortalGroup? _searchScopedGroup;
+  bool _hasExplicitSearchGroup = false;
+
+  @override
+  void didUpdateWidget(covariant InfoPortalServicesSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialGroup != widget.initialGroup) {
+      _selectedGroup = widget.initialGroup;
+    }
+    final oldTrimmed = oldWidget.searchQuery.trim();
+    final newTrimmed = widget.searchQuery.trim();
+    if (oldTrimmed != newTrimmed && newTrimmed.isEmpty) {
+      _hasExplicitSearchGroup = false;
+      _searchScopedGroup = null;
+    }
+  }
+
+  InfoPortalGroup? get _effectiveGroup {
+    if (widget.searchQuery.trim().isNotEmpty) {
+      return _hasExplicitSearchGroup ? _searchScopedGroup : null;
+    }
+    return _selectedGroup;
+  }
+
+  void _selectGroup(InfoPortalGroup? group) {
+    setState(() {
+      if (widget.searchQuery.trim().isNotEmpty) {
+        _hasExplicitSearchGroup = true;
+        _searchScopedGroup = group;
+      } else {
+        _selectedGroup = group;
+      }
+    });
+    widget.onGroupChanged?.call(group);
+  }
+
+  List<InfoPortalServiceSpec> _filteredEntries() {
+    final normalizedQuery = widget.searchQuery.trim().toLowerCase();
+    final activeGroup = _effectiveGroup;
+    return allInfoPortalServices
+        .where((spec) {
+          if (activeGroup != null && spec.group != activeGroup) {
+            return false;
+          }
+          return spec.matchesQuery(normalizedQuery);
+        })
+        .toList(growable: false);
+  }
+
+  void _handleOpen(InfoPortalServiceSpec spec) {
+    final customOpen = widget.onOpen;
+    if (customOpen != null) {
+      customOpen(spec);
+      return;
+    }
+    openInfoPortalService(context, spec);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final normalizedQuery = widget.searchQuery.trim().toLowerCase();
+    final allMatchingQuery = normalizedQuery.isEmpty
+        ? allInfoPortalServices
+        : allInfoPortalServices
+              .where((spec) => spec.matchesQuery(normalizedQuery))
+              .toList(growable: false);
+    if (allMatchingQuery.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final entries = _filteredEntries();
+    final activeGroup = _effectiveGroup;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.public_rounded,
+              size: 18,
+              color: colors.primary,
+            ),
+            const SizedBox(width: ThudoSpacing.xs),
+            Text(
+              '信息门户免登录直达',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: ThudoSpacing.xs),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ThudoSpacing.xs,
+                vertical: 2,
+              ),
+              decoration: BoxDecoration(
+                color: colors.secondaryContainer.withValues(alpha: 0.7),
+                borderRadius: ThudoRadius.pillRadius,
+              ),
+              child: Text(
+                '${entries.length}',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSecondaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '清华信息门户官方高频入口，自动同步校园登录态直达全屏安全页',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: ThudoSpacing.md),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _PortalGroupChip(
+                key: const ValueKey<String>('portal-group-all'),
+                label: '全部',
+                icon: Icons.apps_rounded,
+                selected: activeGroup == null,
+                onPressed: () => _selectGroup(null),
+              ),
+              for (final group in InfoPortalGroup.values) ...[
+                const SizedBox(width: 8),
+                _PortalGroupChip(
+                  key: ValueKey<String>('portal-group-${group.name}'),
+                  label: group.label,
+                  icon: group.icon,
+                  selected: activeGroup == group,
+                  onPressed: () => _selectGroup(group),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: ThudoSpacing.md),
+        if (entries.isEmpty)
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.symmetric(
+              horizontal: ThudoSpacing.md,
+              vertical: ThudoSpacing.md,
+            ),
+            child: Text(
+              '当前分类下暂无匹配的门户入口，可切换到“全部”查看其余结果',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          )
+        else
+          ThudoCardGrid(
+            minCardWidth: 230,
+            gap: ThudoSpacing.sm,
+            equalHeights: true,
+            children: [
+              for (final spec in entries)
+                _InfoPortalServiceTile(
+                  key: ValueKey<String>('portal-service-${spec.destinationId}'),
+                  spec: spec,
+                  onTap: () => _handleOpen(spec),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _PortalGroupChip extends StatelessWidget {
+  const _PortalGroupChip({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoButton(
+      variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
+      size: FButtonSizeVariant.sm,
+      mainAxisSize: MainAxisSize.min,
+      selected: selected,
+      onPress: onPressed,
+      prefix: Icon(icon, size: 16),
+      child: Text(label),
+    );
+  }
+}
+
+class _InfoPortalServiceTile extends StatelessWidget {
+  const _InfoPortalServiceTile({
+    super.key,
+    required this.spec,
+    required this.onTap,
+  });
+
+  final InfoPortalServiceSpec spec;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = serviceCategoryAccent(context, spec.group.accentCategory);
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: spec.title,
+      child: ThudoSurface(
+        onTap: onTap,
+        padding: const EdgeInsets.symmetric(
+          horizontal: ThudoSpacing.md,
+          vertical: ThudoSpacing.sm,
+        ),
+        borderRadius: ThudoRadius.medium,
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.12),
+                borderRadius: ThudoRadius.small,
+              ),
+              alignment: Alignment.center,
+              child: Icon(spec.icon, size: 18, color: accent),
+            ),
+            const SizedBox(width: ThudoSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    spec.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    spec.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: ThudoSpacing.xs),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 16,
               color: colors.onSurfaceVariant.withValues(alpha: 0.7),
             ),
           ],

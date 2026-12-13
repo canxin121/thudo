@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
@@ -36,7 +36,7 @@ void main() {
     expect(entry, findsOneWidget);
     await tester.ensureVisible(entry);
     await tester.tap(entry);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(opened, isTrue);
     expect(find.widgetWithText(FButton, '登录校园账号'), findsOneWidget);
@@ -57,15 +57,15 @@ void main() {
       ),
     );
 
-    expect(find.byType(DropdownButtonFormField<bool>), findsNothing);
+    expect(find.byType(ThudoSelect<bool>), findsNothing);
 
-    await tester.enterText(find.byType(TextFormField).first, '2026000000');
+    await tester.enterText(find.byType(ThudoTextFormField).first, '2026000000');
     await tester.pumpAndSettle();
 
-    final stageField = tester.widget<DropdownButtonFormField<bool>>(
-      find.byType(DropdownButtonFormField<bool>),
+    final stageField = tester.widget<ThudoSelect<bool>>(
+      find.byType(ThudoSelect<bool>),
     );
-    expect(stageField.initialValue, isTrue);
+    expect(stageField.value, isTrue);
     expect(find.text('自动推断：研究生，可根据需要手动修改'), findsOneWidget);
   });
 
@@ -98,27 +98,26 @@ void main() {
         ),
       );
 
-      await tester.enterText(find.byType(TextFormField).first, '2026000000');
-      await tester.enterText(find.byType(TextFormField).last, 'password');
+      await tester.enterText(find.byType(ThudoTextFormField).first, '2026000000');
+      await tester.enterText(find.byType(ThudoTextFormField).last, 'password');
       await tester.pumpAndSettle();
 
       expect(
         tester
-            .widget<DropdownButtonFormField<bool>>(
-              find.byType(DropdownButtonFormField<bool>),
-            )
-            .initialValue,
+            .widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>))
+            .value,
         isTrue,
       );
 
-      await tester.tap(find.byType(DropdownButtonFormField<bool>));
+      await tester.tap(find.byType(ThudoSelect<bool>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('本科生').last);
       await tester.pumpAndSettle();
       expect(find.text('在此设备保存统一身份凭据'), findsNothing);
       expect(find.textContaining('明文保存在'), findsNothing);
-      await tester.ensureVisible(find.byType(FButton));
-      await tester.tap(find.byType(FButton));
+      final submitButton = find.byKey(const ValueKey('login-campus-submit'));
+      await tester.ensureVisible(submitButton);
+      await tester.tap(submitButton);
       await tester.pumpAndSettle();
 
       expect(submittedGraduate, isFalse);
@@ -140,26 +139,18 @@ void main() {
       ),
     );
 
-    final username = find.byType(TextFormField).first;
+    final username = find.byType(ThudoTextFormField).first;
     await tester.enterText(username, '2026000000');
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<DropdownButtonFormField<bool>>(
-            find.byType(DropdownButtonFormField<bool>),
-          )
-          .initialValue,
+      tester.widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>)).value,
       isTrue,
     );
 
     await tester.enterText(username, '2026113469');
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<DropdownButtonFormField<bool>>(
-            find.byType(DropdownButtonFormField<bool>),
-          )
-          .initialValue,
+      tester.widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>)).value,
       isFalse,
     );
   });
@@ -181,7 +172,7 @@ void main() {
       ),
     );
 
-    final username = find.byType(TextFormField).first;
+    final username = find.byType(ThudoTextFormField).first;
     await tester.enterText(username, '2026000000');
     await tester.pump();
     await tester.enterText(username, '2026113469');
@@ -193,11 +184,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      tester
-          .widget<DropdownButtonFormField<bool>>(
-            find.byType(DropdownButtonFormField<bool>),
-          )
-          .initialValue,
+      tester.widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>)).value,
       isFalse,
     );
   });

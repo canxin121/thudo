@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/service_catalog_repository.dart';
@@ -25,6 +25,7 @@ class ThudoAppShell extends StatelessWidget {
     this.onServiceAction,
     this.schedulePageBuilder,
     this.coursesPageBuilder,
+    this.onCourseTap,
     this.onNotifications,
     this.onTodos,
     this.todosSection,
@@ -69,6 +70,7 @@ class ThudoAppShell extends StatelessWidget {
 
   final WidgetBuilder? schedulePageBuilder;
   final WidgetBuilder? coursesPageBuilder;
+  final ValueChanged<Course>? onCourseTap;
   final VoidCallback? onNotifications;
   final VoidCallback? onTodos;
   final Widget? todosSection;
@@ -123,6 +125,7 @@ class ThudoAppShell extends StatelessWidget {
       onServiceAction: onServiceAction,
       schedulePageBuilder: schedulePageBuilder,
       coursesPageBuilder: coursesPageBuilder,
+      onCourseTap: onCourseTap,
       onNotifications: onNotifications,
       onTodos: onTodos,
       todosSection: todosSection,

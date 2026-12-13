@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/core.dart';
 import '../../data/campus_clock.dart';
 import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart';
@@ -26,18 +28,16 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
       'unread' => ref.watch(thosUnreadProvider),
       _ => ref.watch(thosPhasesProvider),
     };
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('网上服务大厅 · 我的事项'),
-        actions: [
-          IconButton(
-            tooltip: '刷新事项',
-            onPressed: value.isLoading ? null : _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: Center(
+    return ThudoPageScaffold(
+      title: const Text('网上服务大厅 · 我的事项'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新事项',
+          onPressed: value.isLoading ? null : _refresh,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+      child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: Padding(
@@ -55,10 +55,10 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                         ('unread', '抄送待阅'),
                         ('phases', '阶段性事项'),
                       ]) ...[
-                        ChoiceChip(
-                          label: Text(entry.$2),
+                        ThudoFilterPill(
+                          label: entry.$2,
                           selected: _kind == entry.$1,
-                          onSelected: (_) => setState(() => _kind = entry.$1),
+                          onPressed: () => setState(() => _kind = entry.$1),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -86,22 +86,24 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
 
   Widget _body(AsyncValue<ThosTaskList> value) {
     if (value.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: ThudoActivityIndicator());
     }
     if (value.hasError) {
       return Center(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+                    children: [
             Text(
               thosErrorMessage(value.error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: _refresh,
-              icon: const Icon(Icons.refresh),
-              label: const Text('重试'),
+            _foruiButton(
+              context,
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+                            onPress: _refresh,
+              prefix: const Icon(Icons.refresh, size: 16),
+              child: const Text('重试'),
             ),
           ],
         ),
@@ -204,84 +206,139 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 8),
-    child: ExpansionTile(
-      onExpansionChanged: (expanded) {
-        if (expanded && widget.loadSteps && _steps == null) {
-          _requestSteps(false);
-        }
-      },
-      title: Text(widget.task.title),
-      subtitle: Text(
-        [
-          widget.task.status,
-          if (widget.task.node.isNotEmpty) widget.task.node,
-        ].join(' · '),
-      ),
-      childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.task.node.isNotEmpty) Text('当前节点：${widget.task.node}'),
-        if (widget.task.date.isNotEmpty) Text('时间：${widget.task.date}'),
-        if (widget.task.progress != null) ...[
-          const SizedBox(height: 8),
-          Text('办理进度：${widget.task.progress}%'),
-          LinearProgressIndicator(value: widget.task.progress! / 100),
-        ],
-        if (widget.loadSteps) ...[
-          const SizedBox(height: 16),
-          Text('阶段步骤', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          if (_steps != null)
-            FutureBuilder<ThosPhaseSteps>(
-              future: _steps,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: ThudoSurface(
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        onExpansionChanged: (expanded) {
+          if (expanded && widget.loadSteps && _steps == null) {
+            _requestSteps(false);
+          }
+        },
+        title: Text(widget.task.title),
+        subtitle: Text(
+          [
+            widget.task.status,
+            if (widget.task.node.isNotEmpty) widget.task.node,
+          ].join(' · '),
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.task.node.isNotEmpty) Text('当前节点：${widget.task.node}'),
+          if (widget.task.date.isNotEmpty) Text('时间：${widget.task.date}'),
+          if (widget.task.progress != null) ...[
+            const SizedBox(height: 8),
+            Text('办理进度：${widget.task.progress}%'),
+            LinearProgressIndicator(value: widget.task.progress! / 100),
+          ],
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _foruiButton(
+              context,
+              variant: FButtonVariant.secondary,
+              size: FButtonSizeVariant.sm,
+                            onPress: () => openAuthenticatedWebView(
+                context,
+                title: widget.task.title,
+                url: CampusWebViewRegistry.thosTaskUrl(widget.task.id),
+                subtitle: '在线服务系统 · 办事详情',
+              ),
+              prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+              child: const Text('在免登录网页中查看/办理'),
+            ),
+          ),
+          if (widget.loadSteps) ...[
+            const SizedBox(height: 16),
+            Text('阶段步骤', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            if (_steps != null)
+              FutureBuilder<ThosPhaseSteps>(
+                future: _steps,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Center(child: ThudoActivityIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          thosErrorMessage(snapshot.error!),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                                                    onPress: () => _requestSteps(true),
+                          prefix: const Icon(Icons.refresh, size: 16),
+                          child: const Text('重试步骤'),
+                        ),
+                      ],
+                    );
+                  }
+                  final steps = snapshot.requireData.steps;
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        thosErrorMessage(snapshot.error!),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => _requestSteps(true),
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('重试步骤'),
+                      if (steps.isEmpty) const Text('暂无阶段步骤'),
+                      for (final step in steps) ...[
+                        Text('${step.order}. ${step.name} · ${step.state}'),
+                        for (final item in step.items)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 16, top: 4),
+                            child: Text('${item.name} · ${item.state}'),
+                          ),
+                      ],
+                      const SizedBox(height: 8),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                                                onPress: () => _requestSteps(true),
+                        prefix: const Icon(Icons.refresh, size: 16),
+                        child: const Text('刷新步骤'),
                       ),
                     ],
                   );
-                }
-                final steps = snapshot.requireData.steps;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (steps.isEmpty) const Text('暂无阶段步骤'),
-                    for (final step in steps) ...[
-                      Text('${step.order}. ${step.name} · ${step.state}'),
-                      for (final item in step.items)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 16, top: 4),
-                          child: Text('${item.name} · ${item.state}'),
-                        ),
-                    ],
-                    TextButton.icon(
-                      onPressed: () => _requestSteps(true),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('刷新步骤'),
-                    ),
-                  ],
-                );
-              },
-            ),
+                },
+              ),
+          ],
         ],
-      ],
+      ),
     ),
+  );
+}
+
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
   );
 }

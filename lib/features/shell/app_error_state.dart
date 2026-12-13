@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
@@ -13,9 +13,13 @@ class ThudoErrorState extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = ThudoThemeExtension.of(context);
 
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      body: SafeArea(
+    return thudoEnsureForuiTheme(
+      context,
+      FScaffold(
+        childPad: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 600;
@@ -95,6 +99,8 @@ class ThudoErrorState extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
         ),
       ),
     );

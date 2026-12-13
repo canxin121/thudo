@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
@@ -105,13 +105,13 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ThudoThemeExtension.of(context);
     final selected = _selectedBuilding;
     final username = widget.username?.trim();
 
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      body: SafeArea(
+    return ThudoPageScaffold(
+      title: const Text('宿舍设置'),
+      showBackButton: false,
+      child: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 600;
@@ -187,29 +187,24 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                               onPress: _busy || selected == null ? null : _save,
                               size: .lg,
                               child: _saving
-                                  ? SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: theme.colorScheme.onPrimary,
-                                      ),
+                                  ? const ThudoActivityIndicator(
+                                      size: 20,
+                                      label: '正在保存',
                                     )
                                   : const Text('保存并继续'),
                             ),
                           ),
                           const SizedBox(height: ThudoSpacing.md),
                           Center(
-                            child: TextButton(
+                            child: FButton(
                               key: const ValueKey('dormitory-onboarding-skip'),
-                              onPressed: _busy ? null : _skip,
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.sm,
+                              onPress: _busy ? null : _skip,
                               child: _skipping
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
+                                  ? const ThudoActivityIndicator(
+                                      size: 16,
+                                      label: '正在跳过',
                                     )
                                   : const Text('跳过'),
                             ),
@@ -235,24 +230,9 @@ class _DormitoryOnboardingError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ThudoThemeExtension.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: ThudoSpacing.md,
-        vertical: ThudoSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: colors.danger.withValues(alpha: 0.08),
-        borderRadius: ThudoRadius.medium,
-        border: Border.all(color: colors.danger.withValues(alpha: 0.2)),
-      ),
-      child: Text(
-        message,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: colors.danger),
-      ),
+    return ThudoAlertBanner(
+      title: Text(message),
+      destructive: true,
     );
   }
 }

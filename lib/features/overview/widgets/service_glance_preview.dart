@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/core.dart' show ThudoActivityIndicator, ThudoIconButton;
 import 'package:intl/intl.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import '../../../data/campus_clock.dart';
@@ -530,23 +532,17 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                 // It bypasses cache via [widget.refresh] when available while
                 // staying inside the runtime's bounded dispatch.
                 if (widget.enabled)
-                  IconButton(
+                  ThudoIconButton(
                     tooltip: '刷新概况',
                     onPressed: !_visible || _loading
                         ? null
                         : () => _load(interactive: true, forceRefresh: true),
                     icon: _loading
-                        ? const SizedBox.square(
-                            dimension: 13,
-                            child: CircularProgressIndicator(strokeWidth: 1.6),
+                        ? const ThudoActivityIndicator(
+                            size: 13,
+                            label: '正在刷新概况',
                           )
                         : const Icon(Icons.refresh_rounded, size: 15),
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 26,
-                      height: 26,
-                    ),
                   ),
               ],
             ),
@@ -596,9 +592,9 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           if (_loading && value == null)
             const Row(
               children: [
-                SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(strokeWidth: 1.5),
+                ThudoActivityIndicator(
+                  size: 14,
+                  label: '正在读取概况',
                 ),
                 SizedBox(width: 8),
                 Text('读取中…'),
@@ -620,13 +616,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
                 ),
                 Tooltip(
                   message: _errorMessage ?? '概况读取失败',
-                  child: IconButton(
+                  child: ThudoIconButton(
                     tooltip: '重试',
                     onPressed: !_visible || _loading
                         ? null
                         : () => _load(interactive: true, forceRefresh: true),
                     icon: const Icon(Icons.refresh, size: 18),
-                    visualDensity: VisualDensity.compact,
                   ),
                 ),
               ],

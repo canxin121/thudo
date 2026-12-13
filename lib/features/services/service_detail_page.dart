@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import 'package:thudo/core/core.dart';
@@ -51,53 +51,30 @@ class ServiceDetailPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
+    return ThudoPageScaffold(
+      title: Text(title),
+      showBackButton: false,
+      leading: onBack == null
+          ? null
+          : ThudoButton.icon(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              semanticsLabel: '返回',
+              onPress: onBack,
+              child: const Icon(Icons.arrow_back),
+            ),
+      child: SafeArea(
+        top: false,
         child: SingleChildScrollView(
           child: ThudoContent(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _DetailHeader(title: title, onBack: onBack),
-                const SizedBox(height: ThudoSpacing.xl),
-                _DetailStateContent(
-                  state: state,
-                  onRetry: onRetry,
-                  onAction: onAction,
-                ),
-              ],
+            child: _DetailStateContent(
+              state: state,
+              onRetry: onRetry,
+              onAction: onAction,
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _DetailHeader extends StatelessWidget {
-  const _DetailHeader({required this.title, required this.onBack});
-
-  final String title;
-  final VoidCallback? onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        if (onBack != null) ...[
-          FButton.icon(
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            semanticsLabel: '返回',
-            onPress: onBack,
-            child: const Icon(Icons.arrow_back),
-          ),
-          const SizedBox(width: ThudoSpacing.md),
-        ],
-        Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
-        ),
-      ],
     );
   }
 }
@@ -378,7 +355,7 @@ class _ServiceHero extends StatelessWidget {
               if (data.description case final description?
                   when description.trim().isNotEmpty) ...[
                 const SizedBox(height: ThudoSpacing.lg),
-                Divider(color: theme.colorScheme.outlineVariant),
+                const ThudoDivider(),
                 const SizedBox(height: ThudoSpacing.lg),
                 Text(
                   description,
@@ -394,7 +371,7 @@ class _ServiceHero extends StatelessWidget {
                   runSpacing: ThudoSpacing.sm,
                   children: [
                     for (final action in actions)
-                      FButton(
+                      ThudoButton(
                         key: ValueKey<String>('service-action-${action.id}'),
                         variant: _buttonVariant(action.style),
                         size: FButtonSizeVariant.md,
@@ -444,7 +421,11 @@ class _DetailEntriesCard extends StatelessWidget {
           Text(title, style: theme.textTheme.titleMedium),
           const SizedBox(height: ThudoSpacing.md),
           for (var index = 0; index < entries.length; index++) ...[
-            if (index > 0) const Divider(height: ThudoSpacing.lg),
+            if (index > 0) ...[
+              const SizedBox(height: ThudoSpacing.sm),
+              const ThudoDivider(),
+              const SizedBox(height: ThudoSpacing.sm),
+            ],
             _DetailEntryRow(entry: entries[index]),
           ],
         ],

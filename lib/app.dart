@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
@@ -33,6 +32,7 @@ import 'features/learn_discussions/learn_course_discussions_dialog.dart';
 import 'features/learn_homework/learn_course_homework_dialog.dart';
 import 'features/registrar/registrar_read_pages.dart';
 import 'features/schedule/semester_schedule_page.dart';
+import 'features/overview/overview_data.dart';
 import 'features/overview/widgets/campus_todos.dart';
 import 'features/services/peer_service_registry.dart';
 import 'features/services/service_models.dart';
@@ -44,6 +44,7 @@ import 'features/services/widgets/campus_card_balance_trend.dart';
 import 'features/services/widgets/electricity_payment_trend.dart';
 import 'features/services/widgets/service_action_views.dart';
 import 'features/shell/app_shell.dart';
+import 'state/app_settings_controller.dart';
 import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
 import 'state/thos_controller.dart';
@@ -543,11 +544,11 @@ class ThudoApp extends ConsumerWidget {
       if (beganAuthenticatedSession &&
           current.loginContinuation?.issues.isNotEmpty == true) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!context.mounted) return;
-          _scaffoldMessengerKey.currentState?.showSnackBar(
-            SnackBar(
-              content: Text(current.loginContinuation!.issues.join('\n')),
-            ),
+          final navContext = _navigatorKey.currentContext;
+          if (navContext == null || !navContext.mounted) return;
+          showThudoToast(
+            navContext,
+            current.loginContinuation!.issues.join('\n'),
           );
         });
       }
@@ -605,6 +606,9 @@ class ThudoApp extends ConsumerWidget {
     });
     final platform = _foruiPlatform;
     final authentication = ref.watch(campusAuthProvider);
+    final themeMode = ref.watch(
+      appSettingsProvider.select((settings) => settings.themeMode),
+    );
     final home = _homeForAuthentication(context, ref, authentication);
 
     return MaterialApp(
@@ -614,6 +618,7 @@ class ThudoApp extends ConsumerWidget {
       scaffoldMessengerKey: _scaffoldMessengerKey,
       theme: ThudoTheme.light(),
       darkTheme: ThudoTheme.dark(),
+      themeMode: themeMode,
       locale: const Locale('zh', 'CN'),
       localizationsDelegates: [
         ...GlobalMaterialLocalizations.delegates,
@@ -630,7 +635,10 @@ class ThudoApp extends ConsumerWidget {
                   ref.read(campusAuthProvider.notifier).resumeSessionRecovery(),
               onBackground: () =>
                   ref.read(campusAuthProvider.notifier).pauseSessionRecovery(),
-              child: child ?? const SizedBox.shrink(),
+              child: AppInputNavigationScope(
+                navigatorKey: _navigatorKey,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         ),
@@ -795,6 +803,7 @@ class ThudoApp extends ConsumerWidget {
         todosSection: CampusTodosSection(
           onLogin: () => _returnToAuthenticationFlow(ref),
           onViewAll: () => unawaited(_openTodosWorkspace(ref)),
+          onHomeworkTap: (item) => unawaited(_openHomeworkTodoLink(ref, item)),
         ),
         preferences: dashboardPreferences,
         preferencesReady: !preferences.isLoading,
@@ -953,6 +962,7 @@ class ThudoApp extends ConsumerWidget {
             _buildScheduleWorkspace(ref, embedded: true),
         coursesPageBuilder: (_) =>
             _buildCampusWorkspace(ref, 'learn', embedded: true),
+        onCourseTap: (course) => unawaited(_openTodayCourseLink(ref, course)),
         onNotifications: () => unawaited(_openCampusWorkspace(ref, 'info')),
         onTodos: () => unawaited(_openTodosWorkspace(ref)),
       );
@@ -1183,10 +1193,15 @@ class ThudoApp extends ConsumerWidget {
     if (repository == null || !context.mounted) {
       return;
     }
+    final selectedSemester = ref.read(appSettingsProvider).selectedSemester;
     await showServicePage<void>(
       context: context,
       builder: (_) => RegistrarGradesActionDialog(
         repository: repository,
+        initialSemester: selectedSemester,
+        onSemesterChanged: (_) => unawaited(
+          ref.read(overviewProvider.notifier).refresh(force: false),
+        ),
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
@@ -1203,10 +1218,15 @@ class ThudoApp extends ConsumerWidget {
     if (repository == null || !context.mounted) {
       return;
     }
+    final selectedSemester = ref.read(appSettingsProvider).selectedSemester;
     await showServicePage<void>(
       context: context,
       builder: (_) => RegistrarExamsActionDialog(
         repository: repository,
+        initialSemester: selectedSemester,
+        onSemesterChanged: (_) => unawaited(
+          ref.read(overviewProvider.notifier).refresh(force: false),
+        ),
         onSessionExpired: () =>
             unawaited(_establishServiceSession(context, ref, service)),
         onError: (_) => _synchronizeServiceSession(ref),
@@ -1724,34 +1744,32 @@ class ThudoApp extends ConsumerWidget {
                     ),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: isSubmitting
+                      child: ThudoButton(
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: isSubmitting
                             ? null
                             : () {
                                 openUseregAfterClose = true;
                                 Navigator.of(dialogContext).pop();
                               },
-                        icon: const Icon(Icons.open_in_new),
-                        label: const Text('转到网络自助（图片验证码）'),
+                        prefix: const Icon(Icons.open_in_new, size: 16),
+                        child: const Text('转到网络自助（图片验证码）'),
                       ),
                     ),
                     const SizedBox(height: 18),
-                    TextField(
+                    ThudoTextField(
                       controller: usernameController,
                       autofocus: true,
                       enabled: !isSubmitting,
-                      decoration: const InputDecoration(
-                        labelText: 'TUNet 门户账号',
-                      ),
+                      label: const Text('TUNet 门户账号'),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
+                    ThudoTextField(
                       controller: passwordController,
                       enabled: !isSubmitting,
                       obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'TUNet 门户密码',
-                      ),
+                      label: const Text('TUNet 门户密码'),
                       onSubmitted: isSubmitting ? null : (_) => submit(),
                     ),
                     if (errorMessage case final message?) ...[
@@ -1770,19 +1788,18 @@ class ThudoApp extends ConsumerWidget {
                 ),
               ),
               actions: [
-                TextButton(
-                  onPressed: isSubmitting
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  onPress: isSubmitting
                       ? null
                       : () => Navigator.of(dialogContext).pop(),
                   child: const Text('取消'),
                 ),
-                FilledButton(
-                  onPressed: isSubmitting ? null : submit,
+                ThudoButton(
+                  variant: FButtonVariant.primary,
+                  onPress: isSubmitting ? null : submit,
                   child: isSubmitting
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
+                      ? const ThudoActivityIndicator(size: 18, label: '正在登录')
                       : const Text('登录'),
                 ),
               ],
@@ -2449,13 +2466,10 @@ class ThudoApp extends ConsumerWidget {
   }
 
   void _showMessage(String message) {
-    final messenger = _scaffoldMessengerKey.currentState;
-    if (messenger == null) {
-      return;
+    final navContext = _navigatorKey.currentContext;
+    if (navContext != null && navContext.mounted) {
+      showThudoToast(navContext, message);
     }
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _reportActionError(WidgetRef ref, Object error) {
@@ -2551,20 +2565,22 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
         status.state != 'online') {
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showThudoDialog<bool>(
       context: context,
-      builder: (confirmContext) => AlertDialog(
+      builder: (confirmContext) => ThudoDialog(
         title: const Text('退出 TUNet 门户'),
-        content: const Text(
+        body: const Text(
           '确定退出当前 TUNet 网页门户会话吗？此操作不会断开 Tsinghua-Secure Wi-Fi。',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(confirmContext).pop(),
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: () => Navigator.of(confirmContext).pop(),
             child: const Text('取消'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(confirmContext).pop(true),
+          ThudoButton(
+            variant: FButtonVariant.destructive,
+            onPress: () => Navigator.of(confirmContext).pop(true),
             child: const Text('断开'),
           ),
         ],
@@ -2625,21 +2641,24 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
       content: SizedBox(width: 620, height: 330, child: content),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
             child: const Text('重新登录'),
           ),
-        TextButton(
-          onPressed: _isBusy ? null : _reload,
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          onPress: _isBusy ? null : _reload,
           child: const Text('刷新'),
         ),
         if (widget.allowDisconnect && status?.online == true)
-          FilledButton.tonal(
-            onPressed: _isBusy ? null : _disconnect,
+          ThudoButton(
+            variant: FButtonVariant.secondary,
+            onPress: _isBusy ? null : _disconnect,
             child: const Text('断开'),
           ),
         const ServiceCloseButton(),
@@ -2714,18 +2733,20 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
     final ip4 = _trimmedText(device.ip4);
     final ip6 = _trimmedText(device.ip6);
     final address = ip4.isEmpty ? ip6 : ip4;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showThudoDialog<bool>(
       context: context,
-      builder: (confirmContext) => AlertDialog(
+      builder: (confirmContext) => ThudoDialog(
         title: const Text('断开在线设备'),
-        content: Text('确定断开 $address（${device.macSuffix}）吗？'),
+        body: Text('确定断开 $address（${device.macSuffix}）吗？'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(confirmContext).pop(),
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: () => Navigator.of(confirmContext).pop(),
             child: const Text('取消'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(confirmContext).pop(true),
+          ThudoButton(
+            variant: FButtonVariant.destructive,
+            onPress: () => Navigator.of(confirmContext).pop(true),
             child: const Text('断开'),
           ),
         ],
@@ -2832,8 +2853,10 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
                         positive: true,
                         icon: Icons.wifi_rounded,
                       ),
-                      trailingWidget: TextButton(
-                        onPressed: _isBusy ? null : () => _disconnect(device),
+                      trailingWidget: ThudoButton(
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _isBusy ? null : () => _disconnect(device),
                         child: const Text('断开'),
                       ),
                     );
@@ -2855,16 +2878,18 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
       content: SizedBox(width: 680, height: 460, child: body),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
             child: const Text('重新登录'),
           ),
-        TextButton(
-          onPressed: _isBusy ? null : _reload,
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          onPress: _isBusy ? null : _reload,
           child: const Text('刷新'),
         ),
         const ServiceCloseButton(),
@@ -3307,22 +3332,15 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
   List<Widget> _seatDirectorySelectors() {
     if (_seatDirectoryGateway == null || _libraries.isEmpty) return const [];
     return [
-      DropdownButtonFormField<_LibraryAreaChoice>(
+      ThudoSelect<_LibraryAreaChoice>(
         key: ValueKey('library-${_selectedLibrary?.area.id}'),
-        isExpanded: true,
-        initialValue: _selectedLibrary,
-        decoration: const InputDecoration(labelText: '图书馆', isDense: true),
-        items: [
+        label: '图书馆',
+        value: _selectedLibrary,
+        options: [
           for (final choice in _libraries)
-            DropdownMenuItem(
-              value: choice,
-              child: Text(
-                choice.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+            ThudoSelectOption(value: choice, label: choice.label),
         ],
+        enabled: !_isBusy,
         onChanged: _isBusy
             ? null
             : (value) {
@@ -3332,24 +3350,17 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
               },
       ),
       const SizedBox(height: 10),
-      DropdownButtonFormField<_LibraryAreaChoice>(
+      ThudoSelect<_LibraryAreaChoice>(
         key: ValueKey(
           'floor-${_selectedLibrary?.area.id}-${_selectedFloor?.area.id}',
         ),
-        isExpanded: true,
-        initialValue: _selectedFloor,
-        decoration: const InputDecoration(labelText: '楼层', isDense: true),
-        items: [
+        label: '楼层',
+        value: _selectedFloor,
+        options: [
           for (final choice in _floors)
-            DropdownMenuItem(
-              value: choice,
-              child: Text(
-                choice.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+            ThudoSelectOption(value: choice, label: choice.label),
         ],
+        enabled: !(_isBusy || _floors.isEmpty),
         onChanged: _isBusy || _floors.isEmpty
             ? null
             : (value) {
@@ -3359,14 +3370,15 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
               },
       ),
       const SizedBox(height: 10),
-      DropdownButtonFormField<int>(
+      ThudoSelect<int>(
         key: ValueKey('library-day-$_dayOffset'),
-        initialValue: _dayOffset,
-        decoration: const InputDecoration(labelText: '日期', isDense: true),
-        items: const [
-          DropdownMenuItem(value: 0, child: Text('今天')),
-          DropdownMenuItem(value: 1, child: Text('明天')),
+        label: '日期',
+        value: _dayOffset,
+        options: const [
+          ThudoSelectOption(value: 0, label: '今天'),
+          ThudoSelectOption(value: 1, label: '明天'),
         ],
+        enabled: !(_isBusy || _selectedFloor == null),
         onChanged: _isBusy || _selectedFloor == null
             ? null
             : (value) {
@@ -3390,22 +3402,15 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
     ].join(' · ');
     final filters = <Widget>[
       ..._seatDirectorySelectors().where((widget) => widget is! SizedBox),
-      DropdownButtonFormField<_LibraryAreaChoice>(
+      ThudoSelect<_LibraryAreaChoice>(
         key: ValueKey('seat-section-${_selectedArea?.area.id}'),
-        isExpanded: true,
-        initialValue: _selectedArea,
-        decoration: const InputDecoration(labelText: '座位分区', isDense: true),
-        items: [
+        label: '座位分区',
+        value: _selectedArea,
+        options: [
           for (final choice in _choices)
-            DropdownMenuItem(
-              value: choice,
-              child: Text(
-                choice.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
+            ThudoSelectOption(value: choice, label: choice.label),
         ],
+        enabled: !_isBusy,
         onChanged: _isBusy
             ? null
             : (value) {
@@ -3417,24 +3422,20 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                 unawaited(_loadSegments());
               },
       ),
-      DropdownButtonFormField<LibraryDaySegment>(
+      ThudoSelect<LibraryDaySegment>(
         key: ValueKey(
           'seat-time-${_selectedArea?.area.id}-${_selectedSegment?.id}',
         ),
-        isExpanded: true,
-        initialValue: _selectedSegment,
-        decoration: const InputDecoration(labelText: '时间段', isDense: true),
-        items: [
+        label: '时间段',
+        value: _selectedSegment,
+        options: [
           for (final segment in _segments)
-            DropdownMenuItem(
+            ThudoSelectOption(
               value: segment,
-              child: Text(
-                '${segment.startTime}–${segment.endTime}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              label: '${segment.startTime}–${segment.endTime}',
             ),
         ],
+        enabled: !_isBusy,
         onChanged: _isBusy
             ? null
             : (value) {
@@ -3500,13 +3501,14 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
       ),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () => recoverServiceSession(context, widget.onSessionExpired),
             child: const Text('登录'),
           ),
-        IconButton(
+        ThudoIconButton(
           tooltip: '刷新座位',
           onPressed: _isBusy
               ? null
@@ -3886,12 +3888,13 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
         ],
         Expanded(
           child: _isBusy
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: ThudoActivityIndicator())
               : _view == _InfoNewsView.subscriptionFeed
               ? subscriptionPage == null
                     ? Center(
-                        child: FilledButton.tonal(
-                          onPressed: _subscriptionSelector == null
+                        child: ThudoButton(
+                          variant: FButtonVariant.secondary,
+                          onPress: _subscriptionSelector == null
                               ? null
                               : () => unawaited(
                                   _loadSubscriptionPage(
@@ -3922,8 +3925,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
               : _view == _InfoNewsView.favorites
               ? favorites == null
                     ? Center(
-                        child: FilledButton.tonal(
-                          onPressed: () => unawaited(_loadPersonal(_view)),
+                        child: ThudoButton(
+                          variant: FButtonVariant.secondary,
+                          onPress: () => unawaited(_loadPersonal(_view)),
                           child: const Text('重试收藏'),
                         ),
                       )
@@ -3943,8 +3947,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                       )
               : subscriptions == null
               ? Center(
-                  child: FilledButton.tonal(
-                    onPressed: () => unawaited(_loadPersonal(_view)),
+                  child: ThudoButton(
+                    variant: FButtonVariant.secondary,
+                    onPress: () => unawaited(_loadPersonal(_view)),
                     child: const Text('重试订阅'),
                   ),
                 )
@@ -3977,8 +3982,10 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                             Text(description),
                           ],
                           const SizedBox(height: 8),
-                          TextButton(
-                            onPressed: () => unawaited(
+                          ThudoButton(
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => unawaited(
                               _loadSubscriptionPage(
                                 selector: rule.selector,
                                 title: rule.title,
@@ -4189,49 +4196,56 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        OutlinedButton.icon(
+                        ThudoButton(
                           key: const ValueKey<String>('info-open-favorites'),
-                          onPressed: _isBusy
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _isBusy
                               ? null
                               : () => unawaited(
                                   _loadPersonal(_InfoNewsView.favorites),
                                 ),
-                          icon: const Icon(Icons.star_outline_rounded),
-                          label: const Text('我的收藏'),
+                          prefix: const Icon(Icons.star_outline_rounded, size: 16),
+                          child: const Text('我的收藏'),
                         ),
-                        OutlinedButton.icon(
+                        ThudoButton(
                           key: const ValueKey<String>(
                             'info-open-subscriptions',
                           ),
-                          onPressed: _isBusy
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _isBusy
                               ? null
                               : () => unawaited(
                                   _loadPersonal(_InfoNewsView.subscriptions),
                                 ),
-                          icon: const Icon(Icons.subscriptions_outlined),
-                          label: const Text('我的订阅'),
+                          prefix: const Icon(
+                            Icons.subscriptions_outlined,
+                            size: 16,
+                          ),
+                          child: const Text('我的订阅'),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
                   ],
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Expanded(
-                        child: TextField(
+                        child: ThudoTextField(
                           key: const ValueKey<String>('info-news-search-field'),
                           controller: _searchController,
                           enabled: !_isBusy,
-                          decoration: const InputDecoration(
-                            labelText: '搜索公告',
-                            hintText: '输入标题或关键词',
-                          ),
+                          label: const Text('搜索公告'),
+                          hint: '输入标题或关键词',
                           onSubmitted: (_) => unawaited(_submitSearch()),
                         ),
                       ),
                       const SizedBox(width: 12),
-                      FilledButton(
-                        onPressed: _isBusy
+                      ThudoButton(
+                        variant: FButtonVariant.primary,
+                        onPress: _isBusy
                             ? null
                             : () => unawaited(_submitSearch()),
                         child: const Text('搜索'),
@@ -4257,8 +4271,10 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                             ),
                           ),
                         ),
-                        TextButton(
-                          onPressed: _catalogBusy
+                        ThudoButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _catalogBusy
                               ? null
                               : () => unawaited(_loadCatalog()),
                           child: const Text('重试筛选'),
@@ -4369,11 +4385,12 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                   const SizedBox(height: 12),
                   Expanded(
                     child: _isBusy && page == null
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const Center(child: ThudoActivityIndicator())
                         : page == null
                         ? Center(
-                            child: FilledButton.tonal(
-                              onPressed: () => unawaited(_retry()),
+                            child: ThudoButton(
+                              variant: FButtonVariant.secondary,
+                              onPress: () => unawaited(_retry()),
                               child: const Text('重试'),
                             ),
                           )
@@ -4417,8 +4434,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
               ? (_errorMessage ?? _catalogError ?? '')
               : (_personalError ?? ''),
         ))
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
@@ -4426,18 +4444,21 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
             child: const Text('重试连接'),
           ),
         if (_view == _InfoNewsView.news && hasSearch)
-          TextButton(
-            onPressed: _isBusy ? null : () => unawaited(_clearSearch()),
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy ? null : () => unawaited(_clearSearch()),
             child: const Text('清除搜索'),
           ),
         if (_view == _InfoNewsView.news)
-          TextButton(
-            onPressed: _isBusy ? null : () => unawaited(_retry()),
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy ? null : () => unawaited(_retry()),
             child: const Text('刷新'),
           )
         else if (_view == _InfoNewsView.subscriptionFeed) ...[
-          TextButton(
-            onPressed: _isBusy || _subscriptionSelector == null
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy || _subscriptionSelector == null
                 ? null
                 : () => unawaited(
                     _loadSubscriptionPage(
@@ -4448,8 +4469,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                   ),
             child: const Text('刷新'),
           ),
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () => setState(() {
                     _view = _InfoNewsView.subscriptions;
@@ -4458,12 +4480,14 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
             child: const Text('返回订阅'),
           ),
         ] else ...[
-          TextButton(
-            onPressed: _isBusy ? null : () => unawaited(_loadPersonal(_view)),
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy ? null : () => unawaited(_loadPersonal(_view)),
             child: const Text('刷新'),
           ),
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () => setState(() {
                     _view = _InfoNewsView.news;
@@ -4473,8 +4497,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
           ),
         ],
         if (_view == _InfoNewsView.news && _pageNumber > 1)
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () => unawaited(
                     _loadPage(page: _pageNumber - 1, keyword: _activeKeyword),
@@ -4482,8 +4507,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
             child: const Text('上一页'),
           ),
         if (_view == _InfoNewsView.news && _canLoadNextPage)
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () => unawaited(
                     _loadPage(page: _pageNumber + 1, keyword: _activeKeyword),
@@ -4492,8 +4518,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
           ),
         if (_view == _InfoNewsView.subscriptionFeed &&
             _subscriptionPageNumber > 1)
-          TextButton(
-            onPressed: _isBusy || _subscriptionSelector == null
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy || _subscriptionSelector == null
                 ? null
                 : () => unawaited(
                     _loadSubscriptionPage(
@@ -4508,8 +4535,9 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
             _subscriptionPage != null &&
             _subscriptionPage!.items.isNotEmpty &&
             _subscriptionPageNumber < 100)
-          TextButton(
-            onPressed: _isBusy || _subscriptionSelector == null
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy || _subscriptionSelector == null
                 ? null
                 : () => unawaited(
                     _loadSubscriptionPage(
@@ -4858,21 +4886,19 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
                   status: _directoryStatus!,
                   prefix: '教室楼栋',
                 ),
-              DropdownButtonFormField<ClassroomBuilding>(
-                isExpanded: true,
-                initialValue: _selectedBuilding,
-                decoration: const InputDecoration(labelText: '楼栋'),
-                items: [
+              ThudoSelect<ClassroomBuilding>(
+                label: '楼栋',
+                value: _selectedBuilding,
+                options: [
                   for (final building in _buildings)
-                    DropdownMenuItem<ClassroomBuilding>(
+                    ThudoSelectOption<ClassroomBuilding>(
                       value: building,
-                      child: Text(
-                        building.weekNumber > 0
-                            ? '${building.name}（第${building.weekNumber}周）'
-                            : building.name,
-                      ),
+                      label: building.weekNumber > 0
+                          ? '${building.name}（第${building.weekNumber}周）'
+                          : building.name,
                     ),
                 ],
+                enabled: !_isBusy,
                 onChanged: _isBusy
                     ? null
                     : (value) {
@@ -4893,19 +4919,14 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
               ),
               const SizedBox(height: 12),
               if (_weeks.isNotEmpty)
-                DropdownButtonFormField<int>(
-                  isExpanded: true,
-                  initialValue: _weeks.contains(_selectedWeek)
-                      ? _selectedWeek
-                      : null,
-                  decoration: const InputDecoration(labelText: '周次'),
-                  items: [
+                ThudoSelect<int>(
+                  label: '周次',
+                  value: _weeks.contains(_selectedWeek) ? _selectedWeek : null,
+                  options: [
                     for (final week in _weeks)
-                      DropdownMenuItem<int>(
-                        value: week,
-                        child: Text('第$week周'),
-                      ),
+                      ThudoSelectOption<int>(value: week, label: '第$week周'),
                   ],
+                  enabled: !_isBusy,
                   onChanged: _isBusy
                       ? null
                       : (value) {
@@ -4943,21 +4964,20 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
       content: SizedBox(width: 620, height: 520, child: body),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
-          TextButton(
-            onPressed: _isBusy
+          ThudoButton(
+            variant: FButtonVariant.ghost,
+            onPress: _isBusy
                 ? null
                 : () {
                     recoverServiceSession(context, widget.onSessionExpired);
                   },
             child: const Text('重试连接'),
           ),
-        FilledButton(
-          onPressed: _isBusy || _selectedBuilding == null ? null : _loadState,
+        ThudoButton(
+          variant: FButtonVariant.primary,
+          onPress: _isBusy || _selectedBuilding == null ? null : _loadState,
           child: _isBusy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const ThudoActivityIndicator(size: 18, label: '正在刷新')
               : const Text('刷新状态'),
         ),
         const ServiceCloseButton(),

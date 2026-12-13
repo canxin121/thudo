@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import 'package:thudo/core/core.dart';
@@ -11,6 +11,7 @@ import 'service_models.dart';
 import 'widgets/service_card.dart';
 import 'widgets/service_category_filter.dart';
 import 'widgets/service_state_views.dart';
+import 'widgets/unified_extra_services_section.dart';
 
 class ServiceCatalogPage extends StatefulWidget {
   const ServiceCatalogPage({
@@ -33,6 +34,8 @@ class ServiceCatalogPage extends StatefulWidget {
     this.emptyMessage = '服务会显示在这里',
     this.filteredEmptyTitle = '没有匹配服务',
     this.filteredEmptyMessage = '换个分类试试',
+    this.showPortalServices = true,
+    this.onPortalServiceTap,
   });
 
   final ServiceCatalogState state;
@@ -53,6 +56,8 @@ class ServiceCatalogPage extends StatefulWidget {
   final String emptyMessage;
   final String filteredEmptyTitle;
   final String filteredEmptyMessage;
+  final bool showPortalServices;
+  final ValueChanged<InfoPortalServiceSpec>? onPortalServiceTap;
 
   @override
   State<ServiceCatalogPage> createState() => _ServiceCatalogPageState();
@@ -170,44 +175,45 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
           return service.matchesSearch(query);
         })
         .toList(growable: false);
+    final hasMatchingPortalServices =
+        widget.showPortalServices &&
+        allInfoPortalServices.any((spec) => spec.matchesQuery(query));
 
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: ThudoContent(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _CatalogHeader(
-                  title: widget.title,
-                  subtitle: widget.subtitle,
-                  onBack: widget.onBack,
-                ),
-                const SizedBox(height: ThudoSpacing.lg),
-                TextField(
-                  controller: _searchController,
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    hintText: '搜索校园服务、体测、场馆、发票、教参、班车…',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: _searchQuery.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: '清空搜索',
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          ),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
+    return thudoEnsureForuiTheme(
+      context,
+      FScaffold(
+        childPad: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              child: ThudoContent(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _CatalogHeader(
+                      title: widget.title,
+                      subtitle: widget.subtitle,
+                      onBack: widget.onBack,
                     ),
-                  ),
-                ),
+                    const SizedBox(height: ThudoSpacing.lg),
+                    ThudoTextField(
+                      controller: _searchController,
+                      onChanged: (value) => setState(() => _searchQuery = value),
+                      textInputAction: TextInputAction.search,
+                      hint: '搜索校园服务、信息门户、选课、成绩单、访客报备、邮箱…',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _searchQuery.isEmpty
+                          ? null
+                          : ThudoIconButton(
+                              tooltip: '清空搜索',
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            ),
+                    ),
                 if (categories.isNotEmpty) ...[
                   const SizedBox(height: ThudoSpacing.xl),
                   ServiceCategoryFilter(
@@ -239,7 +245,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                     ),
                     const SizedBox(height: ThudoSpacing.md),
                   ],
-                  if (filteredServices.isEmpty)
+                  if (filteredServices.isEmpty && !hasMatchingPortalServices)
                     _StateSurface(
                       child: ServiceEmptyState(
                         title: widget.filteredEmptyTitle,
@@ -248,7 +254,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                             : widget.filteredEmptyMessage,
                       ),
                     )
-                  else
+                  else if (filteredServices.isNotEmpty)
                     _ServiceGrid(
                       services: filteredServices,
                       tapHandlerFor: (service) =>
@@ -256,9 +262,20 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                       previewBuilder: widget.previewBuilder,
                     ),
                 ],
+                if (widget.showPortalServices &&
+                    (query.isEmpty || hasMatchingPortalServices)) ...[
+                  const SizedBox(height: ThudoSpacing.xxl),
+                  InfoPortalServicesSection(
+                    key: const ValueKey<String>('info-portal-services-section'),
+                    searchQuery: _searchQuery,
+                    onOpen: widget.onPortalServiceTap,
+                  ),
+                ],
               ],
             ),
           ),
+        ),
+      ),
         ),
       ),
     );
@@ -368,7 +385,7 @@ class _CatalogHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (onBack != null) ...[
-          FButton.icon(
+          ThudoButton.icon(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
             semanticsLabel: '返回',
@@ -450,10 +467,7 @@ class _CatalogStatusNotice extends StatelessWidget {
       child: Row(
         children: [
           if (_isLoading)
-            const SizedBox.square(
-              dimension: 15,
-              child: CircularProgressIndicator(strokeWidth: 1.8),
-            )
+            const ThudoActivityIndicator(size: 15, label: '正在加载')
           else
             Icon(Icons.info_outline_rounded, size: 18, color: scheme.error),
           const SizedBox(width: 10),
@@ -466,13 +480,27 @@ class _CatalogStatusNotice extends StatelessWidget {
             ),
           ),
           if (onRetry != null)
-            TextButton(
-              onPressed: onRetry,
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onRetry,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  child: Text(
+                    '重试',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: hasForuiTheme(context)
+                          ? FTheme.of(context).colors.primary
+                          : scheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ),
-              child: const Text('重试'),
             ),
         ],
       ),

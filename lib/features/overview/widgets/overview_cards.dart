@@ -2,13 +2,17 @@ import 'dart:async';
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/core.dart' show ThudoActivityIndicator, ThudoCheckbox, ThudoIconButton, ThudoTappable;
 import 'package:thudo/core/widgets/thudo_responsive.dart';
 import 'package:thudo/features/services/peer_service_registry.dart';
 import 'package:thudo/features/services/service_models.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
 
 import '../../../data/experience_preferences.dart';
+import '../../../core/course_color.dart';
 import '../overview_data.dart';
 import '../overview_theme.dart';
 import 'overview_components.dart';
@@ -32,6 +36,7 @@ class TodayCoursesCard extends StatelessWidget {
     this.onRetry,
     this.onRefresh,
     this.onViewAll,
+    this.onCourseTap,
   });
 
   final List<Course> courses;
@@ -49,6 +54,7 @@ class TodayCoursesCard extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onRefresh;
   final VoidCallback? onViewAll;
+  final ValueChanged<Course>? onCourseTap;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +112,9 @@ class TodayCoursesCard extends StatelessWidget {
               (index) => _CourseTile(
                 course: courses[index],
                 isLast: index == courses.length - 1,
+                onTap: onCourseTap == null
+                    ? null
+                    : () => onCourseTap!(courses[index]),
               ),
             ),
         ],
@@ -115,47 +124,142 @@ class TodayCoursesCard extends StatelessWidget {
 }
 
 class _CourseTile extends StatelessWidget {
-  const _CourseTile({required this.course, required this.isLast});
+  const _CourseTile({
+    required this.course,
+    required this.isLast,
+    this.onTap,
+  });
 
   final Course course;
   final bool isLast;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(top: 12, bottom: isLast ? 2 : 10),
-      child: Column(
+    final scheme = theme.colorScheme;
+    final accent = course.isExam
+        ? scheme.error
+        : courseAccentColor(
+            title: course.title,
+            courseId: course.courseId,
+            brightness: theme.brightness,
+          );
+    final detail = parseScheduleDetailInfo(
+      location: course.location,
+      description: course.description,
+    );
+    final content = Padding(
+      padding: EdgeInsets.only(top: 10, bottom: isLast ? 4 : 10),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${course.startTime}–${course.endTime}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelMedium?.copyWith(color: course.accent),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            course.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall,
-          ),
-          if (course.location.trim().isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              course.location,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+          Container(
+            width: 3,
+            height: 40,
+            margin: const EdgeInsets.only(top: 2, right: 10),
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(2),
             ),
-          ],
-          if (course.isCurrent)
-            Text(
-              '进行中',
-              style: theme.textTheme.labelSmall?.copyWith(color: course.accent),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '${course.startTime}–${course.endTime}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (course.isExam) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.error.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: scheme.error.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          '考试',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.error,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (course.isCurrent) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '进行中',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  course.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                if (course.location.trim().isNotEmpty ||
+                    (detail.seat != null && detail.seat!.isNotEmpty)) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if (course.location.trim().isNotEmpty)
+                        course.isExam
+                            ? '考场：${course.location.trim()}'
+                            : course.location.trim(),
+                      if (detail.seat != null && detail.seat!.isNotEmpty)
+                        '座位号 ${detail.seat!}',
+                    ].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (onTap != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, left: 4),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
             ),
         ],
+      ),
+    );
+    if (onTap == null) {
+      return content;
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: ThudoTappable(
+        onTap: onTap,
+        child: content,
       ),
     );
   }
@@ -287,25 +391,9 @@ class _TodoTile extends StatelessWidget {
       padding: EdgeInsets.only(top: 17, bottom: isLast ? 10 : 0),
       child: Row(
         children: [
-          Checkbox(
+          ThudoCheckbox(
             value: completed,
-            onChanged: onChanged == null
-                ? null
-                : (value) => onChanged!(value ?? false),
-            visualDensity: VisualDensity.compact,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(6),
-            ),
-            side: BorderSide(
-              color: ThudoColors.of(context).borderStrong,
-              width: 1.5,
-            ),
-            fillColor: WidgetStateProperty.resolveWith((states) {
-              return states.contains(WidgetState.selected)
-                  ? ThudoColors.of(context).primary
-                  : Colors.transparent;
-            }),
-            checkColor: Theme.of(context).colorScheme.onPrimary,
+            onChanged: onChanged,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -759,78 +847,51 @@ class _ServicesSectionHeader extends StatelessWidget {
             if (saving)
               const Padding(
                 padding: EdgeInsets.only(right: 8),
-                child: SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(strokeWidth: 1.8),
-                ),
+                child: ThudoActivityIndicator(size: 14, label: '正在保存'),
               ),
             if (onToggleEdit != null)
               if (editing)
-                TextButton(
+                FButton(
                   key: const ValueKey('done-edit-services-button'),
-                  onPressed: onToggleEdit,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: onToggleEdit,
                   child: const Text('完成'),
                 )
               else if (compact)
-                IconButton(
+                ThudoIconButton(
                   key: const ValueKey('edit-services-button'),
                   tooltip: '编辑',
                   onPressed: onToggleEdit,
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 28,
-                    height: 32,
-                  ),
                 )
               else
-                TextButton.icon(
+                FButton(
                   key: const ValueKey('edit-services-button'),
-                  onPressed: onToggleEdit,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('编辑'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: onToggleEdit,
+                  prefix: const Icon(Icons.edit_outlined, size: 15),
+                  child: const Text('编辑'),
                 ),
             if (editing && canEditInline && onEditOverview != null)
-              IconButton(
+              ThudoIconButton(
                 tooltip: '更多首页设置',
                 onPressed: onEditOverview,
                 icon: const Icon(Icons.tune_rounded, size: 18),
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(
-                  width: 30,
-                  height: 32,
-                ),
               ),
             if (onViewAll != null)
               if (compact)
-                IconButton(
+                ThudoIconButton(
                   tooltip: '全部服务',
                   onPressed: onViewAll,
                   icon: const Icon(Icons.chevron_right, size: 18),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 24,
-                    height: 32,
-                  ),
                 )
               else
-                TextButton(
-                  onPressed: onViewAll,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
+                FButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: onViewAll,
                   child: const Text('全部服务'),
                 ),
           ],
@@ -864,9 +925,8 @@ class _AddServiceCardTile extends StatelessWidget {
           color: scheme.primaryContainer.withValues(alpha: 0.16),
           borderRadius: radius,
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
+          child: ThudoTappable(
             onTap: onTap,
-            borderRadius: radius,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
               child: Column(

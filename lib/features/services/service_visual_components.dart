@@ -870,21 +870,16 @@ class _WorkspaceRefreshErrorBanner extends StatelessWidget {
                   ).textTheme.bodySmall?.copyWith(color: scheme.error),
                 ),
               ),
-              TextButton(
-                onPressed: busy ? null : onRetry,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: busy ? null : onRetry,
                 child: const Text('重试'),
               ),
-              IconButton(
+              ThudoIconButton(
                 tooltip: '关闭提示',
                 onPressed: onDismiss,
                 icon: const Icon(Icons.close, size: 16),
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
               ),
             ],
           ),
@@ -907,11 +902,7 @@ class _WorkspaceSectionLoadingCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
+          const ThudoActivityIndicator(size: 16, label: '正在加载'),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -1075,7 +1066,7 @@ class _WorkspaceHeroCard extends StatelessWidget {
           ],
           if (footer != null) ...[
             const SizedBox(height: 12),
-            Divider(height: 1, color: scheme.outlineVariant),
+            const ThudoDivider(),
             const SizedBox(height: 10),
             footer!,
           ],

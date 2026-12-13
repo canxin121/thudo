@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/assessment.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/physical_exam.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/program.dart' hide ReadResult, ThuKitClient;
 
-import '../../core/widgets/thudo_surface.dart';
+import '../../core/core.dart' hide ThudoColors;
+import '../../data/campus_runtime.dart';
+import '../../src/rust/api/runtime.dart' as runtime_api;
+import '../../src/rust/program_read.dart' as rust_program;
+import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_academic_extra_controller.dart';
 import '../overview/overview_theme.dart';
 
@@ -90,22 +95,18 @@ class _AcademicStandaloneScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        title: Text(title),
-        actions: showRefresh
-            ? [
-                IconButton(
-                  tooltip: '刷新',
-                  onPressed: onRefresh,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-              ]
-            : null,
-      ),
-      body: SafeArea(
+    return ThudoPageScaffold(
+      title: Text(title),
+      actions: showRefresh
+          ? [
+              ThudoIconButton(
+                tooltip: '刷新',
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ]
+          : const [],
+      child: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 920),
@@ -126,61 +127,60 @@ class AcademicExtraPage extends ConsumerStatefulWidget {
   ConsumerState<AcademicExtraPage> createState() => _AcademicExtraPageState();
 }
 
-class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(
-      length: 4,
-      initialIndex: widget.initialTabIndex.clamp(0, 3).toInt(),
-      vsync: this,
-    );
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
+class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
   @override
   Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        title: const Text('学业拓展'),
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          dividerColor: Colors.transparent,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-          tabs: const [
-            Tab(text: '培养方案'),
-            Tab(text: '体测成绩'),
-            Tab(text: '课程评教'),
-            Tab(text: '课程成绩'),
-          ],
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 920),
-            child: TabBarView(
-              controller: _tabController,
-              children: const [
-                _ProgramCompletionTab(),
-                _PhysicalExamTab(),
-                _AssessmentTab(),
-                _CourseScoreTab(),
-              ],
+    return ThudoPageScaffold(
+      title: const Text('学业拓展'),
+      child: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: ThudoTabs(
+                initialIndex: widget.initialTabIndex.clamp(0, 3).toInt(),
+                scrollable: true,
+                expands: true,
+                tabs: [
+                  ThudoTabItem(
+                    label: '培养方案',
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 920),
+                        child: const _ProgramCompletionTab(),
+                      ),
+                    ),
+                  ),
+                  ThudoTabItem(
+                    label: '体测成绩',
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 920),
+                        child: const _PhysicalExamTab(),
+                      ),
+                    ),
+                  ),
+                  ThudoTabItem(
+                    label: '课程评教',
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 920),
+                        child: const _AssessmentTab(),
+                      ),
+                    ),
+                  ),
+                  ThudoTabItem(
+                    label: '课程成绩',
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 920),
+                        child: const _CourseScoreTab(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -210,6 +210,8 @@ class _ProgramCompletionTab extends ConsumerWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
         children: [
+          const _ProgramPlanActionsBar(),
+          const SizedBox(height: 14),
           asyncCompletion.when(
             loading: () => const _LoadingCard(label: '正在读取培养方案完成情况…'),
             error: (error, _) => _ErrorCard(
@@ -841,8 +843,11 @@ class _AssessmentListView extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  FilledButton.tonal(
-                    onPressed: () => _openAssessmentDialog(context, ref, item),
+                  _foruiButton(
+        context,
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => _openAssessmentDialog(context, ref, item),
                     child: Text(item.evaluated ? '修改评教' : '去评教'),
                   ),
                 ],
@@ -859,397 +864,15 @@ class _AssessmentListView extends ConsumerWidget {
     WidgetRef ref,
     AssessmentItem item,
   ) async {
-    final submitted = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _AssessmentFormDialog(item: item),
-    );
-    if (submitted == true && context.mounted) {
-      ref.invalidate(assessmentListProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已提交「${item.name}」的评教')),
-      );
-    }
-  }
-}
-
-class _AssessmentFormDialog extends ConsumerStatefulWidget {
-  const _AssessmentFormDialog({required this.item});
-
-  final AssessmentItem item;
-
-  @override
-  ConsumerState<_AssessmentFormDialog> createState() =>
-      _AssessmentFormDialogState();
-}
-
-class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
-  AssessmentForm? _form;
-  bool _loading = true;
-  bool _submitting = false;
-  String? _loadError;
-  String? _submitError;
-
-  int _overallScore = AssessmentClient.maxScore;
-  TextEditingController? _overallCommentController;
-  final List<List<int>> _teacherScores = [];
-  final List<List<TextEditingController?>> _teacherComments = [];
-  final List<List<int>> _assistantScores = [];
-  final List<List<TextEditingController?>> _assistantComments = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadForm();
-  }
-
-  @override
-  void dispose() {
-    _disposeControllers();
-    super.dispose();
-  }
-
-  void _disposeControllers() {
-    _overallCommentController?.dispose();
-    _overallCommentController = null;
-    for (final list in _teacherComments) {
-      for (final controller in list) {
-        controller?.dispose();
-      }
-    }
-    _teacherComments.clear();
-    for (final list in _assistantComments) {
-      for (final controller in list) {
-        controller?.dispose();
-      }
-    }
-    _assistantComments.clear();
-  }
-
-  Future<void> _loadForm() async {
-    setState(() {
-      _loading = true;
-      _loadError = null;
-      _submitError = null;
-    });
-    try {
-      final gateway = await ref.read(thuKitAcademicExtraGatewayProvider.future);
-      final form = await gateway.assessmentForm(
-        referenceId: widget.item.referenceId,
-      );
-      if (!mounted) return;
-      _initFormState(form);
-      setState(() {
-        _form = form;
-        _loading = false;
-      });
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loadError = academicExtraErrorMessage(error);
-        _loading = false;
-      });
-    }
-  }
-
-  void _initFormState(AssessmentForm form) {
-    _disposeControllers();
-    _teacherScores.clear();
-    _assistantScores.clear();
-
-    _overallScore = _clampScore(form.score);
-    if (form.commentEditable) {
-      _overallCommentController = TextEditingController(
-        text: form.comment ?? '',
-      );
-    }
-
-    for (final teacher in form.teachers) {
-      _teacherScores.add(
-        teacher.questions.map((q) => _clampScore(q.score)).toList(),
-      );
-      _teacherComments.add(
-        teacher.questions
-            .map(
-              (q) => q.commentEditable
-                  ? TextEditingController(text: q.comment ?? '')
-                  : null,
-            )
-            .toList(),
-      );
-    }
-
-    for (final assistant in form.assistants) {
-      _assistantScores.add(
-        assistant.questions.map((q) => _clampScore(q.score)).toList(),
-      );
-      _assistantComments.add(
-        assistant.questions
-            .map(
-              (q) => q.commentEditable
-                  ? TextEditingController(text: q.comment ?? '')
-                  : null,
-            )
-            .toList(),
-      );
-    }
-  }
-
-  int _clampScore(int raw) =>
-      raw.clamp(AssessmentClient.minScore, AssessmentClient.maxScore);
-
-  Future<void> _submit() async {
-    final form = _form;
-    if (form == null || _submitting) return;
-    setState(() {
-      _submitting = true;
-      _submitError = null;
-    });
-
-    final answers = AssessmentAnswers(
-      referenceId: form.referenceId,
-      score: _overallScore,
-      comment: form.commentEditable ? _overallCommentController?.text : null,
-      teachers: List.generate(
-        form.teachers.length,
-        (personIndex) => AssessmentPersonAnswers(
-          questions: List.generate(
-            form.teachers[personIndex].questions.length,
-            (qIndex) => AssessmentQuestionAnswer(
-              score: _teacherScores[personIndex][qIndex],
-              comment: _teacherComments[personIndex][qIndex]?.text,
-            ),
-          ),
-        ),
-      ),
-      assistants: List.generate(
-        form.assistants.length,
-        (personIndex) => AssessmentPersonAnswers(
-          questions: List.generate(
-            form.assistants[personIndex].questions.length,
-            (qIndex) => AssessmentQuestionAnswer(
-              score: _assistantScores[personIndex][qIndex],
-              comment: _assistantComments[personIndex][qIndex]?.text,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    try {
-      final gateway = await ref.read(thuKitAcademicExtraGatewayProvider.future);
-      await gateway.submitAssessment(answers: answers);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-    } on Object catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _submitting = false;
-        _submitError = academicExtraErrorMessage(error);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
-    return AlertDialog(
-      title: Text(widget.item.name),
-      content: SizedBox(
-        width: 520,
-        child: _loading
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 12),
-                    Text('正在加载评教问卷…'),
-                  ],
-                ),
-              )
-            : _loadError != null
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.error_outline_rounded, color: colors.danger),
-                  const SizedBox(height: 8),
-                  Text(_loadError!, textAlign: TextAlign.center),
-                  const SizedBox(height: 12),
-                  OutlinedButton(onPressed: _loadForm, child: const Text('重试')),
-                ],
-              )
-            : SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '总体评分（${AssessmentClient.minScore}–${AssessmentClient.maxScore} 分）',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _ScorePicker(
-                      value: _overallScore,
-                      enabled: !_submitting,
-                      onChanged: (value) =>
-                          setState(() => _overallScore = value),
-                    ),
-                    if (_form!.commentEditable &&
-                        _overallCommentController != null) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _overallCommentController,
-                        enabled: !_submitting,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: '课程总体评语（选填）',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ],
-                    for (var i = 0; i < _form!.teachers.length; i++) ...[
-                      const SizedBox(height: 16),
-                      _buildPersonSection(
-                        context,
-                        person: _form!.teachers[i],
-                        scores: _teacherScores[i],
-                        comments: _teacherComments[i],
-                        onScoreChanged: (qIndex, value) =>
-                            setState(() => _teacherScores[i][qIndex] = value),
-                      ),
-                    ],
-                    for (var i = 0; i < _form!.assistants.length; i++) ...[
-                      const SizedBox(height: 16),
-                      _buildPersonSection(
-                        context,
-                        person: _form!.assistants[i],
-                        scores: _assistantScores[i],
-                        comments: _assistantComments[i],
-                        onScoreChanged: (qIndex, value) =>
-                            setState(() => _assistantScores[i][qIndex] = value),
-                      ),
-                    ],
-                    if (_submitError != null) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        _submitError!,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colors.danger,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
-          child: const Text('取消'),
-        ),
-        if (!_loading && _loadError == null && _form != null)
-          FilledButton(
-            onPressed: _submitting ? null : _submit,
-            child: Text(_submitting ? '提交中…' : '提交评教'),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPersonSection(
-    BuildContext context, {
-    required AssessmentPerson person,
-    required List<int> scores,
-    required List<TextEditingController?> comments,
-    required void Function(int questionIndex, int value) onScoreChanged,
-  }) {
-    final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              person.name,
-              style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(width: 8),
-            _StatusPill(
-              label: person.assistant ? '助教' : '授课教师',
-              backgroundColor: colors.surfaceSubtle,
-              foregroundColor: colors.muted,
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        for (var q = 0; q < person.questions.length; q++) ...[
-          Text(person.questions[q].text, style: textTheme.bodySmall),
-          const SizedBox(height: 6),
-          _ScorePicker(
-            value: scores[q],
-            enabled: !_submitting,
-            onChanged: (value) => onScoreChanged(q, value),
-          ),
-          if (comments[q] != null) ...[
-            const SizedBox(height: 8),
-            TextField(
-              controller: comments[q],
-              enabled: !_submitting,
-              decoration: const InputDecoration(
-                labelText: '评语（选填）',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-        ],
-      ],
+    await openAuthenticatedWebView(
+      context,
+      title: '学生课程学习反馈（评教）',
+      url: CampusWebViewRegistry.courseAssessmentUrl,
+      subtitle: item.name,
+      onClosed: () => ref.invalidate(assessmentListProvider),
     );
   }
 }
-
-class _ScorePicker extends StatelessWidget {
-  const _ScorePicker({
-    required this.value,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final int value;
-  final bool enabled;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (var score = AssessmentClient.minScore;
-            score <= AssessmentClient.maxScore;
-            score++)
-          ChoiceChip(
-            label: Text('$score'),
-            selected: value == score,
-            onSelected: enabled ? (_) => onChanged(score) : null,
-          ),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Tab 4: 课程成绩
-// ---------------------------------------------------------------------------
 
 class _CourseScoreTab extends ConsumerStatefulWidget {
   const _CourseScoreTab();
@@ -1300,20 +923,19 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: ThudoTextField(
                         controller: _courseIdController,
                         textInputAction: TextInputAction.search,
                         onSubmitted: (_) => _submitLookup(),
-                        decoration: const InputDecoration(
-                          hintText: '输入课程号，例如 10421055',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
+                        hint: '输入课程号，例如 10421055',
                       ),
                     ),
                     const SizedBox(width: 10),
-                    FilledButton(
-                      onPressed: _submitLookup,
+                    _foruiButton(
+        context,
+                      variant: FButtonVariant.primary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _submitLookup,
                       child: const Text('查询'),
                     ),
                   ],
@@ -1506,7 +1128,7 @@ class _LoadingCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
       child: Column(
         children: [
-          const CircularProgressIndicator(),
+          const ThudoActivityIndicator(),
           const SizedBox(height: 14),
           Text(label, style: Theme.of(context).textTheme.bodyMedium),
         ],
@@ -1571,10 +1193,13 @@ class _ErrorCard extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('重试'),
+          _foruiButton(
+        context,
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: onRetry,
+            prefix: const Icon(Icons.refresh_rounded, size: 16),
+            child: const Text('重试'),
           ),
         ],
       ),
@@ -1604,3 +1229,299 @@ String _physicalExamItemLabel(String key) => switch (key) {
   'run_1000m' => '1000米跑',
   _ => key,
 };
+
+
+class _ProgramPlanActionsBar extends StatelessWidget {
+  const _ProgramPlanActionsBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.all(14),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          _foruiButton(
+        context,
+            key: const ValueKey('program-major-plan-btn'),
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '本专业培养方案',
+              url: CampusWebViewRegistry.majorCurriculumPlanUrl,
+              subtitle: '免登录培养方案查询',
+            ),
+            prefix: const Icon(Icons.menu_book_outlined, size: 16),
+            child: const Text('本专业培养方案'),
+          ),
+          _foruiButton(
+        context,
+            key: const ValueKey('program-personal-plan-btn'),
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '制定个人培养计划',
+              url: CampusWebViewRegistry.personalStudyPlanUrl,
+              subtitle: '免登录个人培养计划',
+            ),
+            prefix: const Icon(Icons.edit_note_rounded, size: 16),
+            child: const Text('制定个人培养计划'),
+          ),
+          _foruiButton(
+        context,
+            key: const ValueKey('program-graduate-full-plan-btn'),
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => showThudoDialog<void>(
+              context: context,
+              builder: (_) => const _GraduateFullPlanDialog(),
+            ),
+            prefix: const Icon(Icons.school_outlined, size: 16),
+            child: const Text('查看研究生完整培养计划'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GraduateFullPlanDialog extends ConsumerStatefulWidget {
+  const _GraduateFullPlanDialog();
+
+  @override
+  ConsumerState<_GraduateFullPlanDialog> createState() =>
+      _GraduateFullPlanDialogState();
+}
+
+class _GraduateFullPlanDialogState
+    extends ConsumerState<_GraduateFullPlanDialog> {
+  runtime_api.FullProgramResultDto? _result;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_load);
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final runtime = await ref.read(campusRuntimeProvider.future);
+      if (runtime is! SafeCampusActionsRuntimeGateway) {
+        throw StateError('当前运行时暂不支持读取研究生完整培养计划');
+      }
+      final safeGateway = runtime as SafeCampusActionsRuntimeGateway;
+      final result = await safeGateway.loadGraduateFullPlan();
+      if (!mounted) return;
+      if (result.error != null && result.error!.trim().isNotEmpty) {
+        setState(() {
+          _result = result;
+          _error = result.error!.trim();
+          _loading = false;
+        });
+        return;
+      }
+      setState(() {
+        _result = result;
+        _loading = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = runtimeErrorMessage(error);
+        _loading = false;
+      });
+    }
+  }
+
+  String _kindLabel(rust_program.CourseSetKind kind) => switch (kind) {
+    rust_program.CourseSetKind.compulsory => '必修',
+    rust_program.CourseSetKind.restricted => '限选',
+    rust_program.CourseSetKind.elective => '任选',
+    rust_program.CourseSetKind.excluded => '计划外',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final courseSets = _result?.plan.courseSets ?? const [];
+
+    return ThudoDialog(
+      title: const Text('研究生完整培养计划'),
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 620),
+      body: SizedBox(
+        width: 560,
+        height: 440,
+        child: _loading
+            ? const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ThudoActivityIndicator(),
+                    SizedBox(height: 12),
+                    Text('正在读取研究生完整培养计划…'),
+                  ],
+                ),
+              )
+            : _error != null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _foruiButton(
+        context,
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _load,
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              )
+            : courseSets.isEmpty
+            ? const Center(child: Text('暂无研究生完整培养计划数据'))
+            : ListView.separated(
+                itemCount: courseSets.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final group = courseSets[index];
+                  return ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                group.name,
+                                style: textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.primarySoft,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                _kindLabel(group.kind),
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (group.courses.isEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '该课程组暂无课程',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 8),
+                          for (final course in group.courses)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${course.name} (${course.courseId})',
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: colors.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${_formatCredit(course.credit)} 学分',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: colors.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+      ),
+      actions: [
+        if (!_loading)
+          _foruiButton(
+        context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _load,
+            child: const Text('刷新'),
+          ),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
+  );
+}

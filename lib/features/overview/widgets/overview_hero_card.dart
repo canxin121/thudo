@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/core.dart' show ThudoTappable;
 
 import '../overview_data.dart';
 import '../overview_theme.dart';
@@ -327,7 +329,7 @@ class _HeroFocusSlot extends StatelessWidget {
         side: BorderSide(color: tileBorder),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: ThudoTappable(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

@@ -1,6 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:thudo/core/core.dart';
 
 import '../../data/campus_runtime.dart';
 import '../../data/campus_clock.dart';
@@ -189,18 +192,34 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   Widget build(BuildContext context) => ServiceFeatureFrame(
     title: const Text('网络学堂 · 课程作业'),
     actions: [
+      _foruiButton(
+        context,
+        variant: FButtonVariant.outline,
+        size: FButtonSizeVariant.sm,
+        onPress: () => openAuthenticatedWebView(
+          context,
+          title: '${widget.course.title} · 作业',
+          url: CampusWebViewRegistry.learnCourseHomeworkListUrl(
+            widget.course.courseId,
+          ),
+          subtitle: '网络学堂 · 免登录作业页',
+          onClosed: _loadList,
+        ),
+        prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+        child: const Text('学堂作业页'),
+      ),
       if (_selected == null &&
           _listError == null &&
           (_list != null || _listLoading))
-        TextButton.icon(
-          onPressed: _listLoading ? null : _loadList,
-          icon: _listLoading
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh),
-          label: Text(_listLoading ? '正在更新' : '刷新作业'),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _listLoading ? null : _loadList,
+          prefix: _listLoading
+              ? const ThudoActivityIndicator(size: 16)
+              : const Icon(Icons.refresh, size: 16),
+          child: Text(_listLoading ? '正在更新' : '刷新作业'),
         ),
     ],
     content: SizedBox(
@@ -217,16 +236,19 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           if (_selected != null)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(() {
+              child: _foruiButton(
+        context,
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () => setState(() {
                   _generation++;
                   _selected = null;
                   _detail = null;
                   _detailError = null;
                   _detailLoading = false;
                 }),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('返回作业列表'),
+                prefix: const Icon(Icons.arrow_back, size: 16),
+                child: const Text('返回作业列表'),
               ),
             ),
           Expanded(child: _selected == null ? _listBody() : _detailBody()),
@@ -239,7 +261,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     final list = _list;
     if (list == null) {
       if (_listLoading) {
-        return const Center(child: CircularProgressIndicator());
+        return const Center(child: ThudoActivityIndicator());
       }
       if (_listError != null) {
         return _errorBody(_listError!, _loadList);
@@ -277,13 +299,13 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                   itemCount: list.items.length,
                   itemBuilder: (context, index) {
                     final item = list.items[index];
-                    return ListTile(
+                    return ThudoTile(
                       key: ValueKey(item.selector),
                       title: Text(item.title),
                       subtitle: Text(
                         '${_stateLabel(item.state)} · 截止 ${_deadline(item.dueAt)}',
                       ),
-                      trailing: item.detailAvailable
+                      suffix: item.detailAvailable
                           ? const Icon(Icons.chevron_right)
                           : const Text('详情未提供'),
                       onTap: item.detailAvailable
@@ -298,7 +320,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   }
 
   Widget _detailBody() {
-    if (_detailLoading) return const Center(child: CircularProgressIndicator());
+    if (_detailLoading) return const Center(child: ThudoActivityIndicator());
     if (_detailError != null) {
       return _errorBody(_detailError!, () => _openDetail(_selected!));
     }
@@ -310,6 +332,32 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         Text(item.title, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text('${_stateLabel(item.state)} · 截止 ${_deadline(item.dueAt)}'),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _foruiButton(
+        context,
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: item.title,
+              url: CampusWebViewRegistry.learnHomeworkUrl(
+                widget.course.courseId,
+                item.selector,
+              ),
+              subtitle: '网络学堂 · 作业提交页',
+              onClosed: () {
+                _loadList();
+                if (_selected != null) {
+                  _openDetail(_selected!);
+                }
+              },
+            ),
+            prefix: const Icon(Icons.upload_file_outlined, size: 16),
+            child: const Text('在免登录学堂提交/查看'),
+          ),
+        ),
         const SizedBox(height: 18),
         _detailSection('作业说明', detail.description),
         _detailSection('参考答案', detail.answerContent),
@@ -318,9 +366,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           Text('附件', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           for (final file in detail.attachments)
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.attach_file),
+            ThudoTile(
+              prefix: const Icon(Icons.attach_file),
               title: Text(file.name),
               subtitle: Text(
                 [
@@ -358,12 +405,41 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: retry,
-          icon: const Icon(Icons.refresh),
-          label: const Text('重试'),
+        _foruiButton(
+        context,
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          onPress: retry,
+          prefix: const Icon(Icons.refresh, size: 16),
+          child: const Text('重试'),
         ),
       ],
     ),
+  );
+}
+
+Widget _foruiButton(
+  BuildContext context, {
+  Key? key,
+  required FButtonVariant variant,
+  FButtonSizeVariant size = FButtonSizeVariant.sm,
+  required VoidCallback? onPress,
+  Widget? prefix,
+  required Widget child,
+}) {
+  final button = FButton(
+    key: key,
+    variant: variant,
+    size: size,
+    mainAxisSize: MainAxisSize.min,
+    onPress: onPress,
+    prefix: prefix,
+    child: child,
+  );
+  if (hasForuiTheme(context)) return button;
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: button,
   );
 }

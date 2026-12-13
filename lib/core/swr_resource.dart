@@ -1,4 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'widgets/thudo_activity_indicator.dart';
+import 'widgets/thudo_forui_primitives.dart';
 
 /// Origin of data held by an [SwrPayload] or [SwrState].
 enum SwrDataSource {
@@ -464,18 +468,17 @@ class SwrStatusBanner<T> extends StatelessWidget {
               ),
             ),
             if (onRetry != null)
-              TextButton(
-                onPressed: onRetry,
-                style: TextButton.styleFrom(
-                  foregroundColor: colorScheme.onErrorContainer,
-                  minimumSize: const Size(0, 28),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: onRetry,
+                child: Text(
+                  '重试',
+                  style: TextStyle(color: colorScheme.onErrorContainer),
                 ),
-                child: const Text('重试'),
               ),
             if (onDismissError != null)
-              IconButton(
+              ThudoIconButton(
                 onPressed: onDismissError,
                 tooltip: '关闭',
                 icon: Icon(
@@ -483,9 +486,6 @@ class SwrStatusBanner<T> extends StatelessWidget {
                   size: 16,
                   color: colorScheme.onErrorContainer,
                 ),
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
               ),
           ],
         ),
@@ -505,14 +505,7 @@ class SwrStatusBanner<T> extends StatelessWidget {
         ),
         child: Row(
           children: [
-            SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colorScheme.primary,
-              ),
-            ),
+            const ThudoActivityIndicator(size: 14, label: '正在刷新'),
             const SizedBox(width: 8),
             Text(
               '正在刷新…',
@@ -562,13 +555,10 @@ class SwrStatusBanner<T> extends StatelessWidget {
               ),
             ),
             if (onRetry != null)
-              TextButton(
-                onPressed: onRetry,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 28),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: onRetry,
                 child: const Text('刷新'),
               ),
           ],

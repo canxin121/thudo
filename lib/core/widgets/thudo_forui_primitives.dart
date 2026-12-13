@@ -1,0 +1,970 @@
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../design_system/thudo_spacing.dart';
+
+bool hasForuiTheme(BuildContext context) =>
+    context.findAncestorWidgetOfExactType<FTheme>() != null;
+
+/// Shows a sleek Forui toast when an [FToaster] is in scope (the real app),
+/// falling back to [ScaffoldMessenger] only in minimal standalone widget tests.
+void showThudoToast(
+  BuildContext context,
+  String title, {
+  String? description,
+  bool isError = false,
+  Duration duration = const Duration(seconds: 4),
+}) {
+  if (!context.mounted) {
+    return;
+  }
+  final hasToaster =
+      context.findAncestorStateOfType<FToasterState>() != null &&
+      hasForuiTheme(context);
+  if (hasToaster) {
+    showFToast(
+      context: context,
+      title: Text(title),
+      description: description == null ? null : Text(description),
+      variant: isError ? FToastVariant.destructive : FToastVariant.primary,
+      duration: duration,
+    );
+    return;
+  }
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) {
+    return;
+  }
+  final text = description == null ? title : '$title：$description';
+  messenger.showSnackBar(
+    SnackBar(content: Text(text), duration: duration),
+  );
+}
+
+/// Forui-styled hairline divider with safe fallback when [FTheme] is absent.
+class ThudoDivider extends StatelessWidget {
+  const ThudoDivider({super.key, this.axis = Axis.horizontal});
+
+  final Axis axis;
+
+  @override
+  Widget build(BuildContext context) {
+    if (hasForuiTheme(context)) {
+      return FDivider(axis: axis);
+    }
+    return axis == Axis.horizontal
+        ? const Divider(height: 1)
+        : const VerticalDivider(width: 1);
+  }
+}
+
+/// Forui-styled pill button replacing Material [ChoiceChip] / [FilterChip]
+/// with crisp contrast in both light and dark modes.
+class ThudoFilterPill extends StatelessWidget {
+  const ThudoFilterPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onPressed,
+    this.icon,
+    this.leading,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final prefix = leading ?? (icon != null ? Icon(icon, size: 15) : null);
+    if (hasForuiTheme(context)) {
+      return FButton(
+        variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
+        size: FButtonSizeVariant.sm,
+        prefix: prefix,
+        onPress: onPressed,
+        child: Text(label),
+      );
+    }
+    return ChoiceChip(
+      label: Text(label),
+      avatar: prefix,
+      selected: selected,
+      onSelected: onPressed == null ? null : (_) => onPressed!(),
+    );
+  }
+}
+
+/// Forui-first nested page shell replacing Material [Scaffold] + [AppBar].
+/// Renders a hairline-separated [FHeader.nested] with automatic back action
+/// and proper light/dark [FColors.background].
+class ThudoPageScaffold extends StatelessWidget {
+  const ThudoPageScaffold({
+    super.key,
+    required this.title,
+    required this.child,
+    this.actions = const [],
+    this.leading,
+    this.footer,
+    this.showBackButton = true,
+    this.childPad = false,
+  });
+
+  final Widget title;
+  final Widget child;
+  final List<Widget> actions;
+  final Widget? leading;
+  final Widget? footer;
+  final bool showBackButton;
+  final bool childPad;
+
+  @override
+  Widget build(BuildContext context) {
+    final canPop = showBackButton && Navigator.of(context).canPop();
+    if (hasForuiTheme(context)) {
+      final colors = FTheme.of(context).colors;
+      final prefixes = <Widget>[
+        if (leading != null)
+          leading!
+        else if (canPop)
+          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+      ];
+      return FScaffold(
+        childPad: childPad,
+        header: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.background,
+            border: Border(bottom: BorderSide(color: colors.border)),
+          ),
+          child: FHeader.nested(
+            title: title,
+            titleAlignment: Alignment.centerLeft,
+            prefixes: prefixes,
+            suffixes: actions,
+          ),
+        ),
+        footer: footer,
+        child: Material(type: MaterialType.transparency, child: child),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        leading: leading,
+        automaticallyImplyLeading: showBackButton,
+        title: title,
+        actions: actions,
+      ),
+      body: child,
+      bottomNavigationBar: footer,
+    );
+  }
+}
+
+/// Centered Forui dialog wrapper replacing Material [AlertDialog].
+/// Strictly centered (never a bottom sheet) and fully light/dark aware.
+class ThudoDialog extends StatelessWidget {
+  const ThudoDialog({
+    super.key,
+    this.title,
+    this.subtitle,
+    required this.body,
+    this.actions = const [],
+    this.constraints = const BoxConstraints(minWidth: 300, maxWidth: 520),
+    this.animation,
+  });
+
+  final Widget? title;
+  final Widget? subtitle;
+  final Widget body;
+  final List<Widget> actions;
+  final BoxConstraints constraints;
+  final Animation<double>? animation;
+
+  @override
+  Widget build(BuildContext context) {
+    if (hasForuiTheme(context)) {
+      return FDialog(
+        animation: animation,
+        constraints: constraints,
+        builder: (context, style) {
+          final colors = FTheme.of(context).colors;
+          return Material(
+            type: MaterialType.transparency,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (title != null)
+                  DefaultTextStyle(
+                    style: style.titleTextStyle.copyWith(
+                      color: colors.foreground,
+                    ),
+                    child: title!,
+                  ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 6),
+                  DefaultTextStyle(
+                    style: style.bodyTextStyle.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                    child: subtitle!,
+                  ),
+                ],
+                if (title != null || subtitle != null)
+                  const SizedBox(height: ThudoSpacing.md),
+                Flexible(
+                  child: DefaultTextStyle(
+                    style: style.bodyTextStyle.copyWith(
+                      color: colors.foreground,
+                    ),
+                    child: body,
+                  ),
+                ),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: ThudoSpacing.lg),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: actions,
+                  ),
+                ],
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
+    return AlertDialog(
+      title: title,
+      content: ConstrainedBox(constraints: constraints, child: body),
+      actions: actions,
+    );
+  }
+}
+
+/// Shows a centered [ThudoDialog] via Forui's [showFDialog] when [FTheme] is
+/// available, or [showDialog] otherwise.
+Future<T?> showThudoDialog<T>({
+  required BuildContext context,
+  required Widget Function(BuildContext context) builder,
+  bool barrierDismissible = true,
+}) {
+  if (hasForuiTheme(context)) {
+    return showFDialog<T>(
+      context: context,
+      barrierDismissible: barrierDismissible,
+      builder: (context, style, animation) => builder(context),
+    );
+  }
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: builder,
+  );
+}
+
+/// Inline Forui status banner replacing ad-hoc colored Material containers.
+class ThudoAlertBanner extends StatelessWidget {
+  const ThudoAlertBanner({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.icon,
+    this.destructive = false,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? icon;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    if (hasForuiTheme(context)) {
+      return FAlert(
+        variant: destructive ? FAlertVariant.destructive : FAlertVariant.primary,
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: destructive
+            ? scheme.errorContainer
+            : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          title,
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            subtitle!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Safe wrapper around [FButton] that automatically provides a brightness-matched
+/// [FTheme] when rendered outside the app's root [FTheme] (e.g., standalone
+/// Material-only widget tests), while rendering [FButton] directly in the app.
+class ThudoButton extends StatelessWidget {
+  const ThudoButton({
+    super.key,
+    required this.onPress,
+    required this.child,
+    this.variant = FButtonVariant.primary,
+    this.size = FButtonSizeVariant.md,
+    this.mainAxisSize = MainAxisSize.min,
+    this.prefix,
+    this.suffix,
+    this.selected = false,
+    this.autofocus = false,
+    this.semanticsLabel,
+  }) : _isIcon = false;
+
+  const ThudoButton.icon({
+    super.key,
+    required this.onPress,
+    required this.child,
+    this.variant = FButtonVariant.outline,
+    this.size = FButtonSizeVariant.md,
+    this.selected = false,
+    this.autofocus = false,
+    this.semanticsLabel,
+  }) : _isIcon = true,
+       mainAxisSize = MainAxisSize.min,
+       prefix = null,
+       suffix = null;
+
+  final VoidCallback? onPress;
+  final Widget child;
+  final FButtonVariant variant;
+  final FButtonSizeVariant size;
+  final MainAxisSize mainAxisSize;
+  final Widget? prefix;
+  final Widget? suffix;
+  final bool selected;
+  final bool autofocus;
+  final String? semanticsLabel;
+  final bool _isIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = _isIcon
+        ? FButton.icon(
+            variant: variant,
+            size: size,
+            selected: selected,
+            autofocus: autofocus,
+            semanticsLabel: semanticsLabel,
+            onPress: onPress,
+            child: child,
+          )
+        : FButton(
+            variant: variant,
+            size: size,
+            mainAxisSize: mainAxisSize,
+            prefix: prefix,
+            suffix: suffix,
+            selected: selected,
+            autofocus: autofocus,
+            semanticsLabel: semanticsLabel,
+            onPress: onPress,
+            child: child,
+          );
+    if (hasForuiTheme(context)) {
+      return button;
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return FTheme(
+      data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+      child: button,
+    );
+  }
+}
+
+/// Wraps [child] in a brightness-matched [FTheme] only when no [FTheme]
+/// ancestor exists (e.g., standalone Material-only widget tests).
+Widget thudoEnsureForuiTheme(BuildContext context, Widget child) {
+  if (hasForuiTheme(context)) {
+    return child;
+  }
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return FTheme(
+    data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
+    child: child,
+  );
+}
+
+/// Forui-styled text input replacing Material [TextField] with crisp light/dark
+/// borders, focus ring, and safe [FTheme] fallback.
+class ThudoTextField extends StatelessWidget {
+  const ThudoTextField({
+    super.key,
+    this.controller,
+    this.label,
+    this.hint,
+    this.description,
+    this.error,
+    this.obscureText = false,
+    this.enabled = true,
+    this.autofocus = false,
+    this.maxLines = 1,
+    this.minLines,
+    this.keyboardType,
+    this.textInputAction,
+    this.focusNode,
+    this.onChanged,
+    this.onSubmitted,
+    this.prefixIcon,
+    this.suffixIcon,
+  });
+
+  final TextEditingController? controller;
+  final Widget? label;
+  final String? hint;
+  final Widget? description;
+  final Widget? error;
+  final bool obscureText;
+  final bool enabled;
+  final bool autofocus;
+  final int? maxLines;
+  final int? minLines;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? prefixIcon;
+  final Widget? suffixIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final field = FTextField(
+      control: FTextFieldControl.managed(
+        controller: controller,
+        onChange: onChanged == null ? null : (v) => onChanged!(v.text),
+      ),
+      label: label,
+      hint: hint,
+      description: description,
+      error: error,
+      obscureText: obscureText,
+      enabled: enabled,
+      autofocus: autofocus,
+      maxLines: maxLines,
+      minLines: minLines,
+      keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      focusNode: focusNode,
+      onSubmit: onSubmitted,
+      prefixBuilder: prefixIcon == null
+          ? null
+          : (_, _, _) => Padding(
+              padding: const EdgeInsetsDirectional.only(start: 10),
+              child: prefixIcon,
+            ),
+      suffixBuilder: suffixIcon == null
+          ? null
+          : (_, _, _) => Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: suffixIcon,
+            ),
+    );
+    return thudoEnsureForuiTheme(context, field);
+  }
+}
+
+/// Forui ghost icon button replacing Material [IconButton] (removes circular
+/// Material ink splash while preserving tooltips and semantics).
+class ThudoIconButton extends StatelessWidget {
+  const ThudoIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.variant = FButtonVariant.ghost,
+    this.size = FButtonSizeVariant.sm,
+    this.selected = false,
+  });
+
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final FButtonVariant variant;
+  final FButtonSizeVariant size;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final btn = ThudoButton.icon(
+      variant: variant,
+      size: size,
+      selected: selected,
+      semanticsLabel: tooltip,
+      onPress: onPressed,
+      child: icon,
+    );
+    if (tooltip == null || tooltip!.isEmpty) {
+      return btn;
+    }
+    return Tooltip(message: tooltip!, child: btn);
+  }
+}
+
+/// Forui tappable area replacing Material [InkWell] ink ripples with crisp
+/// Forui hover/press feedback.
+class ThudoTappable extends StatelessWidget {
+  const ThudoTappable({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onLongPress,
+    this.semanticsLabel,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return thudoEnsureForuiTheme(
+      context,
+      FTappable(
+        semanticsLabel: semanticsLabel,
+        onPress: onTap,
+        onLongPress: onLongPress,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Forui list tile replacing Material [ListTile] with crisp borders and
+/// light/dark theme alignment.
+class ThudoTile extends StatelessWidget {
+  const ThudoTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.prefix,
+    this.suffix,
+    this.details,
+    this.onTap,
+    this.selected = false,
+    this.enabled = true,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? prefix;
+  final Widget? suffix;
+  final Widget? details;
+  final VoidCallback? onTap;
+  final bool selected;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return thudoEnsureForuiTheme(
+      context,
+      FTile(
+        title: title,
+        subtitle: subtitle,
+        prefix: prefix,
+        suffix: suffix,
+        details: details,
+        selected: selected,
+        enabled: enabled,
+        onPress: onTap,
+      ),
+    );
+  }
+}
+
+
+/// Option descriptor for [ThudoSelect].
+class ThudoSelectOption<T> {
+  const ThudoSelectOption({
+    required this.value,
+    required this.label,
+    this.subtitle,
+    this.prefix,
+    this.enabled = true,
+  });
+
+  final T value;
+  final String label;
+  final String? subtitle;
+  final Widget? prefix;
+  final bool enabled;
+}
+
+/// Forui single-select dropdown replacing Material [DropdownButtonFormField].
+class ThudoSelect<T> extends StatelessWidget {
+  const ThudoSelect({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.hint,
+    this.description,
+    this.enabled = true,
+    this.clearable = false,
+  });
+
+  final List<ThudoSelectOption<T>> options;
+  final T? value;
+  final ValueChanged<T?>? onChanged;
+  final String? label;
+  final String? hint;
+  final String? description;
+  final bool enabled;
+  final bool clearable;
+
+  String _formatValue(T v) {
+    for (final opt in options) {
+      if (opt.value == v) {
+        return opt.label;
+      }
+    }
+    return v.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveEnabled = enabled && onChanged != null;
+    final hasValue = value != null && options.any((o) => o.value == value);
+    return thudoEnsureForuiTheme(
+      context,
+      FSelect<T>.rich(
+        control: FSelectControl<T>.lifted(
+          value: hasValue ? value : null,
+          onChange: (next) {
+            if (effectiveEnabled) {
+              onChanged?.call(next);
+            }
+          },
+        ),
+        format: _formatValue,
+        label: label == null ? null : Text(label!),
+        hint: hint,
+        description: description == null ? null : Text(description!),
+        enabled: effectiveEnabled,
+        clearable: clearable,
+        children: [
+          for (final opt in options)
+            FSelectItem<T>(
+              title: Text(opt.label),
+              subtitle: opt.subtitle == null ? null : Text(opt.subtitle!),
+              prefix: opt.prefix,
+              value: opt.value,
+              enabled: opt.enabled,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Forui checkbox replacing Material [Checkbox].
+class ThudoCheckbox extends StatelessWidget {
+  const ThudoCheckbox({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.description,
+    this.enabled = true,
+    this.semanticsLabel,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Widget? label;
+  final Widget? description;
+  final bool enabled;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveEnabled = enabled && onChanged != null;
+    return thudoEnsureForuiTheme(
+      context,
+      FCheckbox(
+        value: value,
+        onChange: effectiveEnabled ? onChanged : null,
+        enabled: effectiveEnabled,
+        label: label,
+        description: description,
+        semanticsLabel: semanticsLabel,
+      ),
+    );
+  }
+}
+
+/// Menu action item for [ThudoPopoverMenu].
+class ThudoMenuItem<T> {
+  const ThudoMenuItem({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.destructive = false,
+    this.enabled = true,
+  });
+
+  final T value;
+  final String label;
+  final IconData? icon;
+  final bool destructive;
+  final bool enabled;
+}
+
+/// Forui popover menu replacing Material [PopupMenuButton].
+class ThudoPopoverMenu<T> extends StatelessWidget {
+  const ThudoPopoverMenu({
+    super.key,
+    required this.items,
+    required this.onSelected,
+    this.icon = Icons.more_vert_rounded,
+    this.tooltip,
+    this.triggerBuilder,
+    this.menuAnchor = Alignment.topRight,
+    this.childAnchor = Alignment.bottomRight,
+  });
+
+  final List<ThudoMenuItem<T>> items;
+  final ValueChanged<T> onSelected;
+  final IconData icon;
+  final String? tooltip;
+  final Widget Function(BuildContext context, VoidCallback toggle)?
+      triggerBuilder;
+  final AlignmentGeometry menuAnchor;
+  final AlignmentGeometry childAnchor;
+
+  @override
+  Widget build(BuildContext context) {
+    return thudoEnsureForuiTheme(
+      context,
+      FPopoverMenu(
+        menuAnchor: menuAnchor,
+        childAnchor: childAnchor,
+        menuBuilder: (context, controller, _) => [
+          FItemGroup(
+            children: [
+              for (final item in items)
+                FItem(
+                  variant: item.destructive
+                      ? FItemVariant.destructive
+                      : FItemVariant.primary,
+                  enabled: item.enabled,
+                  prefix: item.icon == null ? null : Icon(item.icon, size: 16),
+                  title: Text(item.label),
+                  onPress: item.enabled
+                      ? () {
+                          controller.hide();
+                          onSelected(item.value);
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        ],
+        builder: (context, controller, _) {
+          if (triggerBuilder != null) {
+            return triggerBuilder!(context, controller.toggle);
+          }
+          return ThudoIconButton(
+            icon: Icon(icon),
+            tooltip: tooltip,
+            onPressed: controller.toggle,
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Tab descriptor for [ThudoTabs].
+class ThudoTabItem {
+  const ThudoTabItem({
+    required this.label,
+    required this.child,
+    this.icon,
+  });
+
+  final String label;
+  final Widget child;
+  final IconData? icon;
+}
+
+/// Forui tabbed container replacing Material [TabBar] + [TabBarView].
+class ThudoTabs extends StatelessWidget {
+  const ThudoTabs({
+    super.key,
+    required this.tabs,
+    this.index,
+    this.initialIndex = 0,
+    this.onChanged,
+    this.scrollable = false,
+    this.expands = false,
+  });
+
+  final List<ThudoTabItem> tabs;
+  final int? index;
+  final int initialIndex;
+  final ValueChanged<int>? onChanged;
+  final bool scrollable;
+  final bool expands;
+
+  @override
+  Widget build(BuildContext context) {
+    final control = index != null
+        ? FTabControl.lifted(
+            index: index!.clamp(0, tabs.length - 1),
+            onChange: onChanged ?? (_) {},
+          )
+        : FTabControl.managed(
+            initial: initialIndex.clamp(0, tabs.length - 1),
+            onChange: onChanged,
+          );
+    return thudoEnsureForuiTheme(
+      context,
+      FTabs(
+        control: control,
+        scrollable: scrollable,
+        expands: expands,
+        children: [
+          for (final tab in tabs)
+            FTabEntry(
+              label: tab.icon == null
+                  ? Text(tab.label)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(tab.icon, size: 15),
+                        const SizedBox(width: 6),
+                        Text(tab.label),
+                      ],
+                    ),
+              child: tab.child,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Forui form text input replacing Material [TextFormField].
+class ThudoTextFormField extends StatelessWidget {
+  const ThudoTextFormField({
+    super.key,
+    this.controller,
+    this.label,
+    this.hint,
+    this.description,
+    this.obscureText = false,
+    this.enabled = true,
+    this.autofocus = false,
+    this.keyboardType,
+    this.textInputAction = TextInputAction.next,
+    this.autofillHints,
+    this.validator,
+    this.onChanged,
+    this.onSubmitted,
+    this.prefixIcon,
+    this.suffixBuilder,
+  });
+
+  final TextEditingController? controller;
+  final String? label;
+  final String? hint;
+  final String? description;
+  final bool obscureText;
+  final bool enabled;
+  final bool autofocus;
+  final TextInputType? keyboardType;
+  final TextInputAction textInputAction;
+  final Iterable<String>? autofillHints;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? prefixIcon;
+  final FFieldIconBuilder<FTextFieldStyle>? suffixBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final control = FTextFieldControl.managed(
+      controller: controller,
+      onChange: onChanged == null ? null : (value) => onChanged!(value.text),
+    );
+    final prefixBuilder = prefixIcon == null
+        ? null
+        : (BuildContext _, FTextFieldStyle _, Set<FTextFieldVariant> _) =>
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 10),
+              child: prefixIcon,
+            );
+
+    if (obscureText) {
+      return thudoEnsureForuiTheme(
+        context,
+        FTextFormField.password(
+          control: control,
+          label: label == null ? null : Text(label!),
+          hint: hint,
+          description: description == null ? null : Text(description!),
+          enabled: enabled,
+          autofocus: autofocus,
+          keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          autofillHints: autofillHints ?? const [AutofillHints.password],
+          validator: validator,
+          onSubmit: onSubmitted,
+          prefixBuilder: prefixIcon == null
+              ? null
+              : (context, style, variants, obscureText) => Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 10),
+                    child: prefixIcon,
+                  ),
+        ),
+      );
+    }
+
+    return thudoEnsureForuiTheme(
+      context,
+      FTextFormField(
+        control: control,
+        label: label == null ? null : Text(label!),
+        hint: hint,
+        description: description == null ? null : Text(description!),
+        enabled: enabled,
+        autofocus: autofocus,
+        keyboardType: keyboardType,
+        textInputAction: textInputAction,
+        autofillHints: autofillHints,
+        validator: validator,
+        onSubmit: onSubmitted,
+        prefixBuilder: prefixBuilder,
+        suffixBuilder: suffixBuilder,
+      ),
+    );
+  }
+}

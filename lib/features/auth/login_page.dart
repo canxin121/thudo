@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
@@ -45,11 +45,8 @@ class _LoginPageState extends State<LoginPage> {
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
   final _formKey = GlobalKey<FormState>();
-  final _usernameFocus = FocusNode();
-  final _passwordFocus = FocusNode();
   bool _openingNetworkLogin = false;
   bool _networkNeedsCampusLogin = false;
-  bool _obscurePassword = true;
   bool _trustDevice = false;
   bool? _inferredGraduate;
   bool? _selectedGraduate;
@@ -95,8 +92,6 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() {
     _usernameController.dispose();
     _passwordController.dispose();
-    _usernameFocus.dispose();
-    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -139,12 +134,6 @@ class _LoginPageState extends State<LoginPage> {
       });
     } finally {
       if (mounted) setState(() => _openingNetworkLogin = false);
-    }
-    if (mounted && _networkNeedsCampusLogin) {
-      (_usernameController.text.trim().isEmpty
-              ? _usernameFocus
-              : _passwordFocus)
-          .requestFocus();
     }
   }
 
@@ -205,11 +194,14 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ThudoThemeExtension.of(context);
 
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      body: SafeArea(
+    return thudoEnsureForuiTheme(
+      context,
+      FScaffold(
+        childPad: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 600;
@@ -275,11 +267,9 @@ class _LoginPageState extends State<LoginPage> {
                               const SizedBox(height: ThudoSpacing.md),
                               Row(
                                 children: [
-                                  const SizedBox.square(
-                                    dimension: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
+                                  const ThudoActivityIndicator(
+                                    size: 14,
+                                    label: '正在连接校园服务',
                                   ),
                                   const SizedBox(width: ThudoSpacing.sm),
                                   Expanded(
@@ -305,18 +295,15 @@ class _LoginPageState extends State<LoginPage> {
                               _AuthMessage(message: widget.errorMessage!),
                             ],
                             const SizedBox(height: ThudoSpacing.xl),
-                            TextFormField(
+                            ThudoTextFormField(
                               controller: _usernameController,
-                              focusNode: _usernameFocus,
                               enabled: !_busy,
                               keyboardType: TextInputType.text,
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.username],
-                              decoration: const InputDecoration(
-                                labelText: '用户名',
-                                hintText: '学号或统一身份认证用户名',
-                                prefixIcon: Icon(Icons.person_outline),
-                              ),
+                              label: '用户名',
+                              hint: '学号或统一身份认证用户名',
+                              prefixIcon: const Icon(Icons.person_outline),
                               onChanged: _onUsernameChanged,
                               validator: (value) =>
                                   value == null || value.trim().isEmpty
@@ -325,64 +312,42 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             const SizedBox(height: ThudoSpacing.md),
                             if (_usernameController.text.trim().isNotEmpty) ...[
-                              DropdownButtonFormField<bool>(
-                                initialValue: _selectedGraduate,
-                                isExpanded: true,
-                                items: const [
-                                  DropdownMenuItem<bool>(
+                              ThudoSelect<bool>(
+                                value: _selectedGraduate,
+                                options: const [
+                                  ThudoSelectOption<bool>(
                                     value: false,
-                                    child: Text('本科生'),
+                                    label: '本科生',
                                   ),
-                                  DropdownMenuItem<bool>(
+                                  ThudoSelectOption<bool>(
                                     value: true,
-                                    child: Text('研究生'),
+                                    label: '研究生',
                                   ),
                                 ],
+                                enabled: !_busy,
                                 onChanged: _busy
                                     ? null
                                     : _onAcademicStageChanged,
-                                decoration: InputDecoration(
-                                  labelText: '学段',
-                                  hintText: _stageInferencePending
-                                      ? '正在判断…'
-                                      : '请选择本科生或研究生',
-                                  prefixIcon: const Icon(Icons.school_outlined),
-                                  helperText:
-                                      _stageInferenceMessage ??
-                                      '输入学号后自动推断，也可以手动修改',
-                                ),
-                                validator: (value) =>
-                                    value == null ? '请选择学段' : null,
+                                label: '学段',
+                                hint: _stageInferencePending
+                                    ? '正在判断…'
+                                    : '请选择本科生或研究生',
+                                description:
+                                    _stageInferenceMessage ??
+                                    '输入学号后自动推断，也可以手动修改',
                               ),
                               const SizedBox(height: ThudoSpacing.md),
                             ],
-                            TextFormField(
+                            ThudoTextFormField(
                               controller: _passwordController,
-                              focusNode: _passwordFocus,
                               enabled: !_busy,
-                              obscureText: _obscurePassword,
+                              obscureText: true,
                               textInputAction: TextInputAction.done,
                               autofillHints: const [AutofillHints.password],
-                              onFieldSubmitted: (_) => _submit(),
-                              decoration: InputDecoration(
-                                labelText: '密码',
-                                hintText: '输入统一身份认证密码',
-                                prefixIcon: const Icon(Icons.lock_outline),
-                                suffixIcon: IconButton(
-                                  tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                                  onPressed: _busy
-                                      ? null
-                                      : () => setState(
-                                          () => _obscurePassword =
-                                              !_obscurePassword,
-                                        ),
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                  ),
-                                ),
-                              ),
+                              onSubmitted: (_) => _submit(),
+                              label: '密码',
+                              hint: '输入统一身份认证密码',
+                              prefixIcon: const Icon(Icons.lock_outline),
                               validator: (value) =>
                                   value == null || value.isEmpty
                                   ? '请输入密码'
@@ -413,15 +378,9 @@ class _LoginPageState extends State<LoginPage> {
                                     : _submit,
                                 size: .lg,
                                 child: widget.isSubmitting
-                                    ? SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onPrimary,
-                                        ),
+                                    ? const ThudoActivityIndicator(
+                                        size: 20,
+                                        label: '正在登录',
                                       )
                                     : const Text('登录校园账号'),
                               ),
@@ -441,11 +400,9 @@ class _LoginPageState extends State<LoginPage> {
                                       ? null
                                       : _openNetworkLogin,
                                   child: _openingNetworkLogin
-                                      ? const SizedBox.square(
-                                          dimension: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
+                                      ? const ThudoActivityIndicator(
+                                          size: 20,
+                                          label: '正在打开网络自助',
                                         )
                                       : const Text('登录网络自助'),
                                 ),
@@ -454,8 +411,10 @@ class _LoginPageState extends State<LoginPage> {
                             if (widget.onRetry != null) ...[
                               const SizedBox(height: ThudoSpacing.sm),
                               Center(
-                                child: TextButton(
-                                  onPressed: _busy ? null : widget.onRetry,
+                                child: FButton(
+                                  variant: FButtonVariant.ghost,
+                                  size: FButtonSizeVariant.sm,
+                                  onPress: _busy ? null : widget.onRetry,
                                   child: const Text('重试连接'),
                                 ),
                               ),
@@ -469,6 +428,8 @@ class _LoginPageState extends State<LoginPage> {
               ),
             );
           },
+        ),
+      ),
         ),
       ),
     );

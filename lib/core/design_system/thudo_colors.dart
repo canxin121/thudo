@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class ThudoPalette {
   static const brand = Color(0xFF6A1B7A);

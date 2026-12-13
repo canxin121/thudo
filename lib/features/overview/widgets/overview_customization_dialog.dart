@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoFilterPill, ThudoIconButton, ThudoTappable, ThudoTextField, showThudoDialog;
 
 import '../../../data/experience_preferences.dart';
 import '../../services/peer_service_registry.dart';
@@ -60,7 +63,7 @@ Future<List<String>?> showServiceCardPicker(
     catalogServices: catalogServices,
     peerServices: peerServices,
   );
-  return showDialog<List<String>>(
+  return showThudoDialog<List<String>>(
     context: context,
     builder: (_) => _ServiceCardPickerDialog(
       options: options,
@@ -135,7 +138,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
       (option) => widget.pinnedServiceIds.contains(option.id),
     );
 
-    return AlertDialog(
+    return ThudoDialog(
       title: Row(
         children: [
           const Expanded(child: Text('添加服务卡片')),
@@ -154,36 +157,29 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
           ),
         ],
       ),
-      content: SizedBox(
-        width: 520,
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 560),
+      body: SizedBox(
         height: 460,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
+            ThudoTextField(
               key: const ValueKey('service-picker-search'),
               controller: _searchController,
               onChanged: (value) => setState(() => _query = value),
               textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: '搜索服务名称、分类或关键词…',
-                prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: '清空搜索',
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                      ),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-              ),
+              hint: '搜索服务名称、分类或关键词…',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : ThudoIconButton(
+                      tooltip: '清空搜索',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
             ),
             const SizedBox(height: 10),
             SingleChildScrollView(
@@ -192,22 +188,22 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
+                    child: ThudoFilterPill(
                       key: const ValueKey('picker-category-all'),
-                      label: const Text('全部'),
+                      label: '全部',
                       selected: _selectedCategory == null,
-                      onSelected: (_) =>
+                      onPressed: () =>
                           setState(() => _selectedCategory = null),
                     ),
                   ),
                   for (final category in categories)
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
+                      child: ThudoFilterPill(
                         key: ValueKey('picker-category-${category.name}'),
-                        label: Text(category.label),
+                        label: category.label,
                         selected: _selectedCategory == category,
-                        onSelected: (_) =>
+                        onPressed: () =>
                             setState(() => _selectedCategory = category),
                       ),
                     ),
@@ -266,7 +262,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                             ),
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: InkWell(
+                          child: ThudoTappable(
                             onTap: isPinned ? null : () => _toggle(option.id),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
@@ -384,13 +380,17 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+        FButton(
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
-        FilledButton(
+        FButton(
           key: const ValueKey('confirm-add-services'),
-          onPressed: _selectedIds.isEmpty
+          variant: FButtonVariant.primary,
+          size: FButtonSizeVariant.sm,
+          onPress: _selectedIds.isEmpty
               ? null
               : () => Navigator.of(
                   context,
@@ -504,11 +504,10 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
 
     return PopScope(
       canPop: !_saving,
-      child: AlertDialog(
+      child: ThudoDialog(
         title: const Text('定制首页'),
-        content: SizedBox(
-          width: 560,
-          child: SingleChildScrollView(
+        constraints: const BoxConstraints(minWidth: 320, maxWidth: 600),
+        body: SingleChildScrollView(
             child: AbsorbPointer(
               absorbing: _saving,
               child: Column(
@@ -523,7 +522,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                   for (var i = 0; i < _draft.sectionOrder.length; i++)
                     Row(
                       children: [
-                        Checkbox(
+                        ThudoCheckbox(
                           key: ValueKey('section-${_draft.sectionOrder[i]}'),
                           value: !_draft.hiddenSections.contains(
                             _draft.sectionOrder[i],
@@ -531,7 +530,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                           onChanged: (visible) {
                             final hidden = [..._draft.hiddenSections];
                             final key = _draft.sectionOrder[i];
-                            if (visible == true) {
+                            if (visible) {
                               hidden.remove(key);
                             } else if (hidden.length < 2) {
                               hidden.add(key);
@@ -548,13 +547,13 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                             dashboardSectionLabels[_draft.sectionOrder[i]]!,
                           ),
                         ),
-                        IconButton(
+                        ThudoIconButton(
                           tooltip:
                               '上移${dashboardSectionLabels[_draft.sectionOrder[i]]}',
                           onPressed: i == 0 ? null : () => _moveSection(i, -1),
                           icon: const Icon(Icons.arrow_upward, size: 20),
                         ),
-                        IconButton(
+                        ThudoIconButton(
                           tooltip:
                               '下移${dashboardSectionLabels[_draft.sectionOrder[i]]}',
                           onPressed: i == _draft.sectionOrder.length - 1
@@ -579,11 +578,13 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
-                      FilledButton.tonalIcon(
+                      FButton(
                         key: const ValueKey('add-service-card-button'),
-                        onPressed: _openAddCardsPicker,
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('添加卡片'),
+                        variant: FButtonVariant.secondary,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _openAddCardsPicker,
+                        prefix: const Icon(Icons.add_rounded, size: 16),
+                        child: const Text('添加卡片'),
                       ),
                     ],
                   ),
@@ -669,34 +670,22 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                                 ],
                               ),
                             ),
-                            IconButton(
+                            ThudoIconButton(
                               tooltip: '上移$label',
                               onPressed: index == 0
                                   ? null
                                   : () => _movePin(index, -1),
                               icon: const Icon(Icons.arrow_upward, size: 17),
-                              padding: EdgeInsets.zero,
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 30,
-                                height: 30,
-                              ),
                             ),
-                            IconButton(
+                            ThudoIconButton(
                               tooltip: '下移$label',
                               onPressed:
                                   index == _draft.pinnedServices.length - 1
                                   ? null
                                   : () => _movePin(index, 1),
                               icon: const Icon(Icons.arrow_downward, size: 17),
-                              padding: EdgeInsets.zero,
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 30,
-                                height: 30,
-                              ),
                             ),
-                            IconButton(
+                            ThudoIconButton(
                               tooltip: '移除$label',
                               onPressed: canRemove
                                   ? () => _removePin(id)
@@ -709,12 +698,6 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                                     : scheme.onSurfaceVariant.withValues(
                                         alpha: 0.35,
                                       ),
-                              ),
-                              padding: EdgeInsets.zero,
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 30,
-                                height: 30,
                               ),
                             ),
                           ],
@@ -761,21 +744,26 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                 ],
               ),
             ),
-          ),
         ),
         actions: [
-          TextButton(
-            onPressed: _saving
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _saving
                 ? null
                 : () => setState(() => _draft = const DashboardPreferences()),
             child: const Text('恢复默认'),
           ),
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          FButton(
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: _saving ? null : () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
-          FilledButton(
-            onPressed: _saving ? null : _save,
+          FButton(
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            onPress: _saving ? null : _save,
             child: Text(_saving ? '正在保存…' : '保存'),
           ),
         ],

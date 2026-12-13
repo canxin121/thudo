@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
@@ -100,13 +100,13 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = ThudoThemeExtension.of(context);
     final methods = widget.state.secondFactorMethods;
     final compact = MediaQuery.sizeOf(context).width < 600;
 
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      body: SafeArea(
+    return ThudoPageScaffold(
+      title: const Text('二次验证'),
+      showBackButton: false,
+      child: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
             horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxxl,
@@ -154,19 +154,17 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                     if (methods.isEmpty)
                       Text('当前没有可用的验证方式', style: theme.textTheme.bodyMedium)
                     else ...[
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedMethod,
-                        decoration: const InputDecoration(
-                          labelText: '验证方式',
-                          prefixIcon: Icon(Icons.devices_other_outlined),
-                        ),
-                        items: [
+                      ThudoSelect<String>(
+                        value: _selectedMethod,
+                        label: '验证方式',
+                        options: [
                           for (final method in methods)
-                            DropdownMenuItem(
+                            ThudoSelectOption<String>(
                               value: method,
-                              child: Text(_methodLabel(method)),
+                              label: _methodLabel(method),
                             ),
                         ],
+                        enabled: !_busy,
                         onChanged: _busy
                             ? null
                             : (value) => setState(() {
@@ -188,7 +186,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           ),
                         ),
                       const SizedBox(height: ThudoSpacing.md),
-                      TextField(
+                      ThudoTextField(
                         controller: _codeController,
                         enabled: !_busy,
                         keyboardType: TextInputType.number,
@@ -199,11 +197,9 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                             setState(() => _inputError = null);
                           }
                         },
-                        decoration: const InputDecoration(
-                          labelText: '验证码',
-                          hintText: '输入当前验证方式的验证码',
-                          prefixIcon: Icon(Icons.password_outlined),
-                        ),
+                        label: const Text('验证码'),
+                        hint: '输入当前验证方式的验证码',
+                        prefixIcon: const Icon(Icons.password_outlined),
                       ),
                       const SizedBox(height: ThudoSpacing.xl),
                       SizedBox(
@@ -212,15 +208,9 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           onPress: _busy || _method.isEmpty ? null : _complete,
                           size: .lg,
                           child: _busy
-                              ? SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onPrimary,
-                                  ),
+                              ? const ThudoActivityIndicator(
+                                  size: 20,
+                                  label: '正在验证',
                                 )
                               : const Text('完成验证'),
                         ),
@@ -239,8 +229,10 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                     ],
                     const SizedBox(height: ThudoSpacing.md),
                     Center(
-                      child: TextButton(
-                        onPressed: _busy ? null : widget.onLogout,
+                      child: FButton(
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _busy ? null : widget.onLogout,
                         child: const Text('返回登录'),
                       ),
                     ),
@@ -275,24 +267,9 @@ class _SecondFactorMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ThudoThemeExtension.of(context);
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: ThudoSpacing.md,
-        vertical: ThudoSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: colors.danger.withValues(alpha: 0.08),
-        borderRadius: ThudoRadius.medium,
-        border: Border.all(color: colors.danger.withValues(alpha: 0.2)),
-      ),
-      child: Text(
-        message,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: colors.danger),
-      ),
+    return ThudoAlertBanner(
+      title: Text(message),
+      destructive: true,
     );
   }
 }

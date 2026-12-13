@@ -1,9 +1,25 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
 import 'package:thudo/core/core.dart';
+import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/auth/service_second_factor_dialog.dart';
 
 import 'service_card.dart';
+
+/// Returns `true` when an error or session status message indicates that
+/// per-service second-factor verification (分服务二次验证) is required.
+bool requiresServiceSecondFactor(String message) {
+  final normalized = message.trim().toLowerCase();
+  if (normalized.isEmpty) return false;
+  return normalized.contains('second_factor') ||
+      normalized.contains('second factor') ||
+      normalized.contains('requires_second_factor') ||
+      normalized.contains('二次验证') ||
+      normalized.contains('双因素') ||
+      normalized.contains('验证码');
+}
 
 class ServiceEmptyState extends StatelessWidget {
   const ServiceEmptyState({
@@ -62,16 +78,30 @@ class ServiceErrorState extends StatelessWidget {
     this.title = '暂时无法显示',
     this.message = '请稍后再试',
     this.onRetry,
+    this.serviceTitle,
+    this.onSecondFactorVerified,
+    this.gateway,
   });
 
   final String title;
   final String message;
   final VoidCallback? onRetry;
+  final String? serviceTitle;
+  final VoidCallback? onSecondFactorVerified;
+  final P3CampusRuntimeGateway? gateway;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tokens = ThudoThemeExtension.of(context);
+    final needsSecondFactor =
+        requiresServiceSecondFactor(title) ||
+        requiresServiceSecondFactor(message);
+    final resolvedServiceTitle =
+        serviceTitle?.trim().isNotEmpty == true
+        ? serviceTitle!.trim()
+        : (title.trim().isNotEmpty ? title.trim() : '校园服务');
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
       child: Column(
@@ -85,7 +115,9 @@ class ServiceErrorState extends StatelessWidget {
             child: SizedBox.square(
               dimension: 52,
               child: Icon(
-                Icons.refresh_rounded,
+                needsSecondFactor
+                    ? Icons.verified_user_outlined
+                    : Icons.refresh_rounded,
                 size: 25,
                 color: tokens.danger,
               ),
@@ -101,14 +133,44 @@ class ServiceErrorState extends StatelessWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          if (onRetry != null) ...[
+          if (needsSecondFactor || onRetry != null) ...[
             const SizedBox(height: 14),
-            FButton(
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.min,
-              onPress: onRetry,
-              child: const Text('重试'),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (needsSecondFactor)
+                  Consumer(
+                    builder: (consumerContext, ref, _) => ThudoButton(
+                      key: const ValueKey('service-second-factor-button'),
+                      variant: FButtonVariant.primary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () async {
+                        final verified = await showServiceSecondFactorDialog(
+                          consumerContext,
+                          ref,
+                          serviceTitle: resolvedServiceTitle,
+                          gateway: gateway,
+                        );
+                        if (verified == true) {
+                          (onSecondFactorVerified ?? onRetry)?.call();
+                        }
+                      },
+                      prefix: const Icon(Icons.verified_user_outlined, size: 16),
+                      child: const Text('完成二次验证'),
+                    ),
+                  ),
+                if (onRetry != null)
+                  ThudoButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: onRetry,
+                    child: const Text('重试'),
+                  ),
+              ],
             ),
           ],
         ],

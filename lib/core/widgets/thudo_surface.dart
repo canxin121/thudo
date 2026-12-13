@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../design_system/thudo_radius.dart';
 import '../design_system/thudo_spacing.dart';
 import '../design_system/thudo_theme_extension.dart';
+import 'thudo_forui_primitives.dart';
 
 enum ThudoSurfaceTone { canvas, subtle, raised }
 
@@ -61,11 +62,12 @@ class ThudoSurface extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
         elevation: elevation,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: borderRadius,
-          child: Padding(padding: padding, child: child),
-        ),
+        child: onTap == null
+            ? Padding(padding: padding, child: child)
+            : ThudoTappable(
+                onTap: onTap,
+                child: Padding(padding: padding, child: child),
+              ),
       ),
     );
   }

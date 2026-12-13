@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:thudo/core/app_brand.dart';
+import 'package:thudo/core/core.dart' show ThudoTappable;
 
 import '../overview_theme.dart';
 import 'overview_components.dart';
@@ -199,11 +200,10 @@ class _SidebarDestination extends StatelessWidget {
       hint: '切换到${destination.label}',
       onTap: onTap,
       child: ExcludeSemantics(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: ThudoTappable(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(14),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),

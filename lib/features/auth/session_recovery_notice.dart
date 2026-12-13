@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
-import '../../core/widgets/thudo_activity_indicator.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import '../../core/core.dart' show ThudoActivityIndicator, ThudoIconButton;
 
 /// Replaces the offline-only login prompt while Rust can still recover the
 /// saved session. Does not promise recovery when native policy has stopped.
@@ -39,13 +40,18 @@ class SessionRecoveryNotice extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-          IconButton(
+          ThudoIconButton(
             tooltip: '重试连接',
             onPressed: onRetry,
             icon: const Icon(Icons.refresh, size: 18),
           ),
           if (!scheduled)
-            TextButton(onPressed: onLogin, child: const Text('重新登录')),
+            FButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: onLogin,
+              child: const Text('重新登录'),
+            ),
         ],
       ],
     ),

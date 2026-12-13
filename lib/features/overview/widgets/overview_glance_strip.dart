@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:thudo/core/widgets/thudo_surface.dart';
 import '../../../data/campus_clock.dart';
@@ -133,10 +134,17 @@ class OverviewGlanceStrip extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (cacheOnly && onLogin != null)
-                  TextButton(onPressed: onLogin, child: const Text('登录更新'))
+                  FButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: onLogin,
+                    child: const Text('登录更新'),
+                  )
                 else if (onRefresh != null)
-                  TextButton(
-                    onPressed: data.isRefreshing ? null : onRefresh,
+                  FButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: data.isRefreshing ? null : onRefresh,
                     child: const Text('更新'),
                   ),
               ],
