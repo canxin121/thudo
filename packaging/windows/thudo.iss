@@ -6,6 +6,9 @@
 #define MyAppURL "https://github.com/canxin121/thudo"
 #define MyAppExeName "thudo.exe"
 
+#ifndef ArchMode
+  #define ArchMode "x64compatible"
+#endif
 #ifndef BuildDir
   #define BuildDir "..\..\build\windows\x64\runner\Release"
 #endif
@@ -49,8 +52,8 @@ UninstallDisplayName={#MyAppName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#ArchMode}
+ArchitecturesInstallIn64BitMode={#ArchMode}
 CloseApplications=yes
 RestartApplications=no
 

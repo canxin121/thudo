@@ -37,17 +37,22 @@ on:
         type: boolean
         default: true
       linux_include_arm64:
-        description: 'Include Linux arm64 runner (requires ubuntu-24.04-arm availability)'
+        description: 'Include Linux arm64 build (ubuntu-24.04-arm)'
         required: false
         type: boolean
-        default: false
+        default: true
       build_macos:
-        description: 'Build macOS (dmg + zip)'
+        description: 'Build macOS (arm64 + x64 dmg & zip)'
         required: false
         type: boolean
         default: true
       build_windows:
-        description: 'Build Windows (setup.exe + portable.zip)'
+        description: 'Build Windows (x64 + arm64 setup.exe & portable.zip)'
+        required: false
+        type: boolean
+        default: true
+      windows_include_arm64:
+        description: 'Include Windows arm64 build (windows-11-arm)'
         required: false
         type: boolean
         default: true
@@ -176,7 +181,7 @@ jobs:
       build_name: ${{ needs.prepare.outputs.build_name }}
       build_number: ${{ needs.prepare.outputs.build_number }}
       thukit_ref: ${{ needs.prepare.outputs.thukit_ref }}
-      include_arm64: ${{ github.event_name == 'workflow_dispatch' && inputs.linux_include_arm64 || false }}
+      include_arm64: ${{ github.event_name == 'push' || inputs.linux_include_arm64 }}
     secrets: inherit
 
   macos:
@@ -201,6 +206,7 @@ jobs:
       build_name: ${{ needs.prepare.outputs.build_name }}
       build_number: ${{ needs.prepare.outputs.build_number }}
       thukit_ref: ${{ needs.prepare.outputs.thukit_ref }}
+      include_arm64: ${{ github.event_name == 'push' || inputs.windows_include_arm64 }}
     secrets: inherit
 
   ios:
@@ -271,12 +277,12 @@ jobs:
           | --- | --- | --- |
           | **Android (现代手机 / 平板)** | \`THUdo-${VER}-android-arm64-v8a.apk\` | 推荐大多数 64 位设备；另有 \`armeabi-v7a\`、\`x86_64\`、\`universal.apk\` 及 \`android.aab\` |
           | **iOS (未签名自签版)** | \`THUdo-${VER}-ios-arm64-unsigned.ipa\` | 适用于 TrollStore / AltStore / Sideloadly 自签名安装 |
-          | **macOS** | \`THUdo-${VER}-macos-*.dmg\` | 打开 DMG 拖入 Applications；首次打开如提示“无法验证开发者/已损坏”，在终端运行一次 \`xattr -cr /Applications/THUdo.app\` 放行（后续应用内自更新自动放行）；另提供便携 \`.zip\` |
-          | **Windows (x64)** | \`THUdo-${VER}-windows-x64-setup.exe\` | 标准安装向导（支持非管理员安装）；另提供免安装 \`portable.zip\` |
-          | **Debian / Ubuntu / Mint / Pop!_OS** | \`THUdo-${VER}-linux-x64.deb\` | \`sudo apt install ./THUdo-${VER}-linux-x64.deb\` |
-          | **Fedora / RHEL / openSUSE / Rocky** | \`THUdo-${VER}-linux-x64.rpm\` | \`sudo dnf install ./THUdo-${VER}-linux-x64.rpm\` |
-          | **Arch Linux / Manjaro / EndeavourOS** | \`THUdo-${VER}-linux-x64.pkg.tar.zst\` | \`sudo pacman -U ./THUdo-${VER}-linux-x64.pkg.tar.zst\` |
-          | **Linux 通用 (NixOS / Gentoo / 跨发行版)** | \`THUdo-${VER}-linux-x64.AppImage\` / \`.tar.gz\` | \`chmod +x *.AppImage && ./THUdo-${VER}-linux-x64.AppImage\`，或解压 \`.tar.gz\` 后运行 \`./install-desktop.sh\` |
+          | **macOS (Apple Silicon / Intel)** | \`THUdo-${VER}-macos-arm64.dmg\` / \`macos-x64.dmg\` | Apple Silicon 选 \`arm64\`，Intel 选 \`x64\`；打开 DMG 拖入 Applications，首次打开如提示“无法验证开发者/已损坏”在终端运行一次 \`xattr -cr /Applications/THUdo.app\` 放行（后续自更新自动放行）；另提供便携 \`.zip\` |
+          | **Windows (x64 / ARM64)** | \`THUdo-${VER}-windows-x64-setup.exe\` / \`windows-arm64-setup.exe\` | 标准安装向导（支持非管理员安装）；另提供免安装 \`portable.zip\` |
+          | **Debian / Ubuntu / Mint / Pop!_OS** | \`THUdo-${VER}-linux-<arch>.deb\` | 支持 \`x64\` 与 \`arm64\`：\`sudo apt install ./THUdo-${VER}-linux-<arch>.deb\` |
+          | **Fedora / RHEL / openSUSE / Rocky** | \`THUdo-${VER}-linux-<arch>.rpm\` | 支持 \`x64\` 与 \`arm64\`：\`sudo dnf install ./THUdo-${VER}-linux-<arch>.rpm\` |
+          | **Arch Linux / Manjaro / EndeavourOS** | \`THUdo-${VER}-linux-<arch>.pkg.tar.zst\` | 支持 \`x64\` 与 \`arm64\`：\`sudo pacman -U ./THUdo-${VER}-linux-<arch>.pkg.tar.zst\` |
+          | **Linux 通用 (NixOS / Gentoo / 跨发行版)** | \`THUdo-${VER}-linux-<arch>.AppImage\` / \`.tar.gz\` | 支持 \`x64\` 与 \`arm64\`：\`chmod +x *.AppImage && ./THUdo-${VER}-linux-<arch>.AppImage\`，或解压 \`.tar.gz\` 后运行 \`./install-desktop.sh\` |
 
           完整校验值请见附件 \`SHA256SUMS.txt\`。
           EOF

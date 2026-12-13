@@ -27,7 +27,7 @@ on:
         description: 'Also build Linux ARM64 (requires ubuntu-24.04-arm runner availability)'
         required: false
         type: boolean
-        default: false
+        default: true
     secrets:
       THUKIT_TOKEN:
         description: 'PAT with read access to canxin121/thukit'
@@ -58,7 +58,7 @@ on:
         description: 'Also build Linux ARM64 (requires ubuntu-24.04-arm runner availability)'
         required: false
         type: boolean
-        default: false
+        default: true
 
 jobs:
   prepare:
@@ -71,7 +71,7 @@ jobs:
         id: set-matrix
         shell: bash
         run: |
-          if [[ "${{ inputs.include_arm64 }}" == "true" ]]; then
+          if [[ "${{ inputs.include_arm64 }}" != "false" ]]; then
             MATRIX='[{"arch":"x64","runner":"ubuntu-latest","nfpm_arch":"x86_64","appimage_arch":"x86_64"},{"arch":"arm64","runner":"ubuntu-24.04-arm","nfpm_arch":"arm64","appimage_arch":"aarch64"}]'
           else
             MATRIX='[{"arch":"x64","runner":"ubuntu-latest","nfpm_arch":"x86_64","appimage_arch":"x86_64"}]'
@@ -176,7 +176,7 @@ jobs:
           fi
           curl -fsSL "${NFPM_URL}" | tar -xz -C "${BIN_DIR}" nfpm
           chmod +x "${BIN_DIR}/nfpm"
-          nfpm --version
+          "${BIN_DIR}/nfpm" --version
 
           curl -fsSL \
             "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimage_arch }}.AppImage" \

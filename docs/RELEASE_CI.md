@@ -23,18 +23,18 @@
   - `THUdo-<version>-android-x86_64.apk`
   - `THUdo-<version>-android-universal.apk`
   - `THUdo-<version>-android.aab`
-- **Linux（`x64` / 可选 `arm64`）**：
+- **Linux（`x64` & `arm64`）**：
   - `THUdo-<version>-linux-<arch>.deb`
   - `THUdo-<version>-linux-<arch>.rpm`
   - `THUdo-<version>-linux-<arch>.pkg.tar.zst`
   - `THUdo-<version>-linux-<arch>.AppImage`
   - `THUdo-<version>-linux-<arch>.tar.gz`
-- **macOS**：
+- **macOS（`arm64` Apple Silicon & `x64` Intel）**：
   - `THUdo-<version>-macos-<arch>.dmg`
   - `THUdo-<version>-macos-<arch>.zip`
-- **Windows**：
-  - `THUdo-<version>-windows-x64-setup.exe`
-  - `THUdo-<version>-windows-x64-portable.zip`
+- **Windows（`x64` & `arm64`）**：
+  - `THUdo-<version>-windows-<arch>-setup.exe`
+  - `THUdo-<version>-windows-<arch>-portable.zip`
 - **iOS**：
   - `THUdo-<version>-ios-arm64-unsigned.ipa`（配置签名 Secrets 时产出 `THUdo-<version>-ios-arm64.ipa`）
 

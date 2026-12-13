@@ -23,6 +23,15 @@ on:
         required: false
         type: string
         default: 'main'
+      include_arm64:
+        description: 'Also build Windows ARM64 artifacts (in addition to x64)'
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      THUKIT_TOKEN:
+        description: 'PAT with read access to canxin121/thukit'
+        required: false
   workflow_dispatch:
     inputs:
       version:
@@ -45,11 +54,31 @@ on:
         required: false
         type: string
         default: 'main'
+      include_arm64:
+        description: 'Also build Windows ARM64 artifacts (in addition to x64)'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   build-windows:
-    name: Build Windows (x64)
-    runs-on: windows-latest
+    name: Build Windows (${{ matrix.arch }})
+    if: ${{ matrix.arch != 'arm64' || inputs.include_arm64 != false }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            inno_arch: x64compatible
+            flutter_build_dir: thudo\build\windows\x64\runner\Release
+          - arch: arm64
+            runner: windows-11-arm
+            rust_target: aarch64-pc-windows-msvc
+            inno_arch: arm64
+            flutter_build_dir: thudo\build\windows\arm64\runner\Release
     steps:
       - name: Checkout thudo
         uses: actions/checkout@v4
@@ -93,7 +122,7 @@ jobs:
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "build_name=$buildName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "build_number=$buildNumber" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          Write-Host "Resolved Windows build: version=$version, build_name=$buildName, build_number=$buildNumber"
+          Write-Host "Resolved Windows (${{ matrix.arch }}) build: version=$version, build_name=$buildName, build_number=$buildNumber"
 
       - name: Ensure unzip is available
         shell: pwsh
@@ -108,21 +137,45 @@ jobs:
           }
 
       - name: Setup Flutter
+        id: flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
           channel: 'stable'
+          # Flutter's Windows release manifest only ships x64 SDK archives; arm64 re-bootstraps Dart below.
+          architecture: x64
           cache: true
+          cache-key: 'flutter-:os:-${{ matrix.arch }}-:channel:-:version:-:arch:-:hash:'
+
+      - name: Bootstrap native ARM64 Dart SDK
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $flutterRoot = "${{ steps.flutter.outputs['CACHE-PATH'] }}"
+          if ([string]::IsNullOrWhiteSpace($flutterRoot)) {
+            $flutterRoot = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)
+          }
+          Write-Host "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
+          Write-Host "Flutter root: $flutterRoot"
+          Remove-Item -Force "$flutterRoot\bin\cache\engine-dart-sdk.stamp" -ErrorAction SilentlyContinue
+          & "$flutterRoot\bin\internal\update_dart_sdk.ps1"
+          $dartVer = & "$flutterRoot\bin\cache\dart-sdk\bin\dart.exe" --version 2>&1 | Out-String
+          Write-Host "Dart version: $dartVer"
+          if ($dartVer -notmatch 'windows_arm64') {
+            throw "Expected windows_arm64 Dart SDK, got: $dartVer"
+          }
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc
+          targets: ${{ matrix.rust_target }}
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: thukit/rust
+          key: windows-${{ matrix.arch }}
           cache-on-failure: true
 
       - name: Install Flutter dependencies
@@ -145,11 +198,16 @@ jobs:
         shell: pwsh
         env:
           APP_VERSION: ${{ steps.meta.outputs.version }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          INNO_ARCH: ${{ matrix.inno_arch }}
+          FLUTTER_BUILD_DIR: ${{ matrix.flutter_build_dir }}
         run: |
           $ErrorActionPreference = 'Stop'
 
           $version = $env:APP_VERSION
-          $buildDir = (Resolve-Path "thudo\build\windows\x64\runner\Release").Path
+          $arch = $env:TARGET_ARCH
+          $innoArch = $env:INNO_ARCH
+          $buildDir = (Resolve-Path $env:FLUTTER_BUILD_DIR).Path
           $iconFile = (Resolve-Path "thudo\windows\runner\resources\app_icon.ico").Path
           $issFile = (Resolve-Path "thudo\packaging\windows\thudo.iss").Path
 
@@ -164,7 +222,7 @@ jobs:
           Get-ChildItem -Path $buildDir | Format-Table Name, Length -AutoSize
 
           # 1. Portable ZIP archive
-          $portableZip = Join-Path $distDir "THUdo-$version-windows-x64-portable.zip"
+          $portableZip = Join-Path $distDir "THUdo-$version-windows-$arch-portable.zip"
           Compress-Archive -Path "$buildDir\*" -DestinationPath $portableZip -CompressionLevel Optimal -Force
 
           # 2. Inno Setup installer
@@ -190,7 +248,18 @@ jobs:
             if ($LASTEXITCODE -ne 0) {
               throw "Failed to install Inno Setup via Chocolatey"
             }
-            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            foreach ($candidate in @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )) {
+              if (Test-Path $candidate) {
+                $iscc = $candidate
+                break
+              }
+            }
+            if (-not $iscc) {
+              throw "Inno Setup compiler ISCC.exe not found after Chocolatey installation"
+            }
           }
 
           Write-Host "Using Inno Setup compiler: $iscc"
@@ -199,9 +268,10 @@ jobs:
 
           $isccArgs = @(
             "/DMyAppVersion=$version",
+            "/DArchMode=$innoArch",
             "/DBuildDir=$buildDir",
             "/DOutputDir=$distDir",
-            "/DOutputBaseFilename=THUdo-$version-windows-x64-setup",
+            "/DOutputBaseFilename=THUdo-$version-windows-$arch-setup",
             "/DSetupIconFile=$iconFile"
           )
 
@@ -242,7 +312,7 @@ jobs:
             throw "ISCC failed with exit code $LASTEXITCODE"
           }
 
-          $setupExe = Join-Path $distDir "THUdo-$version-windows-x64-setup.exe"
+          $setupExe = Join-Path $distDir "THUdo-$version-windows-$arch-setup.exe"
           if (-not (Test-Path $setupExe)) {
             throw "Expected installer $setupExe was not created"
           }
@@ -250,12 +320,12 @@ jobs:
             throw "Expected portable archive $portableZip was not created"
           }
 
-          Write-Host "Generated Windows artifacts:"
+          Write-Host "Generated Windows ($arch) artifacts:"
           Get-ChildItem -Path $distDir | Format-Table Name, Length -AutoSize
 
       - name: Upload Windows release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: release-windows
+          name: release-windows-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error

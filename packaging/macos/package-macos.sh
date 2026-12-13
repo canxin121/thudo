@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # Package THUdo.app for macOS distribution:
-# - Detects binary architecture via `lipo -info` (universal / arm64 / x64)
+# - Accepts optional --arch (arm64 / x64 / universal) or auto-detects via `lipo -info`
+# - Verifies built binaries match the target architecture and thins any universal
+#   Mach-O binaries/frameworks inside the .app bundle for single-arch builds
 # - Applies Developer ID signing (if secrets are configured) or ad-hoc signing
 # - Produces a portable ZIP preserving symlinks/permissions
 # - Produces a compressed UDZO DMG with an /Applications symlink
@@ -12,6 +14,7 @@ APP_NAME="THUdo"
 APP_PATH="build/macos/Build/Products/Release/${APP_NAME}.app"
 VERSION=""
 OUT_DIR="dist"
+REQUESTED_ARCH=""
 
 usage() {
   cat <<EOF
@@ -20,6 +23,8 @@ Usage: $(basename "$0") --version <version> [options]
 Options:
   --app <path>        Path to built .app bundle (default: ${APP_PATH})
   --version <ver>     Release version string without leading 'v' (required)
+  --arch <arch>       Target architecture: arm64, x64 (or x86_64), or universal
+                      (default: auto-detected from main executable via lipo)
   --out-dir <dir>     Output directory for DMG and ZIP (default: ${OUT_DIR})
   --app-name <name>   Application / volume name (default: ${APP_NAME})
   -h, --help          Show this help message
@@ -34,6 +39,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --version)
       VERSION="$2"
+      shift 2
+      ;;
+    --arch)
+      REQUESTED_ARCH="$2"
       shift 2
       ;;
     --out-dir)
@@ -60,6 +69,24 @@ if [ -z "$VERSION" ]; then
   echo "Error: --version is required." >&2
   usage >&2
   exit 1
+fi
+
+if [ -n "$REQUESTED_ARCH" ]; then
+  case "$REQUESTED_ARCH" in
+    arm64|aarch64)
+      REQUESTED_ARCH="arm64"
+      ;;
+    x64|x86_64|amd64)
+      REQUESTED_ARCH="x64"
+      ;;
+    universal)
+      REQUESTED_ARCH="universal"
+      ;;
+    *)
+      echo "Error: Unsupported --arch value '${REQUESTED_ARCH}' (expected arm64, x64, x86_64, or universal)." >&2
+      exit 1
+      ;;
+  esac
 fi
 
 VERSION="${VERSION#v}"
@@ -95,18 +122,81 @@ if [ ! -f "$BIN_PATH" ]; then
   exit 1
 fi
 
-# Detect architecture(s) via lipo -info
+# Detect architecture(s) via lipo -info / lipo -archs
 LIPO_INFO="$(lipo -info "$BIN_PATH")"
+BIN_ARCHS="$(lipo -archs "$BIN_PATH")"
 echo "Binary architectures: ${LIPO_INFO}"
 
-if [[ "$LIPO_INFO" == *arm64* && "$LIPO_INFO" == *x86_64* ]]; then
-  ARCH="universal"
-elif [[ "$LIPO_INFO" == *arm64* ]]; then
-  ARCH="arm64"
+if [[ " ${BIN_ARCHS} " == *" arm64 "* && " ${BIN_ARCHS} " == *" x86_64 "* ]]; then
+  DETECTED_ARCH="universal"
+elif [[ " ${BIN_ARCHS} " == *" arm64 "* ]]; then
+  DETECTED_ARCH="arm64"
+elif [[ " ${BIN_ARCHS} " == *" x86_64 "* ]]; then
+  DETECTED_ARCH="x64"
 else
-  ARCH="x64"
+  echo "Error: Unsupported binary architecture(s): ${BIN_ARCHS}" >&2
+  exit 1
 fi
-echo "Resolved macOS package arch: ${ARCH}"
+
+if [ -n "$REQUESTED_ARCH" ]; then
+  ARCH="$REQUESTED_ARCH"
+else
+  ARCH="$DETECTED_ARCH"
+fi
+echo "Resolved macOS package arch: ${ARCH} (detected: ${DETECTED_ARCH})"
+
+# Verify architecture compatibility and thin universal Mach-O binaries for single-arch builds
+if [ "$ARCH" = "universal" ]; then
+  if [ "$DETECTED_ARCH" != "universal" ]; then
+    echo "Error: Requested universal package, but main executable only has: ${BIN_ARCHS}" >&2
+    exit 1
+  fi
+else
+  if [ "$ARCH" = "arm64" ]; then
+    TARGET_LIPO_ARCH="arm64"
+  else
+    TARGET_LIPO_ARCH="x86_64"
+  fi
+
+  if [[ " ${BIN_ARCHS} " != *" ${TARGET_LIPO_ARCH} "* ]]; then
+    echo "Error: Requested arch '${ARCH}' (${TARGET_LIPO_ARCH}), but main executable only has: ${BIN_ARCHS}" >&2
+    exit 1
+  fi
+
+  echo "Verifying and thinning Mach-O binaries in ${APP_PATH} to ${TARGET_LIPO_ARCH}..."
+  THINNED_COUNT=0
+  VERIFIED_COUNT=0
+  while IFS= read -r -d '' file; do
+    FILE_ARCHS="$(lipo -archs "$file" 2>/dev/null || true)"
+    if [ -z "$FILE_ARCHS" ]; then
+      continue
+    fi
+    # Normalize whitespace
+    FILE_ARCHS="$(echo "$FILE_ARCHS" | xargs)"
+    if [[ " ${FILE_ARCHS} " != *" ${TARGET_LIPO_ARCH} "* ]]; then
+      echo "Error: Mach-O binary '${file}' has architecture(s) '${FILE_ARCHS}', missing required '${TARGET_LIPO_ARCH}'." >&2
+      exit 1
+    fi
+    if [ "$FILE_ARCHS" != "$TARGET_LIPO_ARCH" ]; then
+      ORIG_MODE="$(stat -f '%Lp' "$file")"
+      THIN_TMP="${file}.thin"
+      lipo "$file" -thin "$TARGET_LIPO_ARCH" -output "$THIN_TMP"
+      chmod "$ORIG_MODE" "$THIN_TMP"
+      mv -f "$THIN_TMP" "$file"
+      THINNED_COUNT=$((THINNED_COUNT + 1))
+    fi
+    VERIFIED_COUNT=$((VERIFIED_COUNT + 1))
+  done < <(find "$APP_PATH" -type f -print0)
+
+  echo "Mach-O check complete: verified ${VERIFIED_COUNT} binary/binaries, thinned ${THINNED_COUNT} universal binary/binaries to ${TARGET_LIPO_ARCH}."
+
+  FINAL_BIN_ARCHS="$(lipo -archs "$BIN_PATH" | xargs)"
+  if [ "$FINAL_BIN_ARCHS" != "$TARGET_LIPO_ARCH" ]; then
+    echo "Error: Final executable '${BIN_PATH}' has architecture(s) '${FINAL_BIN_ARCHS}', expected '${TARGET_LIPO_ARCH}'." >&2
+    exit 1
+  fi
+  echo "Final main executable: $(lipo -info "$BIN_PATH")"
+fi
 
 # Code signing
 HAS_DEV_SIGNING="false"
