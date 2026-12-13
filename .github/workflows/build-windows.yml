@@ -166,13 +166,18 @@ jobs:
           $flutterRoot = (Resolve-Path $flutterRoot).Path
           Write-Host "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
           Write-Host "Flutter root: $flutterRoot"
-          Remove-Item -Force "$flutterRoot\bin\cache\engine-dart-sdk.stamp" -ErrorAction SilentlyContinue
+          Remove-Item -Force `
+            "$flutterRoot\bin\cache\engine-dart-sdk.stamp", `
+            "$flutterRoot\bin\cache\flutter_tools.snapshot", `
+            "$flutterRoot\bin\cache\flutter_tools.stamp" `
+            -ErrorAction SilentlyContinue
           & "$flutterRoot\bin\internal\update_dart_sdk.ps1"
           $dartVer = & "$flutterRoot\bin\cache\dart-sdk\bin\dart.exe" --version 2>&1 | Out-String
           Write-Host "Dart version: $dartVer"
           if ($dartVer -notmatch 'windows_arm64') {
             throw "Expected windows_arm64 Dart SDK, got: $dartVer"
           }
+          flutter --version
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
