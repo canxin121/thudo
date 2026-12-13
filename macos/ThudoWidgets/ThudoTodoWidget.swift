@@ -302,12 +302,40 @@ struct ThudoTodoEntryView: View {
         }
     }
 
+    private func urgencySegments(for items: [TodoItem], theme: ThudoTheme) -> [ThudoSegmentedBar.Segment] {
+        let hours = theme.config.ddlUrgentHours
+        var overdue = 0
+        var urgent = 0
+        var upcoming = 0
+        for item in items {
+            switch item.urgency(at: entry.date, urgentHours: hours) {
+            case .overdue: overdue += 1
+            case .urgent: urgent += 1
+            case .upcoming: upcoming += 1
+            }
+        }
+        return [
+            ThudoSegmentedBar.Segment(id: "overdue", weight: Double(overdue), color: theme.danger),
+            ThudoSegmentedBar.Segment(id: "urgent", weight: Double(urgent), color: theme.warning),
+            ThudoSegmentedBar.Segment(id: "upcoming", weight: Double(upcoming), color: theme.accent)
+        ]
+    }
+
+    private func focusBurnDownRatio(for item: TodoItem, theme: ThudoTheme) -> Double {
+        guard let due = item.dueDate else { return 0.25 }
+        let remainingHours = due.timeIntervalSince(entry.date) / 3600.0
+        if remainingHours <= 0 { return 1.0 }
+        let windowHours = Double(max(theme.config.ddlUrgentHours * 3, 72))
+        let ratio = 1.0 - min(1.0, remainingHours / windowHours)
+        return max(0.08, min(1.0, ratio))
+    }
+
     @ViewBuilder
     private func mediumBody(todos: TodoSection, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
         let active = todos.activeItems
         let pending = todos.resolvedPendingCount
 
-        VStack(alignment: .leading, spacing: theme.stackSpacing) {
+        VStack(alignment: .leading, spacing: theme.isCompact ? 5 : 6.5) {
             ThudoHeaderBar(
                 icon: "checklist",
                 title: "DDL 倒计时",
@@ -327,7 +355,13 @@ struct ThudoTodoEntryView: View {
                     theme: theme
                 )
             } else {
-                VStack(spacing: theme.isCompact ? 5.5 : 7) {
+                ThudoSegmentedBar(
+                    segments: urgencySegments(for: active, theme: theme),
+                    trackColor: theme.divider,
+                    height: 4
+                )
+
+                VStack(spacing: theme.isCompact ? 5 : 6.5) {
                     ForEach(Array(active.prefix(3))) { item in
                         todoRow(item: item, theme: theme)
                     }
@@ -356,6 +390,13 @@ struct ThudoTodoEntryView: View {
 
             if let first = active.first {
                 let style = urgencyStyle(for: first, theme: theme)
+                let burnRatio = focusBurnDownRatio(for: first, theme: theme)
+
+                ThudoSegmentedBar(
+                    segments: urgencySegments(for: active, theme: theme),
+                    trackColor: theme.divider,
+                    height: 4
+                )
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -388,6 +429,17 @@ struct ThudoTodoEntryView: View {
                     }
                     .font(.system(size: 11))
                     .foregroundColor(theme.secondaryText)
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.divider)
+                            Capsule()
+                                .fill(style.fg)
+                                .frame(width: max(6, geo.size.width * CGFloat(burnRatio)))
+                        }
+                    }
+                    .frame(height: 4)
+                    .padding(.top, 2)
                 }
                 .padding(theme.innerCardPadding + 2)
                 .frame(maxWidth: .infinity, alignment: .leading)

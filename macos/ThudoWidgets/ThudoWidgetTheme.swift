@@ -323,6 +323,13 @@ enum ThudoSFSymbol {
         }
         return "wind"
     }
+
+    static var classroom: String {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            return "door.left.hand.open"
+        }
+        return "building.2.fill"
+    }
 }
 
 // MARK: - Color Hex Helpers
@@ -685,5 +692,158 @@ struct ThudoProgressRing: View {
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
+    }
+}
+
+/// 180-degree semicircular top-arc gauge for TUNet traffic visualization.
+struct ThudoSemicircleGauge: View {
+    let progress: Double
+    let lineWidth: CGFloat
+    let tint: Color
+    let trackColor: Color
+
+    var body: some View {
+        let clamped = min(1.0, max(0.0, progress))
+        GeometryReader { geo in
+            let diameter = min(geo.size.width, geo.size.height * 2) - lineWidth
+            ZStack {
+                Circle()
+                    .trim(from: 0, to: 0.5)
+                    .stroke(trackColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .frame(width: max(1, diameter), height: max(1, diameter))
+                    .rotationEffect(.degrees(180))
+                    .offset(y: max(0, diameter / 2))
+
+                Circle()
+                    .trim(from: 0, to: CGFloat(clamped * 0.5))
+                    .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .frame(width: max(1, diameter), height: max(1, diameter))
+                    .rotationEffect(.degrees(180))
+                    .offset(y: max(0, diameter / 2))
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+        }
+    }
+}
+
+/// 4pt segmented proportional bar for LearnUpdates categories & Todo urgency strips.
+struct ThudoSegmentedBar: View {
+    struct Segment: Identifiable {
+        let id: String
+        let weight: Double
+        let color: Color
+    }
+
+    let segments: [Segment]
+    let trackColor: Color
+    var height: CGFloat = 4
+
+    var body: some View {
+        let nonZero = segments.filter { $0.weight > 0 }
+        let total = nonZero.reduce(0.0) { $0 + $1.weight }
+
+        GeometryReader { geo in
+            if total <= 0 {
+                Capsule().fill(trackColor)
+            } else {
+                let gap: CGFloat = nonZero.count > 1 ? 2.0 : 0.0
+                let usableWidth = max(0, geo.size.width - gap * CGFloat(max(0, nonZero.count - 1)))
+                HStack(spacing: gap) {
+                    ForEach(nonZero) { seg in
+                        Capsule()
+                            .fill(seg.color)
+                            .frame(width: max(4, usableWidth * CGFloat(seg.weight / total)))
+                    }
+                }
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+/// Machine availability dot matrix for Laundry widgets.
+/// Uses individual status dots up to 12 machines, or a 10-slot capsule bar when total > 12.
+struct ThudoMachineDotMatrix: View {
+    let free: Int
+    let total: Int
+    let activeColor: Color
+    let inactiveColor: Color
+    var dotSize: CGFloat = 7
+    var spacing: CGFloat = 4
+
+    var body: some View {
+        let safeTotal = max(0, total)
+        let safeFree = min(safeTotal, max(0, free))
+
+        if safeTotal == 0 {
+            Capsule()
+                .fill(inactiveColor)
+                .frame(height: 5)
+        } else if safeTotal > 12 {
+            let filledSlots = Int((Double(safeFree) / Double(safeTotal) * 10.0).rounded())
+            HStack(spacing: 3) {
+                ForEach(0..<10, id: \.self) { idx in
+                    Capsule()
+                        .fill(idx < filledSlots ? activeColor : inactiveColor)
+                        .frame(height: 6)
+                }
+            }
+        } else {
+            let maxPerRow = 6
+            let firstRowCount = min(safeTotal, maxPerRow)
+            let secondRowCount = max(0, safeTotal - maxPerRow)
+
+            VStack(alignment: .leading, spacing: spacing) {
+                HStack(spacing: spacing) {
+                    ForEach(0..<firstRowCount, id: \.self) { idx in
+                        Circle()
+                            .fill(idx < safeFree ? activeColor : inactiveColor)
+                            .frame(width: dotSize, height: dotSize)
+                    }
+                }
+                if secondRowCount > 0 {
+                    HStack(spacing: spacing) {
+                        ForEach(0..<secondRowCount, id: \.self) { idx in
+                            let globalIdx = maxPerRow + idx
+                            Circle()
+                                .fill(globalIdx < safeFree ? activeColor : inactiveColor)
+                                .frame(width: dotSize, height: dotSize)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 44x48 tear-off calendar badge for primary Exam card.
+struct ThudoTearOffCalendarBadge: View {
+    let monthText: String
+    let dayText: String
+    let headerColor: Color
+    let theme: ThudoTheme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(monthText)
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 16)
+                .background(headerColor)
+
+            Text(dayText)
+                .font(.system(size: 19, weight: .heavy))
+                .foregroundColor(theme.primaryText)
+                .thudoMonospacedDigit()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.subtleSurface)
+        }
+        .frame(width: 44, height: 48)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(headerColor.opacity(0.32), lineWidth: 1)
+        )
     }
 }

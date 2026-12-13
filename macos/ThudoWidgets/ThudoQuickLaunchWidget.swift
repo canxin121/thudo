@@ -81,7 +81,7 @@ struct ThudoQuickLaunchEntryView: View {
         case "classrooms":
             return QuickLaunchTile(
                 id: target, title: "空教室", subtitle: "自习查询",
-                icon: "door.left.hand.open", tint: theme.info, tintSoft: theme.infoSoft, url: url
+                icon: ThudoSFSymbol.classroom, tint: theme.info, tintSoft: theme.infoSoft, url: url
             )
         case "laundry":
             return QuickLaunchTile(
@@ -164,7 +164,7 @@ struct ThudoQuickLaunchEntryView: View {
                 title: "校园快捷启动",
                 badgeText: "THUdo",
                 theme: theme,
-                refreshTarget: "overview",
+                refreshTarget: "all",
                 widgetKind: ThudoWidgetConfig.Kind.quickLaunch,
                 isStale: false
             )
@@ -214,7 +214,7 @@ struct ThudoQuickLaunchWidget: Widget {
         }
         .configurationDisplayName("校园快捷启动")
         .description("一键直达课表、DDL、图书馆、空教室、洗衣机、电费与校园网。")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemMedium])
         .thudoContentMarginsDisabled()
     }
 }

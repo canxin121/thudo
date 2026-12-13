@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
@@ -63,6 +65,158 @@ class _ThudoWidgetCenterDialogState
     extends ConsumerState<ThudoWidgetCenterDialog> {
   ThudoWidgetKind? _selectedKind;
   int _activeTabIndex = 0;
+  String _previewSize = 'medium'; // 'small' | 'medium' | 'large'
+  bool _darkWallpaper = false;
+  bool? _useSampleDataOverride;
+
+  ThudoWidgetSnapshot _buildStudioSampleSnapshot(
+    DateTime now,
+    ThudoWidgetConfig config,
+  ) {
+    final nowMs = now.millisecondsSinceEpoch;
+    final dayMs = const Duration(days: 1).inMilliseconds;
+    final hourMs = const Duration(hours: 1).inMilliseconds;
+    return ThudoWidgetSnapshot(
+      generatedAtMs: nowMs - 2 * 60 * 1000,
+      authState: ThudoWidgetAuthState.authenticated,
+      accountLabel: '2024010888',
+      semesterLabel: '2026-2027 秋季学期',
+      currentWeek: 11,
+      weekCount: 16,
+      semesterFirstDayMs: nowMs - 72 * dayMs,
+      semesterLastDayMs: nowMs + 40 * dayMs,
+      config: config,
+      schedule: ThudoWidgetScheduleSection(
+        fetchedAtMs: nowMs - 2 * 60 * 1000,
+        events: [
+          ThudoWidgetScheduleEvent(
+            id: 'sample-c1',
+            title: '高等微积分 (1)',
+            location: '六教 6A201',
+            startLabel: '09:50',
+            endLabel: '12:15',
+            startsAtMs: nowMs - 35 * 60 * 1000,
+            endsAtMs: nowMs + 65 * 60 * 1000,
+            kind: 'course',
+            accentHex: '#7A2E8A',
+          ),
+          ThudoWidgetScheduleEvent(
+            id: 'sample-c2',
+            title: '数据结构与算法',
+            location: '三教 3201',
+            startLabel: '13:30',
+            endLabel: '15:05',
+            startsAtMs: nowMs + 2 * hourMs,
+            endsAtMs: nowMs + 4 * hourMs,
+            kind: 'course',
+            accentHex: '#0EA5E9',
+          ),
+          ThudoWidgetScheduleEvent(
+            id: 'sample-e1',
+            title: '线性代数 期末考试',
+            location: '主楼后厅 102',
+            startLabel: '09:00',
+            endLabel: '11:00',
+            startsAtMs: nowMs + 4 * dayMs,
+            endsAtMs: nowMs + 4 * dayMs + 2 * hourMs,
+            kind: 'exam',
+            accentHex: '#EF4444',
+          ),
+          ThudoWidgetScheduleEvent(
+            id: 'sample-e2',
+            title: '大学物理 (2) 期末考试',
+            location: '四教 4302',
+            startLabel: '14:00',
+            endLabel: '16:00',
+            startsAtMs: nowMs + 8 * dayMs,
+            endsAtMs: nowMs + 8 * dayMs + 2 * hourMs,
+            kind: 'exam',
+            accentHex: '#F59E0B',
+          ),
+        ],
+      ),
+      todos: ThudoWidgetTodosSection(
+        fetchedAtMs: nowMs - 2 * 60 * 1000,
+        pendingCount: 4,
+        items: [
+          ThudoWidgetTodoItem(
+            title: 'Lab 4 实验报告提交',
+            description: '操作系统',
+            dueAtMs: nowMs + 6 * hourMs,
+            dueLabel: '今天 23:59',
+          ),
+          ThudoWidgetTodoItem(
+            title: '第 11 周习题课作业',
+            description: '高等微积分',
+            dueAtMs: nowMs + 30 * hourMs,
+            dueLabel: '明天 20:00',
+          ),
+          ThudoWidgetTodoItem(
+            title: '课程项目开题 PPT',
+            description: '软件工程',
+            dueAtMs: nowMs + 4 * dayMs,
+            dueLabel: '周五 18:00',
+          ),
+        ],
+      ),
+      campusStatus: ThudoWidgetCampusStatusSection(
+        fetchedAtMs: nowMs - 4 * 60 * 1000,
+        campusCardBalance: 168.40,
+        electricityRemain: 42.5,
+        electricityLow: false,
+        libraryBooking: ThudoWidgetLibraryBooking(
+          title: '北馆 3F-088',
+          status: '已预约',
+          startsAtMs: nowMs + 30 * 60 * 1000,
+          endsAtMs: nowMs + 3 * hourMs,
+          checkInDeadlineMs: nowMs + 45 * 60 * 1000,
+        ),
+        thosPendingCount: 1,
+      ),
+      laundry: ThudoWidgetLaundrySection(
+        fetchedAtMs: nowMs - 3 * 60 * 1000,
+        buildingName: '紫荆 1 号楼',
+        freeWashers: 5,
+        totalWashers: 8,
+        freeDryers: 2,
+        totalDryers: 4,
+      ),
+      tunet: ThudoWidgetTunetSection(
+        fetchedAtMs: nowMs - 5 * 60 * 1000,
+        usedGb: 28.4,
+        freeQuotaGb: 50.0,
+        balanceYuan: 46.80,
+        onlineDevices: 3,
+      ),
+      learnUpdates: ThudoWidgetLearnUpdatesSection(
+        fetchedAtMs: nowMs - 6 * 60 * 1000,
+        unreadCount: 3,
+        items: [
+          ThudoWidgetLearnUpdateItem(
+            id: 'sample-l1',
+            courseName: '操作系统',
+            title: 'Lab 4 测试脚本已更新',
+            kind: 'homework',
+            publishedAtMs: nowMs - 25 * 60 * 1000,
+          ),
+          ThudoWidgetLearnUpdateItem(
+            id: 'sample-l2',
+            courseName: '数据结构',
+            title: '第 11 讲 红黑树与 B 树课件.pdf',
+            kind: 'file',
+            publishedAtMs: nowMs - 2 * hourMs,
+          ),
+          ThudoWidgetLearnUpdateItem(
+            id: 'sample-l3',
+            courseName: '高等微积分',
+            title: '期中成绩已公布，请查收',
+            kind: 'grade',
+            publishedAtMs: nowMs - 5 * hourMs,
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _handleSyncNow() async {
     await ref
@@ -298,6 +452,12 @@ class _ThudoWidgetCenterDialogState
     required DateTime now,
   }) {
     final tokens = ThudoThemeExtension.of(context);
+    final isSignedOut =
+        snapshot.authState != ThudoWidgetAuthState.authenticated;
+    final useSampleData = _useSampleDataOverride ?? isSignedOut;
+    final effectiveSnapshot = useSampleData
+        ? _buildStudioSampleSnapshot(now, snapshot.config)
+        : snapshot;
     final visibleKinds = _selectedKind == null
         ? ThudoWidgetKind.values
         : <ThudoWidgetKind>[_selectedKind!];
@@ -308,7 +468,7 @@ class _ThudoWidgetCenterDialogState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (snapshot.authState != ThudoWidgetAuthState.authenticated) ...[
+          if (isSignedOut) ...[
             ThudoAlertBanner(
               destructive: snapshot.authState == ThudoWidgetAuthState.expired,
               icon: Icon(
@@ -322,6 +482,49 @@ class _ThudoWidgetCenterDialogState
             ),
             const SizedBox(height: ThudoSpacing.md),
           ],
+          // Studio Preview Toolbar: Size switcher + Wallpaper toggle + Sample Data toggle
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            borderRadius: ThudoRadius.medium,
+            child: Wrap(
+              spacing: ThudoSpacing.xs,
+              runSpacing: ThudoSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ThudoFilterPill(
+                  label: '小 2×2',
+                  selected: _previewSize == 'small',
+                  onPressed: () => setState(() => _previewSize = 'small'),
+                ),
+                ThudoFilterPill(
+                  label: '中 4×2',
+                  selected: _previewSize == 'medium',
+                  onPressed: () => setState(() => _previewSize = 'medium'),
+                ),
+                ThudoFilterPill(
+                  label: '大 4×4',
+                  selected: _previewSize == 'large',
+                  onPressed: () => setState(() => _previewSize = 'large'),
+                ),
+                const SizedBox(width: 4),
+                ThudoFilterPill(
+                  label: _darkWallpaper ? '深色壁纸' : '浅色壁纸',
+                  selected: _darkWallpaper,
+                  onPressed: () =>
+                      setState(() => _darkWallpaper = !_darkWallpaper),
+                ),
+                ThudoFilterPill(
+                  label: '示例数据',
+                  selected: useSampleData,
+                  onPressed: () => setState(
+                    () => _useSampleDataOverride = !useSampleData,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: ThudoSpacing.sm),
           Wrap(
             spacing: ThudoSpacing.xs,
             runSpacing: ThudoSpacing.xs,
@@ -340,21 +543,56 @@ class _ThudoWidgetCenterDialogState
             ],
           ),
           const SizedBox(height: ThudoSpacing.md),
-          for (var i = 0; i < visibleKinds.length; i++) ...[
-            _WidgetPreviewCard(
-              kind: visibleKinds[i],
-              snapshot: snapshot,
-              now: now,
-              pinSupported: coordinatorState.pinSupported,
-              installedCount: _countInstalled(
-                coordinatorState.installedWidgets,
-                visibleKinds[i],
-              ),
-              onPin: () => _handlePin(visibleKinds[i]),
-            ),
-            if (i < visibleKinds.length - 1)
-              const SizedBox(height: ThudoSpacing.sm),
-          ],
+          _DesktopWallpaperStage(
+            darkWallpaper: _darkWallpaper,
+            child: _previewSize == 'small'
+                ? Wrap(
+                    spacing: ThudoSpacing.sm,
+                    runSpacing: ThudoSpacing.sm,
+                    children: [
+                      for (final kind in visibleKinds)
+                        SizedBox(
+                          width: 224,
+                          child: _WidgetPreviewCard(
+                            kind: kind,
+                            snapshot: effectiveSnapshot,
+                            now: now,
+                            previewSize: _previewSize,
+                            isSampleData: useSampleData,
+                            pinSupported: coordinatorState.pinSupported,
+                            installedCount: _countInstalled(
+                              coordinatorState.installedWidgets,
+                              kind,
+                            ),
+                            onPin: () => _handlePin(kind),
+                          ),
+                        ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < visibleKinds.length; i++) ...[
+                        _WidgetPreviewCard(
+                          kind: visibleKinds[i],
+                          snapshot: effectiveSnapshot,
+                          now: now,
+                          previewSize: _previewSize,
+                          isSampleData: useSampleData,
+                          pinSupported: coordinatorState.pinSupported,
+                          installedCount: _countInstalled(
+                            coordinatorState.installedWidgets,
+                            visibleKinds[i],
+                          ),
+                          onPin: () => _handlePin(visibleKinds[i]),
+                        ),
+                        if (i < visibleKinds.length - 1)
+                          const SizedBox(height: ThudoSpacing.sm),
+                      ],
+                    ],
+                  ),
+          ),
           const SizedBox(height: ThudoSpacing.md),
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
@@ -763,6 +1001,7 @@ class _SectionLabel extends StatelessWidget {
 class _PreviewPalette {
   const _PreviewPalette({
     required this.background,
+    this.backgroundGradient,
     required this.surfaceSubtle,
     required this.border,
     required this.foreground,
@@ -771,6 +1010,7 @@ class _PreviewPalette {
   });
 
   final Color background;
+  final Gradient? backgroundGradient;
   final Color surfaceSubtle;
   final Color border;
   final Color foreground;
@@ -790,7 +1030,7 @@ _PreviewPalette _resolvePreviewPalette(
   return switch (config.themeStyle) {
     'light' => _PreviewPalette(
       background: const Color(0xFFFFFFFF).withValues(alpha: alpha),
-      surfaceSubtle: const Color(0xFFF4F4F6),
+      surfaceSubtle: const Color(0xFFF4F4F6).withValues(alpha: alpha),
       border: const Color(0xFFE4E4E7),
       foreground: const Color(0xFF18181B),
       mutedForeground: const Color(0xFF52525B),
@@ -798,19 +1038,29 @@ _PreviewPalette _resolvePreviewPalette(
     ),
     'dark' => _PreviewPalette(
       background: const Color(0xFF18181B).withValues(alpha: alpha),
-      surfaceSubtle: const Color(0xFF27272A),
+      surfaceSubtle: const Color(0xFF27272A).withValues(alpha: alpha),
       border: const Color(0xFF3F3F46),
       foreground: const Color(0xFFFAFAFA),
       mutedForeground: const Color(0xFFA1A1AA),
       accent: accent,
     ),
     'tsinghua_purple' => _PreviewPalette(
-      background: const Color(0xFF3B1347).withValues(alpha: alpha),
-      surfaceSubtle: const Color(0xFF521B63),
-      border: const Color(0xFF7B2F92),
+      background: const Color(0xFF6A1B7A).withValues(alpha: alpha),
+      backgroundGradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          const Color(0xFF6A1B7A).withValues(alpha: alpha),
+          const Color(0xFF4B1158).withValues(alpha: alpha),
+        ],
+      ),
+      surfaceSubtle: const Color(0xFFFFFFFF).withValues(alpha: 0.14),
+      border: const Color(0xFFE9D5FF).withValues(alpha: 0.28),
       foreground: const Color(0xFFFFFFFF),
       mutedForeground: const Color(0xFFE9D5FF),
-      accent: const Color(0xFFE9D5FF),
+      accent: config.accentPreset == 'purple'
+          ? const Color(0xFFE9D5FF)
+          : accent,
     ),
     'high_contrast' => _PreviewPalette(
       background: (systemDark ? const Color(0xFF000000) : const Color(0xFFFFFFFF))
@@ -830,7 +1080,7 @@ _PreviewPalette _resolvePreviewPalette(
     _ => _PreviewPalette(
       background: theme.colorScheme.surface.withValues(alpha: alpha),
       surfaceSubtle: theme.colorScheme.surfaceContainerHighest.withValues(
-        alpha: 0.55,
+        alpha: 0.55 * alpha,
       ),
       border: theme.colorScheme.outlineVariant,
       foreground: theme.colorScheme.onSurface,
@@ -845,6 +1095,8 @@ class _WidgetPreviewCard extends StatelessWidget {
     required this.kind,
     required this.snapshot,
     required this.now,
+    required this.previewSize,
+    required this.isSampleData,
     required this.pinSupported,
     required this.installedCount,
     required this.onPin,
@@ -853,6 +1105,8 @@ class _WidgetPreviewCard extends StatelessWidget {
   final ThudoWidgetKind kind;
   final ThudoWidgetSnapshot snapshot;
   final DateTime now;
+  final String previewSize;
+  final bool isSampleData;
   final bool pinSupported;
   final int installedCount;
   final VoidCallback onPin;
@@ -863,6 +1117,8 @@ class _WidgetPreviewCard extends StatelessWidget {
     final config = snapshot.config;
     final palette = _resolvePreviewPalette(context, config);
     final freshness = _sectionFreshness();
+    final isSmall = previewSize == 'small';
+    final isLarge = previewSize == 'large';
     final pad = switch (config.density) {
       'compact' => const EdgeInsets.all(10),
       'relaxed' => const EdgeInsets.all(16),
@@ -870,21 +1126,32 @@ class _WidgetPreviewCard extends StatelessWidget {
     };
 
     return Container(
+      constraints: BoxConstraints(
+        minHeight: isLarge ? 210 : (isSmall ? 176 : 126),
+      ),
       padding: pad,
       decoration: BoxDecoration(
-        color: palette.background,
+        color: palette.backgroundGradient == null ? palette.background : null,
+        gradient: palette.backgroundGradient,
         borderRadius: ThudoRadius.large,
         border: Border.all(
           color: palette.border,
           width: config.themeStyle == 'high_contrast' ? 1.5 : 1,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(_kindIcon(), size: 18, color: palette.accent),
+              Icon(_kindIcon(), size: 17, color: palette.accent),
               const SizedBox(width: ThudoSpacing.xs),
               Expanded(
                 child: Column(
@@ -892,25 +1159,51 @@ class _WidgetPreviewCard extends StatelessWidget {
                   children: [
                     Text(
                       kind.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: palette.foreground,
                       ),
                     ),
-                    Text(
-                      kind.subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: palette.mutedForeground,
+                    if (!isSmall)
+                      Text(
+                        kind.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: palette.mutedForeground,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
-              if (installedCount > 0) ...[
+              if (isSampleData) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.accent.withValues(alpha: 0.16),
+                    borderRadius: ThudoRadius.pillRadius,
+                  ),
+                  child: Text(
+                    '示例数据',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: palette.accent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              if (installedCount > 0 && !isSmall) ...[
                 _InstalledBadge(count: installedCount, accent: palette.accent),
                 const SizedBox(width: ThudoSpacing.xs),
               ],
-              if (config.showSyncTimestamp)
+              if (config.showSyncTimestamp && !isSmall)
                 _FreshnessBadge(
                   label: freshness,
                   isStale: freshness == '数据已过期',
@@ -1010,36 +1303,59 @@ class _WidgetPreviewCard extends StatelessWidget {
     final masked = config.hideSensitiveAmounts;
 
     if (kind == ThudoWidgetKind.quickLaunch) {
-      return Wrap(
-        spacing: ThudoSpacing.xs,
-        runSpacing: ThudoSpacing.xs,
+      final targets = config.quickLaunchTargets.take(4).toList();
+      return Row(
         children: [
-          for (final target in config.quickLaunchTargets)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: palette.surfaceSubtle,
-                borderRadius: ThudoRadius.medium,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    _quickLaunchIcons[target] ?? Icons.open_in_new_rounded,
-                    size: 14,
-                    color: palette.accent,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _quickLaunchLabels[target] ?? target,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: palette.foreground,
-                      fontWeight: FontWeight.w500,
+          for (var i = 0; i < targets.length; i++) ...[
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                decoration: BoxDecoration(
+                  color: palette.surfaceSubtle,
+                  borderRadius: ThudoRadius.medium,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: _quickLaunchSemanticColor(
+                          targets[i],
+                          palette,
+                          tokens,
+                        ).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        _quickLaunchIcons[targets[i]] ??
+                            Icons.open_in_new_rounded,
+                        size: 16,
+                        color: _quickLaunchSemanticColor(
+                          targets[i],
+                          palette,
+                          tokens,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 5),
+                    Text(
+                      _quickLaunchLabels[targets[i]] ?? targets[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: palette.foreground,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+            if (i < targets.length - 1) const SizedBox(width: 6),
+          ],
         ],
       );
     }
@@ -1086,7 +1402,7 @@ class _WidgetPreviewCard extends StatelessWidget {
       case ThudoWidgetKind.todos:
         final pending = snapshot.todos.items
             .where((t) => !t.isCompleted)
-            .take(3)
+            .take(previewSize == 'large' ? 5 : (previewSize == 'small' ? 2 : 3))
             .toList();
         if (pending.isEmpty) {
           return Text(
@@ -1099,9 +1415,30 @@ class _WidgetPreviewCard extends StatelessWidget {
           );
         }
         final urgentCutoffMs = nowMs + config.ddlUrgentHours * 3600 * 1000;
+        var overdueCount = 0.0;
+        var urgentCount = 0.0;
+        var upcomingCount = 0.0;
+        for (final t in pending) {
+          if (t.hasDeadline && t.dueAtMs <= nowMs) {
+            overdueCount += 1;
+          } else if (t.hasDeadline && t.dueAtMs <= urgentCutoffMs) {
+            urgentCount += 1;
+          } else {
+            upcomingCount += 1;
+          }
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _StudioSegmentedBar(
+              segments: [
+                (overdueCount, tokens.danger),
+                (urgentCount, tokens.warning),
+                (upcomingCount, palette.accent),
+              ],
+              trackColor: palette.border,
+            ),
+            const SizedBox(height: 8),
             for (var i = 0; i < pending.length; i++) ...[
               Row(
                 children: [
@@ -1209,7 +1546,7 @@ class _WidgetPreviewCard extends StatelessWidget {
       case ThudoWidgetKind.exam:
         final exams = snapshot.schedule.events
             .where((e) => e.kind == 'exam' && e.endsAtMs > nowMs)
-            .take(2)
+            .take(previewSize == 'small' ? 1 : 2)
             .toList();
         if (exams.isEmpty) {
           return Text(
@@ -1219,41 +1556,90 @@ class _WidgetPreviewCard extends StatelessWidget {
             ),
           );
         }
+        final first = exams.first;
+        final examDate = DateTime.fromMillisecondsSinceEpoch(first.startsAtMs);
+        final diffDays = ((first.startsAtMs - nowMs) / (24 * 3600 * 1000)).ceil();
+        final badgeColor = diffDays <= 1
+            ? tokens.danger
+            : (diffDays <= 5 ? tokens.warning : palette.accent);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < exams.length; i++) ...[
+            Row(
+              children: [
+                _StudioTearOffCalendarBadge(
+                  monthText: '${examDate.month}月',
+                  dayText: '${examDate.day}',
+                  headerColor: badgeColor,
+                  palette: palette,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              first.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: palette.foreground,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _formatExamCountdown(first.startsAtMs, nowMs),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: badgeColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        config.showCourseLocation && first.location.isNotEmpty
+                            ? '${first.startLabel}-${first.endLabel} · ${first.location}'
+                            : '${first.startLabel}-${first.endLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: palette.mutedForeground,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (exams.length > 1) ...[
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      exams[i].title,
+                      exams[1].title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: theme.textTheme.labelSmall?.copyWith(
                         color: palette.foreground,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
-                  const SizedBox(width: ThudoSpacing.xs),
                   Text(
-                    _formatExamCountdown(exams[i].startsAtMs, nowMs),
+                    _formatExamCountdown(exams[1].startsAtMs, nowMs),
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: tokens.danger,
-                      fontWeight: FontWeight.w600,
+                      color: palette.mutedForeground,
                     ),
                   ),
                 ],
               ),
-              if (config.showCourseLocation && exams[i].location.isNotEmpty)
-                Text(
-                  '${exams[i].startLabel}-${exams[i].endLabel} · ${exams[i].location}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: palette.mutedForeground,
-                  ),
-                ),
-              if (i < exams.length - 1) const SizedBox(height: 6),
             ],
           ],
         );
@@ -1271,37 +1657,71 @@ class _WidgetPreviewCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    snapshot.semesterLabel.isNotEmpty
-                        ? snapshot.semesterLabel
-                        : '当前学期',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: palette.foreground,
-                    ),
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CustomPaint(
+                        size: const Size(44, 44),
+                        painter: _StudioArcGaugePainter(
+                          progress: progress,
+                          sweepDegrees: 360,
+                          strokeWidth: 5,
+                          fillColor: palette.accent,
+                          trackColor: palette.border,
+                        ),
+                      ),
+                      Text(
+                        '$pct%',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: palette.foreground,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  currentWeek != null && weekCount != null
-                      ? '第 $currentWeek / $weekCount 周 ($pct%)'
-                      : '待同步校历',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: palette.accent,
-                    fontWeight: FontWeight.w600,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        currentWeek != null && weekCount != null
+                            ? '第 $currentWeek 周 / 共 $weekCount 周'
+                            : '待同步校历',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: palette.foreground,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        snapshot.semesterLabel.isNotEmpty
+                            ? snapshot.semesterLabel
+                            : '当前学期',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: palette.mutedForeground,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: ThudoRadius.pillRadius,
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 6,
-                backgroundColor: palette.surfaceSubtle,
-                valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
-              ),
+            const SizedBox(height: 8),
+            _StudioDotMatrix(
+              activeCount: currentWeek ?? 0,
+              totalCount: weekCount ?? 16,
+              activeColor: palette.accent,
+              inactiveColor: palette.border,
+              maxPerRow: 8,
+              capThreshold: 24,
             ),
           ],
         );
@@ -1318,6 +1738,12 @@ class _WidgetPreviewCard extends StatelessWidget {
             ),
           );
         }
+        final washerColor = laundry.freeWashers > 0
+            ? tokens.success
+            : tokens.warning;
+        final dryerColor = laundry.freeDryers > 0
+            ? tokens.info
+            : tokens.warning;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1328,30 +1754,68 @@ class _WidgetPreviewCard extends StatelessWidget {
                   color: palette.mutedForeground,
                 ),
               ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Row(
               children: [
                 Expanded(
-                  child: _StatusMetricChip(
-                    label: '空闲洗衣机',
-                    value: '${laundry.freeWashers}/${laundry.totalWashers}',
-                    accentColor: laundry.freeWashers > 0
-                        ? tokens.success
-                        : tokens.warning,
-                    palette: palette,
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceSubtle,
+                      borderRadius: ThudoRadius.medium,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '洗衣机 ${laundry.freeWashers}/${laundry.totalWashers}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: washerColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        _StudioDotMatrix(
+                          activeCount: laundry.freeWashers,
+                          totalCount: laundry.totalWashers,
+                          activeColor: washerColor,
+                          inactiveColor: palette.border,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: ThudoSpacing.xs),
-                Expanded(
-                  child: _StatusMetricChip(
-                    label: '空闲烘干机',
-                    value: '${laundry.freeDryers}/${laundry.totalDryers}',
-                    accentColor: laundry.freeDryers > 0
-                        ? tokens.success
-                        : tokens.warning,
-                    palette: palette,
+                if (previewSize != 'small') ...[
+                  const SizedBox(width: ThudoSpacing.xs),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: palette.surfaceSubtle,
+                        borderRadius: ThudoRadius.medium,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '烘干机 ${laundry.freeDryers}/${laundry.totalDryers}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: dryerColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          _StudioDotMatrix(
+                            activeCount: laundry.freeDryers,
+                            totalCount: laundry.totalDryers,
+                            activeColor: dryerColor,
+                            inactiveColor: palette.border,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
             if (laundry.soonestFreeMinutes != null) ...[
@@ -1376,32 +1840,81 @@ class _WidgetPreviewCard extends StatelessWidget {
             ),
           );
         }
-        final usedText = tunet.usedGb == null
-            ? '未同步'
-            : '${tunet.usedGb!.toStringAsFixed(1)} GB'
-                  '${tunet.freeQuotaGb != null ? ' / ${tunet.freeQuotaGb!.toStringAsFixed(0)} GB' : ''}';
+        final quota = tunet.freeQuotaGb ?? 50.0;
+        final used = tunet.usedGb ?? 0.0;
+        final ratio = quota > 0 ? (used / quota).clamp(0.0, 1.0) : 0.0;
+        final isOver = used > quota;
+        final gaugeColor = isOver
+            ? tokens.danger
+            : (ratio >= 0.85 ? tokens.warning : palette.accent);
         final balanceText = tunet.balanceYuan == null
             ? '未同步'
             : (masked ? '••••' : '¥${tunet.balanceYuan!.toStringAsFixed(2)}');
         return Row(
           children: [
-            Expanded(
-              child: _StatusMetricChip(
-                label: '已用流量',
-                value: usedText,
-                accentColor: palette.accent,
-                palette: palette,
+            SizedBox(
+              width: 82,
+              height: 46,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  CustomPaint(
+                    size: const Size(82, 46),
+                    painter: _StudioArcGaugePainter(
+                      progress: ratio,
+                      sweepDegrees: 180,
+                      strokeWidth: 7,
+                      fillColor: gaugeColor,
+                      trackColor: palette.border,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      '${used.toStringAsFixed(1)}G',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: palette.foreground,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: ThudoSpacing.xs),
+            const SizedBox(width: 10),
             Expanded(
-              child: _StatusMetricChip(
-                label: tunet.onlineDevices != null
-                    ? '余额 · ${tunet.onlineDevices} 台在线'
-                    : '账户余额',
-                value: balanceText,
-                accentColor: tokens.success,
-                palette: palette,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '免费额度 ${quota.toStringAsFixed(0)} GB',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: palette.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Text(
+                        '余额 $balanceText',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: palette.foreground,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (tunet.onlineDevices != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          '${tunet.onlineDevices} 台在线',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: tokens.success,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -1419,27 +1932,58 @@ class _WidgetPreviewCard extends StatelessWidget {
             ),
           );
         }
+        var hwCount = 0.0;
+        var fileCount = 0.0;
+        var noticeCount = 0.0;
+        for (final item in learn.items) {
+          switch (item.kind.toLowerCase()) {
+            case 'homework':
+            case 'assignment':
+            case 'ddl':
+              hwCount += 1;
+            case 'file':
+            case 'document':
+            case 'courseware':
+              fileCount += 1;
+            default:
+              noticeCount += 1;
+          }
+        }
+        final shown = learn.items
+            .take(previewSize == 'large' ? 4 : (previewSize == 'small' ? 1 : 2))
+            .toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < learn.items.take(2).length; i++) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${learn.items[i].courseName} · ${learn.items[i].title}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: palette.foreground,
-                        fontWeight: FontWeight.w500,
+            _StudioSegmentedBar(
+              segments: [
+                (hwCount, tokens.warning),
+                (fileCount, tokens.info),
+                (noticeCount, palette.accent),
+              ],
+              trackColor: palette.border,
+            ),
+            const SizedBox(height: 7),
+            for (var i = 0; i < shown.length; i++) ...[
+              Opacity(
+                opacity: i >= learn.unreadCount ? 0.72 : 1.0,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${shown[i].courseName} · ${shown[i].title}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: palette.foreground,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              if (i < learn.items.take(2).length - 1)
-                const SizedBox(height: 4),
+              if (i < shown.length - 1) const SizedBox(height: 4),
             ],
           ],
         );
@@ -1798,3 +2342,335 @@ const Map<String, IconData> _quickLaunchIcons = {
   'tunet': Icons.wifi_rounded,
   'campus_card': Icons.credit_card_rounded,
 };
+
+Color _quickLaunchSemanticColor(
+  String target,
+  _PreviewPalette palette,
+  ThudoThemeExtension tokens,
+) {
+  return switch (target) {
+    'todos' => tokens.danger,
+    'library' || 'tunet' => tokens.success,
+    'electricity' || 'campus_card' => tokens.warning,
+    'classrooms' || 'laundry' => tokens.info,
+    _ => palette.accent,
+  };
+}
+
+class _DesktopWallpaperStage extends StatelessWidget {
+  const _DesktopWallpaperStage({
+    required this.darkWallpaper,
+    required this.child,
+  });
+
+  final bool darkWallpaper;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final gradient = darkWallpaper
+        ? const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF141226),
+              Color(0xFF23173B),
+              Color(0xFF102033),
+            ],
+          )
+        : const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFEDE7F6),
+              Color(0xFFE3F2FD),
+              Color(0xFFF3E5F5),
+            ],
+          );
+
+    return ClipRRect(
+      borderRadius: ThudoRadius.large,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: gradient,
+          borderRadius: ThudoRadius.large,
+        ),
+        child: CustomPaint(
+          painter: _WallpaperGridPainter(darkWallpaper: darkWallpaper),
+          child: Padding(
+            padding: const EdgeInsets.all(ThudoSpacing.md),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WallpaperGridPainter extends CustomPainter {
+  const _WallpaperGridPainter({required this.darkWallpaper});
+
+  final bool darkWallpaper;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = (darkWallpaper ? Colors.white : Colors.black).withValues(
+        alpha: darkWallpaper ? 0.05 : 0.04,
+      )
+      ..strokeWidth = 1;
+    const step = 24.0;
+    for (var x = step; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    for (var y = step; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WallpaperGridPainter oldDelegate) =>
+      oldDelegate.darkWallpaper != darkWallpaper;
+}
+
+class _StudioArcGaugePainter extends CustomPainter {
+  const _StudioArcGaugePainter({
+    required this.progress,
+    required this.sweepDegrees,
+    required this.strokeWidth,
+    required this.fillColor,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final double sweepDegrees;
+  final double strokeWidth;
+  final Color fillColor;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final clamped = progress.clamp(0.0, 1.0);
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final fillPaint = Paint()
+      ..color = fillColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    final pad = strokeWidth / 2 + 1;
+    if (sweepDegrees <= 185) {
+      final diameter = math.min(size.width - pad * 2, (size.height - pad * 2) * 2);
+      final rect = Rect.fromLTWH(
+        (size.width - diameter) / 2,
+        pad,
+        diameter,
+        diameter,
+      );
+      canvas.drawArc(rect, math.pi, math.pi, false, trackPaint);
+      if (clamped > 0.005) {
+        canvas.drawArc(rect, math.pi, math.pi * clamped, false, fillPaint);
+      }
+    } else {
+      final diameter = math.min(size.width, size.height) - pad * 2;
+      final rect = Rect.fromCenter(
+        center: Offset(size.width / 2, size.height / 2),
+        width: diameter,
+        height: diameter,
+      );
+      canvas.drawArc(rect, -math.pi / 2, math.pi * 2, false, trackPaint);
+      if (clamped > 0.005) {
+        canvas.drawArc(
+          rect,
+          -math.pi / 2,
+          math.pi * 2 * clamped,
+          false,
+          fillPaint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StudioArcGaugePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.sweepDegrees != sweepDegrees ||
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.trackColor != trackColor;
+}
+
+class _StudioSegmentedBar extends StatelessWidget {
+  const _StudioSegmentedBar({
+    required this.segments,
+    required this.trackColor,
+  });
+
+  final List<(double, Color)> segments;
+  final Color trackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final nonZero = segments.where((s) => s.$1 > 0).toList();
+    if (nonZero.isEmpty) {
+      return Container(
+        height: 4,
+        decoration: BoxDecoration(
+          color: trackColor,
+          borderRadius: ThudoRadius.pillRadius,
+        ),
+      );
+    }
+    return SizedBox(
+      height: 4,
+      child: Row(
+        children: [
+          for (var i = 0; i < nonZero.length; i++) ...[
+            Expanded(
+              flex: math.max(1, (nonZero[i].$1 * 10).round()),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: nonZero[i].$2,
+                  borderRadius: ThudoRadius.pillRadius,
+                ),
+              ),
+            ),
+            if (i < nonZero.length - 1) const SizedBox(width: 2.5),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StudioDotMatrix extends StatelessWidget {
+  const _StudioDotMatrix({
+    required this.activeCount,
+    required this.totalCount,
+    required this.activeColor,
+    required this.inactiveColor,
+    this.maxPerRow = 6,
+    this.capThreshold = 12,
+  });
+
+  final int activeCount;
+  final int totalCount;
+  final Color activeColor;
+  final Color inactiveColor;
+  final int maxPerRow;
+  final int capThreshold;
+
+  @override
+  Widget build(BuildContext context) {
+    final safeTotal = math.max(0, totalCount);
+    final safeActive = activeCount.clamp(0, safeTotal);
+    if (safeTotal == 0) {
+      return Container(
+        height: 5,
+        decoration: BoxDecoration(
+          color: inactiveColor,
+          borderRadius: ThudoRadius.pillRadius,
+        ),
+      );
+    }
+    if (safeTotal > capThreshold) {
+      const slots = 10;
+      final filled = ((safeActive / safeTotal) * slots).round().clamp(0, slots);
+      return Row(
+        children: [
+          for (var i = 0; i < slots; i++) ...[
+            Expanded(
+              child: Container(
+                height: 5,
+                decoration: BoxDecoration(
+                  color: i < filled ? activeColor : inactiveColor,
+                  borderRadius: ThudoRadius.pillRadius,
+                ),
+              ),
+            ),
+            if (i < slots - 1) const SizedBox(width: 2.5),
+          ],
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (var i = 0; i < safeTotal; i++)
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: i < safeActive ? activeColor : inactiveColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _StudioTearOffCalendarBadge extends StatelessWidget {
+  const _StudioTearOffCalendarBadge({
+    required this.monthText,
+    required this.dayText,
+    required this.headerColor,
+    required this.palette,
+  });
+
+  final String monthText;
+  final String dayText;
+  final Color headerColor;
+  final _PreviewPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 48,
+      decoration: BoxDecoration(
+        color: palette.surfaceSubtle,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: headerColor.withValues(alpha: 0.35),
+          width: 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Container(
+            height: 16,
+            width: double.infinity,
+            color: headerColor,
+            alignment: Alignment.center,
+            child: Text(
+              monthText,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: Text(
+                dayText,
+                style: TextStyle(
+                  color: palette.foreground,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

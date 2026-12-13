@@ -39,6 +39,7 @@ private struct CampusSlotMetric: Identifiable {
     let iconBg: Color
     let valueColor: Color
     let destination: URL
+    let levelRatio: Double?
 }
 
 // MARK: - Campus Status Widget Views
@@ -99,17 +100,19 @@ struct ThudoCampusStatusEntryView: View {
         switch key {
         case "electricity":
             let low = status?.isElectricityAlert(threshold: config.electricityLowThreshold) ?? false
+            let elecRatio: Double? = status?.resolvedElectricityRemain.map { min(1.0, max(0.0, $0 / max(100.0, config.electricityLowThreshold * 4.0))) }
             return CampusSlotMetric(
                 id: key,
                 icon: "bolt.fill",
                 label: "宿舍电费",
-                value: status?.formattedElectricity ?? "--",
+                value: status?.formattedElectricity(hideSensitive: config.hideSensitiveAmounts) ?? "--",
                 subtitle: low ? "低于 \(Int(config.electricityLowThreshold)) 度" : nil,
                 alertTag: low ? "低电" : nil,
                 iconColor: low ? theme.danger : theme.warning,
                 iconBg: low ? theme.dangerSoft : theme.warningSoft,
                 valueColor: low ? theme.danger : theme.primaryText,
-                destination: ThudoWidgetConfig.electricityURL
+                destination: ThudoWidgetConfig.electricityURL,
+                levelRatio: elecRatio
             )
 
         case "campus_card":
@@ -124,7 +127,8 @@ struct ThudoCampusStatusEntryView: View {
                 iconColor: low ? theme.danger : theme.accent,
                 iconBg: low ? theme.dangerSoft : theme.accentSoft,
                 valueColor: low ? theme.danger : theme.primaryText,
-                destination: ThudoWidgetConfig.campusCardURL
+                destination: ThudoWidgetConfig.campusCardURL,
+                levelRatio: nil
             )
 
         case "library":
@@ -139,7 +143,8 @@ struct ThudoCampusStatusEntryView: View {
                 iconColor: activeBooking != nil ? theme.success : theme.mutedText,
                 iconBg: activeBooking != nil ? theme.successSoft : theme.subtleSurface,
                 valueColor: activeBooking != nil ? theme.primaryText : theme.mutedText,
-                destination: ThudoWidgetConfig.libraryURL
+                destination: ThudoWidgetConfig.libraryURL,
+                levelRatio: nil
             )
 
         case "tunet":
@@ -147,6 +152,7 @@ struct ThudoCampusStatusEntryView: View {
             let over = tunet?.isOverQuota ?? false
             let valueStr = tunet?.formattedUsed ?? "--"
             let sub = tunet.map { $0.formattedBalance(hideSensitive: config.hideSensitiveAmounts) }
+            let tunetRatio: Double? = tunet.map { min(1.0, max(0.0, $0.usageRatio)) }
             return CampusSlotMetric(
                 id: key,
                 icon: "wifi",
@@ -157,7 +163,8 @@ struct ThudoCampusStatusEntryView: View {
                 iconColor: over ? theme.warning : theme.info,
                 iconBg: over ? theme.warningSoft : theme.infoSoft,
                 valueColor: over ? theme.warning : theme.primaryText,
-                destination: ThudoWidgetConfig.tunetURL
+                destination: ThudoWidgetConfig.tunetURL,
+                levelRatio: tunetRatio
             )
 
         case "laundry":
@@ -175,7 +182,8 @@ struct ThudoCampusStatusEntryView: View {
                 iconColor: freeW > 0 ? theme.success : theme.warning,
                 iconBg: freeW > 0 ? theme.successSoft : theme.warningSoft,
                 valueColor: theme.primaryText,
-                destination: ThudoWidgetConfig.laundryURL
+                destination: ThudoWidgetConfig.laundryURL,
+                levelRatio: nil
             )
 
         case "thos":
@@ -191,7 +199,8 @@ struct ThudoCampusStatusEntryView: View {
                 iconColor: (pending ?? 0) > 0 ? theme.warning : theme.accent,
                 iconBg: (pending ?? 0) > 0 ? theme.warningSoft : theme.accentSoft,
                 valueColor: theme.primaryText,
-                destination: ThudoWidgetConfig.campusStatusURL
+                destination: ThudoWidgetConfig.campusStatusURL,
+                levelRatio: nil
             )
 
         default:
@@ -205,7 +214,8 @@ struct ThudoCampusStatusEntryView: View {
                 iconColor: theme.accent,
                 iconBg: theme.accentSoft,
                 valueColor: theme.primaryText,
-                destination: ThudoWidgetConfig.campusStatusURL
+                destination: ThudoWidgetConfig.campusStatusURL,
+                levelRatio: nil
             )
         }
     }
@@ -275,15 +285,59 @@ struct ThudoCampusStatusEntryView: View {
     }
 
     @ViewBuilder
-    private func mediumBody(snapshot: ThudoWidgetSnapshot, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
-        let slots = snapshot.config.resolvedCampusStatusSlots.map { buildSlot($0, snapshot: snapshot, theme: theme) }
-        let topTwo = Array(slots.prefix(2))
-        let bottomSlotKey = snapshot.config.resolvedCampusStatusSlots.count >= 3 ? snapshot.config.resolvedCampusStatusSlots[2] : "library"
-        let bottomSlot = slots.count >= 3 ? slots[2] : nil
-        let activeBooking = snapshot.campusStatus?.libraryBooking.flatMap { $0.isActive(at: entry.date) ? $0 : nil }
-        let headerAlert = topTwo.first(where: { $0.alertTag != nil })?.alertTag
+    private func kpiSlotCard(slot: CampusSlotMetric, compact: Bool, theme: ThudoTheme) -> some View {
+        Link(destination: slot.destination) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 4) {
+                HStack(spacing: 5) {
+                    Image(systemName: slot.icon)
+                        .font(.system(size: compact ? 10 : 11, weight: .semibold))
+                        .foregroundColor(slot.iconColor)
+                    Text(slot.label)
+                        .font(.system(size: compact ? 10 : 11, weight: .medium))
+                        .foregroundColor(theme.secondaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 2)
+                    if let tag = slot.alertTag {
+                        ThudoStatusPill(text: tag, foreground: slot.iconColor, background: slot.iconBg)
+                    }
+                }
 
-        VStack(alignment: .leading, spacing: theme.stackSpacing) {
+                Text(slot.value)
+                    .font(.system(size: compact ? 14.5 : 17.5, weight: .bold))
+                    .foregroundColor(slot.valueColor)
+                    .thudoMonospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+
+                if let ratio = slot.levelRatio {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(theme.divider)
+                            Capsule()
+                                .fill(slot.iconColor)
+                                .frame(width: max(4, geo.size.width * CGFloat(min(1.0, max(0.0, ratio)))))
+                        }
+                    }
+                    .frame(height: 3)
+                }
+            }
+            .padding(.horizontal, compact ? 9 : theme.innerCardPadding)
+            .padding(.vertical, compact ? 6.5 : theme.innerCardPadding - 1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(theme.surfaceBackground(cornerRadius: 11))
+        }
+    }
+
+    @ViewBuilder
+    private func mediumBody(snapshot: ThudoWidgetSnapshot, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
+        let slotKeys = snapshot.config.resolvedCampusStatusSlots
+        let slots = slotKeys.map { buildSlot($0, snapshot: snapshot, theme: theme) }
+        let topTwo = Array(slots.prefix(2))
+        let bottomTwo = Array(slots.dropFirst(2).prefix(2))
+        let activeBooking = snapshot.campusStatus?.libraryBooking.flatMap { $0.isActive(at: entry.date) ? $0 : nil }
+        let headerAlert = slots.first(where: { $0.alertTag != nil })?.alertTag
+
+        VStack(alignment: .leading, spacing: theme.isCompact ? 6 : 7.5) {
             ThudoHeaderBar(
                 icon: "building.columns.fill",
                 title: "校园状态看板",
@@ -295,48 +349,35 @@ struct ThudoCampusStatusEntryView: View {
                 syncTimestamp: syncTs
             )
 
-            // Top 2 KPI cards
-            HStack(spacing: 10) {
-                ForEach(topTwo) { slot in
-                    Link(destination: slot.destination) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 5) {
-                                Image(systemName: slot.icon)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(slot.iconColor)
-                                Text(slot.label)
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(theme.secondaryText)
-                                    .lineLimit(1)
-                                Spacer(minLength: 2)
-                                if let tag = slot.alertTag {
-                                    ThudoStatusPill(text: tag, foreground: slot.iconColor, background: slot.iconBg)
-                                }
-                            }
-
-                            Text(slot.value)
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(slot.valueColor)
-                                .thudoMonospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+            if slots.count >= 4 && activeBooking == nil {
+                // 2x2 KPI Grid supporting all 4 configured slots
+                VStack(spacing: theme.isCompact ? 6 : 7.5) {
+                    HStack(spacing: 8) {
+                        ForEach(topTwo) { slot in
+                            kpiSlotCard(slot: slot, compact: true, theme: theme)
                         }
-                        .padding(theme.innerCardPadding)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.surfaceBackground(cornerRadius: 12))
+                    }
+                    HStack(spacing: 8) {
+                        ForEach(bottomTwo) { slot in
+                            kpiSlotCard(slot: slot, compact: true, theme: theme)
+                        }
                     }
                 }
-            }
+            } else {
+                // Top 2 KPI cards + rich bottom bar (active library banner or 2-item strip)
+                HStack(spacing: 10) {
+                    ForEach(topTwo) { slot in
+                        kpiSlotCard(slot: slot, compact: false, theme: theme)
+                    }
+                }
 
-            // Bottom strip (library booking rich countdown if library slot, else generic 3rd slot)
-            if bottomSlotKey == "library" {
-                Link(destination: ThudoWidgetConfig.libraryURL) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "books.vertical.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(activeBooking != nil ? theme.success : theme.mutedText)
+                if let booking = activeBooking {
+                    Link(destination: ThudoWidgetConfig.libraryURL) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "books.vertical.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(theme.success)
 
-                        if let booking = activeBooking {
                             Text(booking.title)
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(theme.primaryText)
@@ -364,43 +405,37 @@ struct ThudoCampusStatusEntryView: View {
                             } else if let bookingStatus = booking.status, !bookingStatus.isEmpty {
                                 ThudoStatusPill(text: bookingStatus, foreground: theme.success, background: theme.successSoft)
                             }
-                        } else {
-                            Text("当前无图书馆座位预约")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(theme.mutedText)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(theme.surfaceBackground(cornerRadius: 10))
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(theme.surfaceBackground(cornerRadius: 10))
-                }
-            } else if let third = bottomSlot {
-                Link(destination: third.destination) {
+                } else if !bottomTwo.isEmpty {
                     HStack(spacing: 8) {
-                        Image(systemName: third.icon)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(third.iconColor)
-                        Text(third.label)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundColor(theme.secondaryText)
-                        Text(third.value)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(third.valueColor)
-                            .thudoMonospacedDigit()
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if let sub = third.subtitle, !sub.isEmpty {
-                            Text(sub)
-                                .font(.system(size: 10.5))
-                                .foregroundColor(theme.mutedText)
-                                .lineLimit(1)
+                        ForEach(bottomTwo) { slot in
+                            Link(destination: slot.destination) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: slot.icon)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundColor(slot.iconColor)
+                                    Text(slot.label)
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundColor(theme.secondaryText)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 2)
+                                    Text(slot.value)
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundColor(slot.valueColor)
+                                        .thudoMonospacedDigit()
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6.5)
+                                .frame(maxWidth: .infinity)
+                                .background(theme.surfaceBackground(cornerRadius: 10))
+                            }
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(theme.surfaceBackground(cornerRadius: 10))
                 }
             }
         }

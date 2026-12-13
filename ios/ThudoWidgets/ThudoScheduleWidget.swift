@@ -240,6 +240,34 @@ struct ThudoScheduleEntryView: View {
     }
     #endif
 
+    @ViewBuilder
+    private func ongoingElapsedBar(event: ScheduleEvent, tint: Color, theme: ThudoTheme) -> some View {
+        let total = max(1, event.endDate.timeIntervalSince(event.startDate))
+        let elapsed = max(0, min(total, entry.date.timeIntervalSince(event.startDate)))
+        let fraction = elapsed / total
+
+        if #available(iOS 16.0, macOS 13.0, *), event.endDate > event.startDate {
+            ProgressView(timerInterval: event.startDate...event.endDate, countsDown: false) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
+            }
+            .progressViewStyle(.linear)
+            .tint(tint)
+            .frame(height: 4)
+        } else {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(theme.divider)
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: max(4, geo.size.width * CGFloat(fraction)))
+                }
+            }
+            .frame(height: 4)
+        }
+    }
+
     // MARK: System Small & Medium Views
 
     @ViewBuilder
@@ -316,6 +344,10 @@ struct ThudoScheduleEntryView: View {
                                 .font(.system(size: 9.5))
                                 .foregroundColor(theme.mutedText)
                                 .thudoMonospacedDigit()
+                        }
+                        if spotlight.isOngoing {
+                            ongoingElapsedBar(event: event, tint: theme.success, theme: theme)
+                                .padding(.top, 2)
                         }
                     }
                 }
@@ -412,12 +444,17 @@ struct ThudoScheduleEntryView: View {
                                 }
                             }
                         }
+
+                        if spotlight.isOngoing {
+                            Spacer(minLength: 2)
+                            ongoingElapsedBar(event: event, tint: theme.success, theme: theme)
+                        }
                     }
                     .padding(theme.innerCardPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(theme.surfaceBackground(cornerRadius: 12))
 
-                    // Right: Upcoming today or tomorrow preview list
+                    // Right: Upcoming today or tomorrow preview list with subtle vertical timeline
                     VStack(alignment: .leading, spacing: theme.isCompact ? 4.5 : 6) {
                         Text(rightHeading)
                             .font(.system(size: 10.5, weight: .semibold))
@@ -431,27 +468,44 @@ struct ThudoScheduleEntryView: View {
                                 .lineLimit(2)
                             Spacer(minLength: 4)
                         } else {
-                            ForEach(Array(rightList.prefix(3))) { item in
-                                HStack(alignment: .center, spacing: 6) {
-                                    Circle()
-                                        .fill(theme.isPurpleGradient ? theme.accent : (Color(hexString: item.accentHex) ?? theme.accent))
-                                        .frame(width: 6, height: 6)
-
-                                    VStack(alignment: .leading, spacing: 1) {
-                                        Text(item.title)
-                                            .font(.system(size: 11.5, weight: .medium))
-                                            .foregroundColor(theme.primaryText)
-                                            .lineLimit(1)
-                                        HStack(spacing: 4) {
-                                            Text(item.startLabel ?? ThudoDateFmt.hhmm(item.startDate))
-                                                .thudoMonospacedDigit()
-                                            if config.showCourseLocation, let loc = item.cleanLocation {
-                                                Text("· \(loc)")
+                            let displayed = Array(rightList.prefix(3))
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(displayed.enumerated()), id: \.element.id) { idx, item in
+                                    let dotColor = theme.isPurpleGradient ? theme.accent : (Color(hexString: item.accentHex) ?? theme.accent)
+                                    let isLast = idx == displayed.count - 1
+                                    HStack(alignment: .top, spacing: 7) {
+                                        VStack(spacing: 0) {
+                                            Circle()
+                                                .fill(dotColor)
+                                                .frame(width: 6.5, height: 6.5)
+                                                .padding(.top, 4)
+                                            if !isLast {
+                                                Rectangle()
+                                                    .fill(theme.divider)
+                                                    .frame(width: 1.5)
+                                                    .frame(maxHeight: .infinity)
+                                                    .padding(.vertical, 2)
                                             }
                                         }
-                                        .font(.system(size: 10))
-                                        .foregroundColor(theme.mutedText)
-                                        .lineLimit(1)
+                                        .frame(width: 8)
+
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(item.title)
+                                                .font(.system(size: 11.5, weight: .medium))
+                                                .foregroundColor(theme.primaryText)
+                                                .lineLimit(1)
+                                            HStack(spacing: 4) {
+                                                Text(item.startLabel ?? ThudoDateFmt.hhmm(item.startDate))
+                                                    .thudoMonospacedDigit()
+                                                if config.showCourseLocation, let loc = item.cleanLocation {
+                                                    Text("· \(loc)")
+                                                }
+                                            }
+                                            .font(.system(size: 10))
+                                            .foregroundColor(theme.mutedText)
+                                            .lineLimit(1)
+                                        }
+                                        .padding(.bottom, isLast ? 0 : (theme.isCompact ? 5 : 6.5))
                                     }
                                 }
                             }

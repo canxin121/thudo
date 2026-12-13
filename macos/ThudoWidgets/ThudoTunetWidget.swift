@@ -83,6 +83,18 @@ struct ThudoTunetEntryView: View {
     }
 
     @ViewBuilder
+    private func deviceDotsView(count: Int, maxDots: Int = 5, tint: Color, theme: ThudoTheme) -> some View {
+        let clamped = max(0, min(maxDots, count))
+        HStack(spacing: 3.5) {
+            ForEach(0..<maxDots, id: \.self) { idx in
+                Circle()
+                    .fill(idx < clamped ? tint : theme.divider)
+                    .frame(width: 6, height: 6)
+            }
+        }
+    }
+
+    @ViewBuilder
     private func smallBody(
         tunet: TunetSection,
         config: ThudoWidgetConfig,
@@ -92,7 +104,7 @@ struct ThudoTunetEntryView: View {
         let tint = ringTint(for: tunet, theme: theme)
         let pct = Int((min(tunet.usageRatio, 9.99) * 100).rounded())
 
-        VStack(alignment: .leading, spacing: theme.isCompact ? 5 : 7) {
+        VStack(alignment: .leading, spacing: theme.isCompact ? 4 : 6) {
             ThudoHeaderBar(
                 icon: "wifi",
                 title: "TUNet",
@@ -103,57 +115,48 @@ struct ThudoTunetEntryView: View {
                 isStale: isStale
             )
 
-            HStack(spacing: 10) {
-                ZStack {
-                    ThudoProgressRing(
-                        progress: min(1.0, tunet.usageRatio),
-                        lineWidth: 6.5,
-                        tint: tint,
-                        trackColor: theme.divider
-                    )
-                    .frame(width: 56, height: 56)
+            // 180-degree Semicircular Traffic Gauge
+            ZStack(alignment: .bottom) {
+                ThudoSemicircleGauge(
+                    progress: min(1.0, tunet.usageRatio),
+                    lineWidth: 8,
+                    tint: tint,
+                    trackColor: theme.divider
+                )
+                .frame(width: 112, height: 58)
 
-                    VStack(spacing: 0) {
-                        Text(tunet.usedGb.map { String(format: "%.1f", $0) } ?? "--")
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundColor(theme.primaryText)
-                            .thudoMonospacedDigit()
-                            .minimumScaleFactor(0.75)
-                        Text("GB")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundColor(theme.mutedText)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("免费额度")
-                        .font(.system(size: 9.5))
-                        .foregroundColor(theme.mutedText)
-                    Text(tunet.formattedQuota)
-                        .font(.system(size: 12.5, weight: .semibold))
+                VStack(spacing: 0) {
+                    Text(tunet.usedGb.map { String(format: "%.1f", $0) } ?? "--")
+                        .font(.system(size: 19, weight: .bold))
                         .foregroundColor(theme.primaryText)
                         .thudoMonospacedDigit()
-
-                    if let devices = tunet.onlineDevices {
-                        Label("\(devices) 台在线", systemImage: "laptopcomputer")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundColor(theme.secondaryText)
-                            .lineLimit(1)
-                    }
+                        .minimumScaleFactor(0.75)
+                    Text("/ \(tunet.formattedQuota)")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundColor(theme.mutedText)
+                        .thudoMonospacedDigit()
                 }
-                Spacer(minLength: 0)
+                .padding(.bottom, 1)
             }
-            .frame(maxHeight: .infinity, alignment: .center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
-            HStack(spacing: 4) {
-                Text("余额")
-                    .font(.system(size: 10))
-                    .foregroundColor(theme.mutedText)
-                Text(tunet.formattedBalance(hideSensitive: config.hideSensitiveAmounts))
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundColor(theme.primaryText)
-                    .thudoMonospacedDigit()
-                Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                HStack(spacing: 3) {
+                    Text("余额")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(theme.mutedText)
+                    Text(tunet.formattedBalance(hideSensitive: config.hideSensitiveAmounts))
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(theme.primaryText)
+                        .thudoMonospacedDigit()
+                }
+                Spacer(minLength: 2)
+                if let devices = tunet.onlineDevices {
+                    Text("\(devices)台")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(tint)
+                        .thudoMonospacedDigit()
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4.5)
@@ -185,90 +188,86 @@ struct ThudoTunetEntryView: View {
             )
 
             HStack(spacing: 12) {
-                // Left: Circular quota ring
-                ZStack {
-                    ThudoProgressRing(
-                        progress: min(1.0, tunet.usageRatio),
-                        lineWidth: 8,
-                        tint: tint,
-                        trackColor: theme.divider
-                    )
-                    .frame(width: 78, height: 78)
+                // Left: 180-degree Semicircular Traffic Gauge
+                VStack(spacing: 4) {
+                    ZStack(alignment: .bottom) {
+                        ThudoSemicircleGauge(
+                            progress: min(1.0, tunet.usageRatio),
+                            lineWidth: 9.5,
+                            tint: tint,
+                            trackColor: theme.divider
+                        )
+                        .frame(width: 128, height: 66)
 
-                    VStack(spacing: 1) {
-                        Text(tunet.usedGb.map { String(format: "%.1f", $0) } ?? "--")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(theme.primaryText)
-                            .thudoMonospacedDigit()
-                            .minimumScaleFactor(0.75)
-                        Text("/ \(tunet.formattedQuota)")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundColor(theme.mutedText)
-                            .thudoMonospacedDigit()
+                        VStack(spacing: 1) {
+                            Text(tunet.usedGb.map { String(format: "%.1f", $0) } ?? "--")
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundColor(theme.primaryText)
+                                .thudoMonospacedDigit()
+                                .minimumScaleFactor(0.75)
+                            Text("GB / \(tunet.formattedQuota)")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundColor(theme.mutedText)
+                                .thudoMonospacedDigit()
+                        }
+                        .padding(.bottom, 1)
                     }
-                }
-                .padding(.leading, 4)
 
-                // Right: Metrics stack
+                    Text(tunet.isOverQuota ? "已超 50G 免费额" : "免费额度 \(tunet.formattedQuota)")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundColor(tint)
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+
+                // Right: Online device dots + balance pill
                 VStack(alignment: .leading, spacing: 7) {
-                    // Quota bar card
-                    VStack(alignment: .leading, spacing: 4) {
+                    // Online devices card with indicator dots
+                    VStack(alignment: .leading, spacing: 5) {
                         HStack {
-                            Text("本月已用流量")
+                            Text("在线设备")
                                 .font(.system(size: 10.5, weight: .medium))
                                 .foregroundColor(theme.secondaryText)
                             Spacer()
-                            Text(tunet.formattedUsed)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(tint)
+                            Text(tunet.onlineDevices.map { "\($0) 台" } ?? "--")
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundColor(theme.primaryText)
                                 .thudoMonospacedDigit()
                         }
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(theme.divider)
-                                Capsule()
-                                    .fill(tint)
-                                    .frame(width: max(0, geo.size.width * CGFloat(min(1.0, tunet.usageRatio))))
-                            }
-                        }
-                        .frame(height: 5)
+                        deviceDotsView(
+                            count: tunet.onlineDevices ?? 0,
+                            maxDots: 5,
+                            tint: theme.success,
+                            theme: theme
+                        )
                     }
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(theme.surfaceBackground(cornerRadius: 10))
 
-                    // Balance + online devices row
-                    HStack(spacing: 8) {
+                    // Balance pill card
+                    HStack(spacing: 6) {
                         VStack(alignment: .leading, spacing: 1.5) {
                             Text("网费余额")
                                 .font(.system(size: 10))
                                 .foregroundColor(theme.mutedText)
                             Text(tunet.formattedBalance(hideSensitive: config.hideSensitiveAmounts))
-                                .font(.system(size: 13.5, weight: .bold))
+                                .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(theme.primaryText)
                                 .thudoMonospacedDigit()
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.surfaceBackground(cornerRadius: 10))
-
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text("在线设备")
-                                .font(.system(size: 10))
-                                .foregroundColor(theme.mutedText)
-                            Text(tunet.onlineDevices.map { "\($0) 台" } ?? "--")
-                                .font(.system(size: 13.5, weight: .bold))
-                                .foregroundColor(theme.primaryText)
-                                .thudoMonospacedDigit()
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.surfaceBackground(cornerRadius: 10))
+                        Spacer(minLength: 4)
+                        ThudoStatusPill(
+                            text: tunet.isOverQuota ? "计费中" : "免费内",
+                            foreground: tint,
+                            background: tunet.isOverQuota ? theme.dangerSoft : theme.accentSoft
+                        )
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.surfaceBackground(cornerRadius: 10))
                 }
             }
         }

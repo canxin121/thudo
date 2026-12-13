@@ -90,7 +90,7 @@ struct ThudoExamEntryView: View {
                         title: "考试倒计时",
                         badgeText: nil,
                         theme: theme,
-                        refreshTarget: "exams",
+                        refreshTarget: "exam",
                         widgetKind: ThudoWidgetConfig.Kind.exam,
                         isStale: false
                     )
@@ -233,7 +233,7 @@ struct ThudoExamEntryView: View {
                 title: "考试",
                 badgeText: exams.isEmpty ? nil : "\(exams.count)场",
                 theme: theme,
-                refreshTarget: "exams",
+                refreshTarget: "exam",
                 widgetKind: ThudoWidgetConfig.Kind.exam,
                 isStale: isStale
             )
@@ -301,6 +301,13 @@ struct ThudoExamEntryView: View {
         }
     }
 
+    private func monthDayParts(for date: Date) -> (month: String, day: String) {
+        let cal = Calendar.current
+        let month = cal.component(.month, from: date)
+        let day = cal.component(.day, from: date)
+        return ("\(month)月", "\(day)")
+    }
+
     @ViewBuilder
     private func mediumBody(
         exams: [ScheduleEvent],
@@ -315,7 +322,7 @@ struct ThudoExamEntryView: View {
                 title: "考试倒计时",
                 badgeText: exams.isEmpty ? nil : "待考 \(exams.count) 场",
                 theme: theme,
-                refreshTarget: "exams",
+                refreshTarget: "exam",
                 widgetKind: ThudoWidgetConfig.Kind.exam,
                 isStale: isStale,
                 syncTimestamp: syncTs
@@ -326,47 +333,53 @@ struct ThudoExamEntryView: View {
                 let ongoing = first.isOngoing(at: entry.date)
                 let tint = examTint(days: days, isOngoing: ongoing, theme: theme)
                 let rest = Array(exams.dropFirst().prefix(3))
+                let parts = monthDayParts(for: first.startDate)
 
                 HStack(alignment: .top, spacing: 11) {
-                    // Left: Hero nearest exam card
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            ThudoStatusPill(
-                                text: ongoing ? "进行中" : (days == 0 ? "今日开考" : "最近一场"),
-                                foreground: tint.fg,
-                                background: tint.bg
+                    // Left: Hero nearest exam card with 44x48 Tear-Off Calendar Badge
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .top, spacing: 8) {
+                            ThudoTearOffCalendarBadge(
+                                monthText: parts.month,
+                                dayText: parts.day,
+                                headerColor: tint.fg,
+                                theme: theme
                             )
-                            Spacer(minLength: 2)
-                            Text(ThudoDateFmt.md(first.startDate))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundColor(theme.mutedText)
-                                .thudoMonospacedDigit()
-                        }
 
-                        if ongoing {
-                            ThudoLiveCountdownText(
-                                targetDate: first.endDate,
-                                suffix: "后结束",
-                                color: tint.fg,
-                                fontSize: 15
-                            )
-                        } else if days == 0 {
-                            ThudoLiveCountdownText(
-                                targetDate: first.startDate,
-                                suffix: "后开考",
-                                color: tint.fg,
-                                fontSize: 15
-                            )
-                        } else {
-                            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text("D-\(days)")
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundColor(tint.fg)
-                                    .thudoMonospacedDigit()
-                                Text("天")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundColor(theme.secondaryText)
+                            VStack(alignment: .leading, spacing: 3) {
+                                ThudoStatusPill(
+                                    text: ongoing ? "进行中" : (days == 0 ? "今日开考" : "最近一场"),
+                                    foreground: tint.fg,
+                                    background: tint.bg
+                                )
+
+                                if ongoing {
+                                    ThudoLiveCountdownText(
+                                        targetDate: first.endDate,
+                                        suffix: "结束",
+                                        color: tint.fg,
+                                        fontSize: 13
+                                    )
+                                } else if days == 0 {
+                                    ThudoLiveCountdownText(
+                                        targetDate: first.startDate,
+                                        suffix: "开考",
+                                        color: tint.fg,
+                                        fontSize: 13
+                                    )
+                                } else {
+                                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                                        Text("D-\(days)")
+                                            .font(.system(size: 20, weight: .bold))
+                                            .foregroundColor(tint.fg)
+                                            .thudoMonospacedDigit()
+                                        Text("天")
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .foregroundColor(theme.secondaryText)
+                                    }
+                                }
                             }
+                            Spacer(minLength: 0)
                         }
 
                         Text(first.title)

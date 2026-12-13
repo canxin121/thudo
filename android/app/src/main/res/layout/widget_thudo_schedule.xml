@@ -152,6 +152,15 @@
                     android:maxLines="1"
                     android:textColor="@color/widget_text_secondary"
                     android:textSize="11sp" />
+
+                <ImageView
+                    android:id="@+id/schedule_ongoing_bar"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_marginTop="5dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:visibility="gone" />
             </LinearLayout>
         </LinearLayout>
 

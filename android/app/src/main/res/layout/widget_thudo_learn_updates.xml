@@ -86,6 +86,14 @@
         android:orientation="vertical"
         android:visibility="visible">
 
+        <ImageView
+            android:id="@+id/learn_segmented_bar"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginBottom="7dp"
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
+
         <!-- Learn Row 1 -->
         <LinearLayout
             android:id="@+id/learn_row_1"

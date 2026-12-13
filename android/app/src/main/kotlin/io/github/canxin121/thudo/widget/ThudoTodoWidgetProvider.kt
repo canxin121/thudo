@@ -62,6 +62,29 @@ class ThudoTodoWidgetProvider : ThudoBaseWidgetProvider() {
 
         ThudoWidgetUiHelper.showContent(views)
 
+        var overdueCount = 0f
+        var urgentCount = 0f
+        var upcomingCount = 0f
+        for (item in upcoming) {
+            when (ThudoWidgetUiHelper.formatTodoCountdown(item, nowMs, config.ddlUrgentHours).tone) {
+                ThudoWidgetUiHelper.BadgeTone.DANGER -> overdueCount += 1f
+                ThudoWidgetUiHelper.BadgeTone.WARNING -> urgentCount += 1f
+                else -> upcomingCount += 1f
+            }
+        }
+        val urgencyBar = ThudoWidgetCanvasRenderer.renderSegmentedBarBitmap(
+            context = context,
+            segments = listOf(
+                overdueCount to palette.dangerColor,
+                urgentCount to palette.warningColor,
+                upcomingCount to palette.accentColor,
+            ),
+            trackColor = palette.borderColor,
+            widthDp = if (isCompact) 140f else 240f,
+            heightDp = 4f,
+        )
+        views.setImageViewBitmap(R.id.todo_segmented_bar, urgencyBar)
+
         bindTodoRow(
             views = views,
             item = upcoming.getOrNull(0),

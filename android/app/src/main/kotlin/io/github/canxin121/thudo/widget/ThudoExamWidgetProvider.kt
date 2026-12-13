@@ -1,9 +1,12 @@
 package io.github.canxin121.thudo.widget
 
 import android.content.Context
+import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
 import io.github.canxin121.thudo.R
+import java.util.Calendar
+import java.util.TimeZone
 
 class ThudoExamWidgetProvider : ThudoBaseWidgetProvider() {
 
@@ -66,12 +69,30 @@ class ThudoExamWidgetProvider : ThudoBaseWidgetProvider() {
 
         val primary = upcomingExams[0]
         val countdown = ThudoWidgetUiHelper.formatExamCountdown(primary, nowMs)
+        val badgeHeaderColor = ThudoWidgetUiHelper.toneColor(palette, countdown.tone)
         views.setInt(R.id.exam_primary_card, "setBackgroundResource", palette.innerCardBgRes)
-        ThudoWidgetUiHelper.applyBarColor(
-            views,
-            R.id.exam_primary_bar,
-            ThudoWidgetUiHelper.toneColor(palette, countdown.tone),
+        views.setViewVisibility(R.id.exam_primary_bar, View.GONE)
+
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai")).apply {
+            timeInMillis = primary.startsAtMs
+        }
+        val monthStr = "${cal.get(Calendar.MONTH) + 1}月"
+        val dayStr = "${cal.get(Calendar.DAY_OF_MONTH)}"
+        val badgeBodyBg = if (palette.isDarkEffective || palette.isPurple) {
+            Color.argb(38, 255, 255, 255)
+        } else {
+            Color.WHITE
+        }
+        val calBitmap = ThudoWidgetCanvasRenderer.renderTearOffCalendarBitmap(
+            context = context,
+            monthText = monthStr,
+            dayText = dayStr,
+            headerColor = badgeHeaderColor,
+            bodyBgColor = badgeBodyBg,
+            dayTextColor = palette.textPrimary,
+            borderColor = palette.borderColor,
         )
+        views.setImageViewBitmap(R.id.exam_calendar_badge, calBitmap)
         views.setTextViewText(R.id.exam_primary_title, primary.title)
         views.setTextColor(R.id.exam_primary_title, palette.textPrimary)
 

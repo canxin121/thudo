@@ -62,6 +62,29 @@ class ThudoLearnUpdatesWidgetProvider : ThudoBaseWidgetProvider() {
 
         ThudoWidgetUiHelper.showContent(views)
 
+        var hwCount = 0f
+        var fileCount = 0f
+        var noticeCount = 0f
+        for (item in items) {
+            when (item.kind.lowercase()) {
+                "homework", "assignment", "ddl" -> hwCount += 1f
+                "file", "document", "courseware" -> fileCount += 1f
+                else -> noticeCount += 1f
+            }
+        }
+        val segBitmap = ThudoWidgetCanvasRenderer.renderSegmentedBarBitmap(
+            context = context,
+            segments = listOf(
+                hwCount to palette.warningColor,
+                fileCount to palette.successColor,
+                noticeCount to palette.accentColor,
+            ),
+            trackColor = palette.borderColor,
+            widthDp = if (isCompact) 140f else 240f,
+            heightDp = 4f,
+        )
+        views.setImageViewBitmap(R.id.learn_segmented_bar, segBitmap)
+
         val showRow4 = !isCompact && minHeightDp >= 200
         bindLearnRow(
             views, items.getOrNull(0), nowMs, palette,

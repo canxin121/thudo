@@ -92,6 +92,23 @@ class ThudoScheduleWidgetProvider : ThudoBaseWidgetProvider() {
         views.setTextViewText(R.id.schedule_primary_meta, metaText)
         views.setTextColor(R.id.schedule_primary_meta, palette.textSecondary)
 
+        if (isOngoing && primary.endsAtMs > primary.startsAtMs) {
+            val elapsedRatio = ((nowMs - primary.startsAtMs).toFloat() /
+                (primary.endsAtMs - primary.startsAtMs).toFloat()).coerceIn(0f, 1f)
+            val barBitmap = ThudoWidgetCanvasRenderer.renderProgressBarBitmap(
+                context = context,
+                progress = elapsedRatio,
+                fillColor = palette.successColor,
+                trackColor = palette.borderColor,
+                widthDp = if (isCompact) 120f else 210f,
+                heightDp = 4f,
+            )
+            views.setViewVisibility(R.id.schedule_ongoing_bar, View.VISIBLE)
+            views.setImageViewBitmap(R.id.schedule_ongoing_bar, barBitmap)
+        } else {
+            views.setViewVisibility(R.id.schedule_ongoing_bar, View.GONE)
+        }
+
         if (isCompact) {
             views.setViewVisibility(R.id.schedule_primary_pill, View.GONE)
         } else {

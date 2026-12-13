@@ -144,8 +144,16 @@
                     android:maxLines="1"
                     android:text="-- / --"
                     android:textColor="@color/widget_success"
-                    android:textSize="20sp"
+                    android:textSize="19sp"
                     android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/laundry_washer_dots"
+                    android:layout_width="match_parent"
+                    android:layout_height="18dp"
+                    android:layout_marginTop="5dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitStart" />
             </LinearLayout>
 
             <!-- Dryers Card -->
@@ -178,8 +186,16 @@
                     android:maxLines="1"
                     android:text="-- / --"
                     android:textColor="@color/widget_text_primary"
-                    android:textSize="20sp"
+                    android:textSize="19sp"
                     android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/laundry_dryer_dots"
+                    android:layout_width="match_parent"
+                    android:layout_height="18dp"
+                    android:layout_marginTop="5dp"
+                    android:contentDescription="@null"
+                    android:scaleType="fitStart" />
             </LinearLayout>
         </LinearLayout>
 

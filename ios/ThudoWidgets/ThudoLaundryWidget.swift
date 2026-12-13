@@ -101,18 +101,27 @@ struct ThudoLaundryEntryView: View {
                 isStale: isStale
             )
 
-            // Main washer availability block
+            // Main washer availability block + dot matrix
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text("\(freeW)")
-                    .font(.system(size: 30, weight: .bold))
+                    .font(.system(size: 28, weight: .bold))
                     .foregroundColor(washerColor)
                     .thudoMonospacedDigit()
                 Text("/ \(totalW) 空闲")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundColor(theme.secondaryText)
                     .thudoMonospacedDigit()
                 Spacer(minLength: 0)
             }
+
+            ThudoMachineDotMatrix(
+                free: freeW,
+                total: totalW,
+                activeColor: washerColor,
+                inactiveColor: theme.divider,
+                dotSize: 7,
+                spacing: 4.5
+            )
 
             // Dryer pill
             if totalD > 0 {
@@ -282,16 +291,14 @@ struct ThudoLaundryEntryView: View {
                     .thudoMonospacedDigit()
             }
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(theme.divider)
-                    Capsule()
-                        .fill(accent)
-                        .frame(width: max(0, geo.size.width * CGFloat(min(1, max(0, ratio)))))
-                }
-            }
-            .frame(height: 5)
+            ThudoMachineDotMatrix(
+                free: free,
+                total: total,
+                activeColor: accent,
+                inactiveColor: theme.divider,
+                dotSize: 6.5,
+                spacing: 4
+            )
         }
         .padding(theme.innerCardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)

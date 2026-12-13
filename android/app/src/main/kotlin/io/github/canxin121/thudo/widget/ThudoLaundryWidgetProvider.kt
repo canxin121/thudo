@@ -114,6 +114,18 @@ class ThudoLaundryWidgetProvider : ThudoBaseWidgetProvider() {
             else -> palette.dangerColor
         }
         views.setTextColor(R.id.laundry_washer_value, washerColor)
+        val washerDotsBitmap = ThudoWidgetCanvasRenderer.renderDotMatrixBitmap(
+            context = context,
+            activeCount = laundry.freeWashers,
+            totalCount = laundry.totalWashers,
+            activeColor = washerColor,
+            inactiveColor = palette.borderColor,
+            widthDp = if (isCompact) 128f else 112f,
+            heightDp = 18f,
+            maxDotsPerRow = 6,
+            capThreshold = 12,
+        )
+        views.setImageViewBitmap(R.id.laundry_washer_dots, washerDotsBitmap)
 
         if (isCompact) {
             views.setViewVisibility(R.id.laundry_dryer_card, View.GONE)
@@ -148,6 +160,18 @@ class ThudoLaundryWidgetProvider : ThudoBaseWidgetProvider() {
                 else -> palette.textPrimary
             }
             views.setTextColor(R.id.laundry_dryer_value, dryerColor)
+            val dryerDotsBitmap = ThudoWidgetCanvasRenderer.renderDotMatrixBitmap(
+                context = context,
+                activeCount = laundry.freeDryers,
+                totalCount = laundry.totalDryers,
+                activeColor = dryerColor,
+                inactiveColor = palette.borderColor,
+                widthDp = 112f,
+                heightDp = 18f,
+                maxDotsPerRow = 6,
+                capThreshold = 12,
+            )
+            views.setImageViewBitmap(R.id.laundry_dryer_dots, dryerDotsBitmap)
 
             val soonest = laundry.soonestFreeMinutes
             if (!isStale && laundry.freeWashers == 0 && soonest != null && soonest > 0) {

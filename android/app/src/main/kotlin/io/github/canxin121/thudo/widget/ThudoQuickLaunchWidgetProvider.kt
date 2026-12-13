@@ -52,6 +52,25 @@ class ThudoQuickLaunchWidgetProvider : ThudoBaseWidgetProvider() {
         return views
     }
 
+    private fun semanticTint(
+        target: String,
+        palette: ThudoWidgetUiHelper.ResolvedPalette,
+    ): Pair<Int, Int> {
+        return when (target) {
+            ThudoWidgetUiHelper.TARGET_TODOS -> palette.dangerColor to palette.pillDangerBg
+            ThudoWidgetUiHelper.TARGET_LIBRARY,
+            ThudoWidgetUiHelper.TARGET_TUNET,
+            -> palette.successColor to palette.pillSuccessBg
+            ThudoWidgetUiHelper.TARGET_ELECTRICITY,
+            ThudoWidgetUiHelper.TARGET_CAMPUS_CARD,
+            -> palette.warningColor to palette.pillWarningBg
+            ThudoWidgetUiHelper.TARGET_CLASSROOMS,
+            ThudoWidgetUiHelper.TARGET_LAUNDRY,
+            -> 0xFF0EA5E9.toInt() to 0x260EA5E9
+            else -> palette.accentColor to palette.pillAccentBg
+        }
+    }
+
     private fun bindButton(
         views: RemoteViews,
         context: Context,
@@ -62,8 +81,16 @@ class ThudoQuickLaunchWidgetProvider : ThudoBaseWidgetProvider() {
         labelId: Int,
     ) {
         views.setInt(containerId, "setBackgroundResource", palette.innerCardBgRes)
-        views.setImageViewResource(iconId, spec.iconRes)
-        views.setInt(iconId, "setColorFilter", palette.accentColor)
+        val (iconTint, bgTint) = semanticTint(spec.target, palette)
+        val badgeBitmap = ThudoWidgetCanvasRenderer.renderSquircleIconBadgeBitmap(
+            context = context,
+            iconRes = spec.iconRes,
+            iconTint = iconTint,
+            bgTint = bgTint,
+            sizeDp = 34f,
+            radiusDp = 10f,
+        )
+        views.setImageViewBitmap(iconId, badgeBitmap)
         views.setTextViewText(labelId, context.getString(spec.labelRes))
         views.setTextColor(labelId, palette.textPrimary)
         views.setOnClickPendingIntent(

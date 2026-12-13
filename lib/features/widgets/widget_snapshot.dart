@@ -542,7 +542,7 @@ class ThudoWidgetDeepLink {
     }
     if (normalizedPath == 'refresh') {
       final scope = ThudoWidgetRefreshScope.fromWire(
-        uri.queryParameters['scope'],
+        uri.queryParameters['scope'] ?? uri.queryParameters['target'],
       );
       return ThudoWidgetDeepLink._(rawUri: uri, refreshScope: scope);
     }
@@ -1665,12 +1665,19 @@ class ThudoWidgetSnapshot {
 
   /// Returns a signed-out snapshot with all personal account, schedule, todo,
   /// campus status, laundry, tunet, and learn updates scrubbed while preserving
-  /// user widget [config].
+  /// user widget [config] and public school calendar fields so TermProgress
+  /// widgets keep working offline.
   ThudoWidgetSnapshot scrubForSignedOut({DateTime? now}) {
     return ThudoWidgetSnapshot.empty(
       now: now,
       authState: ThudoWidgetAuthState.signedOut,
       config: config,
+    ).copyWith(
+      semesterLabel: semesterLabel,
+      currentWeek: currentWeek,
+      weekCount: weekCount,
+      semesterFirstDayMs: semesterFirstDayMs,
+      semesterLastDayMs: semesterLastDayMs,
     );
   }
 

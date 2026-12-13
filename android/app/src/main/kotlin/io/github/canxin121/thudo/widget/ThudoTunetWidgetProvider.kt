@@ -94,12 +94,39 @@ class ThudoTunetWidgetProvider : ThudoBaseWidgetProvider() {
             views.setViewVisibility(R.id.tunet_quota_text, View.GONE)
         }
 
-        val progressPct = if (usedGb != null && quotaGb != null && quotaGb > 0.0) {
-            ((usedGb / quotaGb) * 100.0).toInt().coerceIn(0, 100)
+        val usageRatio = if (usedGb != null && quotaGb != null && quotaGb > 0.0) {
+            (usedGb / quotaGb).toFloat().coerceIn(0f, 1f)
         } else {
-            0
+            0f
         }
-        views.setProgressBar(R.id.tunet_progress_bar, 100, progressPct, false)
+        val gaugeColor = when {
+            isOverQuota -> palette.dangerColor
+            usageRatio >= 0.85f -> palette.warningColor
+            else -> palette.accentColor
+        }
+
+        val gaugeBitmap = ThudoWidgetCanvasRenderer.renderArcGaugeBitmap(
+            context = context,
+            progress = usageRatio,
+            sweepDegrees = 180f,
+            widthDp = 76f,
+            heightDp = 44f,
+            strokeDp = 7f,
+            fillColor = gaugeColor,
+            trackColor = palette.borderColor,
+        )
+        views.setImageViewBitmap(R.id.tunet_gauge_image, gaugeBitmap)
+
+        val barBitmap = ThudoWidgetCanvasRenderer.renderProgressBarBitmap(
+            context = context,
+            progress = usageRatio,
+            fillColor = gaugeColor,
+            trackColor = palette.borderColor,
+            widthDp = if (isCompact) 140f else 220f,
+            heightDp = 5f,
+        )
+        views.setImageViewBitmap(R.id.tunet_bar_image, barBitmap)
+        views.setViewVisibility(R.id.tunet_progress_bar, View.GONE)
 
         val balanceFormatted = ThudoWidgetUiHelper.formatTunetBalance(
             tunet.balanceYuan,

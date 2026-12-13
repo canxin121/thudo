@@ -21,7 +21,11 @@ class ThudoTermProgressWidgetProvider : ThudoBaseWidgetProvider() {
         val palette = ThudoWidgetUiHelper.applyRootTheme(views, context, config, isCompact)
         ThudoWidgetUiHelper.bindRefreshButton(views, context, ThudoWidgetUiHelper.SCOPE_ALL)
 
-        if (snapshot == null || !snapshot.isAuthenticated) {
+        val hasPublicCalendar = snapshot != null && (
+            snapshot.currentWeek != null ||
+                (snapshot.semesterFirstDayMs != null && snapshot.semesterLastDayMs != null)
+            )
+        if (snapshot == null || (!snapshot.isAuthenticated && !hasPublicCalendar)) {
             ThudoWidgetUiHelper.bindAuthRequiredState(views, context, snapshot, palette)
             return views
         }
@@ -39,12 +43,30 @@ class ThudoTermProgressWidgetProvider : ThudoBaseWidgetProvider() {
             isCompact = isCompact,
         )
 
-        val currentWeek = snapshot.currentWeek
-        val weekCount = snapshot.weekCount
         val firstDay = snapshot.semesterFirstDayMs
         val lastDay = snapshot.semesterLastDayMs
+        val weekMs = 7L * ThudoWidgetUiHelper.DAY_MS
 
-        if (currentWeek == null && (firstDay == null || lastDay == null)) {
+        // Live offline week & total-week computation matching Swift's TermProgress logic
+        val resolvedWeekCount: Int? = when {
+            snapshot.weekCount != null && snapshot.weekCount > 0 -> snapshot.weekCount
+            firstDay != null && lastDay != null && lastDay > firstDay ->
+                (((lastDay - firstDay) / weekMs) + 1L).toInt().coerceIn(1, 24)
+            else -> null
+        }
+
+        val resolvedCurrentWeek: Int? = when {
+            firstDay != null && lastDay != null && lastDay > firstDay -> {
+                when {
+                    nowMs < firstDay -> 0
+                    nowMs > lastDay -> resolvedWeekCount ?: snapshot.currentWeek
+                    else -> (((nowMs - firstDay) / weekMs) + 1L).toInt().coerceAtLeast(1)
+                }
+            }
+            else -> snapshot.currentWeek
+        }
+
+        if (resolvedCurrentWeek == null && (firstDay == null || lastDay == null)) {
             ThudoWidgetUiHelper.bindEmptyState(
                 views = views,
                 context = context,
@@ -58,17 +80,18 @@ class ThudoTermProgressWidgetProvider : ThudoBaseWidgetProvider() {
 
         ThudoWidgetUiHelper.showContent(views)
 
-        val weekDisplay = if (currentWeek != null && currentWeek > 0) {
-            "第 $currentWeek 周"
-        } else {
-            "假期中"
+        val weekDisplay = when {
+            firstDay != null && nowMs < firstDay -> "未开学"
+            lastDay != null && nowMs > lastDay -> "假期中"
+            resolvedCurrentWeek != null && resolvedCurrentWeek > 0 -> "第 $resolvedCurrentWeek 周"
+            else -> "假期中"
         }
         views.setTextViewText(R.id.term_week_value, weekDisplay)
         views.setTextColor(R.id.term_week_value, palette.textPrimary)
 
-        if (weekCount != null && weekCount > 0) {
+        if (resolvedWeekCount != null && resolvedWeekCount > 0) {
             views.setViewVisibility(R.id.term_week_total, View.VISIBLE)
-            views.setTextViewText(R.id.term_week_total, "/ 共 $weekCount 周")
+            views.setTextViewText(R.id.term_week_total, "/ 共 $resolvedWeekCount 周")
             views.setTextColor(R.id.term_week_total, palette.textSecondary)
         } else {
             views.setViewVisibility(R.id.term_week_total, View.GONE)
@@ -97,16 +120,43 @@ class ThudoTermProgressWidgetProvider : ThudoBaseWidgetProvider() {
                 remainingDays == 0L -> "本学期已结束"
                 else -> "剩 $remainingDays 天"
             }
-        } else if (currentWeek != null && weekCount != null && weekCount > 0) {
-            progressPct = ((currentWeek.toDouble() / weekCount.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-            val remWeeks = max(0, weekCount - currentWeek)
+        } else if (resolvedCurrentWeek != null && resolvedWeekCount != null && resolvedWeekCount > 0) {
+            progressPct = ((resolvedCurrentWeek.toDouble() / resolvedWeekCount.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+            val remWeeks = max(0, resolvedWeekCount - resolvedCurrentWeek)
             remainingText = if (remWeeks == 0) "最后一周" else "剩 $remWeeks 周"
         } else {
             progressPct = 0
             remainingText = ""
         }
 
-        views.setProgressBar(R.id.term_progress_bar, 100, progressPct, false)
+        val ringBitmap = ThudoWidgetCanvasRenderer.renderArcGaugeBitmap(
+            context = context,
+            progress = progressPct / 100f,
+            sweepDegrees = 360f,
+            widthDp = 44f,
+            heightDp = 44f,
+            strokeDp = 5.5f,
+            fillColor = palette.accentColor,
+            trackColor = palette.borderColor,
+        )
+        views.setImageViewBitmap(R.id.term_ring_image, ringBitmap)
+
+        val totalWeeksForGrid = (resolvedWeekCount ?: 16).coerceIn(1, 24)
+        val elapsedWeeksForGrid = (resolvedCurrentWeek ?: 0).coerceIn(0, totalWeeksForGrid)
+        val dotGridBitmap = ThudoWidgetCanvasRenderer.renderDotMatrixBitmap(
+            context = context,
+            activeCount = elapsedWeeksForGrid,
+            totalCount = totalWeeksForGrid,
+            activeColor = palette.accentColor,
+            inactiveColor = palette.borderColor,
+            widthDp = if (isCompact) 140f else 220f,
+            heightDp = 18f,
+            maxDotsPerRow = 8,
+            capThreshold = 24,
+        )
+        views.setImageViewBitmap(R.id.term_dot_grid_image, dotGridBitmap)
+        views.setViewVisibility(R.id.term_progress_bar, View.GONE)
+
         views.setTextViewText(R.id.term_percent_text, "$progressPct%")
         views.setTextColor(R.id.term_percent_text, palette.accentColor)
         views.setTextViewText(R.id.term_remaining_text, remainingText)

@@ -96,7 +96,7 @@ struct ThudoOverviewEntryView: View {
                 title: "今日校园",
                 badgeText: snapshot.compactWeekBadgeText(at: entry.date),
                 theme: theme,
-                refreshTarget: "overview",
+                refreshTarget: "all",
                 widgetKind: ThudoWidgetConfig.Kind.overview,
                 isStale: isStale
             )
@@ -183,6 +183,32 @@ struct ThudoOverviewEntryView: View {
     }
 
     @ViewBuilder
+    private func headerMicroKpiBadge(snapshot: ThudoWidgetSnapshot, theme: ThudoTheme) -> some View {
+        let termInfo = snapshot.termProgress(at: entry.date)
+        let pending = snapshot.todos?.resolvedPendingCount ?? 0
+        let hasAlert = (snapshot.campusStatus?.isElectricityAlert(threshold: snapshot.config.electricityLowThreshold) ?? false)
+            || (snapshot.campusStatus?.isCampusCardAlert(threshold: snapshot.config.campusCardLowThreshold) ?? false)
+
+        if let info = termInfo, info.totalWeeks > 0 {
+            HStack(spacing: 4) {
+                ThudoProgressRing(
+                    progress: info.progress,
+                    lineWidth: 2.2,
+                    tint: theme.accent,
+                    trackColor: theme.divider
+                )
+                .frame(width: 12, height: 12)
+                Circle()
+                    .fill(hasAlert ? theme.danger : (pending > 0 ? theme.warning : theme.success))
+                    .frame(width: 5, height: 5)
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2.5)
+            .background(Capsule().fill(theme.subtleSurface))
+        }
+    }
+
+    @ViewBuilder
     private func mediumBody(snapshot: ThudoWidgetSnapshot, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
         let config = snapshot.config
         let spotlight = snapshot.schedule?.spotlightEvent(at: entry.date, allowTomorrowFallback: config.showTomorrowPreview)
@@ -190,16 +216,19 @@ struct ThudoOverviewEntryView: View {
         let pending = snapshot.todos?.resolvedPendingCount ?? 0
 
         VStack(alignment: .leading, spacing: theme.stackSpacing) {
-            ThudoHeaderBar(
-                icon: "sparkles",
-                title: "今日校园",
-                badgeText: snapshot.weekBadgeText(at: entry.date),
-                theme: theme,
-                refreshTarget: "overview",
-                widgetKind: ThudoWidgetConfig.Kind.overview,
-                isStale: isStale,
-                syncTimestamp: syncTs
-            )
+            HStack(spacing: 6) {
+                ThudoHeaderBar(
+                    icon: "sparkles",
+                    title: "今日校园",
+                    badgeText: snapshot.weekBadgeText(at: entry.date),
+                    theme: theme,
+                    refreshTarget: "all",
+                    widgetKind: ThudoWidgetConfig.Kind.overview,
+                    isStale: isStale,
+                    syncTimestamp: syncTs
+                )
+                headerMicroKpiBadge(snapshot: snapshot, theme: theme)
+            }
 
             HStack(spacing: 10) {
                 // Left card: Schedule
@@ -323,16 +352,19 @@ struct ThudoOverviewEntryView: View {
         let status = snapshot.campusStatus
 
         VStack(alignment: .leading, spacing: theme.stackSpacing) {
-            ThudoHeaderBar(
-                icon: "sparkles",
-                title: "今日校园",
-                badgeText: snapshot.weekBadgeText(at: entry.date) ?? snapshot.semesterLabel,
-                theme: theme,
-                refreshTarget: "overview",
-                widgetKind: ThudoWidgetConfig.Kind.overview,
-                isStale: isStale,
-                syncTimestamp: syncTs
-            )
+            HStack(spacing: 6) {
+                ThudoHeaderBar(
+                    icon: "sparkles",
+                    title: "今日校园",
+                    badgeText: snapshot.weekBadgeText(at: entry.date) ?? snapshot.semesterLabel,
+                    theme: theme,
+                    refreshTarget: "all",
+                    widgetKind: ThudoWidgetConfig.Kind.overview,
+                    isStale: isStale,
+                    syncTimestamp: syncTs
+                )
+                headerMicroKpiBadge(snapshot: snapshot, theme: theme)
+            }
 
             // Section 1: Schedule
             Link(destination: ThudoWidgetConfig.scheduleURL) {
@@ -469,7 +501,7 @@ struct ThudoOverviewEntryView: View {
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 10.5))
                                 .foregroundColor(lowElec ? theme.danger : theme.warning)
-                            Text(status.formattedElectricity)
+                            Text(status.formattedElectricity(hideSensitive: config.hideSensitiveAmounts))
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundColor(lowElec ? theme.danger : theme.primaryText)
                                 .thudoMonospacedDigit()

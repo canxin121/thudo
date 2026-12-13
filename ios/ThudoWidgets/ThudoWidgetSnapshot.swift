@@ -38,8 +38,8 @@ struct ThudoWidgetConfig: Decodable, Equatable {
     static var todosURL: URL { deepLink(target: "todos") }
     static var campusStatusURL: URL { deepLink(target: "campus_status") }
     static var overviewURL: URL { deepLink(target: "overview") }
-    static var examsURL: URL { deepLink(target: "exams") }
-    static var termProgressURL: URL { deepLink(target: "schedule") }
+    static var examsURL: URL { deepLink(target: "exam") }
+    static var termProgressURL: URL { deepLink(target: "calendar") }
     static var laundryURL: URL { deepLink(target: "laundry") }
     static var tunetURL: URL { deepLink(target: "tunet") }
     static var learnURL: URL { deepLink(target: "learn") }
@@ -85,8 +85,8 @@ struct ThudoWidgetConfig: Decodable, Equatable {
         ddlUrgentHours: 24,
         electricityLowThreshold: 20.0,
         campusCardLowThreshold: 30.0,
-        campusStatusSlots: ["electricity", "campus_card", "library"],
-        quickLaunchTargets: ["schedule", "todos", "library", "laundry"]
+        campusStatusSlots: ["electricity", "campus_card", "library", "tunet"],
+        quickLaunchTargets: ["library", "classrooms", "laundry", "electricity"]
     )
 
     enum CodingKeys: String, CodingKey {
@@ -119,8 +119,8 @@ struct ThudoWidgetConfig: Decodable, Equatable {
         ddlUrgentHours: Int = 24,
         electricityLowThreshold: Double = 20.0,
         campusCardLowThreshold: Double = 30.0,
-        campusStatusSlots: [String] = ["electricity", "campus_card", "library"],
-        quickLaunchTargets: [String] = ["schedule", "todos", "library", "laundry"]
+        campusStatusSlots: [String] = ["electricity", "campus_card", "library", "tunet"],
+        quickLaunchTargets: [String] = ["library", "classrooms", "laundry", "electricity"]
     ) {
         self.themeStyle = themeStyle
         self.accentPreset = accentPreset
@@ -154,9 +154,9 @@ struct ThudoWidgetConfig: Decodable, Equatable {
         self.electricityLowThreshold = (try? c.decode(Double.self, forKey: .electricityLowThreshold)) ?? 20.0
         self.campusCardLowThreshold = (try? c.decode(Double.self, forKey: .campusCardLowThreshold)) ?? 30.0
         let decodedSlots = (try? c.decode([String].self, forKey: .campusStatusSlots)) ?? []
-        self.campusStatusSlots = decodedSlots.isEmpty ? ["electricity", "campus_card", "library"] : decodedSlots
+        self.campusStatusSlots = decodedSlots.isEmpty ? ["electricity", "campus_card", "library", "tunet"] : decodedSlots
         let decodedTargets = (try? c.decode([String].self, forKey: .quickLaunchTargets)) ?? []
-        self.quickLaunchTargets = decodedTargets.isEmpty ? ["schedule", "todos", "library", "laundry"] : decodedTargets
+        self.quickLaunchTargets = decodedTargets.isEmpty ? ["library", "classrooms", "laundry", "electricity"] : decodedTargets
     }
 
     var resolvedQuickLaunchTargets: [String] {
@@ -168,7 +168,7 @@ struct ThudoWidgetConfig: Decodable, Equatable {
         for target in quickLaunchTargets where valid.contains(target) && !result.contains(target) {
             result.append(target)
         }
-        let defaults = ["schedule", "todos", "library", "laundry"]
+        let defaults = ["library", "classrooms", "laundry", "electricity"]
         for fallback in defaults where result.count < 4 && !result.contains(fallback) {
             result.append(fallback)
         }
@@ -181,11 +181,11 @@ struct ThudoWidgetConfig: Decodable, Equatable {
         for slot in campusStatusSlots where valid.contains(slot) && !result.contains(slot) {
             result.append(slot)
         }
-        let defaults = ["electricity", "campus_card", "library"]
-        for fallback in defaults where result.count < 3 && !result.contains(fallback) {
+        let defaults = ["electricity", "campus_card", "library", "tunet"]
+        for fallback in defaults where result.count < 4 && !result.contains(fallback) {
             result.append(fallback)
         }
-        return result
+        return Array(result.prefix(4))
     }
 
     var normalizedOpacity: Double {
@@ -208,7 +208,7 @@ struct ThudoRefreshWidgetIntent: AppIntent {
     var widgetKind: String
 
     init() {
-        self.target = "overview"
+        self.target = "all"
         self.widgetKind = ""
     }
 
@@ -224,7 +224,7 @@ struct ThudoRefreshWidgetIntent: AppIntent {
         }
 
         #if canImport(widgets_kit) && os(iOS)
-        let refreshURL = URL(string: "thudo://widget/refresh?target=\(target)&widgetsKit=1")
+        let refreshURL = URL(string: "thudo://widget/refresh?scope=\(target)&widgetsKit=1")
         await WidgetsKitBackgroundWorker.run(url: refreshURL, appGroup: ThudoWidgetConfig.appGroupId)
         #endif
 
@@ -755,7 +755,12 @@ struct CampusStatusSection: Decodable {
     }
 
     var formattedElectricity: String {
+        formattedElectricity(hideSensitive: false)
+    }
+
+    func formattedElectricity(hideSensitive: Bool) -> String {
         guard let rem = resolvedElectricityRemain else { return "--" }
+        if hideSensitive { return "•• 度" }
         if abs(rem.rounded() - rem) < 0.05 {
             return String(format: "%.0f 度", rem)
         }

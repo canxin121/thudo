@@ -37,8 +37,8 @@ data class ThudoWidgetConfig(
         const val DENSITY_STANDARD = "standard"
         const val DENSITY_RELAXED = "relaxed"
 
-        val DEFAULT_CAMPUS_SLOTS = listOf("electricity", "campus_card", "library")
-        val DEFAULT_QUICK_LAUNCH_TARGETS = listOf("schedule", "todos", "library", "laundry")
+        val DEFAULT_CAMPUS_SLOTS = listOf("electricity", "campus_card", "library", "tunet")
+        val DEFAULT_QUICK_LAUNCH_TARGETS = listOf("library", "classrooms", "laundry", "electricity")
     }
 }
 
