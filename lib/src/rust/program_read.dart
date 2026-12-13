@@ -50,6 +50,31 @@ class CourseCompletion {
           state == other.state;
 }
 
+/// One course row from the full (planned, not yet completed) report.
+class CourseFull {
+  final String courseId;
+  final String name;
+  final double credit;
+
+  const CourseFull({
+    required this.courseId,
+    required this.name,
+    required this.credit,
+  });
+
+  @override
+  int get hashCode => courseId.hashCode ^ name.hashCode ^ credit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CourseFull &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          name == other.name &&
+          credit == other.credit;
+}
+
 /// One course set with its own credit and course-count requirements.
 class CourseSetCompletion {
   final String name;
@@ -98,6 +123,31 @@ class CourseSetCompletion {
           courses == other.courses;
 }
 
+/// One course set from the full plan report.
+class CourseSetFull {
+  final String name;
+  final CourseSetKind kind;
+  final List<CourseFull> courses;
+
+  const CourseSetFull({
+    required this.name,
+    required this.kind,
+    required this.courses,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ kind.hashCode ^ courses.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CourseSetFull &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          kind == other.kind &&
+          courses == other.courses;
+}
+
 /// The course-attribute group a course set belongs to.
 enum CourseSetKind {
   compulsory,
@@ -118,6 +168,23 @@ enum CourseState {
 
   /// The course is not finished, including a withdrawn `W`/`F`/`I` mark.
   notCompleted,
+}
+
+/// The planned course sets of the student's own program.
+class FullProgram {
+  final List<CourseSetFull> courseSets;
+
+  const FullProgram({required this.courseSets});
+
+  @override
+  int get hashCode => courseSets.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FullProgram &&
+          runtimeType == other.runtimeType &&
+          courseSets == other.courseSets;
 }
 
 /// The plan-wide completion summary and its course sets.

@@ -5,17 +5,17 @@
 
 import '../assessment_read.dart';
 import '../bank_read.dart';
-import '../campus_card_api.dart';
 import '../campus_card_read.dart';
-import '../dorm_password_write.dart';
 import '../frb_generated.dart';
 import '../invoice_read.dart';
 import '../library_read.dart';
 import '../physical_exam_read.dart';
 import '../program_read.dart';
+import '../protocol.dart';
 import '../reserves_read.dart';
 import '../sports_read.dart';
 import '../sports_write.dart';
+import '../webview_session.dart';
 import 'academic.dart';
 import 'campus.dart';
 import 'experience.dart';
@@ -26,10 +26,10 @@ import 'service_catalog.dart';
 import 'thos.dart';
 part 'runtime.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `academic_cache_path`, `academic_schedule_cache_index_path_for_account_stage`, `academic_schedule_cache_path_for_account_stage`, `academic_schedule_cache_path`, `academic_stage_name`, `accept_library_discovery`, `account_cache_candidate_matches_base`, `account_cache_path`, `adopt_learn_course_cache_payload`, `adopt_schedule_cache_context`, `advance_usereg_device_generation`, `allow_live_operation`, `allow_new_identity_handoff`, `allow_second_factor_operation`, `assessment_service_is_proven`, `bank_payment_service_is_proven`, `build_full_source`, `build_learn_source`, `bump_info_news_link_generation`, `cache_account_scope`, `cache_capabilities_for_catalog`, `cache_context_text_is_safe`, `cache_is_fresh`, `cache_is_usable`, `cache_markup_is_safe`, `cache_semester_for_read`, `cache_semester_from_learn_cache`, `cache_semester_is_safe`, `cache_snapshot`, `cache_user_for_read`, `cached_thos_pending`, `cached_thos_phase_steps`, `cached_thos_services`, `cached_thos_task_list`, `campus_card_account_cache_is_available_for_catalog`, `campus_card_account_cache_is_fresh`, `campus_card_account_cache_is_usable`, `campus_card_account_cache_path`, `campus_card_account_cache_payload_is_valid`, `campus_card_transaction_cache_is_fresh`, `campus_card_transaction_cache_is_usable`, `campus_card_transaction_cache_path`, `campus_card_transaction_cache_payload_is_valid`, `campus_card_transaction_type_name`, `campus_card_transactions_cache_is_available_for_catalog`, `campus_date_range_between`, `campus_overview_cache_payload_is_valid`, `campus_overview_cache_saved_at_is_usable`, `card_probe_allows_initial_handoff`, `card_probe_reason`, `card_target_from_identity_evidence`, `catalog_semester_for_user`, `catalog_stage_for_user`, `check_recovery_authority`, `classroom_building_cache_is_fresh`, `classroom_building_cache_is_usable`, `classroom_building_cache_path`, `classroom_building_cache_payload_is_valid`, `classroom_service_is_proven`, `classroom_slot_status_name`, `clear_automatic_refresh_state`, `clear_campus_card_failure_code`, `clear_dorm_password_failure_code`, `clear_info_failure_code`, `clear_library_failure_code`, `clear_sports_failure_code`, `clear_usereg_device_targets`, `clear_usereg_failure_code`, `complete_service_second_factor_with_method`, `completed_service_second_factor_handoff`, `configured_card_origin`, `confirm_sports_reservations`, `confirm_sports_slots`, `create_sdk_runtime_with_identity_persistence`, `create_sdk_runtime`, `current_semester_week_on`, `current_semester_week`, `current_service_second_factor`, `days_in_month`, `debug_portal_handoff`, `disconnect_tunet_using`, `disconnect_usereg_device_for_sdk`, `discover_library_sample_section`, `electricity_history_cache_is_available_for_catalog`, `electricity_history_cache_is_fresh`, `electricity_history_cache_is_usable`, `electricity_history_cache_path`, `electricity_history_cache_payload_is_valid`, `electricity_remainder_cache_is_fresh`, `electricity_remainder_cache_is_usable`, `electricity_remainder_cache_path`, `electricity_remainder_cache_payload_is_valid`, `electricity_service_is_proven`, `ensure_academic_reader_session`, `ensure_assessment_reader_session`, `ensure_bank_payment_reader_session`, `ensure_cached_thos_identity`, `ensure_campus_card_reader_session`, `ensure_card_client`, `ensure_card_session`, `ensure_classroom_directory_matches_cached`, `ensure_classroom_reader_session`, `ensure_classroom_session`, `ensure_electricity_reader_session`, `ensure_electricity_session`, `ensure_graduate_income_reader_session`, `ensure_identity_proven_for_read`, `ensure_identity_user_for_live_read`, `ensure_info_and_library`, `ensure_info_reader_session`, `ensure_info_session`, `ensure_invoice_reader_session`, `ensure_learn_session_with_client`, `ensure_learn_session`, `ensure_library_reader_session`, `ensure_library_room_reader_session`, `ensure_physical_exam_reader_session`, `ensure_portal_bootstrap_inner_with_adapter_and_config`, `ensure_portal_bootstrap_inner_with_adapter`, `ensure_portal_bootstrap_inner`, `ensure_portal_bootstrap_with_recovery_policy`, `ensure_portal_bootstrap`, `ensure_program_reader_session`, `ensure_reserves_reader_session`, `ensure_sports_reader_session`, `establish_electricity_read_at`, `establish_info_and_library_fresh`, `establish_learn_runtime`, `establish_library_read_at`, `establish_registrar_runtime_at`, `establish_registrar_runtime`, `establish_sports_venue_token`, `experience_preferences_cache`, `extend_library_section_ids`, `fail`, `fast_cache_context_snapshot`, `fast_cache_context`, `fast_cache_resolve_semester`, `fetch_info_news_catalog_once`, `fetch_info_news_detail_once`, `fetch_info_news_list_once`, `fetch_live_learn_course_records`, `find_info_news_detail_cache`, `find_learn_announcement_cache`, `find_learn_course_cache_semester`, `find_registrar_cache_semester`, `find_semester_schedule_cache`, `finish_authenticated_identity_only`, `finish_authenticated_inner`, `finish_authenticated`, `finish_card_handoff`, `finish_downstream_sessions`, `finish_portal_target_with_adapter`, `finish_portal_target`, `form_view_dto`, `form_view_from_dto`, `graduate_income_service_is_proven`, `identity_available_for_portal_probe`, `info_client_failure_code`, `info_failure_code`, `info_news_article_reference_is_current`, `info_news_cache_is_available_for_catalog`, `info_news_cache_is_fresh`, `info_news_cache_is_usable`, `info_news_cache_option_is_valid`, `info_news_cache_option_matches`, `info_news_cache_path`, `info_news_cache_payload_is_valid`, `info_news_detail_cache_is_fresh`, `info_news_detail_cache_is_usable`, `info_news_detail_cache_path`, `info_news_detail_cache_payload_is_valid`, `info_news_link_generation`, `info_news_link_snapshot_is_current`, `info_news_page_cache_is_still_current`, `info_news_subscription_reference_is_current`, `info_session_context_exists`, `invalidate_academic_sessions`, `invalidate_assessment_session`, `invalidate_bank_payment_session`, `invalidate_classroom_session`, `invalidate_electricity_session`, `invalidate_graduate_income_session`, `invalidate_info_news_links`, `invalidate_invoice_session`, `invalidate_learn_session`, `invalidate_library_room_session`, `invalidate_physical_exam_session`, `invalidate_program_session`, `invalidate_registrar_session`, `invalidate_reserves_session`, `invalidate_service_session`, `invalidate_sports_session`, `invoice_service_is_proven`, `is_device_fingerprint`, `is_physical_interface_name`, `is_usable_local_ipv4`, `last_assessment_failure_code`, `last_bank_payment_failure_code`, `last_campus_card_failure_code`, `last_course_score_failure_code`, `last_dorm_password_failure_code`, `last_graduate_income_failure_code`, `last_info_failure_code`, `last_invoice_failure_code`, `last_library_failure_code`, `last_library_room_failure_code`, `last_reserves_failure_code`, `last_sports_failure_code`, `last_usereg_failure_code`, `learn_announcement_cache_is_available_for_catalog`, `learn_announcement_cache_is_fresh`, `learn_announcement_cache_is_usable`, `learn_announcement_cache_path`, `learn_announcement_cache_payload_is_valid`, `learn_cache_is_fresh`, `learn_course_cache_is_available_for_catalog`, `learn_course_cache_is_usable`, `learn_course_list_cache_path`, `learn_course_list_cache_payload_is_valid`, `learn_failure_code`, `learn_semester_cache_path_for_account_stage`, `learn_semester_cache_payload_is_valid`, `learn_write_context`, `library_area_cache_is_available_for_catalog`, `library_area_cache_is_fresh`, `library_area_cache_is_usable`, `library_area_cache_path`, `library_area_tree_cache_payload_is_valid`, `library_campus_date_is_current_or_tomorrow`, `library_day_segments_cache_payload_is_valid`, `library_room_catalog_dto`, `library_room_identity_handoff_needed`, `library_room_record_dto`, `library_room_service_is_proven`, `library_room_write_adapter`, `library_seat_request_start_at`, `library_segment_cache_is_fresh`, `library_segment_cache_is_usable`, `library_segment_cache_path`, `load_info_news_detail_result_with_policy`, `load_info_news_with_policy`, `load_library_day_segments_for_campus_date_result`, `load_library_day_segments_result_for_date`, `load_library_sections_for_campus_date`, `load_overview_live_once`, `load_overview_with_refresh_raw`, `load_overview_with_refresh`, `load_private_credential_for_boundary`, `load_tunet_status_using`, `load_usereg_devices_for_sdk`, `local_ipv4_address`, `local_ipv4_interfaces`, `login_library_room_session`, `login_tunet_using`, `login_with_credentials`, `map_announcement_spans`, `map_campus_card_account_cache_payload`, `map_campus_card_transactions_cache_payload`, `map_classroom_building_cache_payload`, `map_classroom_buildings`, `map_classroom_state`, `map_electricity_history_cache_payload`, `map_electricity_history_records`, `map_electricity_remainder_cache_payload`, `map_electricity_remainder`, `map_exam_cache_payload`, `map_exam_record`, `map_exam_report_with_provenance`, `map_exam_report`, `map_grade_cache_payload`, `map_info_news_cache_payload`, `map_info_news_detail_cache_payload`, `map_learn_announcement_cache_record`, `map_learn_announcement_cache`, `map_learn_announcement`, `map_learn_course_list_cache`, `map_learn_course`, `map_library_area_cache_payload`, `map_library_segment_cache_payload`, `map_semester_schedule_snapshot_raw`, `map_semester_schedule_snapshot`, `map_usereg_captcha`, `map_usereg_device`, `mask_email`, `mask_phone`, `nearest_existing_path`, `new_auto_with_persistence`, `new_with_persistence`, `new_with_stage_mode`, `new`, `overview_cache_path_for_account_stage`, `parse_campus_card_transaction_type`, `parse_semester_boundary_date`, `pause_for_service_second_factor`, `persist_identity_resume_state_after_live_read`, `persist_opt_in_credential`, `persist_registrar_current_semester_cache`, `persist_resume_state_after_live_read`, `persist_resume_state`, `person_dto`, `person_view_from_dto`, `physical_exam_service_is_proven`, `portal_fresh_entry_has_terminal_failure`, `portal_handoff_redirect_allowed`, `portal_handoff_target_allowed`, `portal_identity_handoff_target_allowed`, `portal_identity_target_allowed`, `portal_info_config`, `portal_info_target_allowed`, `portal_oauth_bridge_target_allowed`, `portal_oauth_redirect_url`, `portal_probe_requires_login`, `portal_reason_requires_interactive_auth`, `portal_recovery_error_allows_private_credential`, `portal_redirect_rejection_category`, `portal_resume_handoff_error_message`, `portal_roam_login_input`, `portal_second_factor_requires_batch_pause`, `portal_server_selected_oauth_target_allowed`, `portal_target_from_identity_evidence`, `portal_target_from_submitted_identity_evidence`, `portal_webvpn_target_allowed`, `prepare_assessment_adapter`, `prepare_bank_payment_adapter`, `prepare_explicit_login`, `prepare_graduate_income_adapter`, `prepare_invoice_adapter`, `prepare_library_room_adapter`, `prepare_physical_exam_adapter`, `prepare_program_adapter`, `prepare_reserves_adapter`, `prepare_sports_adapter`, `probe_and_bind_card_session`, `probe_existing_portal_with_adapter_and_config`, `probe_existing_portal_with_adapter`, `probe_existing_portal`, `program_adapter`, `program_service_is_proven`, `promote_identity_after_current_cookie_proof`, `public_error`, `read_account_bound_overview_cache`, `read_learn_courses`, `read_registrar_current_semester_cache`, `record_business_failure`, `record_card_session_error`, `record_error`, `record_identity_session_error`, `record_portal_dependent_cases_blocked`, `record_primary_auth_error`, `record_usereg_failure`, `recover_restored_session_with_private_credential`, `refresh_academic_service_after_expiry_inner`, `refresh_academic_service_after_expiry`, `refresh_identity_after_expiry_inner`, `refresh_identity_after_expiry_with_adapter_and_config`, `refresh_identity_after_expiry`, `refresh_nonacademic_service_after_expiry_inner`, `refresh_nonacademic_service_after_expiry`, `registrar_current_semester_cache_is_usable`, `registrar_current_semester_cache_path`, `registrar_current_semester_cache_payload_is_valid`, `registrar_exams_cache_is_available_for_catalog`, `registrar_exams_cache_is_usable`, `registrar_exams_cache_path`, `registrar_exams_cache_payload_is_valid`, `registrar_grades_cache_is_available_for_catalog`, `registrar_grades_cache_is_usable`, `registrar_grades_cache_path`, `registrar_grades_cache_payload_is_valid`, `remember_cached_news_links`, `remember_info_news_link_pairs`, `remember_library_section_ids`, `remember_news_links`, `reserves_service_is_proven`, `reset_for_login`, `reset_sessions_with_cookie_policy`, `reset_sessions`, `resolve_cache_path`, `resolve_fingerprint`, `resolve_persistent_cache_path`, `resolve_schedule_cache_semester`, `resolve_semester`, `resolved_academic_stage`, `return_stale_schedule`, `roam_default_after_read_failure`, `run_debug_live_cases`, `run_debug_live_validation`, `same_origin`, `schedule_cache_index_payload_is_valid`, `schedule_cache_is_available_for_catalog`, `schedule_cache_is_fresh`, `schedule_cache_is_usable`, `schedule_cache_matches_context`, `schedule_cache_matches`, `schedule_cache_payload_is_valid`, `schedule_cache_teaching_range`, `search_info_news_once`, `search_info_news_with_policy`, `second_factor_method_name`, `select_physical_ipv4`, `selected_confirmed_slot`, `selected_info_subscription_rule`, `semester_teaching_first_day`, `semester_week_count`, `service_needs_portal_bootstrap`, `service_second_factor_retry_target`, `service_session_is_proven`, `session_state_name`, `shared_transport`, `sports_adapter`, `sports_service_is_proven`, `stage_context_available_for_cache`, `subscription_rule_is_live`, `sync_fast_cache_context`, `thos_compat_error`, `thos_task_list_cache_is_fresh`, `trace_session_reuse`, `trusted_device_status_name`, `try_restore_identity_for_cache_refresh`, `tunet_status_dto`, `update_cached_learn_announcement_flags`, `usereg_device_reference_is_current`, `valid_library_area_ids`, `validated_server_selected_portal_oauth`, `validation_campus_date_range`
+// These functions are ignored because they are not marked as `pub`: `academic_cache_path`, `academic_schedule_cache_index_path_for_account_stage`, `academic_schedule_cache_path_for_account_stage`, `academic_schedule_cache_path`, `academic_stage_name`, `accept_library_discovery`, `account_cache_candidate_matches_base`, `account_cache_path`, `adopt_learn_course_cache_payload`, `adopt_schedule_cache_context`, `advance_usereg_device_generation`, `allow_live_operation`, `allow_new_identity_handoff`, `allow_second_factor_operation`, `assessment_service_is_proven`, `bank_payment_service_is_proven`, `build_authenticated_discover_lib_adapter`, `build_cloud_read_adapter`, `build_course_selection_adapter`, `build_full_source`, `build_learn_source`, `build_mail_read_adapter`, `build_mail_write_adapter`, `build_yuketang_read_adapter`, `bump_info_news_link_generation`, `cache_account_scope`, `cache_capabilities_for_catalog`, `cache_context_text_is_safe`, `cache_is_fresh`, `cache_is_usable`, `cache_markup_is_safe`, `cache_semester_for_read`, `cache_semester_from_learn_cache`, `cache_semester_is_safe`, `cache_snapshot`, `cache_user_for_read`, `cached_thos_pending`, `cached_thos_phase_steps`, `cached_thos_services`, `cached_thos_task_list`, `campus_card_account_cache_is_available_for_catalog`, `campus_card_account_cache_is_fresh`, `campus_card_account_cache_is_usable`, `campus_card_account_cache_path`, `campus_card_account_cache_payload_is_valid`, `campus_card_transaction_cache_is_fresh`, `campus_card_transaction_cache_is_usable`, `campus_card_transaction_cache_path`, `campus_card_transaction_cache_payload_is_valid`, `campus_card_transaction_type_name`, `campus_card_transactions_cache_is_available_for_catalog`, `campus_date_range_between`, `campus_overview_cache_payload_is_valid`, `campus_overview_cache_saved_at_is_usable`, `card_probe_allows_initial_handoff`, `card_probe_reason`, `card_target_from_identity_evidence`, `catalog_semester_for_user`, `catalog_stage_for_user`, `check_recovery_authority`, `classroom_building_cache_is_fresh`, `classroom_building_cache_is_usable`, `classroom_building_cache_path`, `classroom_building_cache_payload_is_valid`, `classroom_service_is_proven`, `classroom_slot_status_name`, `clear_automatic_refresh_state`, `clear_campus_card_failure_code`, `clear_dorm_password_failure_code`, `clear_info_failure_code`, `clear_library_failure_code`, `clear_sports_failure_code`, `clear_usereg_device_targets`, `clear_usereg_failure_code`, `complete_service_second_factor_with_method`, `completed_service_second_factor_handoff`, `configured_card_origin`, `confirm_sports_reservations`, `confirm_sports_slots`, `create_sdk_runtime_with_identity_persistence`, `create_sdk_runtime`, `current_semester_week_on`, `current_semester_week`, `current_service_second_factor`, `days_in_month`, `debug_portal_handoff`, `disconnect_tunet_using`, `disconnect_usereg_device_for_sdk`, `discover_library_sample_section`, `electricity_history_cache_is_available_for_catalog`, `electricity_history_cache_is_fresh`, `electricity_history_cache_is_usable`, `electricity_history_cache_path`, `electricity_history_cache_payload_is_valid`, `electricity_remainder_cache_is_fresh`, `electricity_remainder_cache_is_usable`, `electricity_remainder_cache_path`, `electricity_remainder_cache_payload_is_valid`, `electricity_service_is_proven`, `ensure_academic_reader_session`, `ensure_assessment_reader_session`, `ensure_bank_payment_reader_session`, `ensure_cached_thos_identity`, `ensure_campus_card_reader_session`, `ensure_card_client`, `ensure_card_session`, `ensure_classroom_directory_matches_cached`, `ensure_classroom_reader_session`, `ensure_classroom_session`, `ensure_electricity_reader_session`, `ensure_electricity_session`, `ensure_graduate_income_reader_session`, `ensure_identity_proven_for_read`, `ensure_identity_user_for_live_read`, `ensure_info_and_library`, `ensure_info_reader_session`, `ensure_info_session`, `ensure_invoice_reader_session`, `ensure_learn_session_with_client`, `ensure_learn_session`, `ensure_library_reader_session`, `ensure_library_room_reader_session`, `ensure_physical_exam_reader_session`, `ensure_portal_bootstrap_inner_with_adapter_and_config`, `ensure_portal_bootstrap_inner_with_adapter`, `ensure_portal_bootstrap_inner`, `ensure_portal_bootstrap_with_recovery_policy`, `ensure_portal_bootstrap`, `ensure_program_reader_session`, `ensure_reserves_reader_session`, `ensure_sports_reader_session`, `ensure_sports_venue_session`, `establish_electricity_read_at`, `establish_info_and_library_fresh`, `establish_learn_runtime`, `establish_library_read_at`, `establish_registrar_runtime_at`, `establish_registrar_runtime`, `establish_sports_venue_token`, `experience_preferences_cache`, `extend_library_section_ids`, `fail`, `fast_cache_context_snapshot`, `fast_cache_context`, `fast_cache_resolve_semester`, `fetch_info_news_catalog_once`, `fetch_info_news_detail_once`, `fetch_info_news_list_once`, `fetch_live_learn_course_records`, `find_info_news_detail_cache`, `find_learn_announcement_cache`, `find_learn_course_cache_semester`, `find_registrar_cache_semester`, `find_semester_schedule_cache`, `finish_authenticated_identity_only`, `finish_authenticated_inner`, `finish_authenticated`, `finish_card_handoff`, `finish_downstream_sessions`, `finish_portal_target_with_adapter`, `finish_portal_target`, `form_view_dto`, `form_view_from_dto`, `graduate_income_service_is_proven`, `identity_available_for_portal_probe`, `info_client_failure_code`, `info_failure_code`, `info_news_article_reference_is_current`, `info_news_cache_is_available_for_catalog`, `info_news_cache_is_fresh`, `info_news_cache_is_usable`, `info_news_cache_option_is_valid`, `info_news_cache_option_matches`, `info_news_cache_path`, `info_news_cache_payload_is_valid`, `info_news_detail_cache_is_fresh`, `info_news_detail_cache_is_usable`, `info_news_detail_cache_path`, `info_news_detail_cache_payload_is_valid`, `info_news_link_generation`, `info_news_link_snapshot_is_current`, `info_news_page_cache_is_still_current`, `info_news_subscription_reference_is_current`, `info_session_context_exists`, `invalidate_academic_sessions`, `invalidate_assessment_session`, `invalidate_bank_payment_session`, `invalidate_classroom_session`, `invalidate_electricity_session`, `invalidate_graduate_income_session`, `invalidate_info_news_links`, `invalidate_invoice_session`, `invalidate_learn_session`, `invalidate_library_room_session`, `invalidate_physical_exam_session`, `invalidate_program_session`, `invalidate_registrar_session`, `invalidate_reserves_session`, `invalidate_service_session`, `invalidate_sports_session`, `invoice_service_is_proven`, `is_device_fingerprint`, `is_physical_interface_name`, `is_usable_local_ipv4`, `last_assessment_failure_code`, `last_bank_payment_failure_code`, `last_campus_card_failure_code`, `last_course_score_failure_code`, `last_dorm_password_failure_code`, `last_graduate_income_failure_code`, `last_info_failure_code`, `last_invoice_failure_code`, `last_library_failure_code`, `last_library_room_failure_code`, `last_reserves_failure_code`, `last_sports_failure_code`, `last_usereg_failure_code`, `learn_announcement_cache_is_available_for_catalog`, `learn_announcement_cache_is_fresh`, `learn_announcement_cache_is_usable`, `learn_announcement_cache_path`, `learn_announcement_cache_payload_is_valid`, `learn_cache_is_fresh`, `learn_course_cache_is_available_for_catalog`, `learn_course_cache_is_usable`, `learn_course_list_cache_path`, `learn_course_list_cache_payload_is_valid`, `learn_failure_code`, `learn_semester_cache_path_for_account_stage`, `learn_semester_cache_payload_is_valid`, `learn_write_context`, `library_area_cache_is_available_for_catalog`, `library_area_cache_is_fresh`, `library_area_cache_is_usable`, `library_area_cache_path`, `library_area_tree_cache_payload_is_valid`, `library_campus_date_is_current_or_tomorrow`, `library_day_segments_cache_payload_is_valid`, `library_room_catalog_dto`, `library_room_identity_handoff_needed`, `library_room_record_dto`, `library_room_service_is_proven`, `library_room_write_adapter`, `library_seat_request_start_at`, `library_segment_cache_is_fresh`, `library_segment_cache_is_usable`, `library_segment_cache_path`, `load_info_news_detail_result_with_policy`, `load_info_news_with_policy`, `load_library_day_segments_for_campus_date_result`, `load_library_day_segments_result_for_date`, `load_library_sections_for_campus_date`, `load_overview_live_once`, `load_overview_with_refresh_raw`, `load_overview_with_refresh`, `load_private_credential_for_boundary`, `load_tunet_status_using`, `load_usereg_devices_for_sdk`, `local_ipv4_address`, `local_ipv4_interfaces`, `login_library_room_session`, `login_tunet_using`, `login_with_credentials`, `map_announcement_spans`, `map_campus_card_account_cache_payload`, `map_campus_card_transactions_cache_payload`, `map_classroom_building_cache_payload`, `map_classroom_buildings`, `map_classroom_state`, `map_electricity_history_cache_payload`, `map_electricity_history_records`, `map_electricity_remainder_cache_payload`, `map_electricity_remainder`, `map_exam_cache_payload`, `map_exam_record`, `map_exam_report_with_provenance`, `map_exam_report`, `map_grade_cache_payload`, `map_info_news_cache_payload`, `map_info_news_detail_cache_payload`, `map_learn_announcement_cache_record`, `map_learn_announcement_cache`, `map_learn_announcement`, `map_learn_course_list_cache`, `map_learn_course`, `map_library_area_cache_payload`, `map_library_segment_cache_payload`, `map_semester_schedule_snapshot_raw`, `map_semester_schedule_snapshot`, `map_usereg_captcha`, `map_usereg_device`, `mask_email`, `mask_phone`, `nearest_existing_path`, `new_auto_with_persistence`, `new_with_persistence`, `new_with_stage_mode`, `new`, `overview_cache_path_for_account_stage`, `parse_campus_card_transaction_type`, `parse_semester_boundary_date`, `pause_for_service_second_factor`, `persist_identity_resume_state_after_live_read`, `persist_opt_in_credential`, `persist_registrar_current_semester_cache`, `persist_resume_state_after_live_read`, `persist_resume_state`, `person_dto`, `person_view_from_dto`, `physical_exam_service_is_proven`, `portal_fresh_entry_has_terminal_failure`, `portal_handoff_redirect_allowed`, `portal_handoff_target_allowed`, `portal_identity_handoff_target_allowed`, `portal_identity_target_allowed`, `portal_info_config`, `portal_info_target_allowed`, `portal_oauth_bridge_target_allowed`, `portal_oauth_redirect_url`, `portal_probe_requires_login`, `portal_reason_requires_interactive_auth`, `portal_recovery_error_allows_private_credential`, `portal_redirect_rejection_category`, `portal_resume_handoff_error_message`, `portal_roam_login_input`, `portal_second_factor_requires_batch_pause`, `portal_server_selected_oauth_target_allowed`, `portal_target_from_identity_evidence`, `portal_target_from_submitted_identity_evidence`, `portal_webvpn_target_allowed`, `prepare_assessment_adapter`, `prepare_bank_payment_adapter`, `prepare_explicit_login`, `prepare_graduate_income_adapter`, `prepare_invoice_adapter`, `prepare_library_room_adapter`, `prepare_physical_exam_adapter`, `prepare_program_adapter`, `prepare_reserves_adapter`, `prepare_sports_adapter`, `probe_and_bind_card_session`, `probe_existing_portal_with_adapter_and_config`, `probe_existing_portal_with_adapter`, `probe_existing_portal`, `program_adapter`, `program_service_is_proven`, `promote_identity_after_current_cookie_proof`, `public_error`, `read_account_bound_overview_cache`, `read_learn_courses`, `read_registrar_current_semester_cache`, `record_business_failure`, `record_card_session_error`, `record_error`, `record_identity_session_error`, `record_portal_dependent_cases_blocked`, `record_primary_auth_error`, `record_usereg_failure`, `recover_restored_session_with_private_credential`, `refresh_academic_service_after_expiry_inner`, `refresh_academic_service_after_expiry`, `refresh_identity_after_expiry_inner`, `refresh_identity_after_expiry_with_adapter_and_config`, `refresh_identity_after_expiry`, `refresh_nonacademic_service_after_expiry_inner`, `refresh_nonacademic_service_after_expiry`, `registrar_current_semester_cache_is_usable`, `registrar_current_semester_cache_path`, `registrar_current_semester_cache_payload_is_valid`, `registrar_exams_cache_is_available_for_catalog`, `registrar_exams_cache_is_usable`, `registrar_exams_cache_path`, `registrar_exams_cache_payload_is_valid`, `registrar_grades_cache_is_available_for_catalog`, `registrar_grades_cache_is_usable`, `registrar_grades_cache_path`, `registrar_grades_cache_payload_is_valid`, `remember_cached_news_links`, `remember_info_news_link_pairs`, `remember_library_section_ids`, `remember_news_links`, `reserves_service_is_proven`, `reset_for_login`, `reset_sessions_with_cookie_policy`, `reset_sessions`, `resolve_cache_path`, `resolve_course_selection_term`, `resolve_fingerprint`, `resolve_learn_write_context_for_runtime`, `resolve_persistent_cache_path`, `resolve_schedule_cache_semester`, `resolve_semester`, `resolved_academic_stage`, `return_stale_schedule`, `roam_default_after_read_failure`, `run_debug_live_cases`, `run_debug_live_validation`, `same_origin`, `schedule_cache_index_payload_is_valid`, `schedule_cache_is_available_for_catalog`, `schedule_cache_is_fresh`, `schedule_cache_is_usable`, `schedule_cache_matches_context`, `schedule_cache_matches`, `schedule_cache_payload_is_valid`, `schedule_cache_teaching_range`, `search_info_news_once`, `search_info_news_with_policy`, `second_factor_method_name`, `select_physical_ipv4`, `selected_confirmed_slot`, `selected_info_subscription_rule`, `semester_teaching_first_day`, `semester_week_count`, `service_needs_portal_bootstrap`, `service_second_factor_retry_target`, `service_session_is_proven`, `session_state_name`, `shared_transport`, `sports_adapter`, `sports_service_is_proven`, `stage_context_available_for_cache`, `subscription_rule_is_live`, `sync_fast_cache_context`, `thos_compat_error`, `thos_task_list_cache_is_fresh`, `trace_session_reuse`, `trusted_device_status_name`, `try_bootstrap_cloud_sso_session`, `try_restore_identity_for_cache_refresh`, `tunet_status_dto`, `update_cached_learn_announcement_flags`, `usereg_device_reference_is_current`, `valid_library_area_ids`, `validated_server_selected_portal_oauth`, `validation_campus_date_range`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CampusCardAccountCachePayload`, `CampusCardTransactionCachePayload`, `CampusOverviewCachePayload`, `ClassroomBuildingCachePayload`, `ClassroomBuildingCacheRecord`, `ConfirmedLibrarySeat`, `ConfirmedSportsSlot`, `CurrentRecoveryPortalProof`, `ElectricityPaymentHistoryCachePayload`, `ElectricityPaymentHistoryCacheRecord`, `ElectricityRemainderCachePayload`, `FastCacheContext`, `InfoNewsDetailCachePayload`, `InfoNewsPageCachePayload`, `LearnAnnouncementCachePayload`, `LearnAnnouncementCacheRecord`, `LearnCourseListCachePayload`, `LearnSemesterCachePayload`, `LibraryAreaTreeCachePayload`, `LibraryDaySegmentsCachePayload`, `LocalIpv4Interface`, `PendingServiceSecondFactor`, `RegistrarCurrentSemesterCachePayload`, `RegistrarExamsCachePayload`, `RegistrarGradesCachePayload`, `ResumeAttemptState`, `SemesterScheduleCacheCandidate`, `SemesterScheduleCacheIndexPayload`, `SemesterScheduleCachePayload`, `SemesterScheduleSnapshot`, `ServiceSecondFactorTarget`, `TunetConnectionTarget`, `UseregPendingLogin`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `hash`, `try_from`
-// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `auth_status`, `create_backend_validation_runtime`, `default`, `logout_identity`, `logout_self_service`, `probe_learn_file_download`, `read_thos_pending`, `run_backend_validation_batch`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `assert_receiver_is_total_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `hash`, `try_from`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `apply_campus_card_write`, `apply_dorm_password_reset`, `auth_status`, `create_backend_validation_runtime`, `default`, `logout_identity`, `logout_self_service`, `probe_learn_file_download`, `read_thos_pending`, `run_backend_validation_batch`, `submit_assessment_form`
 
 Future<BackendSecondFactorPlan> backendValidationSecondFactorPlan({
   required List<String> methods,
@@ -179,39 +179,6 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     String? keyword,
   });
 
-  /// Applies one campus-card state change.
-  ///
-  /// The request has already been validated by its constructor.  The change is
-  /// dispatched exactly once through the shared transport's exclusive gate,
-  /// which returns the first response without following a redirect: a card
-  /// mutation that may already have been applied is never sent twice.  A
-  /// session error is **not** followed by an automatic re-authentication and a
-  /// second send, for the same reason.
-  ///
-  /// The outcomes are reported distinctly through this Runtime's own recorded
-  /// failure codes — confirmed (the code is cleared), declined
-  /// (`card_write_refused`), unreadable (`card_write_unconfirmed`) and session
-  /// gone (`card_write_session_expired`) — so the SDK layer can map a refusal
-  /// and an unknown effect onto different public error codes.
-  Future<CampusRuntimeStatusDto> applyCampusCardWrite({
-    required CampusCardWriteRequest request,
-  });
-
-  /// Replaces the dormitory service account's own password.
-  ///
-  /// The route is the one the electricity reads already reach, so this uses the
-  /// proven electricity session rather than establishing a second one.  The new
-  /// password arrives as [`DormPassword`], is copied into exactly one body, and
-  /// is never an argument of a log line, a DTO field or a recorded failure code.
-  ///
-  /// The reset is dispatched once through the exclusive gate and is never
-  /// re-authenticated and re-sent: a password change whose answer was lost may
-  /// already be in effect, so the caller is told the outcome is unconfirmed
-  /// (`dorm_write_unconfirmed`) rather than having the change replayed.
-  Future<CampusRuntimeStatusDto> applyDormPasswordReset({
-    required DormPassword password,
-  });
-
   /// Books one seat of a section whose opening window this Runtime confirmed.
   ///
   /// The seat and its category both come from this Runtime's own inventory
@@ -253,6 +220,11 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<void> cancelCampusCardPassword();
 
+  /// Cancels an active hold / reservation request in My Library (`discover.lib.tsinghua.edu.cn`).
+  Future<DiscoverCancelHoldResultDto> cancelDiscoverHold({
+    required String requestId,
+  });
+
   /// Cancels one reservation selected from this Runtime's latest reservation
   /// read.
   ///
@@ -262,6 +234,12 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// outcome is never replayed.
   Future<CampusRuntimeStatusDto> cancelLibraryBooking({
     required String selector,
+  });
+
+  /// Cancels an existing CAB library study room reservation.
+  Future<LibraryRoomCancelResultDto> cancelLibraryRoomReservation({
+    required String uuid,
+    BigInt? resvId,
   });
 
   /// Withdraws one reservation selected from this Runtime's latest reservation
@@ -312,6 +290,14 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     String? smsCode,
   });
 
+  /// Creates a new course discussion post on Learn2018.
+  Future<LearnWriteResultDto> createLearnDiscussionPost({
+    required String courseId,
+    required String title,
+    required String content,
+    String? boardId,
+  });
+
   /// Explicitly disconnects the portal target established and verified by
   /// this process. The target is consumed before awaiting the one-shot
   /// operation, so an interrupted/unclear result cannot silently replay it.
@@ -321,10 +307,26 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// Device identifiers and the CSRF-bound request remain Rust-owned.
   Future<CampusRuntimeStatusDto> disconnectUseregDevice({required int index});
 
+  /// Downloads one verified e-invoice PDF addressed by `reference` (from
+  /// [`Self::load_invoice_list_result`]) and writes it safely to `save_path`.
+  Future<InvoiceDocumentDownloadResultDto> downloadInvoiceDocument({
+    required InvoiceRef reference,
+    required String savePath,
+  });
+
   /// Downloads one verified announcement attachment to a user-selected path.
   Future<LearnFileDownloadDto> downloadLearnAnnouncementAttachment({
     required String selector,
     required String outputPath,
+  });
+
+  /// Resolves and downloads a Learn announcement's attachment by `(course_id, announcement_id)`
+  /// to `save_path`, returning the saved path, filename, and byte count.
+  Future<LearnAttachmentDownloadResultDto>
+  downloadLearnAnnouncementAttachmentById({
+    required String courseId,
+    required String announcementId,
+    required String savePath,
   });
 
   /// Saves one currently listed course file through the proven Learn Cookie
@@ -348,10 +350,23 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String service,
   });
 
+  /// Resolves a temporary direct download URL for a file on Tsinghua Cloud Drive (read-only).
+  Future<CloudFileDownloadLinkResultDto> getCloudFileDownloadLink({
+    required String repoId,
+    required String path,
+    required bool reuse,
+  });
+
   Future<ScheduleWorkspaceDto> linkScheduleCourse({
     required String eventId,
     String? courseId,
     required bool automatic,
+  });
+
+  /// Lists entries in a Tsinghua Cloud Drive library directory (`cloud.tsinghua.edu.cn`, read-only).
+  Future<CloudDirEntriesResultDto> listCloudDir({
+    required String repoId,
+    required String path,
   });
 
   /// Reads the questionnaire form one list row named, so a caller can show
@@ -429,6 +444,9 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required RuntimeReadPolicy policy,
   });
 
+  /// Loads one 1-indexed page of recruitment/internship postings from Tsinghua Career Center (read-only).
+  Future<CareerJobsResultDto> loadCareerJobs({required int page});
+
   /// Legacy classroom directory shape retained for deterministic gateways.
   Future<List<ClassroomBuildingDto>> loadClassroomBuildings();
 
@@ -450,12 +468,49 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required int weekNumber,
   });
 
+  /// Lists accessible libraries in Tsinghua Cloud Drive (`cloud.tsinghua.edu.cn`, read-only).
+  Future<CloudLibrariesResultDto> loadCloudLibraries();
+
+  /// Lists share links on Tsinghua Cloud Drive (`cloud.tsinghua.edu.cn`, read-only).
+  Future<CloudShareLinksResultDto> loadCloudShareLinks({
+    String? repoId,
+    String? path,
+  });
+
   /// Looks up one course result by the caller's course number.
   ///
   /// The student id the service's query needs is derived inside this Runtime
   /// from the proven identity, so it never appears as an argument, a return
   /// value, or a log field.
   Future<ThosCourseScoreDto> loadCourseScoreResult({required String courseId});
+
+  /// Reads the student's selected courses from the course-selection system (read-only).
+  Future<CourseSelectionSelectedResultDto> loadCourseSelectionSelected({
+    String? term,
+  });
+
+  /// Reads the undergraduate course-selection wish / priority list (`zySearch`, read-only).
+  Future<CourseSelectionSelectedResultDto> loadCourseSelectionWishList({
+    String? term,
+  });
+
+  /// Loads My Library account counters (loans, requests, fines) from `discover.lib.tsinghua.edu.cn`.
+  Future<DiscoverAccountCountersResultDto> loadDiscoverAccountCounters();
+
+  /// Loads unpaid fines / fees from My Library (`discover.lib.tsinghua.edu.cn`).
+  Future<DiscoverFinesResultDto> loadDiscoverFines();
+
+  /// Loads active hold / reservation requests from My Library (`discover.lib.tsinghua.edu.cn`).
+  Future<DiscoverHoldsResultDto> loadDiscoverHolds();
+
+  /// Loads the user's current active loans from My Library (`discover.lib.tsinghua.edu.cn`).
+  Future<DiscoverLibLoansResultDto> loadDiscoverLibMyLoans();
+
+  /// Loads historical loan records from My Library (`discover.lib.tsinghua.edu.cn`).
+  Future<DiscoverLibLoansResultDto> loadDiscoverLoanHistory({
+    required int offset,
+    required int bulk,
+  });
 
   /// Legacy electricity-history shape retained for deterministic gateways.
   Future<ElectricityPaymentHistoryDto> loadElectricityPaymentHistory();
@@ -517,6 +572,9 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required RuntimeReadPolicy policy,
   });
 
+  /// Reads the graduate full curriculum plan live from the degree-program service.
+  Future<FullProgramResultDto> loadGraduateFullPlan();
+
   /// Reads one page of graduate-income records for a `YYYYMMDD` date range.
   ///
   /// The page is read live every time and never served from a cached copy.
@@ -525,6 +583,11 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   Future<GraduateIncomeResultDto> loadGraduateIncomeResult({
     required String begin,
     required String end,
+  });
+
+  /// Loads detailed event information from New Tsinghua Xuetang / Hall (`hall.tsinghua.edu.cn`, read-only).
+  Future<HallEventDetailResultDto> loadHallEventDetail({
+    required String eventId,
   });
 
   Future<InfoNewsPageDto> loadInfoNews({
@@ -758,6 +821,21 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required BigInt sectionId,
   });
 
+  /// Reads a single Tsinghua Student Mail message without mutating read state (`mark_read = false`).
+  Future<MailDetailResultDto> loadMailDetail({required String mid});
+
+  /// Lists mailbox folders in Tsinghua Student Mail (`mails.tsinghua.edu.cn`, read-only).
+  Future<MailFoldersResultDto> loadMailFolders();
+
+  /// Lists message summaries in a Tsinghua Student Mail folder (`mails.tsinghua.edu.cn`, read-only).
+  Future<MailMessagesResultDto> loadMailMessages({
+    required int fid,
+    required int limit,
+  });
+
+  /// Loads account profile attributes from Tsinghua Student Mail (`mails.tsinghua.edu.cn`, read-only).
+  Future<MailUserProfileResultDto> loadMailUserProfile();
+
   Future<ServiceGlanceDto> loadNetworkGlance({required String service});
 
   Future<CampusOverviewFacadeDto> loadOverview({required String date});
@@ -854,6 +932,33 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String date,
   });
 
+  /// Loads personal credit-score records from the new sports venue system (read-only).
+  Future<SportsVenueCreditResultDto> loadSportsVenueCredit({
+    required int pageNum,
+    required int pageSize,
+  });
+
+  /// Loads historical reservation records from the new sports venue system (read-only).
+  Future<SportsVenueHistoryResultDto> loadSportsVenueHistory({
+    required String year,
+    required String startDate,
+    required String endDate,
+    required int pageNum,
+    required int pageSize,
+  });
+
+  /// Loads period availability slots from the new sports venue system (read-only).
+  Future<SportsVenuePeriodAvailabilityResultDto>
+  loadSportsVenuePeriodAvailability({
+    required String sceneUuid,
+    required String siteUuid,
+    required String siteType,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+  });
+
   /// The service hall's pending workflow tasks, independent of academic data.
   Future<ThosPendingDto> loadThosPending({required bool forceRefresh});
 
@@ -891,6 +996,45 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// and masked display data for a later disconnect action.
   Future<List<UseregDeviceDto>> loadUseregDevices();
 
+  /// Lists classroom learning activities on Hetang Yuketang (`pro.yuketang.cn`, read-only).
+  Future<YuketangActivitiesResultDto> loadYuketangActivities({
+    required BigInt classroomId,
+    required int page,
+    required int offset,
+  });
+
+  /// Loads card / slide deck details from Hetang Yuketang (`pro.yuketang.cn`, read-only).
+  Future<YuketangCardDetailResultDto> loadYuketangCardDetail({
+    required BigInt classroomId,
+    required BigInt cardId,
+  });
+
+  /// Lists student-enrolled courses on Hetang Yuketang (`pro.yuketang.cn`, read-only).
+  Future<YuketangCoursesResultDto> loadYuketangCourses();
+
+  /// Loads v2 lesson-audience presentation slides from Hetang Yuketang
+  /// (`GET /v2/api/web/lessonaudience/presentation/{presentation_id}`, read-only).
+  Future<YuketangPresentationDetailResultDto>
+  loadYuketangLessonPresentationDetail({
+    required BigInt lessonId,
+    required BigInt presentationId,
+  });
+
+  /// Loads presentation slides from Hetang Yuketang (`pro.yuketang.cn`, read-only).
+  Future<YuketangPresentationDetailResultDto> loadYuketangPresentationDetail({
+    required BigInt presentationId,
+  });
+
+  /// Loads recorded lesson replay metadata from Hetang Yuketang (`pro.yuketang.cn`, read-only).
+  Future<YuketangReplayInfoResultDto> loadYuketangReplayInfo({
+    required BigInt lessonId,
+  });
+
+  /// Loads the authenticated user's profile from Hetang Yuketang (`pro.yuketang.cn`, read-only).
+  /// Tries `GET /v2/api/web/userinfo` first and falls back to `GET /api/v3/user/basic-info`
+  /// on non-auth parse failures.
+  Future<YuketangUserInfoResultDto> loadYuketangUserInfo();
+
   /// Starts primary identity authentication.  Plaintext credentials are
   /// converted to the page-provided SM2 wire value inside Rust and dropped
   /// after the request completes.
@@ -918,9 +1062,35 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<CampusAccountSessionsDto> logoutUsereg();
 
+  /// Marks a Learn course announcement as read and updates the local announcement cache.
+  Future<LearnAnnouncementReadResultDto> markLearnAnnouncementRead({
+    required String courseId,
+    required String announcementId,
+  });
+
+  /// Marks one or more Tsinghua Student Mail messages as flagged/starred or unflagged (safe flag update).
+  Future<MailMutationResultDto> markMailFlagged({
+    required List<String> mids,
+    required bool flagged,
+  });
+
+  /// Marks one or more Tsinghua Student Mail messages as read or unread (safe flag update).
+  Future<MailMutationResultDto> markMailRead({
+    required List<String> mids,
+    required bool read,
+  });
+
   /// Local-only hydration: never restores Identity or establishes a service.
   /// A miss is not an empty overview and must be followed by the normal reader.
   Future<CampusOverviewFacadeDto?> peekOverview({required String date});
+
+  /// Prepares a domain-allowlisted WebView session handoff containing only
+  /// non-expired cookies scoped to `id.tsinghua.edu.cn`, `webvpn.tsinghua.edu.cn`,
+  /// and the validated `https://*.tsinghua.edu.cn` target host (plus its parent
+  /// `.tsinghua.edu.cn` domain).
+  Future<WebViewSessionHandoffDto> prepareWebviewSession({
+    required String targetUrl,
+  });
 
   /// Explicit user refresh bypasses a fresh cache, but never bypasses the
   /// transport gate, account binding, service proofs or bounded recovery.
@@ -942,6 +1112,30 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required String selector,
   });
 
+  /// Renews the specified loan IDs in My Library (`discover.lib.tsinghua.edu.cn`).
+  Future<DiscoverLibRenewResultDto> renewDiscoverLibLoans({
+    required List<String> loanIds,
+  });
+
+  /// Replies to an existing course discussion topic on Learn2018.
+  Future<LearnWriteResultDto> replyLearnDiscussion({
+    required String courseId,
+    required String topicId,
+    required String content,
+    String? parentReplyId,
+  });
+
+  /// Reserves a CAB library study room (safe reversible booking).
+  Future<LibraryRoomBookResultDto> reserveLibraryRoom({
+    required BigInt deviceId,
+    required BigInt applicantAccNo,
+    required String beginTime,
+    required String endTime,
+    required String topic,
+    String? memo,
+    required Uint64List memberAccNos,
+  });
+
   /// Reconcile the current session at startup or foreground. Each pending
   /// probe is bounded by Rust deadlines and consuming-dispatch guards.
   Future<CampusRuntimeStatusDto> resumeRestoredSession();
@@ -952,6 +1146,39 @@ abstract class CampusRuntime implements RustOpaqueInterface {
 
   Future<ScheduleWorkspaceDto> saveScheduleEvent({
     required ScheduleEditDto input,
+  });
+
+  /// Searches recruitment and internship postings from Tsinghua Career Center (read-only).
+  Future<CareerJobsResultDto> searchCareerJobs({
+    String? keyword,
+    String? employer,
+    String? location,
+    String? jobType,
+    String? degree,
+    required int page,
+  });
+
+  /// Searches files across Tsinghua Cloud Drive libraries (`cloud.tsinghua.edu.cn`, read-only).
+  Future<CloudSearchFilesResultDto> searchCloudFiles({
+    required String query,
+    String? repoId,
+    int? page,
+    int? perPage,
+  });
+
+  /// Searches the Tsinghua course catalog by course name or course code (read-only).
+  Future<CourseCatalogSearchResultDto> searchCourseCatalog({
+    required String query,
+    String? term,
+  });
+
+  /// Searches the Shuimu Discover library catalog (`discover.lib.tsinghua.edu.cn`, read-only).
+  Future<DiscoverCatalogSearchResultDto> searchDiscoverCatalog({
+    required String keyword,
+    String? scope,
+    String? sort,
+    required int offset,
+    required int pageSize,
   });
 
   /// Searches the INFO portal's real news endpoint using its observed
@@ -997,6 +1224,11 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   /// was independently proven and explicitly retry only that service later.
   Future<int?> sessionRecoveryRetrySeconds();
 
+  /// Sets the active academic stage (`Undergraduate` or `Graduate`), marks it as an
+  /// explicit selection, clears stage-bound in-memory snapshots on change, and refreshes
+  /// the fast-cache context.
+  Future<AcademicStage> setAcademicStage({required AcademicStage stage});
+
   /// Updates a student's favorite state for one Learn announcement and keeps
   /// the local announcement list cache consistent.
   Future<bool> setLearnAnnouncementFavorite({
@@ -1019,6 +1251,11 @@ abstract class CampusRuntime implements RustOpaqueInterface {
     required bool isAvailable,
   });
 
+  /// Sets the active semester (`"auto"` or a concrete semester such as `"2025-2026-2"`),
+  /// synchronizes `semester_config`, clears semester-bound in-memory snapshots on change,
+  /// and refreshes the fast-cache context.
+  Future<String> setSemester({required String semester});
+
   /// Starts the USEREG login dialog.  The page CSRF/public key, credentials,
   /// and shared-cookie transport remain in Rust; Flutter receives only the
   /// validated captcha image needed for human input.
@@ -1036,22 +1273,6 @@ abstract class CampusRuntime implements RustOpaqueInterface {
   });
 
   Future<CampusRuntimeStatusDto> status();
-
-  /// Stores one filled-in questionnaire.
-  ///
-  /// The answers are applied to the form this runtime read, so the body that
-  /// leaves is the service's own page with the caller's scores and comments
-  /// filled in; there is no path by which a caller can supply a body, a
-  /// route, or the transaction state a submission carries.
-  ///
-  /// This is a one-shot write.  It is dispatched exactly once: if the
-  /// service did not answer with its own success result, the outcome is
-  /// reported as unconfirmed and is never replayed.  A submission for a row
-  /// already dispatched from this session is refused until a fresh list read
-  /// replaces the generation.
-  Future<CampusRuntimeStatusDto> submitAssessmentForm({
-    required AssessmentAnswers answers,
-  });
 
   /// FRB-friendly wrapper around [`Self::submit_assessment_form`] that
   /// constructs the validated [`AssessmentAnswers`] from transparent DTOs.
@@ -1829,6 +2050,86 @@ class CampusRuntimeStatusDto {
           error == other.error;
 }
 
+/// One recruitment or internship job posting from Tsinghua Career Center.
+class CareerJobDto {
+  final String id;
+  final String title;
+  final String? employer;
+  final String publishDate;
+  final String? scope;
+  final String detailUrl;
+
+  const CareerJobDto({
+    required this.id,
+    required this.title,
+    this.employer,
+    required this.publishDate,
+    this.scope,
+    required this.detailUrl,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      employer.hashCode ^
+      publishDate.hashCode ^
+      scope.hashCode ^
+      detailUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CareerJobDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          employer == other.employer &&
+          publishDate == other.publishDate &&
+          scope == other.scope &&
+          detailUrl == other.detailUrl;
+}
+
+/// Result of loading a page of Tsinghua Career Center job postings (read-only).
+class CareerJobsResultDto {
+  final int page;
+  final List<CareerJobDto> jobs;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CareerJobsResultDto({
+    required this.page,
+    required this.jobs,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      page.hashCode ^
+      jobs.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CareerJobsResultDto &&
+          runtimeType == other.runtimeType &&
+          page == other.page &&
+          jobs == other.jobs &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
 /// A classroom directory item.  The server-side search value remains inside
 /// the Rust adapter; callers select a validated item by its list index when
 /// requesting weekly state.
@@ -1935,6 +2236,1236 @@ class ClassroomStateResultDto {
           currentWeekNumber == other.currentWeekNumber &&
           datesOfCurrentWeek == other.datesOfCurrentWeek &&
           classroomStates == other.classroomStates;
+}
+
+/// Result of listing a directory in a Tsinghua Cloud Drive library (read-only).
+class CloudDirEntriesResultDto {
+  final String repoId;
+  final String path;
+  final List<CloudDirEntryDto> entries;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CloudDirEntriesResultDto({
+    required this.repoId,
+    required this.path,
+    required this.entries,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      repoId.hashCode ^
+      path.hashCode ^
+      entries.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudDirEntriesResultDto &&
+          runtimeType == other.runtimeType &&
+          repoId == other.repoId &&
+          path == other.path &&
+          entries == other.entries &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One file or directory entry inside a Tsinghua Cloud Drive library.
+class CloudDirEntryDto {
+  final String id;
+  final String name;
+  final String entryType;
+  final BigInt? size;
+  final PlatformInt64 mtime;
+  final String? permission;
+  final String? modifierName;
+  final String? parentDir;
+
+  const CloudDirEntryDto({
+    required this.id,
+    required this.name,
+    required this.entryType,
+    this.size,
+    required this.mtime,
+    this.permission,
+    this.modifierName,
+    this.parentDir,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      entryType.hashCode ^
+      size.hashCode ^
+      mtime.hashCode ^
+      permission.hashCode ^
+      modifierName.hashCode ^
+      parentDir.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudDirEntryDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          entryType == other.entryType &&
+          size == other.size &&
+          mtime == other.mtime &&
+          permission == other.permission &&
+          modifierName == other.modifierName &&
+          parentDir == other.parentDir;
+}
+
+/// Result of resolving a temporary direct download URL for a Tsinghua Cloud Drive file.
+class CloudFileDownloadLinkResultDto {
+  final String repoId;
+  final String path;
+  final String downloadUrl;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CloudFileDownloadLinkResultDto({
+    required this.repoId,
+    required this.path,
+    required this.downloadUrl,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      repoId.hashCode ^
+      path.hashCode ^
+      downloadUrl.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudFileDownloadLinkResultDto &&
+          runtimeType == other.runtimeType &&
+          repoId == other.repoId &&
+          path == other.path &&
+          downloadUrl == other.downloadUrl &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of listing Tsinghua Cloud Drive libraries (read-only).
+class CloudLibrariesResultDto {
+  final List<CloudLibraryDto> libraries;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CloudLibrariesResultDto({
+    required this.libraries,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      libraries.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudLibrariesResultDto &&
+          runtimeType == other.runtimeType &&
+          libraries == other.libraries &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One accessible Seafile library (repository) in Tsinghua Cloud Drive.
+class CloudLibraryDto {
+  final String id;
+  final String name;
+  final String owner;
+  final String? ownerName;
+  final BigInt size;
+  final PlatformInt64 mtime;
+  final String permission;
+  final bool encrypted;
+  final String repoType;
+
+  const CloudLibraryDto({
+    required this.id,
+    required this.name,
+    required this.owner,
+    this.ownerName,
+    required this.size,
+    required this.mtime,
+    required this.permission,
+    required this.encrypted,
+    required this.repoType,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      owner.hashCode ^
+      ownerName.hashCode ^
+      size.hashCode ^
+      mtime.hashCode ^
+      permission.hashCode ^
+      encrypted.hashCode ^
+      repoType.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudLibraryDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          owner == other.owner &&
+          ownerName == other.ownerName &&
+          size == other.size &&
+          mtime == other.mtime &&
+          permission == other.permission &&
+          encrypted == other.encrypted &&
+          repoType == other.repoType;
+}
+
+/// Result of searching files across Tsinghua Cloud Drive libraries (read-only).
+class CloudSearchFilesResultDto {
+  final String query;
+  final BigInt total;
+  final bool hasMore;
+  final List<CloudSearchHitDto> results;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CloudSearchFilesResultDto({
+    required this.query,
+    required this.total,
+    required this.hasMore,
+    required this.results,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      query.hashCode ^
+      total.hashCode ^
+      hasMore.hashCode ^
+      results.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudSearchFilesResultDto &&
+          runtimeType == other.runtimeType &&
+          query == other.query &&
+          total == other.total &&
+          hasMore == other.hasMore &&
+          results == other.results &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One file search hit from Tsinghua Cloud Drive (`cloud.tsinghua.edu.cn`).
+class CloudSearchHitDto {
+  final String repoId;
+  final String? repoName;
+  final String fullpath;
+  final String name;
+  final bool isDir;
+  final BigInt? size;
+  final PlatformInt64? mtime;
+  final String? contentHighlight;
+
+  const CloudSearchHitDto({
+    required this.repoId,
+    this.repoName,
+    required this.fullpath,
+    required this.name,
+    required this.isDir,
+    this.size,
+    this.mtime,
+    this.contentHighlight,
+  });
+
+  @override
+  int get hashCode =>
+      repoId.hashCode ^
+      repoName.hashCode ^
+      fullpath.hashCode ^
+      name.hashCode ^
+      isDir.hashCode ^
+      size.hashCode ^
+      mtime.hashCode ^
+      contentHighlight.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudSearchHitDto &&
+          runtimeType == other.runtimeType &&
+          repoId == other.repoId &&
+          repoName == other.repoName &&
+          fullpath == other.fullpath &&
+          name == other.name &&
+          isDir == other.isDir &&
+          size == other.size &&
+          mtime == other.mtime &&
+          contentHighlight == other.contentHighlight;
+}
+
+/// One share link from Tsinghua Cloud Drive (`cloud.tsinghua.edu.cn`).
+class CloudShareLinkDto {
+  final String token;
+  final String link;
+  final String repoId;
+  final String? repoName;
+  final String path;
+  final String? objName;
+  final bool isDir;
+  final bool isExpired;
+  final String? expireDate;
+  final String? ctime;
+  final BigInt viewCnt;
+  final String? username;
+  final CloudSharePermissionsDto permissions;
+
+  const CloudShareLinkDto({
+    required this.token,
+    required this.link,
+    required this.repoId,
+    this.repoName,
+    required this.path,
+    this.objName,
+    required this.isDir,
+    required this.isExpired,
+    this.expireDate,
+    this.ctime,
+    required this.viewCnt,
+    this.username,
+    required this.permissions,
+  });
+
+  @override
+  int get hashCode =>
+      token.hashCode ^
+      link.hashCode ^
+      repoId.hashCode ^
+      repoName.hashCode ^
+      path.hashCode ^
+      objName.hashCode ^
+      isDir.hashCode ^
+      isExpired.hashCode ^
+      expireDate.hashCode ^
+      ctime.hashCode ^
+      viewCnt.hashCode ^
+      username.hashCode ^
+      permissions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudShareLinkDto &&
+          runtimeType == other.runtimeType &&
+          token == other.token &&
+          link == other.link &&
+          repoId == other.repoId &&
+          repoName == other.repoName &&
+          path == other.path &&
+          objName == other.objName &&
+          isDir == other.isDir &&
+          isExpired == other.isExpired &&
+          expireDate == other.expireDate &&
+          ctime == other.ctime &&
+          viewCnt == other.viewCnt &&
+          username == other.username &&
+          permissions == other.permissions;
+}
+
+/// Result of listing share links on Tsinghua Cloud Drive (read-only).
+class CloudShareLinksResultDto {
+  final List<CloudShareLinkDto> links;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CloudShareLinksResultDto({
+    required this.links,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      links.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudShareLinksResultDto &&
+          runtimeType == other.runtimeType &&
+          links == other.links &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Permissions attached to a Tsinghua Cloud Drive share link.
+class CloudSharePermissionsDto {
+  final bool canEdit;
+  final bool canDownload;
+  final bool canUpload;
+
+  const CloudSharePermissionsDto({
+    required this.canEdit,
+    required this.canDownload,
+    required this.canUpload,
+  });
+
+  @override
+  int get hashCode =>
+      canEdit.hashCode ^ canDownload.hashCode ^ canUpload.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CloudSharePermissionsDto &&
+          runtimeType == other.runtimeType &&
+          canEdit == other.canEdit &&
+          canDownload == other.canDownload &&
+          canUpload == other.canUpload;
+}
+
+/// One course offering returned by the course catalog search.
+class CourseCatalogEntryDto {
+  final String stage;
+  final String courseCode;
+  final String courseSequence;
+  final String courseName;
+  final double? credits;
+  final String? department;
+  final String? instructor;
+  final int? capacity;
+  final int? enrolledCount;
+  final int? remainingSeats;
+  final String? scheduleText;
+  final String? courseCategory;
+  final String? remark;
+
+  const CourseCatalogEntryDto({
+    required this.stage,
+    required this.courseCode,
+    required this.courseSequence,
+    required this.courseName,
+    this.credits,
+    this.department,
+    this.instructor,
+    this.capacity,
+    this.enrolledCount,
+    this.remainingSeats,
+    this.scheduleText,
+    this.courseCategory,
+    this.remark,
+  });
+
+  @override
+  int get hashCode =>
+      stage.hashCode ^
+      courseCode.hashCode ^
+      courseSequence.hashCode ^
+      courseName.hashCode ^
+      credits.hashCode ^
+      department.hashCode ^
+      instructor.hashCode ^
+      capacity.hashCode ^
+      enrolledCount.hashCode ^
+      remainingSeats.hashCode ^
+      scheduleText.hashCode ^
+      courseCategory.hashCode ^
+      remark.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CourseCatalogEntryDto &&
+          runtimeType == other.runtimeType &&
+          stage == other.stage &&
+          courseCode == other.courseCode &&
+          courseSequence == other.courseSequence &&
+          courseName == other.courseName &&
+          credits == other.credits &&
+          department == other.department &&
+          instructor == other.instructor &&
+          capacity == other.capacity &&
+          enrolledCount == other.enrolledCount &&
+          remainingSeats == other.remainingSeats &&
+          scheduleText == other.scheduleText &&
+          courseCategory == other.courseCategory &&
+          remark == other.remark;
+}
+
+/// Result of searching the Tsinghua course catalog.
+class CourseCatalogSearchResultDto {
+  final String term;
+  final String stage;
+  final String query;
+  final List<CourseCatalogEntryDto> entries;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CourseCatalogSearchResultDto({
+    required this.term,
+    required this.stage,
+    required this.query,
+    required this.entries,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      term.hashCode ^
+      stage.hashCode ^
+      query.hashCode ^
+      entries.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CourseCatalogSearchResultDto &&
+          runtimeType == other.runtimeType &&
+          term == other.term &&
+          stage == other.stage &&
+          query == other.query &&
+          entries == other.entries &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of reading the student's selected courses for a term.
+class CourseSelectionSelectedResultDto {
+  final String term;
+  final String stage;
+  final List<SelectedCourseRecordDto> courses;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const CourseSelectionSelectedResultDto({
+    required this.term,
+    required this.stage,
+    required this.courses,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      term.hashCode ^
+      stage.hashCode ^
+      courses.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CourseSelectionSelectedResultDto &&
+          runtimeType == other.runtimeType &&
+          term == other.term &&
+          stage == other.stage &&
+          courses == other.courses &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of loading My Library account counters (loans, requests, fines).
+class DiscoverAccountCountersResultDto {
+  final BigInt loans;
+  final BigInt requests;
+  final BigInt fines;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const DiscoverAccountCountersResultDto({
+    required this.loans,
+    required this.requests,
+    required this.fines,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      loans.hashCode ^
+      requests.hashCode ^
+      fines.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverAccountCountersResultDto &&
+          runtimeType == other.runtimeType &&
+          loans == other.loans &&
+          requests == other.requests &&
+          fines == other.fines &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One book, journal, or electronic resource hit from Shuimu Discover catalog search.
+class DiscoverBookHitDto {
+  final String recordId;
+  final String title;
+  final List<String> creators;
+  final List<String> contributors;
+  final String? publisher;
+  final String? creationDate;
+  final String? resourceType;
+  final String? edition;
+  final String? language;
+  final List<String> isbns;
+  final List<String> issns;
+  final List<String> availability;
+  final String? callNumber;
+  final String? location;
+  final List<DiscoverHoldingDto> holdings;
+
+  const DiscoverBookHitDto({
+    required this.recordId,
+    required this.title,
+    required this.creators,
+    required this.contributors,
+    this.publisher,
+    this.creationDate,
+    this.resourceType,
+    this.edition,
+    this.language,
+    required this.isbns,
+    required this.issns,
+    required this.availability,
+    this.callNumber,
+    this.location,
+    required this.holdings,
+  });
+
+  @override
+  int get hashCode =>
+      recordId.hashCode ^
+      title.hashCode ^
+      creators.hashCode ^
+      contributors.hashCode ^
+      publisher.hashCode ^
+      creationDate.hashCode ^
+      resourceType.hashCode ^
+      edition.hashCode ^
+      language.hashCode ^
+      isbns.hashCode ^
+      issns.hashCode ^
+      availability.hashCode ^
+      callNumber.hashCode ^
+      location.hashCode ^
+      holdings.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverBookHitDto &&
+          runtimeType == other.runtimeType &&
+          recordId == other.recordId &&
+          title == other.title &&
+          creators == other.creators &&
+          contributors == other.contributors &&
+          publisher == other.publisher &&
+          creationDate == other.creationDate &&
+          resourceType == other.resourceType &&
+          edition == other.edition &&
+          language == other.language &&
+          isbns == other.isbns &&
+          issns == other.issns &&
+          availability == other.availability &&
+          callNumber == other.callNumber &&
+          location == other.location &&
+          holdings == other.holdings;
+}
+
+/// Result of cancelling a My Library hold / reservation request.
+class DiscoverCancelHoldResultDto {
+  final String requestId;
+  final bool cancelled;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const DiscoverCancelHoldResultDto({
+    required this.requestId,
+    required this.cancelled,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      requestId.hashCode ^
+      cancelled.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverCancelHoldResultDto &&
+          runtimeType == other.runtimeType &&
+          requestId == other.requestId &&
+          cancelled == other.cancelled &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of searching the Shuimu Discover library catalog (read-only).
+class DiscoverCatalogSearchResultDto {
+  final String query;
+  final String scope;
+  final int offset;
+  final int pageSize;
+  final BigInt total;
+  final BigInt? first;
+  final BigInt? last;
+  final List<DiscoverBookHitDto> hits;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const DiscoverCatalogSearchResultDto({
+    required this.query,
+    required this.scope,
+    required this.offset,
+    required this.pageSize,
+    required this.total,
+    this.first,
+    this.last,
+    required this.hits,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      query.hashCode ^
+      scope.hashCode ^
+      offset.hashCode ^
+      pageSize.hashCode ^
+      total.hashCode ^
+      first.hashCode ^
+      last.hashCode ^
+      hits.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverCatalogSearchResultDto &&
+          runtimeType == other.runtimeType &&
+          query == other.query &&
+          scope == other.scope &&
+          offset == other.offset &&
+          pageSize == other.pageSize &&
+          total == other.total &&
+          first == other.first &&
+          last == other.last &&
+          hits == other.hits &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One unpaid fine / fee record from My Library (`discover.lib.tsinghua.edu.cn`).
+class DiscoverFineRecordDto {
+  final String fineId;
+  final String? title;
+  final String? description;
+  final String? fineDate;
+  final String? fineStatus;
+  final String amount;
+  final String? institutionName;
+
+  const DiscoverFineRecordDto({
+    required this.fineId,
+    this.title,
+    this.description,
+    this.fineDate,
+    this.fineStatus,
+    required this.amount,
+    this.institutionName,
+  });
+
+  @override
+  int get hashCode =>
+      fineId.hashCode ^
+      title.hashCode ^
+      description.hashCode ^
+      fineDate.hashCode ^
+      fineStatus.hashCode ^
+      amount.hashCode ^
+      institutionName.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverFineRecordDto &&
+          runtimeType == other.runtimeType &&
+          fineId == other.fineId &&
+          title == other.title &&
+          description == other.description &&
+          fineDate == other.fineDate &&
+          fineStatus == other.fineStatus &&
+          amount == other.amount &&
+          institutionName == other.institutionName;
+}
+
+/// Result of loading unpaid fines / fees from My Library.
+class DiscoverFinesResultDto {
+  final List<DiscoverFineRecordDto> fines;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const DiscoverFinesResultDto({
+    required this.fines,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      fines.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverFinesResultDto &&
+          runtimeType == other.runtimeType &&
+          fines == other.fines &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One hold / reservation request from My Library (`discover.lib.tsinghua.edu.cn`).
+class DiscoverHoldRecordDto {
+  final String requestId;
+  final String title;
+  final String? author;
+  final String? requestDate;
+  final String? holdStatus;
+  final String? pickupLocation;
+  final String? institutionName;
+
+  const DiscoverHoldRecordDto({
+    required this.requestId,
+    required this.title,
+    this.author,
+    this.requestDate,
+    this.holdStatus,
+    this.pickupLocation,
+    this.institutionName,
+  });
+
+  @override
+  int get hashCode =>
+      requestId.hashCode ^
+      title.hashCode ^
+      author.hashCode ^
+      requestDate.hashCode ^
+      holdStatus.hashCode ^
+      pickupLocation.hashCode ^
+      institutionName.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverHoldRecordDto &&
+          runtimeType == other.runtimeType &&
+          requestId == other.requestId &&
+          title == other.title &&
+          author == other.author &&
+          requestDate == other.requestDate &&
+          holdStatus == other.holdStatus &&
+          pickupLocation == other.pickupLocation &&
+          institutionName == other.institutionName;
+}
+
+/// One physical holding location attached to a Shuimu Discover catalog record.
+class DiscoverHoldingDto {
+  final String libraryCode;
+  final String mainLocation;
+  final String subLocation;
+  final String subLocationCode;
+  final String callNumber;
+  final String availabilityStatus;
+
+  const DiscoverHoldingDto({
+    required this.libraryCode,
+    required this.mainLocation,
+    required this.subLocation,
+    required this.subLocationCode,
+    required this.callNumber,
+    required this.availabilityStatus,
+  });
+
+  @override
+  int get hashCode =>
+      libraryCode.hashCode ^
+      mainLocation.hashCode ^
+      subLocation.hashCode ^
+      subLocationCode.hashCode ^
+      callNumber.hashCode ^
+      availabilityStatus.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverHoldingDto &&
+          runtimeType == other.runtimeType &&
+          libraryCode == other.libraryCode &&
+          mainLocation == other.mainLocation &&
+          subLocation == other.subLocation &&
+          subLocationCode == other.subLocationCode &&
+          callNumber == other.callNumber &&
+          availabilityStatus == other.availabilityStatus;
+}
+
+/// Result of loading active hold / reservation requests from My Library.
+class DiscoverHoldsResultDto {
+  final List<DiscoverHoldRecordDto> holds;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const DiscoverHoldsResultDto({
+    required this.holds,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      holds.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverHoldsResultDto &&
+          runtimeType == other.runtimeType &&
+          holds == other.holds &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One active loan record from My Library (`discover.lib.tsinghua.edu.cn`).
+class DiscoverLibLoanRecordDto {
+  final String loanId;
+  final String title;
+  final String? author;
+  final String? loanDate;
+  final String? dueDate;
+  final String? dueHour;
+  final String? returnTime;
+  final String? location;
+  final String? callNumber;
+  final bool renewable;
+  final bool? renewed;
+  final String? loanStatus;
+  final String? barcode;
+  final String? mmsId;
+
+  const DiscoverLibLoanRecordDto({
+    required this.loanId,
+    required this.title,
+    this.author,
+    this.loanDate,
+    this.dueDate,
+    this.dueHour,
+    this.returnTime,
+    this.location,
+    this.callNumber,
+    required this.renewable,
+    this.renewed,
+    this.loanStatus,
+    this.barcode,
+    this.mmsId,
+  });
+
+  @override
+  int get hashCode =>
+      loanId.hashCode ^
+      title.hashCode ^
+      author.hashCode ^
+      loanDate.hashCode ^
+      dueDate.hashCode ^
+      dueHour.hashCode ^
+      returnTime.hashCode ^
+      location.hashCode ^
+      callNumber.hashCode ^
+      renewable.hashCode ^
+      renewed.hashCode ^
+      loanStatus.hashCode ^
+      barcode.hashCode ^
+      mmsId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverLibLoanRecordDto &&
+          runtimeType == other.runtimeType &&
+          loanId == other.loanId &&
+          title == other.title &&
+          author == other.author &&
+          loanDate == other.loanDate &&
+          dueDate == other.dueDate &&
+          dueHour == other.dueHour &&
+          returnTime == other.returnTime &&
+          location == other.location &&
+          callNumber == other.callNumber &&
+          renewable == other.renewable &&
+          renewed == other.renewed &&
+          loanStatus == other.loanStatus &&
+          barcode == other.barcode &&
+          mmsId == other.mmsId;
+}
+
+/// Result of loading current active loans from My Library.
+class DiscoverLibLoansResultDto {
+  final List<DiscoverLibLoanRecordDto> loans;
+  final bool hasMore;
+  final int offset;
+  final int bulk;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const DiscoverLibLoansResultDto({
+    required this.loans,
+    required this.hasMore,
+    required this.offset,
+    required this.bulk,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      loans.hashCode ^
+      hasMore.hashCode ^
+      offset.hashCode ^
+      bulk.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverLibLoansResultDto &&
+          runtimeType == other.runtimeType &&
+          loans == other.loans &&
+          hasMore == other.hasMore &&
+          offset == other.offset &&
+          bulk == other.bulk &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Outcome for one loan inside a My Library renewal batch.
+class DiscoverLibRenewItemDto {
+  final String loanId;
+  final bool renewed;
+  final String? loanStatus;
+  final String? newDueDate;
+
+  const DiscoverLibRenewItemDto({
+    required this.loanId,
+    required this.renewed,
+    this.loanStatus,
+    this.newDueDate,
+  });
+
+  @override
+  int get hashCode =>
+      loanId.hashCode ^
+      renewed.hashCode ^
+      loanStatus.hashCode ^
+      newDueDate.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverLibRenewItemDto &&
+          runtimeType == other.runtimeType &&
+          loanId == other.loanId &&
+          renewed == other.renewed &&
+          loanStatus == other.loanStatus &&
+          newDueDate == other.newDueDate;
+}
+
+/// Result of renewing selected My Library loans.
+class DiscoverLibRenewResultDto {
+  final List<DiscoverLibRenewItemDto> items;
+  final BigInt renewedCount;
+  final BigInt failedCount;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const DiscoverLibRenewResultDto({
+    required this.items,
+    required this.renewedCount,
+    required this.failedCount,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      items.hashCode ^
+      renewedCount.hashCode ^
+      failedCount.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverLibRenewResultDto &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          renewedCount == other.renewedCount &&
+          failedCount == other.failedCount &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
 }
 
 class ElectricityPaymentHistoryDto {
@@ -2098,6 +3629,42 @@ class ElectricityRemainderResultDto {
           error == other.error;
 }
 
+/// Live-only graduate full curriculum plan result.
+class FullProgramResultDto {
+  final FullProgram plan;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const FullProgramResultDto({
+    required this.plan,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      plan.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FullProgramResultDto &&
+          runtimeType == other.runtimeType &&
+          plan == other.plan &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
 /// One graduate-income row with exact integer cents.
 class GraduateIncomeRecordDto {
   final String id;
@@ -2190,6 +3757,102 @@ class GraduateIncomeResultDto {
           runtimeType == other.runtimeType &&
           records == other.records &&
           total == other.total &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Detailed metadata and body text for a New Tsinghua Xuetang / Hall event.
+class HallEventDetailDto {
+  final String id;
+  final String title;
+  final String showTime;
+  final String venue;
+  final String? ticketPrice;
+  final String? saleTime;
+  final String ticketStatus;
+  final String? warmNotice;
+  final String? posterUrl;
+  final String detailUrl;
+  final String description;
+
+  const HallEventDetailDto({
+    required this.id,
+    required this.title,
+    required this.showTime,
+    required this.venue,
+    this.ticketPrice,
+    this.saleTime,
+    required this.ticketStatus,
+    this.warmNotice,
+    this.posterUrl,
+    required this.detailUrl,
+    required this.description,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      showTime.hashCode ^
+      venue.hashCode ^
+      ticketPrice.hashCode ^
+      saleTime.hashCode ^
+      ticketStatus.hashCode ^
+      warmNotice.hashCode ^
+      posterUrl.hashCode ^
+      detailUrl.hashCode ^
+      description.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HallEventDetailDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          showTime == other.showTime &&
+          venue == other.venue &&
+          ticketPrice == other.ticketPrice &&
+          saleTime == other.saleTime &&
+          ticketStatus == other.ticketStatus &&
+          warmNotice == other.warmNotice &&
+          posterUrl == other.posterUrl &&
+          detailUrl == other.detailUrl &&
+          description == other.description;
+}
+
+/// Result of loading a New Tsinghua Xuetang / Hall event detail page (read-only).
+class HallEventDetailResultDto {
+  final HallEventDetailDto detail;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const HallEventDetailResultDto({
+    required this.detail,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      detail.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HallEventDetailResultDto &&
+          runtimeType == other.runtimeType &&
+          detail == other.detail &&
           generatedAt == other.generatedAt &&
           source == other.source &&
           status == other.status &&
@@ -2566,6 +4229,46 @@ class InfoNewsSubscriptionsDto {
           status == other.status;
 }
 
+/// Result of saving a verified e-invoice PDF document to a local path.
+class InvoiceDocumentDownloadResultDto {
+  final String fileName;
+  final String savePath;
+  final BigInt bytesWritten;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const InvoiceDocumentDownloadResultDto({
+    required this.fileName,
+    required this.savePath,
+    required this.bytesWritten,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      fileName.hashCode ^
+      savePath.hashCode ^
+      bytesWritten.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InvoiceDocumentDownloadResultDto &&
+          runtimeType == other.runtimeType &&
+          fileName == other.fileName &&
+          savePath == other.savePath &&
+          bytesWritten == other.bytesWritten &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
+}
+
 /// Source-aware invoice document bytes.
 ///
 /// The bytes are the service's own PDF, already checked for its magic number
@@ -2892,6 +4595,50 @@ class LearnAnnouncementListDto {
           announcements == other.announcements;
 }
 
+/// Result of marking a Learn announcement as read.
+class LearnAnnouncementReadResultDto {
+  final String courseId;
+  final String announcementId;
+  final bool read;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LearnAnnouncementReadResultDto({
+    required this.courseId,
+    required this.announcementId,
+    required this.read,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      courseId.hashCode ^
+      announcementId.hashCode ^
+      read.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnAnnouncementReadResultDto &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          announcementId == other.announcementId &&
+          read == other.read &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
 /// One inline text or safe link span inside a parsed Learn announcement block.
 class LearnAnnouncementSpanDto {
   /// `"text"` or `"link"`.
@@ -2916,6 +4663,54 @@ class LearnAnnouncementSpanDto {
           kind == other.kind &&
           text == other.text &&
           url == other.url;
+}
+
+/// Result of saving a verified Learn announcement attachment to a local path.
+class LearnAttachmentDownloadResultDto {
+  final String courseId;
+  final String announcementId;
+  final String fileName;
+  final String savePath;
+  final BigInt bytesWritten;
+  final String generatedAt;
+  final String source;
+  final String status;
+
+  const LearnAttachmentDownloadResultDto({
+    required this.courseId,
+    required this.announcementId,
+    required this.fileName,
+    required this.savePath,
+    required this.bytesWritten,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      courseId.hashCode ^
+      announcementId.hashCode ^
+      fileName.hashCode ^
+      savePath.hashCode ^
+      bytesWritten.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnAttachmentDownloadResultDto &&
+          runtimeType == other.runtimeType &&
+          courseId == other.courseId &&
+          announcementId == other.announcementId &&
+          fileName == other.fileName &&
+          savePath == other.savePath &&
+          bytesWritten == other.bytesWritten &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status;
 }
 
 /// A real course returned by the authenticated Learn course-list endpoint.
@@ -3504,6 +5299,42 @@ class LearnTermDto {
           weekCount == other.weekCount;
 }
 
+/// Result of a low-risk Learn discussion post or reply write.
+class LearnWriteResultDto {
+  final String? objectId;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LearnWriteResultDto({
+    this.objectId,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      objectId.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LearnWriteResultDto &&
+          runtimeType == other.runtimeType &&
+          objectId == other.objectId &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
 /// Source-aware library area directory. Area metadata is safe to cache; seat
 /// inventory and socket state are deliberately not included here.
 class LibraryAreaTreeResultDto {
@@ -3648,6 +5479,82 @@ class LibraryReservationsDto {
           generatedAt == other.generatedAt &&
           source == other.source &&
           status == other.status;
+}
+
+/// Result of booking a CAB library study room.
+class LibraryRoomBookResultDto {
+  final String? uuid;
+  final BigInt? resvId;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LibraryRoomBookResultDto({
+    this.uuid,
+    this.resvId,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      uuid.hashCode ^
+      resvId.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomBookResultDto &&
+          runtimeType == other.runtimeType &&
+          uuid == other.uuid &&
+          resvId == other.resvId &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of cancelling a CAB library study room reservation.
+class LibraryRoomCancelResultDto {
+  final String uuid;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const LibraryRoomCancelResultDto({
+    required this.uuid,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      uuid.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryRoomCancelResultDto &&
+          runtimeType == other.runtimeType &&
+          uuid == other.uuid &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
 }
 
 /// One group of reservable devices, with the devices themselves.
@@ -3872,6 +5779,406 @@ class LibrarySeatBrowseResultDto {
           runtimeType == other.runtimeType &&
           seats == other.seats &&
           socketError == other.socketError;
+}
+
+/// Attachment metadata inside a Tsinghua Student Mail message detail.
+class MailAttachmentDto {
+  final String partId;
+  final String filename;
+  final String? contentType;
+  final BigInt sizeBytes;
+  final bool inline;
+
+  const MailAttachmentDto({
+    required this.partId,
+    required this.filename,
+    this.contentType,
+    required this.sizeBytes,
+    required this.inline,
+  });
+
+  @override
+  int get hashCode =>
+      partId.hashCode ^
+      filename.hashCode ^
+      contentType.hashCode ^
+      sizeBytes.hashCode ^
+      inline.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailAttachmentDto &&
+          runtimeType == other.runtimeType &&
+          partId == other.partId &&
+          filename == other.filename &&
+          contentType == other.contentType &&
+          sizeBytes == other.sizeBytes &&
+          inline == other.inline;
+}
+
+/// Result of reading a single Tsinghua Student Mail message (read-only).
+class MailDetailResultDto {
+  final MailMessageDetailDto message;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const MailDetailResultDto({
+    required this.message,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      message.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailDetailResultDto &&
+          runtimeType == other.runtimeType &&
+          message == other.message &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One mailbox folder in Tsinghua Student Mail (Coremail XT5).
+class MailFolderDto {
+  final int id;
+  final String name;
+  final int? parentId;
+  final BigInt messageCount;
+  final BigInt unreadCount;
+  final BigInt sizeBytes;
+
+  const MailFolderDto({
+    required this.id,
+    required this.name,
+    this.parentId,
+    required this.messageCount,
+    required this.unreadCount,
+    required this.sizeBytes,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      parentId.hashCode ^
+      messageCount.hashCode ^
+      unreadCount.hashCode ^
+      sizeBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailFolderDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          parentId == other.parentId &&
+          messageCount == other.messageCount &&
+          unreadCount == other.unreadCount &&
+          sizeBytes == other.sizeBytes;
+}
+
+/// Result of listing Tsinghua Student Mail folders (read-only).
+class MailFoldersResultDto {
+  final List<MailFolderDto> folders;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const MailFoldersResultDto({
+    required this.folders,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      folders.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailFoldersResultDto &&
+          runtimeType == other.runtimeType &&
+          folders == other.folders &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Full read-only message payload from Tsinghua Student Mail.
+class MailMessageDetailDto {
+  final String id;
+  final int? folderId;
+  final String subject;
+  final String from;
+  final List<String> to;
+  final List<String> cc;
+  final String? receivedAt;
+  final String? sentAt;
+  final String? textBody;
+  final String? htmlBody;
+  final List<MailAttachmentDto> attachments;
+
+  const MailMessageDetailDto({
+    required this.id,
+    this.folderId,
+    required this.subject,
+    required this.from,
+    required this.to,
+    required this.cc,
+    this.receivedAt,
+    this.sentAt,
+    this.textBody,
+    this.htmlBody,
+    required this.attachments,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      folderId.hashCode ^
+      subject.hashCode ^
+      from.hashCode ^
+      to.hashCode ^
+      cc.hashCode ^
+      receivedAt.hashCode ^
+      sentAt.hashCode ^
+      textBody.hashCode ^
+      htmlBody.hashCode ^
+      attachments.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailMessageDetailDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          folderId == other.folderId &&
+          subject == other.subject &&
+          from == other.from &&
+          to == other.to &&
+          cc == other.cc &&
+          receivedAt == other.receivedAt &&
+          sentAt == other.sentAt &&
+          textBody == other.textBody &&
+          htmlBody == other.htmlBody &&
+          attachments == other.attachments;
+}
+
+/// Summary metadata for one message in Tsinghua Student Mail.
+class MailMessageSummaryDto {
+  final String id;
+  final int folderId;
+  final String subject;
+  final String from;
+  final List<String> to;
+  final String? receivedAt;
+  final String? sentAt;
+  final BigInt sizeBytes;
+  final bool unread;
+  final bool flagged;
+  final bool hasAttachments;
+  final String? snippet;
+
+  const MailMessageSummaryDto({
+    required this.id,
+    required this.folderId,
+    required this.subject,
+    required this.from,
+    required this.to,
+    this.receivedAt,
+    this.sentAt,
+    required this.sizeBytes,
+    required this.unread,
+    required this.flagged,
+    required this.hasAttachments,
+    this.snippet,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      folderId.hashCode ^
+      subject.hashCode ^
+      from.hashCode ^
+      to.hashCode ^
+      receivedAt.hashCode ^
+      sentAt.hashCode ^
+      sizeBytes.hashCode ^
+      unread.hashCode ^
+      flagged.hashCode ^
+      hasAttachments.hashCode ^
+      snippet.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailMessageSummaryDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          folderId == other.folderId &&
+          subject == other.subject &&
+          from == other.from &&
+          to == other.to &&
+          receivedAt == other.receivedAt &&
+          sentAt == other.sentAt &&
+          sizeBytes == other.sizeBytes &&
+          unread == other.unread &&
+          flagged == other.flagged &&
+          hasAttachments == other.hasAttachments &&
+          snippet == other.snippet;
+}
+
+/// Result of listing messages in a Tsinghua Student Mail folder (read-only).
+class MailMessagesResultDto {
+  final int folderId;
+  final BigInt total;
+  final int limit;
+  final List<MailMessageSummaryDto> messages;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const MailMessagesResultDto({
+    required this.folderId,
+    required this.total,
+    required this.limit,
+    required this.messages,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      folderId.hashCode ^
+      total.hashCode ^
+      limit.hashCode ^
+      messages.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailMessagesResultDto &&
+          runtimeType == other.runtimeType &&
+          folderId == other.folderId &&
+          total == other.total &&
+          limit == other.limit &&
+          messages == other.messages &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of a safe Tsinghua Student Mail flag mutation (read/unread or flagged/unflagged).
+class MailMutationResultDto {
+  final String operation;
+  final List<String> affectedIds;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const MailMutationResultDto({
+    required this.operation,
+    required this.affectedIds,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      operation.hashCode ^
+      affectedIds.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailMutationResultDto &&
+          runtimeType == other.runtimeType &&
+          operation == other.operation &&
+          affectedIds == other.affectedIds &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of loading Tsinghua Student Mail account profile attributes (read-only).
+class MailUserProfileResultDto {
+  final String? email;
+  final String? displayName;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const MailUserProfileResultDto({
+    this.email,
+    this.displayName,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      email.hashCode ^
+      displayName.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MailUserProfileResultDto &&
+          runtimeType == other.runtimeType &&
+          email == other.email &&
+          displayName == other.displayName &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
 }
 
 /// Source-aware physical-education report.  The service's own no-result answer
@@ -4148,6 +6455,74 @@ class SchoolCalendarDto {
           status == other.status;
 }
 
+/// One selected course row from the course-selection system.
+class SelectedCourseRecordDto {
+  final String stage;
+  final String courseCode;
+  final String courseSequence;
+  final String courseName;
+  final double? credits;
+  final String? instructor;
+  final String? scheduleText;
+  final String? location;
+  final String? department;
+  final String? courseCategory;
+  final String? priorityTier;
+  final String status;
+  final String? remark;
+
+  const SelectedCourseRecordDto({
+    required this.stage,
+    required this.courseCode,
+    required this.courseSequence,
+    required this.courseName,
+    this.credits,
+    this.instructor,
+    this.scheduleText,
+    this.location,
+    this.department,
+    this.courseCategory,
+    this.priorityTier,
+    required this.status,
+    this.remark,
+  });
+
+  @override
+  int get hashCode =>
+      stage.hashCode ^
+      courseCode.hashCode ^
+      courseSequence.hashCode ^
+      courseName.hashCode ^
+      credits.hashCode ^
+      instructor.hashCode ^
+      scheduleText.hashCode ^
+      location.hashCode ^
+      department.hashCode ^
+      courseCategory.hashCode ^
+      priorityTier.hashCode ^
+      status.hashCode ^
+      remark.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SelectedCourseRecordDto &&
+          runtimeType == other.runtimeType &&
+          stage == other.stage &&
+          courseCode == other.courseCode &&
+          courseSequence == other.courseSequence &&
+          courseName == other.courseName &&
+          credits == other.credits &&
+          instructor == other.instructor &&
+          scheduleText == other.scheduleText &&
+          location == other.location &&
+          department == other.department &&
+          courseCategory == other.courseCategory &&
+          priorityTier == other.priorityTier &&
+          status == other.status &&
+          remark == other.remark;
+}
+
 /// Source-aware sports-venue reservation list.
 class SportsRecordsResultDto {
   final List<SportsReservationRecord> records;
@@ -4220,6 +6595,270 @@ class SportsResourcesResultDto {
           source == other.source &&
           status == other.status &&
           error == other.error;
+}
+
+/// One personal credit-score record from the new sports venue system.
+class SportsVenueCreditRecordDto {
+  final String sceneName;
+  final String occurDate;
+  final PlatformInt64 score;
+  final String kindType;
+  final bool active;
+  final String memo;
+
+  const SportsVenueCreditRecordDto({
+    required this.sceneName,
+    required this.occurDate,
+    required this.score,
+    required this.kindType,
+    required this.active,
+    required this.memo,
+  });
+
+  @override
+  int get hashCode =>
+      sceneName.hashCode ^
+      occurDate.hashCode ^
+      score.hashCode ^
+      kindType.hashCode ^
+      active.hashCode ^
+      memo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsVenueCreditRecordDto &&
+          runtimeType == other.runtimeType &&
+          sceneName == other.sceneName &&
+          occurDate == other.occurDate &&
+          score == other.score &&
+          kindType == other.kindType &&
+          active == other.active &&
+          memo == other.memo;
+}
+
+/// Result of loading personal credit-score records from the sports venue system (read-only).
+class SportsVenueCreditResultDto {
+  final int pageNum;
+  final int pageSize;
+  final List<SportsVenueCreditRecordDto> records;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const SportsVenueCreditResultDto({
+    required this.pageNum,
+    required this.pageSize,
+    required this.records,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      pageNum.hashCode ^
+      pageSize.hashCode ^
+      records.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsVenueCreditResultDto &&
+          runtimeType == other.runtimeType &&
+          pageNum == other.pageNum &&
+          pageSize == other.pageSize &&
+          records == other.records &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One historical reservation record from the new sports venue system.
+class SportsVenueHistoryRecordDto {
+  final String resvUuid;
+  final String sceneName;
+  final List<String> siteNames;
+  final String title;
+  final String resvTime;
+  final String status;
+
+  const SportsVenueHistoryRecordDto({
+    required this.resvUuid,
+    required this.sceneName,
+    required this.siteNames,
+    required this.title,
+    required this.resvTime,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      resvUuid.hashCode ^
+      sceneName.hashCode ^
+      siteNames.hashCode ^
+      title.hashCode ^
+      resvTime.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsVenueHistoryRecordDto &&
+          runtimeType == other.runtimeType &&
+          resvUuid == other.resvUuid &&
+          sceneName == other.sceneName &&
+          siteNames == other.siteNames &&
+          title == other.title &&
+          resvTime == other.resvTime &&
+          status == other.status;
+}
+
+/// Result of loading historical reservation records from the sports venue system (read-only).
+class SportsVenueHistoryResultDto {
+  final String year;
+  final int pageNum;
+  final int pageSize;
+  final List<SportsVenueHistoryRecordDto> records;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const SportsVenueHistoryResultDto({
+    required this.year,
+    required this.pageNum,
+    required this.pageSize,
+    required this.records,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      year.hashCode ^
+      pageNum.hashCode ^
+      pageSize.hashCode ^
+      records.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsVenueHistoryResultDto &&
+          runtimeType == other.runtimeType &&
+          year == other.year &&
+          pageNum == other.pageNum &&
+          pageSize == other.pageSize &&
+          records == other.records &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Result of loading period availability from the sports venue system (read-only).
+class SportsVenuePeriodAvailabilityResultDto {
+  final String sceneUuid;
+  final String siteUuid;
+  final List<SportsVenuePeriodSlotDto> slots;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const SportsVenuePeriodAvailabilityResultDto({
+    required this.sceneUuid,
+    required this.siteUuid,
+    required this.slots,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      sceneUuid.hashCode ^
+      siteUuid.hashCode ^
+      slots.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsVenuePeriodAvailabilityResultDto &&
+          runtimeType == other.runtimeType &&
+          sceneUuid == other.sceneUuid &&
+          siteUuid == other.siteUuid &&
+          slots == other.slots &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One date availability entry from the sports venue period query.
+class SportsVenuePeriodSlotDto {
+  final String currentDate;
+  final bool available;
+  final List<SportsVenueTimeRangeDto> openRanges;
+
+  const SportsVenuePeriodSlotDto({
+    required this.currentDate,
+    required this.available,
+    required this.openRanges,
+  });
+
+  @override
+  int get hashCode =>
+      currentDate.hashCode ^ available.hashCode ^ openRanges.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsVenuePeriodSlotDto &&
+          runtimeType == other.runtimeType &&
+          currentDate == other.currentDate &&
+          available == other.available &&
+          openRanges == other.openRanges;
+}
+
+/// One open time range inside a sports venue period availability slot.
+class SportsVenueTimeRangeDto {
+  final String startTime;
+  final String endTime;
+
+  const SportsVenueTimeRangeDto({
+    required this.startTime,
+    required this.endTime,
+  });
+
+  @override
+  int get hashCode => startTime.hashCode ^ endTime.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SportsVenueTimeRangeDto &&
+          runtimeType == other.runtimeType &&
+          startTime == other.startTime &&
+          endTime == other.endTime;
 }
 
 /// Explicitly classified TUNet state. `online` is true only when the portal
@@ -4396,4 +7035,514 @@ class UseregDeviceDto {
           loggedAt == other.loggedAt &&
           authPermission == other.authPermission &&
           macSuffix == other.macSuffix;
+}
+
+/// Result of listing one page of classroom learning activities on Hetang Yuketang (read-only).
+class YuketangActivitiesResultDto {
+  final BigInt classroomId;
+  final int page;
+  final int offset;
+  final BigInt total;
+  final bool hasMore;
+  final List<YuketangActivityDto> activities;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const YuketangActivitiesResultDto({
+    required this.classroomId,
+    required this.page,
+    required this.offset,
+    required this.total,
+    required this.hasMore,
+    required this.activities,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      classroomId.hashCode ^
+      page.hashCode ^
+      offset.hashCode ^
+      total.hashCode ^
+      hasMore.hashCode ^
+      activities.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangActivitiesResultDto &&
+          runtimeType == other.runtimeType &&
+          classroomId == other.classroomId &&
+          page == other.page &&
+          offset == other.offset &&
+          total == other.total &&
+          hasMore == other.hasMore &&
+          activities == other.activities &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One classroom learning activity from Hetang Yuketang.
+class YuketangActivityDto {
+  final BigInt id;
+  final BigInt classroomId;
+  final String? coursewareId;
+  final String kind;
+  final PlatformInt64 rawType;
+  final String title;
+  final String? createdAt;
+  final String? deadline;
+  final String? status;
+  final int? problemCount;
+
+  const YuketangActivityDto({
+    required this.id,
+    required this.classroomId,
+    this.coursewareId,
+    required this.kind,
+    required this.rawType,
+    required this.title,
+    this.createdAt,
+    this.deadline,
+    this.status,
+    this.problemCount,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      classroomId.hashCode ^
+      coursewareId.hashCode ^
+      kind.hashCode ^
+      rawType.hashCode ^
+      title.hashCode ^
+      createdAt.hashCode ^
+      deadline.hashCode ^
+      status.hashCode ^
+      problemCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangActivityDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          classroomId == other.classroomId &&
+          coursewareId == other.coursewareId &&
+          kind == other.kind &&
+          rawType == other.rawType &&
+          title == other.title &&
+          createdAt == other.createdAt &&
+          deadline == other.deadline &&
+          status == other.status &&
+          problemCount == other.problemCount;
+}
+
+/// Card / slide deck detail from Hetang Yuketang.
+class YuketangCardDetailDto {
+  final BigInt cardId;
+  final BigInt classroomId;
+  final String title;
+  final int slideCount;
+  final List<YuketangSlideDto> slides;
+
+  const YuketangCardDetailDto({
+    required this.cardId,
+    required this.classroomId,
+    required this.title,
+    required this.slideCount,
+    required this.slides,
+  });
+
+  @override
+  int get hashCode =>
+      cardId.hashCode ^
+      classroomId.hashCode ^
+      title.hashCode ^
+      slideCount.hashCode ^
+      slides.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangCardDetailDto &&
+          runtimeType == other.runtimeType &&
+          cardId == other.cardId &&
+          classroomId == other.classroomId &&
+          title == other.title &&
+          slideCount == other.slideCount &&
+          slides == other.slides;
+}
+
+/// Result of loading card / slide deck details from Hetang Yuketang (read-only).
+class YuketangCardDetailResultDto {
+  final YuketangCardDetailDto card;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const YuketangCardDetailResultDto({
+    required this.card,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      card.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangCardDetailResultDto &&
+          runtimeType == other.runtimeType &&
+          card == other.card &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One student-enrolled course / classroom from Hetang Yuketang (`pro.yuketang.cn`).
+class YuketangCourseDto {
+  final BigInt classroomId;
+  final BigInt courseId;
+  final String classroomName;
+  final String courseName;
+  final String? teacherName;
+  final String? term;
+  final String? coverUrl;
+  final BigInt? universityId;
+
+  const YuketangCourseDto({
+    required this.classroomId,
+    required this.courseId,
+    required this.classroomName,
+    required this.courseName,
+    this.teacherName,
+    this.term,
+    this.coverUrl,
+    this.universityId,
+  });
+
+  @override
+  int get hashCode =>
+      classroomId.hashCode ^
+      courseId.hashCode ^
+      classroomName.hashCode ^
+      courseName.hashCode ^
+      teacherName.hashCode ^
+      term.hashCode ^
+      coverUrl.hashCode ^
+      universityId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangCourseDto &&
+          runtimeType == other.runtimeType &&
+          classroomId == other.classroomId &&
+          courseId == other.courseId &&
+          classroomName == other.classroomName &&
+          courseName == other.courseName &&
+          teacherName == other.teacherName &&
+          term == other.term &&
+          coverUrl == other.coverUrl &&
+          universityId == other.universityId;
+}
+
+/// Result of listing student-enrolled courses on Hetang Yuketang (read-only).
+class YuketangCoursesResultDto {
+  final List<YuketangCourseDto> courses;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const YuketangCoursesResultDto({
+    required this.courses,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      courses.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangCoursesResultDto &&
+          runtimeType == other.runtimeType &&
+          courses == other.courses &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Presentation metadata and slides from Hetang Yuketang.
+class YuketangPresentationDetailDto {
+  final BigInt presentationId;
+  final String title;
+  final List<YuketangSlideDto> slides;
+
+  const YuketangPresentationDetailDto({
+    required this.presentationId,
+    required this.title,
+    required this.slides,
+  });
+
+  @override
+  int get hashCode =>
+      presentationId.hashCode ^ title.hashCode ^ slides.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangPresentationDetailDto &&
+          runtimeType == other.runtimeType &&
+          presentationId == other.presentationId &&
+          title == other.title &&
+          slides == other.slides;
+}
+
+class YuketangPresentationDetailResultDto {
+  final YuketangPresentationDetailDto presentation;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const YuketangPresentationDetailResultDto({
+    required this.presentation,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      presentation.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangPresentationDetailResultDto &&
+          runtimeType == other.runtimeType &&
+          presentation == other.presentation &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// Recorded lesson replay metadata from Hetang Yuketang.
+class YuketangReplayInfoDto {
+  final BigInt lessonId;
+  final String title;
+  final BigInt? durationSeconds;
+  final String? videoUrl;
+  final String? createdAt;
+
+  const YuketangReplayInfoDto({
+    required this.lessonId,
+    required this.title,
+    this.durationSeconds,
+    this.videoUrl,
+    this.createdAt,
+  });
+
+  @override
+  int get hashCode =>
+      lessonId.hashCode ^
+      title.hashCode ^
+      durationSeconds.hashCode ^
+      videoUrl.hashCode ^
+      createdAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangReplayInfoDto &&
+          runtimeType == other.runtimeType &&
+          lessonId == other.lessonId &&
+          title == other.title &&
+          durationSeconds == other.durationSeconds &&
+          videoUrl == other.videoUrl &&
+          createdAt == other.createdAt;
+}
+
+/// Result of loading recorded lesson replay metadata from Hetang Yuketang (read-only).
+class YuketangReplayInfoResultDto {
+  final YuketangReplayInfoDto replay;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const YuketangReplayInfoResultDto({
+    required this.replay,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      replay.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangReplayInfoResultDto &&
+          runtimeType == other.runtimeType &&
+          replay == other.replay &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
+}
+
+/// One slide inside a Hetang Yuketang presentation or card deck.
+class YuketangSlideDto {
+  final int index;
+  final String? coverUrl;
+  final String? thumbnailUrl;
+  final bool hasProblem;
+
+  const YuketangSlideDto({
+    required this.index,
+    this.coverUrl,
+    this.thumbnailUrl,
+    required this.hasProblem,
+  });
+
+  @override
+  int get hashCode =>
+      index.hashCode ^
+      coverUrl.hashCode ^
+      thumbnailUrl.hashCode ^
+      hasProblem.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangSlideDto &&
+          runtimeType == other.runtimeType &&
+          index == other.index &&
+          coverUrl == other.coverUrl &&
+          thumbnailUrl == other.thumbnailUrl &&
+          hasProblem == other.hasProblem;
+}
+
+/// Result of loading presentation slides from Hetang Yuketang (read-only).
+/// User profile returned by Hetang Yuketang (`pro.yuketang.cn`, read-only).
+class YuketangUserInfoDto {
+  final BigInt userId;
+  final String name;
+  final String? schoolNumber;
+  final String? schoolName;
+  final String? avatarUrl;
+  final String? email;
+
+  const YuketangUserInfoDto({
+    required this.userId,
+    required this.name,
+    this.schoolNumber,
+    this.schoolName,
+    this.avatarUrl,
+    this.email,
+  });
+
+  @override
+  int get hashCode =>
+      userId.hashCode ^
+      name.hashCode ^
+      schoolNumber.hashCode ^
+      schoolName.hashCode ^
+      avatarUrl.hashCode ^
+      email.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangUserInfoDto &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          name == other.name &&
+          schoolNumber == other.schoolNumber &&
+          schoolName == other.schoolName &&
+          avatarUrl == other.avatarUrl &&
+          email == other.email;
+}
+
+/// Result of loading the authenticated user's profile from Hetang Yuketang (read-only).
+class YuketangUserInfoResultDto {
+  final YuketangUserInfoDto user;
+  final String generatedAt;
+  final String source;
+  final String status;
+  final String? error;
+
+  const YuketangUserInfoResultDto({
+    required this.user,
+    required this.generatedAt,
+    required this.source,
+    required this.status,
+    this.error,
+  });
+
+  @override
+  int get hashCode =>
+      user.hashCode ^
+      generatedAt.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      error.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is YuketangUserInfoResultDto &&
+          runtimeType == other.runtimeType &&
+          user == other.user &&
+          generatedAt == other.generatedAt &&
+          source == other.source &&
+          status == other.status &&
+          error == other.error;
 }

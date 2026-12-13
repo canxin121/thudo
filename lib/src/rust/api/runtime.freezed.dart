@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'runtime.dart';
@@ -9,6 +9,7 @@ part of 'runtime.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
@@ -20,7 +21,7 @@ mixin _$BackendSecondFactorPlan {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan);
 }
 
 
@@ -29,7 +30,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendSecondFactorPlan()';
+    return 'BackendSecondFactorPlan()';
 }
 
 
@@ -202,16 +203,18 @@ $BackendSecondFactorPlan_SubmitWechatCopyWith<BackendSecondFactorPlan_SubmitWech
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_SubmitWechat&&(identical(other.field0, field0) || other.field0 == field0));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_SubmitWechat&&(identical(other.field0, field0) || other.field0 == field0));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,field0);
+int get hashCode {
+    return Object.hash(runtimeType,field0);
+}
 
 @override
 String toString() {
-  return 'BackendSecondFactorPlan.submitWechat(field0: $field0)';
+    return 'BackendSecondFactorPlan.submitWechat(field0: $field0)';
 }
 
 
@@ -263,7 +266,7 @@ class BackendSecondFactorPlan_Unused extends BackendSecondFactorPlan {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_Unused);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_Unused);
 }
 
 
@@ -272,7 +275,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendSecondFactorPlan.unused()';
+    return 'BackendSecondFactorPlan.unused()';
 }
 
 
@@ -295,7 +298,7 @@ class BackendSecondFactorPlan_MissingCode extends BackendSecondFactorPlan {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_MissingCode);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_MissingCode);
 }
 
 
@@ -304,7 +307,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendSecondFactorPlan.missingCode()';
+    return 'BackendSecondFactorPlan.missingCode()';
 }
 
 
@@ -327,7 +330,7 @@ class BackendSecondFactorPlan_Unsupported extends BackendSecondFactorPlan {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_Unsupported);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendSecondFactorPlan_Unsupported);
 }
 
 
@@ -336,7 +339,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendSecondFactorPlan.unsupported()';
+    return 'BackendSecondFactorPlan.unsupported()';
 }
 
 
@@ -354,7 +357,7 @@ mixin _$BackendWechatSecondFactorAction {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction);
 }
 
 
@@ -363,7 +366,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendWechatSecondFactorAction()';
+    return 'BackendWechatSecondFactorAction()';
 }
 
 
@@ -542,16 +545,18 @@ $BackendWechatSecondFactorAction_SubmitCopyWith<BackendWechatSecondFactorAction_
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_Submit&&(identical(other.field0, field0) || other.field0 == field0));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_Submit&&(identical(other.field0, field0) || other.field0 == field0));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,field0);
+int get hashCode {
+    return Object.hash(runtimeType,field0);
+}
 
 @override
 String toString() {
-  return 'BackendWechatSecondFactorAction.submit(field0: $field0)';
+    return 'BackendWechatSecondFactorAction.submit(field0: $field0)';
 }
 
 
@@ -603,7 +608,7 @@ class BackendWechatSecondFactorAction_SendOnceThenPrompt extends BackendWechatSe
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_SendOnceThenPrompt);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_SendOnceThenPrompt);
 }
 
 
@@ -612,7 +617,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendWechatSecondFactorAction.sendOnceThenPrompt()';
+    return 'BackendWechatSecondFactorAction.sendOnceThenPrompt()';
 }
 
 
@@ -635,7 +640,7 @@ class BackendWechatSecondFactorAction_MissingCode extends BackendWechatSecondFac
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_MissingCode);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_MissingCode);
 }
 
 
@@ -644,7 +649,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendWechatSecondFactorAction.missingCode()';
+    return 'BackendWechatSecondFactorAction.missingCode()';
 }
 
 
@@ -667,7 +672,7 @@ class BackendWechatSecondFactorAction_Unused extends BackendWechatSecondFactorAc
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_Unused);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_Unused);
 }
 
 
@@ -676,7 +681,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendWechatSecondFactorAction.unused()';
+    return 'BackendWechatSecondFactorAction.unused()';
 }
 
 
@@ -699,7 +704,7 @@ class BackendWechatSecondFactorAction_Unsupported extends BackendWechatSecondFac
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_Unsupported);
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is BackendWechatSecondFactorAction_Unsupported);
 }
 
 
@@ -708,7 +713,7 @@ int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'BackendWechatSecondFactorAction.unsupported()';
+    return 'BackendWechatSecondFactorAction.unsupported()';
 }
 
 
