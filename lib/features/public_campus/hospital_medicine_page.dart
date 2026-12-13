@@ -1,0 +1,874 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thukit/public_campus.dart';
+import 'package:thukit/webview.dart';
+
+import '../../core/core.dart' hide ThudoColors;
+import '../../state/thukit_client_provider.dart';
+import '../overview/overview_theme.dart';
+
+const String _hospitalRegistrationFlowKey = 'hospital_registration';
+const String _hospitalReimbursementFlowKey = 'hospital_reimbursement';
+const String _fallbackHospitalWebUrl = 'https://hospital.tsinghua.edu.cn/';
+
+const List<String> _quickMedicineKeywords = <String>[
+  '布洛芬',
+  '阿莫西林',
+  '板蓝根',
+  '连花清瘟',
+];
+
+typedef HospitalMedicineSearchLoader =
+    Future<List<HospitalMedicineItem>> Function({
+      required String query,
+      required HospitalMedicineCategory category,
+      int page,
+    });
+
+typedef HospitalWebViewUrlResolver = Future<String?> Function(String flowKey);
+
+typedef HospitalWebViewOpener =
+    Future<void> Function(
+      BuildContext context, {
+      required String title,
+      required String url,
+      String? subtitle,
+    });
+
+extension _HospitalMedicineCategoryLabel on HospitalMedicineCategory {
+  String get label => switch (this) {
+    HospitalMedicineCategory.westernMedicine => '西成药',
+    HospitalMedicineCategory.chinesePatentMedicine => '中成药',
+    HospitalMedicineCategory.chineseHerbalMedicine => '中草药',
+  };
+}
+
+/// Tsinghua University Hospital Medicine Query page (校医院药品查询).
+class HospitalMedicinePage extends ConsumerStatefulWidget {
+  const HospitalMedicinePage({
+    super.key,
+    this.searchMedicines,
+    this.resolveWebViewUrl,
+    this.onOpenWebView,
+  });
+
+  final HospitalMedicineSearchLoader? searchMedicines;
+  final HospitalWebViewUrlResolver? resolveWebViewUrl;
+  final HospitalWebViewOpener? onOpenWebView;
+
+  @override
+  ConsumerState<HospitalMedicinePage> createState() =>
+      _HospitalMedicinePageState();
+}
+
+class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
+  final TextEditingController _searchController = TextEditingController();
+
+  HospitalMedicineCategory _selectedCategory =
+      HospitalMedicineCategory.westernMedicine;
+  String _activeQuery = '';
+  int _currentPage = 1;
+  bool _hasMore = false;
+  bool _loading = false;
+  bool _loadingMore = false;
+  bool _hasSearched = false;
+  String? _errorMessage;
+  int _requestGeneration = 0;
+
+  List<HospitalMedicineItem> _items = const <HospitalMedicineItem>[];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<List<HospitalMedicineItem>> _callSearchMedicines({
+    required String query,
+    required HospitalMedicineCategory category,
+    required int page,
+  }) async {
+    final loader = widget.searchMedicines;
+    if (loader != null) {
+      return loader(query: query, category: category, page: page);
+    }
+    final client = await ref.read(thuKitClientProvider.future);
+    return client.publicCampus.hospitalSearchMedicines(
+      query: query,
+      category: category,
+      page: page,
+    );
+  }
+
+  Future<void> _runSearch({required bool reset}) async {
+    final query = reset ? _searchController.text.trim() : _activeQuery;
+    if (query.isEmpty) {
+      setState(() {
+        _activeQuery = '';
+        _hasSearched = false;
+        _items = const <HospitalMedicineItem>[];
+        _hasMore = false;
+        _errorMessage = null;
+      });
+      return;
+    }
+
+    if (!reset && (_loading || _loadingMore || !_hasMore)) {
+      return;
+    }
+
+    final generation = ++_requestGeneration;
+    final targetPage = reset ? 1 : _currentPage + 1;
+
+    setState(() {
+      _activeQuery = query;
+      _hasSearched = true;
+      if (reset) {
+        _loading = true;
+        _loadingMore = false;
+        _errorMessage = null;
+      } else {
+        _loadingMore = true;
+      }
+    });
+
+    try {
+      final incoming = await _callSearchMedicines(
+        query: query,
+        category: _selectedCategory,
+        page: targetPage,
+      );
+      if (!mounted || generation != _requestGeneration) return;
+
+      setState(() {
+        _currentPage = targetPage;
+        if (reset) {
+          _items = incoming;
+          _hasMore = incoming.isNotEmpty;
+        } else {
+          final existingIds = _items.map((item) => item.xmid).toSet();
+          final merged = <HospitalMedicineItem>[..._items];
+          var addedCount = 0;
+          for (final item in incoming) {
+            if (item.xmid.isEmpty || existingIds.add(item.xmid)) {
+              merged.add(item);
+              addedCount++;
+            }
+          }
+          _items = merged;
+          _hasMore = incoming.isNotEmpty && addedCount > 0;
+        }
+        _loading = false;
+        _loadingMore = false;
+        _errorMessage = null;
+      });
+    } catch (error) {
+      if (!mounted || generation != _requestGeneration) return;
+      final message = '查询药品失败：$error';
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        if (reset) {
+          _errorMessage = message;
+        }
+      });
+      if (!reset) {
+        showThudoToast(context, message, isError: true);
+      }
+    }
+  }
+
+  void _selectCategory(HospitalMedicineCategory category) {
+    if (_selectedCategory == category) return;
+    setState(() {
+      _selectedCategory = category;
+    });
+    if (_activeQuery.isNotEmpty) {
+      unawaited(_runSearch(reset: true));
+    }
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _requestGeneration++;
+    setState(() {
+      _activeQuery = '';
+      _hasSearched = false;
+      _items = const <HospitalMedicineItem>[];
+      _currentPage = 1;
+      _hasMore = false;
+      _loading = false;
+      _loadingMore = false;
+      _errorMessage = null;
+    });
+  }
+
+  void _applyQuickKeyword(String keyword) {
+    _searchController.text = keyword;
+    unawaited(_runSearch(reset: true));
+  }
+
+  Future<void> _openHospitalFlow({
+    required String flowKey,
+    required String title,
+    required String subtitle,
+  }) async {
+    String? resolvedUrl;
+    try {
+      final resolver = widget.resolveWebViewUrl ?? CampusWebViewCatalog.urlFor;
+      resolvedUrl = await resolver(flowKey);
+    } catch (_) {
+      resolvedUrl = null;
+    }
+
+    final targetUrl = (resolvedUrl?.trim().isNotEmpty ?? false)
+        ? resolvedUrl!.trim()
+        : _fallbackHospitalWebUrl;
+
+    if (!mounted) return;
+    final opener = widget.onOpenWebView;
+    if (opener != null) {
+      await opener(context, title: title, url: targetUrl, subtitle: subtitle);
+    } else {
+      await openAuthenticatedWebView(
+        context,
+        title: title,
+        url: targetUrl,
+        subtitle: subtitle,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+
+    return ThudoPageScaffold(
+      title: const Text('校医院药品查询'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新查询',
+          onPressed: (_loading || _activeQuery.isEmpty)
+              ? null
+              : () => _runSearch(reset: true),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            children: [
+              _buildQuickActionsBanner(context, colors),
+              const SizedBox(height: 14),
+              _buildSearchAndCategoryCard(context, colors),
+              const SizedBox(height: 14),
+              _buildResultsArea(context, colors),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionsBanner(BuildContext context, OverviewColors colors) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 640;
+        final registrationCard = _HospitalQuickActionCard(
+          key: const Key('hospital_action_registration'),
+          icon: Icons.medical_services_outlined,
+          accentColor: colors.primary,
+          accentSoftColor: colors.primarySoft,
+          title: '校医院挂号预约',
+          subtitle: '前往清华校医院官方网页办理门诊挂号与预约',
+          onTap: () => _openHospitalFlow(
+            flowKey: _hospitalRegistrationFlowKey,
+            title: '校医院挂号预约',
+            subtitle: '校医院官方服务网页版',
+          ),
+        );
+        final reimbursementCard = _HospitalQuickActionCard(
+          key: const Key('hospital_action_reimbursement'),
+          icon: Icons.receipt_long_outlined,
+          accentColor: colors.amber,
+          accentSoftColor: colors.amberSoft,
+          title: '公费医疗报销',
+          subtitle: '前往校医院官网办理公费医疗与转诊报销流程',
+          onTap: () => _openHospitalFlow(
+            flowKey: _hospitalReimbursementFlowKey,
+            title: '公费医疗报销',
+            subtitle: '校医院公费医疗报销网页版',
+          ),
+        );
+
+        if (isWide) {
+          return Row(
+            children: [
+              Expanded(child: registrationCard),
+              const SizedBox(width: 12),
+              Expanded(child: reimbursementCard),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            registrationCard,
+            const SizedBox(height: 10),
+            reimbursementCard,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSearchAndCategoryCard(
+    BuildContext context,
+    OverviewColors colors,
+  ) {
+    return ThudoSurface(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: ThudoTextField(
+                  key: const Key('hospital_medicine_search_field'),
+                  controller: _searchController,
+                  hint: '输入药品名称关键词（如：布洛芬、板蓝根）',
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _runSearch(reset: true),
+                  onChanged: (_) => setState(() {}),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : ThudoIconButton(
+                          tooltip: '清空搜索',
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ThudoButton(
+                key: const Key('hospital_medicine_search_button'),
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: () => _runSearch(reset: true),
+                prefix: const Icon(Icons.search_rounded, size: 16),
+                child: const Text('查询'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final category in HospitalMedicineCategory.values) ...[
+                  ThudoFilterPill(
+                    key: ValueKey<String>(
+                      'hospital_category_${category.wireValue}',
+                    ),
+                    label: category.label,
+                    selected: _selectedCategory == category,
+                    onPressed: () => _selectCategory(category),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+          if (!_hasSearched) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '常用查询：',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                ),
+                for (final kw in _quickMedicineKeywords)
+                  ActionChip(
+                    label: Text(kw),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _applyQuickKeyword(kw),
+                  ),
+              ],
+            ),
+          ] else if (!_loading) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(Icons.medication_outlined, size: 15, color: colors.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '“$_activeQuery” · ${_selectedCategory.label}（已加载 ${_items.length} 条，第 $_currentPage 页）',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                  ),
+                ),
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.xs,
+                  onPress: _clearSearch,
+                  child: const Text('清空'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResultsArea(BuildContext context, OverviewColors colors) {
+    if (_loading) {
+      return const _HospitalStatusCard(
+        icon: Icons.medication_outlined,
+        title: '正在查询校医院药品目录…',
+        loading: true,
+      );
+    }
+    if (_errorMessage != null) {
+      return ThudoSurface(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          children: [
+            const Icon(Icons.cloud_off_outlined, size: 30),
+            const SizedBox(height: 8),
+            Text(_errorMessage!, textAlign: TextAlign.center),
+            const SizedBox(height: 14),
+            ThudoButton(
+              variant: FButtonVariant.primary,
+              size: FButtonSizeVariant.sm,
+              onPress: () => _runSearch(reset: true),
+              prefix: const Icon(Icons.refresh_rounded, size: 16),
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!_hasSearched) {
+      return const _HospitalStatusCard(
+        icon: Icons.local_pharmacy_outlined,
+        title: '搜索校医院药品目录',
+        subtitle: '支持按西成药、中成药、中草药分类查询药品规格、产地与参考单价',
+      );
+    }
+    if (_items.isEmpty) {
+      return _HospitalStatusCard(
+        icon: Icons.search_off_rounded,
+        title: '未在「${_selectedCategory.label}」中找到“$_activeQuery”',
+        subtitle: '可尝试切换其他药品分类或更换关键词',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final item in _items) ...[
+          _MedicineItemCard(item: item, colors: colors),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 4),
+        Center(
+          child: _hasMore
+              ? ThudoButton(
+                  key: const Key('hospital_medicine_load_more'),
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  onPress: _loadingMore ? null : () => _runSearch(reset: false),
+                  prefix: _loadingMore
+                      ? const ThudoActivityIndicator(size: 16)
+                      : const Icon(Icons.expand_more_rounded, size: 18),
+                  child: Text(_loadingMore ? '正在加载更多…' : '加载更多'),
+                )
+              : Text(
+                  '已显示全部查询结果',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HospitalQuickActionCard extends StatelessWidget {
+  const _HospitalQuickActionCard({
+    super.key,
+    required this.icon,
+    required this.accentColor,
+    required this.accentSoftColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color accentColor;
+  final Color accentSoftColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(ThudoMetrics.controlRadius),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accentSoftColor,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: accentColor, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 18,
+                color: colors.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MedicineItemCard extends StatelessWidget {
+  const _MedicineItemCard({required this.item, required this.colors});
+
+  final HospitalMedicineItem item;
+  final OverviewColors colors;
+
+  String? get _formattedPrice {
+    final raw = item.dj?.trim() ?? '';
+    if (raw.isEmpty) return null;
+    if (raw.startsWith('¥') || raw.startsWith('￥')) return raw;
+    return '¥$raw';
+  }
+
+  ({IconData icon, Color fg, Color bg}) _categoryStyle(
+    BuildContext context,
+    String category,
+  ) {
+    final tokens = ThudoThemeExtension.of(context);
+    if (category.contains('中草药')) {
+      return (
+        icon: Icons.spa_outlined,
+        fg: colors.amber,
+        bg: colors.amberSoft,
+      );
+    }
+    if (category.contains('中成药')) {
+      return (
+        icon: Icons.eco_outlined,
+        fg: tokens.success,
+        bg: tokens.success.withValues(alpha: 0.12),
+      );
+    }
+    if (category.contains('西')) {
+      return (
+        icon: Icons.medication_outlined,
+        fg: colors.primary,
+        bg: colors.primarySoft,
+      );
+    }
+    return (
+      icon: Icons.local_pharmacy_outlined,
+      fg: colors.violet,
+      bg: colors.violetSoft,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final spec = item.gg?.trim() ?? '';
+    final origin = item.cd?.trim() ?? '';
+    final unit = item.dw?.trim() ?? '';
+    final category = item.sflbmc.trim();
+    final price = _formattedPrice;
+    final catStyle = _categoryStyle(context, category);
+
+    return ThudoSurface(
+      padding: const EdgeInsets.all(15),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: catStyle.bg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: catStyle.fg.withValues(alpha: 0.22),
+                width: 0.8,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Icon(catStyle.icon, size: 19, color: catStyle.fg),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.xmmc,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.ink,
+                            ),
+                          ),
+                          if (category.isNotEmpty || unit.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                if (category.isNotEmpty)
+                                  ThudoStatusPill(
+                                    label: category,
+                                    customColor: catStyle.fg,
+                                    compact: true,
+                                  ),
+                                if (unit.isNotEmpty)
+                                  ThudoStatusPill(
+                                    label: '单位：$unit',
+                                    tone: ThudoStatusTone.neutral,
+                                    compact: true,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (price != null) ...[
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.primarySoft,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: colors.primary.withValues(alpha: 0.22),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Text(
+                          unit.isNotEmpty ? '$price / $unit' : price,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'monospace',
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (spec.isNotEmpty || origin.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (spec.isNotEmpty)
+                          Expanded(
+                            child: _MedicineMetaColumn(
+                              icon: Icons.straighten_outlined,
+                              label: unit.isNotEmpty ? '规格 · $unit' : '规格',
+                              value: '规格：$spec',
+                              colors: colors,
+                            ),
+                          ),
+                        if (spec.isNotEmpty && origin.isNotEmpty)
+                          Container(
+                            width: 1,
+                            height: 28,
+                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                            color: colors.border,
+                          ),
+                        if (origin.isNotEmpty)
+                          Expanded(
+                            child: _MedicineMetaColumn(
+                              icon: Icons.factory_outlined,
+                              label: '产地',
+                              value: '产地：$origin',
+                              colors: colors,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MedicineMetaColumn extends StatelessWidget {
+  const _MedicineMetaColumn({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.colors,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final OverviewColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: colors.muted),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.muted,
+                fontSize: 10,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.ink,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HospitalStatusCard extends StatelessWidget {
+  const _HospitalStatusCard({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.loading = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return ThudoSurface(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          if (loading)
+            const ThudoActivityIndicator(size: 24)
+          else
+            Icon(icon, size: 30, color: colors.muted),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium,
+            textAlign: TextAlign.center,
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              subtitle!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.muted),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
