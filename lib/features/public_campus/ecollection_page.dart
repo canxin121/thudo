@@ -402,10 +402,10 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1120),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
           children: [
             ThudoSurface(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -440,15 +440,16 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                               unawaited(_loadJournals(pageNum: 1)),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       ThudoButton(
                         key: const Key('ecollection_journal_search_button'),
+                        size: FButtonSizeVariant.sm,
                         onPress: () => unawaited(_loadJournals(pageNum: 1)),
                         child: const Text('检索'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   _LetterQuickBar(
                     keyPrefix: 'journal_letter',
                     selectedLetter: _selectedJournalLetter,
@@ -459,7 +460,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                   ),
                   if (_journalSubjects.isNotEmpty ||
                       _loadingJournalSubjects) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 7),
                     if (_loadingJournalSubjects && _journalSubjects.isEmpty)
                       Text(
                         '正在加载学科分类…',
@@ -507,7 +508,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                       ),
                   ],
                   if (!_loadingJournals && _journalsError == null) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     Text(
                       '共 $total 种电子期刊 · 第 $_journalPageNum / $totalPages 页',
                       style: Theme.of(
@@ -518,7 +519,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             if (_loadingJournals)
               const _StatusCard(
                 icon: Icons.menu_book_rounded,
@@ -551,7 +552,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                           ),
                         ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
               ],
               if (totalPages > 1)
                 _PaginationBar(
@@ -578,10 +579,10 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1120),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
           children: [
             ThudoSurface(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -616,15 +617,16 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                               unawaited(_loadDatabases(pageNum: 1)),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       ThudoButton(
                         key: const Key('ecollection_database_search_button'),
+                        size: FButtonSizeVariant.sm,
                         onPress: () => unawaited(_loadDatabases(pageNum: 1)),
                         child: const Text('检索'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   _LetterQuickBar(
                     keyPrefix: 'db_letter',
                     selectedLetter: _selectedDatabaseLetter,
@@ -634,7 +636,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                     },
                   ),
                   if (_databaseTypes.isNotEmpty || _loadingDatabaseTypes) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 7),
                     if (_loadingDatabaseTypes && _databaseTypes.isEmpty)
                       Text(
                         '正在加载数据库类型…',
@@ -681,7 +683,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                       ),
                   ],
                   if (!_loadingDatabases && _databasesError == null) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
                     Text(
                       '共 $total 个电子数据库 · 第 $_databasePageNum / $totalPages 页',
                       style: Theme.of(
@@ -692,7 +694,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             if (_loadingDatabases)
               const _StatusCard(
                 icon: Icons.storage_rounded,
@@ -727,7 +729,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                           ),
                         ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
               ],
               if (totalPages > 1)
                 _PaginationBar(
@@ -759,26 +761,91 @@ class _LetterQuickBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      physics: const ClampingScrollPhysics(),
       child: Row(
         children: [
-          ThudoFilterPill(
+          _LetterCapsule(
             key: Key('${keyPrefix}_ALL'),
             label: '全部',
             selected: selectedLetter == null,
-            onPressed: () => onSelect(null),
+            isWide: true,
+            onTap: () => onSelect(null),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           for (final letter in _alphabetLetters) ...[
-            ThudoFilterPill(
+            _LetterCapsule(
               key: Key('${keyPrefix}_$letter'),
               label: letter,
               selected: selectedLetter == letter,
-              onPressed: () =>
-                  onSelect(selectedLetter == letter ? null : letter),
+              onTap: () => onSelect(selectedLetter == letter ? null : letter),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _LetterCapsule extends StatelessWidget {
+  const _LetterCapsule({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.isWide = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool isWide;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Material(
+      color: selected
+          ? colors.primary
+          : colors.surfaceSubtle.withValues(alpha: isDark ? 0.65 : 0.9),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: BorderSide(
+          color: selected
+              ? colors.primary
+              : colors.border.withValues(alpha: 0.85),
+          width: 0.75,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: isWide ? 42 : 28,
+            minHeight: 26,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: isWide ? 10 : 7,
+              vertical: 4,
+            ),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: selected ? Colors.white : colors.ink,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -814,12 +881,12 @@ class _JournalCard extends StatelessWidget {
 
     return overview.ThudoSurface(
       leadingAccentColor: accentColor,
-      padding: const EdgeInsets.fromLTRB(18, 15, 16, 15),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Text(
@@ -831,18 +898,18 @@ class _JournalCard extends StatelessWidget {
                 ),
               ),
               if (onOpen != null) ...[
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 ThudoButton(
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.xs,
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 13),
                   onPress: onOpen,
                   child: const Text('直达'),
                 ),
               ],
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -935,7 +1002,7 @@ class _DatabaseCard extends StatelessWidget {
 
     return overview.ThudoSurface(
       leadingAccentColor: accentColor,
-      padding: const EdgeInsets.fromLTRB(18, 15, 16, 15),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -943,12 +1010,12 @@ class _DatabaseCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 32,
+                height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: accentColor.withValues(alpha: isDark ? 0.20 : 0.11),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: accentColor.withValues(alpha: isDark ? 0.34 : 0.20),
                     width: 0.75,
@@ -1034,23 +1101,21 @@ class _DatabaseCard extends StatelessWidget {
             ],
           ),
           if (brief.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               brief,
-              maxLines: 3,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.muted,
-                height: 1.45,
+                height: 1.4,
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          const ThudoDivider(),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 8,
+            runSpacing: 6,
             children: [
               ThudoButton(
                 key: Key('db_detail_${database.mmsid}'),
@@ -1164,13 +1229,21 @@ class _DatabaseDetailDialogState extends State<_DatabaseDetailDialog> {
     final accessUrl = detail?.accessUrl ?? widget.summary.accessUrl;
     final offCampusUrl = detail?.offCampusUrl;
 
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogMaxWidth = (screenSize.width - 32).clamp(280.0, 560.0);
+    final dialogMinWidth = (screenSize.width - 32).clamp(260.0, 320.0);
+    final bodyMaxHeight = (screenSize.height * 0.62).clamp(240.0, 520.0);
+
     return ThudoDialog(
       title: Text(detail?.title ?? widget.summary.title),
       subtitle:
           (detail?.titleEn ?? widget.summary.titleEn)?.trim().isNotEmpty == true
           ? Text((detail?.titleEn ?? widget.summary.titleEn)!.trim())
           : null,
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+      constraints: BoxConstraints(
+        minWidth: dialogMinWidth,
+        maxWidth: dialogMaxWidth,
+      ),
       body: _loading
           ? const Padding(
               padding: EdgeInsets.symmetric(vertical: 24),
@@ -1196,8 +1269,10 @@ class _DatabaseDetailDialogState extends State<_DatabaseDetailDialog> {
                 ),
               ],
             )
-          : SingleChildScrollView(
-              child: Column(
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: bodyMaxHeight),
+              child: SingleChildScrollView(
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1286,6 +1361,7 @@ class _DatabaseDetailDialogState extends State<_DatabaseDetailDialog> {
                 ],
               ),
             ),
+          ),
       actions: [
         if (offCampusUrl != null && offCampusUrl.trim().isNotEmpty)
           ThudoButton(
@@ -1336,35 +1412,53 @@ class _PaginationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          ThudoButton(
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            onPress: pageNum > 1 ? () => onPageChanged(pageNum - 1) : null,
-            child: const Text('上一页'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Center(
+        child: ThudoSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.xs,
+                prefix: const Icon(Icons.chevron_left_rounded, size: 15),
+                onPress: pageNum > 1 ? () => onPageChanged(pageNum - 1) : null,
+                child: const Text('上一页'),
+              ),
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$pageNum / $totalPages',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.ink,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.xs,
+                suffix: const Icon(Icons.chevron_right_rounded, size: 15),
+                onPress: pageNum < totalPages
+                    ? () => onPageChanged(pageNum + 1)
+                    : null,
+                child: const Text('下一页'),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Text(
-              '$pageNum / $totalPages',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.muted),
-            ),
-          ),
-          ThudoButton(
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            onPress: pageNum < totalPages
-                ? () => onPageChanged(pageNum + 1)
-                : null,
-            child: const Text('下一页'),
-          ),
-        ],
+        ),
       ),
     );
   }

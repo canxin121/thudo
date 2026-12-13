@@ -50,7 +50,7 @@ class ThosPendingPage extends ConsumerWidget {
       onRefresh: () => ref.read(thosPendingProvider.notifier).refresh(),
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1120),
@@ -186,28 +186,36 @@ class _TaskTile extends StatelessWidget {
     final tokens = ThudoThemeExtension.of(context);
     final isReturned = task.status == '退回修改';
     final accent = isReturned ? tokens.danger : scheme.primary;
+    final statusTone = isReturned
+        ? ThudoStatusTone.danger
+        : ThudoStatusTone.primary;
     final subtitle = [
       task.status,
       if (task.node.isNotEmpty) task.node,
     ].join(' · ');
     final progress = task.progress;
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 8),
       child: overview.ThudoSurface(
         padding: EdgeInsets.zero,
-        radius: 16,
+        radius: 14,
         leadingAccentColor: accent,
         leadingAccentWidth: 3.5,
         child: Theme(
           data: theme.copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             key: ValueKey(task.id),
+            visualDensity: VisualDensity.compact,
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 2,
+            ),
             leading: Container(
-              width: 38,
-              height: 38,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: 0.13),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(9),
                 border: Border.all(color: accent.withValues(alpha: 0.25)),
               ),
               child: Icon(
@@ -215,23 +223,55 @@ class _TaskTile extends StatelessWidget {
                     ? Icons.assignment_return_outlined
                     : Icons.pending_actions_outlined,
                 color: accent,
-                size: 20,
+                size: 18,
                 semanticLabel: '服务大厅',
               ),
             ),
             title: Text(
               task.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             subtitle: Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                subtitle,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: isReturned ? accent : scheme.onSurfaceVariant,
+                        fontWeight: isReturned
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                  if (task.date.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      task.date,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             trailing: progress != null
@@ -240,67 +280,98 @@ class _TaskTile extends StatelessWidget {
                     children: [
                       ThudoProgressRing(
                         value: (progress / 100).clamp(0.0, 1.0),
-                        size: 36,
-                        strokeWidth: 3.5,
+                        size: 32,
+                        strokeWidth: 3,
                         activeColor: accent,
                         centerText: '$progress%',
                         centerTextStyle: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 10,
+                          fontSize: 9.5,
                           fontWeight: FontWeight.w700,
                           color: accent,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       Icon(
                         Icons.expand_more_rounded,
-                        size: 20,
+                        size: 18,
                         color: scheme.onSurfaceVariant,
                       ),
                     ],
                   )
                 : null,
-            childrenPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TaskMiniTimeline(
-                submittedAt: task.date.isEmpty ? '未提供' : task.date,
-                currentNode: task.node.isEmpty ? '未提供' : task.node,
-                accent: accent,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: tokens.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.65),
+                  ),
+                ),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ThudoStatusPill(
+                      label: task.status.isEmpty ? '待处理' : task.status,
+                      tone: statusTone,
+                      compact: true,
+                    ),
+                    if (task.id.isNotEmpty)
+                      _TaskMetaPill(
+                        icon: Icons.tag_rounded,
+                        text: '流程号 ${task.id}',
+                        tabular: true,
+                      ),
+                    if (task.node.isNotEmpty)
+                      _TaskMetaPill(
+                        icon: Icons.account_tree_outlined,
+                        text: '节点 ${task.node}',
+                        accent: accent,
+                      ),
+                    _TaskMetaPill(
+                      icon: Icons.schedule_rounded,
+                      text: '时间：${task.date.isEmpty ? '未提供' : task.date}',
+                      tabular: true,
+                    ),
+                  ],
+                ),
               ),
               if (progress != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Text(
                       '办理进度：$progress%',
-                      style: theme.textTheme.labelMedium?.copyWith(
+                      style: theme.textTheme.labelSmall?.copyWith(
                         color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      '$progress%',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: (progress / 100).clamp(0.0, 1.0),
+                          minHeight: 5,
+                          color: accent,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: (progress / 100).clamp(0.0, 1.0),
-                    minHeight: 6,
-                    color: accent,
-                  ),
-                ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerLeft,
                 child: _foruiButton(
@@ -314,7 +385,7 @@ class _TaskTile extends StatelessWidget {
                     subtitle: '在线服务系统 · 待办办理',
                     onClosed: onRefresh,
                   ),
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 15),
                   child: const Text('在免登录网页中办理'),
                 ),
               ),
@@ -326,132 +397,50 @@ class _TaskTile extends StatelessWidget {
   }
 }
 
-class _TaskMiniTimeline extends StatelessWidget {
-  const _TaskMiniTimeline({
-    required this.submittedAt,
-    required this.currentNode,
-    required this.accent,
+class _TaskMetaPill extends StatelessWidget {
+  const _TaskMetaPill({
+    required this.icon,
+    required this.text,
+    this.accent,
+    this.tabular = false,
   });
 
-  final String submittedAt;
-  final String currentNode;
-  final Color accent;
+  final IconData icon;
+  final String text;
+  final Color? accent;
+  final bool tabular;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final tokens = ThudoThemeExtension.of(context);
-
+    final fg = accent ?? scheme.onSurfaceVariant;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.65)),
+        color: accent != null
+            ? accent!.withValues(alpha: 0.1)
+            : scheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: accent != null
+              ? accent!.withValues(alpha: 0.28)
+              : scheme.outlineVariant.withValues(alpha: 0.6),
+        ),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: scheme.onSurfaceVariant,
-                          width: 1.8,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '提交时间',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.only(left: 14),
-                  child: Text(
-                    '时间：$submittedAt',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 10, left: 8, right: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 18,
-                  height: 1.5,
-                  color: accent.withValues(alpha: 0.45),
-                ),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 14,
-                  color: accent,
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '当前节点',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.only(left: 14),
-                  child: Text(
-                    currentNode,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+          Icon(icon, size: 12, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: accent ?? scheme.onSurface,
+              fontWeight: accent != null ? FontWeight.w600 : FontWeight.w500,
+              fontFeatures: tabular
+                  ? const [FontFeature.tabularFigures()]
+                  : null,
             ),
           ),
         ],
@@ -459,7 +448,6 @@ class _TaskMiniTimeline extends StatelessWidget {
     );
   }
 }
-
 
 Widget _foruiButton(
   BuildContext context, {

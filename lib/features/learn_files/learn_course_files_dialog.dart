@@ -194,6 +194,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   bool _loading = true;
   bool _categoriesLoading = false;
   String? _selectedCategory;
+  bool _onlyNewFiles = false;
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
   final Set<String> _downloadedFileIds = <String>{};
@@ -427,8 +428,8 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
-    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
-    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+    final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
+    final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
 
     return ServiceFeatureFrame(
       title: const Text('网络学堂 · 课程资料'),
@@ -469,7 +470,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
               widget.course.title,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             if (_loading)
               const Expanded(child: Center(child: ThudoActivityIndicator()))
             else if (_error != null)
@@ -547,33 +548,53 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                       child: const Text('重试分类'),
                     ),
                   ],
-                )
-              else if (_categories != null && _categories!.categories.isNotEmpty)
+                ),
+              if ((_categories != null && _categories!.categories.isNotEmpty) ||
+                  _newFilesCount > 0) ...[
+                if (_categoriesLoading || _categoryError != null)
+                  const SizedBox(height: 6),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      ThudoFilterPill(
-                        label: '全部',
-                        selected: _selectedCategory == null,
-                        onPressed: () =>
-                            setState(() => _selectedCategory = null),
-                      ),
-                      const SizedBox(width: 8),
-                      for (final category in _categories!.categories) ...[
+                      if (_newFilesCount > 0) ...[
                         ThudoFilterPill(
-                          label: category.title,
-                          selected: _selectedCategory == category.selector,
+                          key: const ValueKey<String>(
+                            'learn-files-only-new-pill',
+                          ),
+                          label: '仅看新文件 ($_newFilesCount)',
+                          selected: _onlyNewFiles,
                           onPressed: () => setState(
-                            () => _selectedCategory = category.selector,
+                            () => _onlyNewFiles = !_onlyNewFiles,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
+                      ],
+                      if (_categories != null &&
+                          _categories!.categories.isNotEmpty) ...[
+                        ThudoFilterPill(
+                          label: '全部',
+                          selected: _selectedCategory == null,
+                          onPressed: () =>
+                              setState(() => _selectedCategory = null),
+                        ),
+                        const SizedBox(width: 6),
+                        for (final category in _categories!.categories) ...[
+                          ThudoFilterPill(
+                            label: category.title,
+                            selected: _selectedCategory == category.selector,
+                            onPressed: () => setState(
+                              () => _selectedCategory = category.selector,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                       ],
                     ],
                   ),
                 ),
-              const SizedBox(height: 8),
+              ],
+              const SizedBox(height: 6),
               Text(
                 _result!.complete
                     ? '课程资料 ${_result!.files.length} 项 · 实时读取'
@@ -581,13 +602,13 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               if (_result!.error != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   _result!.error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               if (_downloadingFileId != null) ...[
                 const LinearProgressIndicator(),
                 const SizedBox(height: 6),
@@ -644,6 +665,8 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                         child: Text(
                           _searchQuery.trim().isNotEmpty
                               ? '未找到匹配的课程资料'
+                              : _onlyNewFiles && _newFilesCount > 0
+                              ? '当前筛选下暂无新文件'
                               : _selectedCategory == null
                               ? '本课程暂无资料'
                               : '当前已读取资料中无此分类',
@@ -651,7 +674,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                       )
                     : ListView.separated(
                         itemCount: _visibleFiles.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (context, index) {
                           final file = _visibleFiles[index];
                           return _buildFileCard(context, file);
@@ -724,13 +747,14 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     return ThudoSurface(
       key: ValueKey(file.id),
       leadingAccentColor: visual.color.withValues(alpha: isDark ? 0.85 : 0.78),
-      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      leadingAccentWidth: 3.0,
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: visual.color.withValues(alpha: isDark ? 0.22 : 0.12),
               borderRadius: ThudoRadius.small,
@@ -738,69 +762,59 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                 color: visual.color.withValues(alpha: isDark ? 0.34 : 0.22),
               ),
             ),
-            child: Icon(visual.icon, color: visual.color, size: 21),
+            child: Icon(visual.icon, color: visual.color, size: 18),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     if (isNew) ...[
                       ThudoPulseDot(color: tokens.info, size: 6),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 5),
                     ],
                     Expanded(
                       child: Text(
                         file.title,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w600,
+                          height: 1.25,
                         ),
                       ),
                     ),
+                    if (extTag != null) ...[
+                      const SizedBox(width: 6),
+                      ThudoStatusPill(
+                        label: extTag,
+                        customColor: visual.color,
+                        compact: true,
+                      ),
+                    ],
+                    if (categoryTitle != null) ...[
+                      const SizedBox(width: 5),
+                      ThudoStatusPill(
+                        label: '分类 · $categoryTitle',
+                        tone: ThudoStatusTone.primary,
+                        compact: true,
+                      ),
+                    ],
                   ],
                 ),
-                if (extTag != null ||
-                    categoryTitle != null ||
-                    formattedSize != null) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 5,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (extTag != null)
-                        ThudoStatusPill(
-                          label: extTag,
-                          customColor: visual.color,
-                          compact: true,
-                        ),
-                      if (categoryTitle != null)
-                        ThudoStatusPill(
-                          label: '分类 · $categoryTitle',
-                          tone: ThudoStatusTone.primary,
-                          compact: true,
-                        ),
-                      if (formattedSize != null)
-                        ThudoStatusPill(
-                          label: formattedSize,
-                          tone: ThudoStatusTone.neutral,
-                          compact: true,
-                        ),
-                    ],
-                  ),
-                ],
                 if (details.isNotEmpty) ...[
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 3),
                   Text(
                     details.join(' · '),
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
+                      height: 1.25,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -808,7 +822,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           ThudoIconButton(
             tooltip: '保存 ${file.title}',
             onPressed: _downloadingFileId == null
@@ -816,18 +830,29 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                 : null,
             icon: isDownloading
                 ? const ThudoActivityIndicator(size: 16)
-                : const Icon(Icons.download_outlined),
+                : const Icon(Icons.download_outlined, size: 19),
           ),
         ],
       ),
     );
   }
 
+  int get _newFilesCount {
+    final files = _result?.files ?? const <LearnFile>[];
+    var count = 0;
+    for (final file in files) {
+      if (_isRecentUnreadFile(file)) count++;
+    }
+    return count;
+  }
+
   List<LearnFile> get _visibleFiles {
     final files = _result?.files ?? const <LearnFile>[];
     final selector = _selectedCategory;
+    final filterNew = _onlyNewFiles && _newFilesCount > 0;
     final q = _searchQuery.trim().toLowerCase();
     return files.where((file) {
+      if (filterNew && !_isRecentUnreadFile(file)) return false;
       if (selector != null && file.categorySelector != selector) return false;
       if (q.isNotEmpty) {
         final haystack =

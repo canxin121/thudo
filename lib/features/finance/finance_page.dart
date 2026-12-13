@@ -128,6 +128,14 @@ class InvoicesPage extends ConsumerWidget {
   }
 }
 
+typedef FinancePaymentWebViewOpener =
+    Future<void> Function(
+      BuildContext context, {
+      required String title,
+      required String url,
+      String? subtitle,
+    });
+
 class FinancePage extends ConsumerStatefulWidget {
   const FinancePage({
     super.key,
@@ -136,6 +144,7 @@ class FinancePage extends ConsumerStatefulWidget {
     this.invoiceRefResolver,
     this.savePathPicker,
     this.fileOpener,
+    this.onOpenPaymentWebView,
   });
 
   final int initialTabIndex;
@@ -144,6 +153,7 @@ class FinancePage extends ConsumerStatefulWidget {
   invoiceRefResolver;
   final Future<String?> Function(String suggestedName)? savePathPicker;
   final Future<bool> Function(String filePath)? fileOpener;
+  final FinancePaymentWebViewOpener? onOpenPaymentWebView;
 
   @override
   ConsumerState<FinancePage> createState() => _FinancePageState();
@@ -155,14 +165,23 @@ class _FinancePageState extends ConsumerState<FinancePage> {
   @override
   void initState() {
     super.initState();
-    _tabIndex = widget.initialTabIndex.clamp(0, 2).toInt();
+    _tabIndex = widget.initialTabIndex.clamp(0, 3).toInt();
   }
 
   Future<void> _refreshCurrentTab() {
     return switch (_tabIndex) {
       0 => ref.read(graduateIncomeProvider.notifier).refresh(),
       1 => ref.read(bankPaymentLedgerProvider.notifier).refresh(),
-      _ => ref.read(invoiceListProvider.notifier).refresh(),
+      2 => ref.read(invoiceListProvider.notifier).refresh(),
+      _ => Future.wait<void>([
+        ref.read(tuitionPaymentInfoProvider.notifier).refresh(),
+        ref.read(bankAccountInfoProvider.notifier).refresh(),
+        ref.read(dormFeeInfoProvider.notifier).refresh(),
+        ref.read(stipendAidQueryProvider.notifier).refresh(),
+        ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
+        ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
+        ref.read(financeComprehensiveSummaryProvider.notifier).refresh(),
+      ]),
     };
   }
 
@@ -203,6 +222,12 @@ class _FinancePageState extends ConsumerState<FinancePage> {
                     invoiceRefResolver: widget.invoiceRefResolver,
                     savePathPicker: widget.savePathPicker,
                     fileOpener: widget.fileOpener,
+                  ),
+                ),
+                ThudoTabItem(
+                  label: '综合财务',
+                  child: _BankExtendedQueriesTab(
+                    onOpenPaymentWebView: widget.onOpenPaymentWebView,
                   ),
                 ),
               ],
@@ -392,11 +417,11 @@ class _GraduateIncomeBody extends StatelessWidget {
     return _FinanceScrollFrame(
       children: [
         rangeBar,
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         ThudoCardGrid(
           minCardWidth: 100,
           maxColumns: 3,
-          gap: 10,
+          gap: 8,
           equalHeights: true,
           children: [
             _FinanceMetricTile(
@@ -417,16 +442,16 @@ class _GraduateIncomeBody extends StatelessWidget {
           ],
         ),
         if (monthlyPoints.length >= 2) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           _MonthlyStackedBarChart(
             title: '月度补助发放趋势',
             points: monthlyPoints,
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
         ...page.records.map(
           (record) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 8),
             child: _GraduateIncomeCard(record: record),
           ),
         ),
@@ -455,7 +480,8 @@ class _GraduateIncomeCard extends StatelessWidget {
     final amountText = formatFinanceCents(
       record.afterTaxCents ?? record.beforeTaxCents,
     );
-    final netVal = (record.afterTaxCents ?? record.beforeTaxCents)?.toDouble() ?? 0.0;
+    final netVal =
+        (record.afterTaxCents ?? record.beforeTaxCents)?.toDouble() ?? 0.0;
     final taxVal = (record.taxCents?.toDouble() ?? 0.0).abs();
     final grossVal = netVal > 0 ? netVal + taxVal : 0.0;
     final takeHomePct = grossVal > 0
@@ -469,7 +495,7 @@ class _GraduateIncomeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              width: 4,
+              width: 3.5,
               decoration: BoxDecoration(
                 color: colors.primary,
                 borderRadius: const BorderRadius.only(
@@ -480,7 +506,10 @@ class _GraduateIncomeCard extends StatelessWidget {
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 10,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -490,33 +519,37 @@ class _GraduateIncomeCard extends StatelessWidget {
                         DecoratedBox(
                           decoration: BoxDecoration(
                             color: colors.primarySoft,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(9),
                           ),
                           child: SizedBox.square(
-                            dimension: 36,
+                            dimension: 32,
                             child: Icon(
                               Icons.savings_outlined,
-                              size: 18,
+                              size: 16,
                               color: colors.primary,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 record.name.isEmpty ? '研究生补助' : record.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                               if (subtitleParts.isNotEmpty) ...[
-                                const SizedBox(height: 3),
+                                const SizedBox(height: 2),
                                 Text(
                                   subtitleParts.join(' · '),
-                                  style: theme.textTheme.bodySmall?.copyWith(
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
                                     color: colors.muted,
                                     fontFeatures: _tabularFigures,
                                   ),
@@ -528,19 +561,23 @@ class _GraduateIncomeCard extends StatelessWidget {
                         const SizedBox(width: 12),
                         Text(
                           amountText,
-                          style: theme.textTheme.titleMedium?.copyWith(
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontSize: 18,
                             color: colors.primary,
                             fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
                             fontFeatures: _tabularFigures,
                           ),
                         ),
                       ],
                     ),
-                    if (record.beforeTaxCents != null || record.taxCents != null) ...[
-                      const SizedBox(height: 10),
+                    if (record.beforeTaxCents != null ||
+                        record.taxCents != null) ...[
+                      const SizedBox(height: 7),
                       Wrap(
                         spacing: 12,
-                        runSpacing: 4,
+                        runSpacing: 3,
                         children: [
                           if (record.beforeTaxCents != null)
                             _InlineStat(
@@ -561,14 +598,14 @@ class _GraduateIncomeCard extends StatelessWidget {
                       ),
                     ],
                     if (grossVal > 0) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       Row(
                         children: [
                           Expanded(
                             child: ThudoSegmentedBar(
-                              height: 6,
+                              height: 4,
                               gap: 2,
-                              borderRadius: 3,
+                              borderRadius: 2,
                               segments: [
                                 ThudoSegment(
                                   value: netVal,
@@ -707,11 +744,11 @@ class _BankLedgerBody extends StatelessWidget {
     return _FinanceScrollFrame(
       children: [
         switcher,
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         ThudoCardGrid(
           minCardWidth: 100,
           maxColumns: 3,
-          gap: 10,
+          gap: 8,
           equalHeights: true,
           children: [
             _FinanceMetricTile(
@@ -732,16 +769,16 @@ class _BankLedgerBody extends StatelessWidget {
           ],
         ),
         if (monthlyPoints.length >= 2) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           _MonthlyStackedBarChart(
             title: '月度代发流水趋势',
             points: monthlyPoints,
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
         for (final section in ledger.months) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 8, top: 4),
+            padding: const EdgeInsets.only(bottom: 6, top: 2),
             child: Row(
               children: [
                 Text(
@@ -765,7 +802,7 @@ class _BankLedgerBody extends StatelessWidget {
           ),
           for (final receipt in section.receipts)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 8),
               child: _BankReceiptCard(receipt: receipt),
             ),
         ],
@@ -795,7 +832,8 @@ class _BankReceiptCard extends StatelessWidget {
     final amountText = formatFinanceCents(
       receipt.actualCents ?? receipt.totalCents,
     );
-    final netVal = (receipt.actualCents ?? receipt.totalCents)?.toDouble() ?? 0.0;
+    final netVal =
+        (receipt.actualCents ?? receipt.totalCents)?.toDouble() ?? 0.0;
     final taxVal = (receipt.deductionCents?.toDouble() ?? 0.0).abs();
     final grossVal = netVal > 0 ? netVal + taxVal : 0.0;
     final takeHomePct = grossVal > 0
@@ -809,7 +847,7 @@ class _BankReceiptCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              width: 4,
+              width: 3.5,
               decoration: BoxDecoration(
                 color: colors.primary,
                 borderRadius: const BorderRadius.only(
@@ -821,8 +859,8 @@ class _BankReceiptCard extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
+                  horizontal: 13,
+                  vertical: 10,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,33 +871,37 @@ class _BankReceiptCard extends StatelessWidget {
                         DecoratedBox(
                           decoration: BoxDecoration(
                             color: colors.primarySoft,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(9),
                           ),
                           child: SizedBox.square(
-                            dimension: 36,
+                            dimension: 32,
                             child: Icon(
                               Icons.account_balance_outlined,
-                              size: 18,
+                              size: 16,
                               color: colors.primary,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               if (metaParts.isNotEmpty) ...[
-                                const SizedBox(height: 3),
+                                const SizedBox(height: 2),
                                 Text(
                                   metaParts.join(' · '),
-                                  style: theme.textTheme.bodySmall?.copyWith(
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
                                     color: colors.muted,
                                     fontFeatures: _tabularFigures,
                                   ),
@@ -871,16 +913,19 @@ class _BankReceiptCard extends StatelessWidget {
                         const SizedBox(width: 12),
                         Text(
                           amountText,
-                          style: theme.textTheme.titleMedium?.copyWith(
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontSize: 18,
                             color: colors.primary,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
                             fontFeatures: _tabularFigures,
                           ),
                         ),
                       ],
                     ),
                     if (receipt.description.isNotEmpty) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 5),
                       Text(
                         receipt.description,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -892,10 +937,10 @@ class _BankReceiptCard extends StatelessWidget {
                         receipt.deductionCents != null ||
                         receipt.depositCents != null ||
                         receipt.cashCents != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 7),
                       Wrap(
                         spacing: 12,
-                        runSpacing: 4,
+                        runSpacing: 3,
                         children: [
                           if (receipt.totalCents != null)
                             _InlineStat(
@@ -921,14 +966,14 @@ class _BankReceiptCard extends StatelessWidget {
                       ),
                     ],
                     if (grossVal > 0) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       Row(
                         children: [
                           Expanded(
                             child: ThudoSegmentedBar(
-                              height: 6,
+                              height: 4,
                               gap: 2,
-                              borderRadius: 3,
+                              borderRadius: 2,
                               segments: [
                                 ThudoSegment(
                                   value: netVal,
@@ -1375,7 +1420,8 @@ class _InvoiceListBody extends StatelessWidget {
         ThudoCardGrid(
           minCardWidth: 100,
           maxColumns: 3,
-          gap: 10,
+          gap: 8,
+          equalHeights: true,
           children: [
             _FinanceMetricTile(
               label: '本页金额',
@@ -1394,11 +1440,11 @@ class _InvoiceListBody extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
         ...page.records.map((record) {
           final key = _invoiceRecordKey(record);
           return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 8),
             child: _InvoiceRecordCard(
               record: record,
               recordKey: key,
@@ -1493,7 +1539,7 @@ class _InvoiceRecordCard extends StatelessWidget {
         record.referenceId != null && record.referenceId!.isNotEmpty;
 
     return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1507,15 +1553,19 @@ class _InvoiceRecordCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (metaParts.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         metaParts.join(' · '),
-                        style: theme.textTheme.bodySmall?.copyWith(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.muted,
                           fontFeatures: _tabularFigures,
                         ),
@@ -1530,13 +1580,16 @@ class _InvoiceRecordCard extends StatelessWidget {
                 children: [
                   Text(
                     formatFinanceCents(record.invoiceAmountCents),
-                    style: theme.textTheme.titleMedium?.copyWith(
+                    textAlign: TextAlign.right,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 18,
                       color: record.redLetter ? colors.danger : colors.primary,
                       fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
                       fontFeatures: _tabularFigures,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   ThudoStatusPill(
                     label: record.redLetter
                         ? '红字票据'
@@ -1553,12 +1606,12 @@ class _InvoiceRecordCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 7),
           _DashedReceiptDivider(color: colors.border),
-          const SizedBox(height: 10),
+          const SizedBox(height: 7),
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (record.kind.isNotEmpty)
@@ -1567,22 +1620,10 @@ class _InvoiceRecordCard extends StatelessWidget {
                   tone: ThudoStatusTone.neutral,
                   compact: true,
                 ),
-              if (record.reimbursable && !record.redLetter)
-                const ThudoStatusPill(
-                  label: '可报销',
-                  tone: ThudoStatusTone.primary,
-                  compact: true,
-                ),
-              if (record.redLetter)
-                const ThudoStatusPill(
-                  label: '红字票据',
-                  tone: ThudoStatusTone.danger,
-                  compact: true,
-                ),
               if (record.invoiceNo.isNotEmpty)
                 Text(
                   '票号 ${record.invoiceNo}',
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style: theme.textTheme.labelSmall?.copyWith(
                     color: colors.faint,
                     fontFeatures: _tabularFigures,
                   ),
@@ -1590,7 +1631,7 @@ class _InvoiceRecordCard extends StatelessWidget {
             ],
           ),
           if (hasReference) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 7),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -1756,7 +1797,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
       title: Text(record.title.isNotEmpty ? record.title : '电子发票详情'),
       body: SingleChildScrollView(
         child: SizedBox(
-          width: 420,
+          width: (MediaQuery.sizeOf(context).width - 48).clamp(260.0, 460.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2137,7 +2178,7 @@ class _MonthlyStackedBarChart extends StatelessWidget {
     final hasTax = points.any((p) => p.taxYuan > 0);
 
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
+      padding: const EdgeInsets.fromLTRB(13, 9, 13, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2146,7 +2187,7 @@ class _MonthlyStackedBarChart extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: theme.textTheme.titleSmall?.copyWith(
+                  style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: colors.ink,
                   ),
@@ -2159,9 +2200,9 @@ class _MonthlyStackedBarChart extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 6),
           SizedBox(
-            height: 148,
+            height: 108,
             child: CustomPaint(
               painter: _MonthlyStackedBarPainter(
                 points: points,
@@ -2242,8 +2283,8 @@ class _MonthlyStackedBarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (points.isEmpty || size.width <= 0 || size.height <= 0) return;
 
-    const topPad = 20.0;
-    const bottomPad = 22.0;
+    const topPad = 15.0;
+    const bottomPad = 18.0;
     const horizontalPad = 8.0;
     final chartHeight = math.max(1.0, size.height - topPad - bottomPad);
     final chartWidth = math.max(1.0, size.width - horizontalPad * 2);
@@ -2406,7 +2447,7 @@ class _FinanceScrollFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
       children: [
         Center(
           child: ConstrainedBox(
@@ -2438,22 +2479,44 @@ class _FinanceMetricTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+          Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 3),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleMedium?.copyWith(
               color: accent,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
               fontFeatures: _tabularFigures,
             ),
           ),
@@ -2768,4 +2831,913 @@ Widget _foruiButton(
     data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
     child: button,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Extended Read-Only Finance Tab (7 BankClient wave-3 queries)
+// ---------------------------------------------------------------------------
+
+enum _ExtendedFinanceFilter {
+  all('全部'),
+  tuition('交费信息'),
+  bankAccount('银行账号'),
+  dormFee('住宿费'),
+  stipend('助学金'),
+  gradSummary('收入汇总'),
+  medical('医疗保险'),
+  comprehensive('财务综合');
+
+  const _ExtendedFinanceFilter(this.label);
+  final String label;
+}
+
+class _BankExtendedQueriesTab extends ConsumerStatefulWidget {
+  const _BankExtendedQueriesTab({this.onOpenPaymentWebView});
+
+  final FinancePaymentWebViewOpener? onOpenPaymentWebView;
+
+  @override
+  ConsumerState<_BankExtendedQueriesTab> createState() =>
+      _BankExtendedQueriesTabState();
+}
+
+class _BankExtendedQueriesTabState
+    extends ConsumerState<_BankExtendedQueriesTab> {
+  _ExtendedFinanceFilter _filter = _ExtendedFinanceFilter.all;
+
+  Future<void> _openCanonicalPaymentPortal({
+    required String flowKey,
+    required String title,
+    required String fallbackUrl,
+  }) async {
+    final resolvedUrl = await CampusWebViewRegistry.resolveHighRiskUrl(
+      flowKey,
+      fallbackUrl: fallbackUrl,
+    );
+    if (!mounted) return;
+    final opener = widget.onOpenPaymentWebView;
+    if (opener != null) {
+      await opener(
+        context,
+        title: title,
+        url: resolvedUrl,
+        subtitle: '官方缴费门户 · WebView 安全跳转',
+      );
+      return;
+    }
+    await openAuthenticatedWebView(
+      context,
+      title: title,
+      url: resolvedUrl,
+      subtitle: '官方缴费门户 · WebView 安全跳转',
+    );
+  }
+
+  Future<void> _openDirectPortal({
+    required String title,
+    required String url,
+  }) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    final opener = widget.onOpenPaymentWebView;
+    if (opener != null) {
+      await opener(
+        context,
+        title: title,
+        url: trimmed,
+        subtitle: '财务综合服务 · WebView',
+      );
+      return;
+    }
+    await openAuthenticatedWebView(
+      context,
+      title: title,
+      url: trimmed,
+      subtitle: '财务综合服务 · WebView',
+    );
+  }
+
+  Future<void> _refreshAll() => Future.wait<void>([
+    ref.read(tuitionPaymentInfoProvider.notifier).refresh(),
+    ref.read(bankAccountInfoProvider.notifier).refresh(),
+    ref.read(dormFeeInfoProvider.notifier).refresh(),
+    ref.read(stipendAidQueryProvider.notifier).refresh(),
+    ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
+    ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
+    ref.read(financeComprehensiveSummaryProvider.notifier).refresh(),
+  ]);
+
+  bool _show(_ExtendedFinanceFilter section) =>
+      _filter == _ExtendedFinanceFilter.all || _filter == section;
+
+  @override
+  Widget build(BuildContext context) {
+    final tuitionAsync = ref.watch(tuitionPaymentInfoProvider);
+    final bankAccountAsync = ref.watch(bankAccountInfoProvider);
+    final dormFeeAsync = ref.watch(dormFeeInfoProvider);
+    final stipendAsync = ref.watch(stipendAidQueryProvider);
+    final gradSummaryAsync = ref.watch(graduateIncomeSummaryProvider);
+    final medicalAsync = ref.watch(medicalInsuranceInfoProvider);
+    final comprehensiveAsync = ref.watch(financeComprehensiveSummaryProvider);
+
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: _FinanceScrollFrame(
+        children: [
+          ThudoSurface(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.verified_user_outlined,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '只读财务查询 · 缴费请跳转官方安全页面',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '本页仅提供账单、银行账号（脱敏）、助学金、收入汇总及医保等只读查询，不包含任何原生转账或扣款操作。',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _foruiButton(
+                      context,
+                      key: const ValueKey<String>(
+                        'finance-extended-pay-tuition-dorm',
+                      ),
+                      variant: FButtonVariant.primary,
+                      onPress: () => _openCanonicalPaymentPortal(
+                        flowKey: CampusWebViewRegistry.flowTuitionAndDormPayment,
+                        title: '学费与住宿费缴纳',
+                        fallbackUrl:
+                            CampusWebViewRegistry.tuitionAndDormPaymentUrl,
+                      ),
+                      prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+                      child: const Text('前往学费与住宿费缴纳'),
+                    ),
+                    _foruiButton(
+                      context,
+                      key: const ValueKey<String>(
+                        'finance-extended-pay-fee-hall',
+                      ),
+                      variant: FButtonVariant.outline,
+                      onPress: () => _openCanonicalPaymentPortal(
+                        flowKey: CampusWebViewRegistry.flowElectronicFeeHall,
+                        title: '电子收费大厅',
+                        fallbackUrl: CampusWebViewRegistry.electronicFeeHallUrl,
+                      ),
+                      prefix: const Icon(Icons.account_balance_rounded, size: 15),
+                      child: const Text('电子收费大厅'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in _ExtendedFinanceFilter.values) ...[
+                  ThudoFilterPill(
+                    label: item.label,
+                    selected: _filter == item,
+                    onPressed: () => setState(() => _filter = item),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (_show(_ExtendedFinanceFilter.tuition)) ...[
+            _ExtendedFinanceSectionCard(
+              cardKey: const ValueKey<String>('finance-card-tuition'),
+              title: '交费信息查询',
+              icon: Icons.school_outlined,
+              asyncValue: tuitionAsync,
+              onRetry: () =>
+                  ref.read(tuitionPaymentInfoProvider.notifier).refresh(),
+              trailingAction: _foruiButton(
+                context,
+                variant: FButtonVariant.outline,
+                onPress: () => _openCanonicalPaymentPortal(
+                  flowKey: CampusWebViewRegistry.flowTuitionAndDormPayment,
+                  title: '学费与住宿费缴纳',
+                  fallbackUrl: CampusWebViewRegistry.tuitionAndDormPaymentUrl,
+                ),
+                prefix: const Icon(Icons.payment_outlined, size: 14),
+                child: const Text('去缴费'),
+              ),
+              builder: (context, data) => _buildTuitionBody(context, data),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_show(_ExtendedFinanceFilter.bankAccount)) ...[
+            _ExtendedFinanceSectionCard(
+              cardKey: const ValueKey<String>('finance-card-bank-account'),
+              title: '绑定银行账号（脱敏展示）',
+              icon: Icons.credit_card_outlined,
+              asyncValue: bankAccountAsync,
+              onRetry: () =>
+                  ref.read(bankAccountInfoProvider.notifier).refresh(),
+              builder: (context, data) => _buildBankAccountBody(context, data),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_show(_ExtendedFinanceFilter.dormFee)) ...[
+            _ExtendedFinanceSectionCard(
+              cardKey: const ValueKey<String>('finance-card-dorm-fee'),
+              title: '住宿费账单',
+              icon: Icons.apartment_outlined,
+              asyncValue: dormFeeAsync,
+              onRetry: () => ref.read(dormFeeInfoProvider.notifier).refresh(),
+              trailingAction: _foruiButton(
+                context,
+                variant: FButtonVariant.outline,
+                onPress: () => _openCanonicalPaymentPortal(
+                  flowKey: CampusWebViewRegistry.flowTuitionAndDormPayment,
+                  title: '学费与住宿费缴纳',
+                  fallbackUrl: CampusWebViewRegistry.tuitionAndDormPaymentUrl,
+                ),
+                prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                child: const Text('去缴费'),
+              ),
+              builder: (context, data) => _buildDormFeeBody(context, data),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_show(_ExtendedFinanceFilter.stipend)) ...[
+            _ExtendedFinanceSectionCard(
+              cardKey: const ValueKey<String>('finance-card-stipend'),
+              title: '助学金查询',
+              icon: Icons.volunteer_activism_outlined,
+              asyncValue: stipendAsync,
+              onRetry: () =>
+                  ref.read(stipendAidQueryProvider.notifier).refresh(),
+              builder: (context, data) => _buildStipendBody(context, data),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_show(_ExtendedFinanceFilter.gradSummary)) ...[
+            _ExtendedFinanceSectionCard(
+              cardKey: const ValueKey<String>('finance-card-grad-summary'),
+              title: '研究生收入明细汇总',
+              icon: Icons.summarize_outlined,
+              asyncValue: gradSummaryAsync,
+              onRetry: () =>
+                  ref.read(graduateIncomeSummaryProvider.notifier).refresh(),
+              builder: (context, data) => _buildGradSummaryBody(context, data),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_show(_ExtendedFinanceFilter.medical)) ...[
+            _ExtendedFinanceSectionCard(
+              cardKey: const ValueKey<String>('finance-card-medical'),
+              title: '学生医疗保险',
+              icon: Icons.health_and_safety_outlined,
+              asyncValue: medicalAsync,
+              onRetry: () =>
+                  ref.read(medicalInsuranceInfoProvider.notifier).refresh(),
+              builder: (context, data) =>
+                  _buildMedicalInsuranceBody(context, data),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_show(_ExtendedFinanceFilter.comprehensive)) ...[
+            _ExtendedFinanceSectionCard(
+              cardKey: const ValueKey<String>('finance-card-comprehensive'),
+              title: '财务信息综合查询',
+              icon: Icons.account_balance_outlined,
+              asyncValue: comprehensiveAsync,
+              onRetry: () => ref
+                  .read(financeComprehensiveSummaryProvider.notifier)
+                  .refresh(),
+              trailingAction: _foruiButton(
+                context,
+                variant: FButtonVariant.outline,
+                onPress: () => _openCanonicalPaymentPortal(
+                  flowKey: CampusWebViewRegistry.flowElectronicFeeHall,
+                  title: '电子收费大厅',
+                  fallbackUrl: CampusWebViewRegistry.electronicFeeHallUrl,
+                ),
+                prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                child: const Text('收费大厅'),
+              ),
+              builder: (context, data) =>
+                  _buildComprehensiveBody(context, data),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTuitionBody(BuildContext context, Map<String, dynamic> data) {
+    final records = _asMapList(data['records']);
+    final summary = _asKeyValueList(data['summary_fields']);
+    if (records.isEmpty && summary.isEmpty) {
+      return _emptyReadOnlyHint(context, '暂无交费信息记录');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (summary.isNotEmpty) ...[
+          _buildSummaryFieldChips(context, summary),
+          const SizedBox(height: 8),
+        ],
+        for (final r in records) ...[
+          _ExtendedRecordTile(
+            title: _firstNonEmpty([r['item_name'], r['academic_year']]) ?? '交费项目',
+            subtitle: _joinNonEmpty([
+              _asString(r['academic_year']),
+              _asString(r['payment_date']),
+            ]),
+            status: _asString(r['status']),
+            metrics: [
+              if (r['payable_cents'] != null)
+                '应交 ${_formatOptionalCentsValue(r['payable_cents'])}',
+              if (r['paid_cents'] != null)
+                '已交 ${_formatOptionalCentsValue(r['paid_cents'])}',
+              if (r['unpaid_cents'] != null)
+                '欠费 ${_formatOptionalCentsValue(r['unpaid_cents'])}',
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBankAccountBody(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) {
+    final accounts = _asMapList(data['accounts']);
+    final summary = _asKeyValueList(data['summary_fields']);
+    if (accounts.isEmpty && summary.isEmpty) {
+      return _emptyReadOnlyHint(context, '暂无已绑定银行账号记录');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (summary.isNotEmpty) ...[
+          _buildSummaryFieldChips(context, summary),
+          const SizedBox(height: 8),
+        ],
+        for (final acc in accounts) ...[
+          _ExtendedRecordTile(
+            title:
+                _firstNonEmpty([acc['bank_name'], acc['account_type']]) ??
+                '绑定银行卡',
+            subtitle: _joinNonEmpty([
+              _asString(acc['account_type']),
+              _asString(acc['account_holder']),
+            ]),
+            status: _asString(acc['status']) ?? '脱敏只读',
+            metrics: [
+              if (_asString(acc['masked_account_number']) != null)
+                '账号 ${maskSensitiveBankAccount(_asString(acc['masked_account_number'])!)}',
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDormFeeBody(BuildContext context, Map<String, dynamic> data) {
+    final records = _asMapList(data['records']);
+    final summary = _asKeyValueList(data['summary_fields']);
+    if (records.isEmpty && summary.isEmpty) {
+      return _emptyReadOnlyHint(context, '暂无住宿费账单记录');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (summary.isNotEmpty) ...[
+          _buildSummaryFieldChips(context, summary),
+          const SizedBox(height: 8),
+        ],
+        for (final r in records) ...[
+          _ExtendedRecordTile(
+            title:
+                _firstNonEmpty([r['item_name'], r['building_or_room']]) ?? '住宿费',
+            subtitle: _joinNonEmpty([
+              _asString(r['academic_year']),
+              _asString(r['building_or_room']),
+              _asString(r['payment_date']),
+            ]),
+            status: _asString(r['status']),
+            metrics: [
+              if (r['payable_cents'] != null)
+                '应交 ${_formatOptionalCentsValue(r['payable_cents'])}',
+              if (r['paid_cents'] != null)
+                '已交 ${_formatOptionalCentsValue(r['paid_cents'])}',
+              if (r['unpaid_cents'] != null)
+                '未交 ${_formatOptionalCentsValue(r['unpaid_cents'])}',
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildStipendBody(BuildContext context, Map<String, dynamic> data) {
+    final records = _asMapList(data['records']);
+    final summary = _asKeyValueList(data['summary_fields']);
+    if (records.isEmpty && summary.isEmpty) {
+      return _emptyReadOnlyHint(context, '暂无助学金发放记录');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (summary.isNotEmpty) ...[
+          _buildSummaryFieldChips(context, summary),
+          const SizedBox(height: 8),
+        ],
+        for (final r in records) ...[
+          _ExtendedRecordTile(
+            title:
+                _firstNonEmpty([r['project_name'], r['category']]) ?? '助学金项目',
+            subtitle: _joinNonEmpty([
+              _asString(r['academic_year']),
+              _asString(r['semester']),
+              _asString(r['category']),
+              _asString(r['issue_date']),
+            ]),
+            status: _asString(r['status']),
+            metrics: [
+              if (r['amount_cents'] != null)
+                '金额 ${_formatOptionalCentsValue(r['amount_cents'])}',
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildGradSummaryBody(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) {
+    final items = _asMapList(data['items']);
+    final summary = _asKeyValueList(data['summary_fields']);
+    final studentMeta = _joinNonEmpty([
+      _asString(data['student_name']),
+      _asString(data['student_id']),
+      _asString(data['department']),
+    ]);
+    final hasTotals =
+        data['total_before_tax_cents'] != null ||
+        data['total_tax_cents'] != null ||
+        data['total_after_tax_cents'] != null;
+    if (items.isEmpty && summary.isEmpty && !hasTotals && studentMeta.isEmpty) {
+      return _emptyReadOnlyHint(context, '暂无研究生收入明细汇总');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (studentMeta.isNotEmpty) ...[
+          Text(
+            studentMeta,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (hasTotals) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (data['total_after_tax_cents'] != null)
+                _InlineStat(
+                  label: '税后合计',
+                  value: _formatOptionalCentsValue(
+                    data['total_after_tax_cents'],
+                  ),
+                ),
+              if (data['total_before_tax_cents'] != null)
+                _InlineStat(
+                  label: '税前合计',
+                  value: _formatOptionalCentsValue(
+                    data['total_before_tax_cents'],
+                  ),
+                ),
+              if (data['total_tax_cents'] != null)
+                _InlineStat(
+                  label: '代扣税额',
+                  value: _formatOptionalCentsValue(data['total_tax_cents']),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (summary.isNotEmpty) ...[
+          _buildSummaryFieldChips(context, summary),
+          const SizedBox(height: 8),
+        ],
+        for (final item in items) ...[
+          _ExtendedRecordTile(
+            title:
+                _firstNonEmpty([item['category'], item['department']]) ??
+                '收入明细',
+            subtitle: _joinNonEmpty([
+              _asString(item['year_month']),
+              _asString(item['department']),
+            ]),
+            metrics: [
+              if (item['before_tax_cents'] != null)
+                '税前 ${_formatOptionalCentsValue(item['before_tax_cents'])}',
+              if (item['tax_cents'] != null)
+                '扣税 ${_formatOptionalCentsValue(item['tax_cents'])}',
+              if (item['after_tax_cents'] != null)
+                '实发 ${_formatOptionalCentsValue(item['after_tax_cents'])}',
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildMedicalInsuranceBody(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) {
+    final records = _asMapList(data['records']);
+    final summary = _asKeyValueList(data['summary_fields']);
+    if (records.isEmpty && summary.isEmpty) {
+      return _emptyReadOnlyHint(context, '暂无学生医疗保险记录');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (summary.isNotEmpty) ...[
+          _buildSummaryFieldChips(context, summary),
+          const SizedBox(height: 8),
+        ],
+        for (final r in records) ...[
+          _ExtendedRecordTile(
+            title:
+                _firstNonEmpty([r['plan_name'], r['insurance_year']]) ??
+                '学生医疗保险',
+            subtitle: _joinNonEmpty([
+              _asString(r['insurance_year']),
+              _asString(r['effective_period']),
+              _asString(r['hospital_or_clinic']),
+            ]),
+            status: _asString(r['status']),
+            metrics: [
+              if (r['fee_cents'] != null)
+                '费用 ${_formatOptionalCentsValue(r['fee_cents'])}',
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildComprehensiveBody(
+    BuildContext context,
+    Map<String, dynamic> data,
+  ) {
+    final summary = _asKeyValueList(data['summary_fields']);
+    final links = _asMapList(data['links']);
+    final userLine = _joinNonEmpty([
+      _asString(data['user_name']),
+      _asString(data['user_id']),
+      _asString(data['department']),
+    ]);
+    final message = _asString(data['message']);
+    if (userLine.isEmpty &&
+        message == null &&
+        summary.isEmpty &&
+        links.isEmpty) {
+      return _emptyReadOnlyHint(context, '暂无财务综合查询信息');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (userLine.isNotEmpty) ...[
+          Text(
+            userLine,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (message != null) ...[
+          Text(
+            message,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (summary.isNotEmpty) ...[
+          _buildSummaryFieldChips(context, summary),
+          const SizedBox(height: 8),
+        ],
+        if (links.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final link in links)
+                if (_asString(link['label']) != null &&
+                    _asString(link['href']) != null)
+                  _foruiButton(
+                    context,
+                    variant: FButtonVariant.outline,
+                    onPress: () => _openDirectPortal(
+                      title: _asString(link['label'])!,
+                      url: _asString(link['href'])!,
+                    ),
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                    child: Text(_asString(link['label'])!),
+                  ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSummaryFieldChips(
+    BuildContext context,
+    List<Map<String, String>> fields,
+  ) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        for (final entry in fields)
+          _InlineStat(
+            label: entry['key'] ?? '',
+            value: entry['value'] ?? '',
+          ),
+      ],
+    );
+  }
+
+  Widget _emptyReadOnlyHint(BuildContext context, String text) {
+    return Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _ExtendedFinanceSectionCard extends StatelessWidget {
+  const _ExtendedFinanceSectionCard({
+    required this.cardKey,
+    required this.title,
+    required this.icon,
+    required this.asyncValue,
+    required this.onRetry,
+    required this.builder,
+    this.trailingAction,
+  });
+
+  final Key cardKey;
+  final String title;
+  final IconData icon;
+  final AsyncValue<Map<String, dynamic>> asyncValue;
+  final VoidCallback onRetry;
+  final Widget Function(BuildContext context, Map<String, dynamic> data)
+  builder;
+  final Widget? trailingAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      key: cardKey,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              ?trailingAction,
+            ],
+          ),
+          const SizedBox(height: 10),
+          asyncValue.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 8),
+                  Text('正在加载…'),
+                ],
+              ),
+            ),
+            error: (error, _) => Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    financeFailureMessage(error),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _foruiButton(
+                  context,
+                  variant: FButtonVariant.outline,
+                  onPress: onRetry,
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
+            data: (data) => builder(context, data),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExtendedRecordTile extends StatelessWidget {
+  const _ExtendedRecordTile({
+    required this.title,
+    this.subtitle = '',
+    this.status,
+    this.metrics = const <String>[],
+  });
+
+  final String title;
+  final String subtitle;
+  final String? status;
+  final List<String> metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (status != null && status!.trim().isNotEmpty)
+                _StatusBadge(
+                  label: status!.trim(),
+                  background: scheme.primary.withValues(alpha: 0.12),
+                  foreground: scheme.primary,
+                ),
+            ],
+          ),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (metrics.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                for (final m in metrics)
+                  Text(
+                    m,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+List<Map<String, dynamic>> _asMapList(Object? raw) {
+  if (raw is! List) return const [];
+  return raw
+      .whereType<Map>()
+      .map((item) => item.map((k, v) => MapEntry(k.toString(), v)))
+      .toList(growable: false);
+}
+
+List<Map<String, String>> _asKeyValueList(Object? raw) {
+  if (raw is! List) return const [];
+  final out = <Map<String, String>>[];
+  for (final item in raw) {
+    if (item is Map) {
+      final key = item['key']?.toString().trim() ?? '';
+      final value = item['value']?.toString().trim() ?? '';
+      if (key.isNotEmpty || value.isNotEmpty) {
+        out.add({'key': key, 'value': value});
+      }
+    }
+  }
+  return out;
+}
+
+String? _asString(Object? raw) {
+  if (raw == null) return null;
+  final s = raw.toString().trim();
+  return s.isEmpty ? null : s;
+}
+
+String? _firstNonEmpty(List<Object?> values) {
+  for (final v in values) {
+    final s = _asString(v);
+    if (s != null) return s;
+  }
+  return null;
+}
+
+String _joinNonEmpty(List<String?> parts) {
+  return parts
+      .where((p) => p != null && p.trim().isNotEmpty)
+      .map((p) => p!.trim())
+      .join(' · ');
+}
+
+String _formatOptionalCentsValue(Object? raw) {
+  if (raw == null) return '--';
+  int? cents;
+  if (raw is int) {
+    cents = raw;
+  } else if (raw is BigInt) {
+    cents = raw.toInt();
+  } else if (raw is num) {
+    cents = raw.round();
+  } else {
+    cents = int.tryParse(raw.toString());
+  }
+  if (cents == null) return raw.toString();
+  final sign = cents < 0 ? '-' : '';
+  final abs = cents.abs();
+  final yuan = abs ~/ 100;
+  final fen = (abs % 100).toString().padLeft(2, '0');
+  return '$sign¥$yuan.$fen';
 }

@@ -47,6 +47,11 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   String _activeKeyword = '';
   String? _selectedRoleCode;
   String? _selectedHandlingModeCode;
+  String? _selectedDepartmentCode;
+  bool _modeFiltersExpanded = false;
+  bool _deptFiltersExpanded = false;
+  List<Map<String, dynamic>> _searchTips = const <Map<String, dynamic>>[];
+  int _tipsGeneration = 0;
 
   bool _loadingList = false;
   bool _loadingMore = false;
@@ -77,6 +82,8 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     ref.invalidate(infoServiceHallInitCodesProvider);
     ref.invalidate(infoServiceHallCommonListProvider);
     ref.invalidate(infoServiceHallFavoritesListProvider);
+    ref.invalidate(infoServiceDepartmentsProvider);
+    ref.invalidate(infoServiceHallNoticesProvider);
     unawaited(_loadServiceList(reset: true));
   }
 
@@ -102,6 +109,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
         keyword: keyword.isEmpty ? null : keyword,
         roleCode: _selectedRoleCode,
         handlingModeCode: _selectedHandlingModeCode,
+        departmentCode: _selectedDepartmentCode,
       );
       if (!mounted || generation != _listGeneration) return;
       setState(() {
@@ -134,7 +142,33 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   void _submitSearch() {
     setState(() {
       _activeKeyword = _searchController.text.trim();
+      _searchTips = const <Map<String, dynamic>>[];
     });
+    unawaited(_loadServiceList(reset: true));
+  }
+
+  Future<void> _fetchSearchTips(String rawQuery) async {
+    final query = rawQuery.trim();
+    final generation = ++_tipsGeneration;
+    if (query.isEmpty) {
+      if (_searchTips.isNotEmpty) {
+        setState(() => _searchTips = const <Map<String, dynamic>>[]);
+      }
+      return;
+    }
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      final tips = await gateway.serviceSearchTips(query);
+      if (!mounted || generation != _tipsGeneration) return;
+      setState(() => _searchTips = tips);
+    } on Object {
+      // Autocomplete tips are best-effort.
+    }
+  }
+
+  void _selectDepartment(String? departmentCode) {
+    if (_selectedDepartmentCode == departmentCode) return;
+    setState(() => _selectedDepartmentCode = departmentCode);
     unawaited(_loadServiceList(reset: true));
   }
 
@@ -272,7 +306,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1120),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
                 child: _ServiceHallStatsBar(countState: countState),
               ),
             ),
@@ -317,17 +351,35 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
 
   Widget _buildAllServicesTab(BuildContext context) {
     final initCodesState = ref.watch(infoServiceHallInitCodesProvider);
+    final departments =
+        ref.watch(infoServiceDepartmentsProvider).value ??
+        const <Map<String, dynamic>>[];
+    final notices =
+        ref.watch(infoServiceHallNoticesProvider).value ??
+        const <Map<String, dynamic>>[];
     final colors = ThudoColors.of(context);
     final hasMore = _currentPage < _totalPages;
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1120),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-          children: [
-            ThudoSurface(
-              padding: const EdgeInsets.all(14),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (hasMore &&
+                !_loadingList &&
+                !_loadingMore &&
+                notification.metrics.maxScrollExtent > 0 &&
+                notification.metrics.pixels >=
+                    notification.metrics.maxScrollExtent - 240) {
+              unawaited(_loadServiceList(reset: false));
+            }
+            return false;
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+            children: [
+              ThudoSurface(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -352,7 +404,10 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                                     size: 16,
                                   ),
                                 ),
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (value) {
+                            setState(() {});
+                            unawaited(_fetchSearchTips(value));
+                          },
                           onSubmitted: (_) => _submitSearch(),
                         ),
                       ),
@@ -366,13 +421,194 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                       ),
                     ],
                   ),
+                  if (_searchTips.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      key: const Key('info_service_hall_search_tips'),
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final tip in _searchTips.take(8))
+                          Builder(
+                            builder: (context) {
+                              final label = _pickServiceMapText(tip, const [
+                                'name',
+                                'title',
+                                'sxmc',
+                                'keyword',
+                                'label',
+                                'text',
+                              ]);
+                              if (label.isEmpty) return const SizedBox.shrink();
+                              return ThudoFilterPill(
+                                label: label,
+                                icon: Icons.search_rounded,
+                                selected: false,
+                                onPressed: () {
+                                  _searchController.text = label;
+                                  _submitSearch();
+                                },
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
                   initCodesState.maybeWhen(
                     data: (codes) => _buildFilterPills(context, codes),
                     orElse: () => const SizedBox.shrink(),
                   ),
+                  if (departments.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.apartment_rounded,
+                          size: 14,
+                          color: colors.muted,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '责任部门（${departments.length}）',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: colors.muted),
+                        ),
+                        const Spacer(),
+                        if (departments.length > 10)
+                          TextButton(
+                            onPressed: () => setState(
+                              () =>
+                                  _deptFiltersExpanded = !_deptFiltersExpanded,
+                            ),
+                            child: Text(
+                              _deptFiltersExpanded ? '收起' : '展开全部',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    if (_deptFiltersExpanded)
+                      Wrap(
+                        key: const Key('info_service_hall_dept_filters'),
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _buildDepartmentChips(departments),
+                      )
+                    else
+                      SingleChildScrollView(
+                        key: const Key('info_service_hall_dept_filters'),
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final chip in _buildDepartmentChips(
+                              departments,
+                            )) ...[
+                              chip,
+                              const SizedBox(width: 6),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
+            if (notices.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              ThudoSurface(
+                key: const Key('info_service_hall_notices_section'),
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.campaign_outlined,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '大厅公告',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.ink,
+                              ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    for (final notice in notices.take(5))
+                      Builder(
+                        builder: (context) {
+                          final title = _pickServiceMapText(notice, const [
+                            'title',
+                            'bt',
+                            'name',
+                            'ggbt',
+                            'content',
+                          ]);
+                          final time = _pickServiceMapText(notice, const [
+                            'time',
+                            'fbsj',
+                            'date',
+                            'createTime',
+                          ]);
+                          final url = _pickServiceMapText(notice, const [
+                            'url',
+                            'link',
+                            'href',
+                          ]);
+                          if (title.isEmpty) return const SizedBox.shrink();
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: url.isEmpty
+                                ? null
+                                : () => unawaited(
+                                    _openWebView(
+                                      title: title,
+                                      url: url,
+                                      subtitle: '师生综合服务大厅公告',
+                                    ),
+                                  ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  if (time.isNotEmpty) ...[
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      time,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(color: colors.muted),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (!_loadingList && _listError == null && _totalRows > 0)
               Padding(
@@ -416,10 +652,10 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                       ? () => _openApply(_items[i])
                       : null,
                 ),
-                if (i != _items.length - 1) const SizedBox(height: 10),
+                if (i != _items.length - 1) const SizedBox(height: 8),
               ],
               if (hasMore) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Center(
                   child: ThudoButton(
                     key: const Key('info_service_hall_load_more_button'),
@@ -435,8 +671,50 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             ],
           ],
         ),
+        ),
       ),
     );
+  }
+
+  List<Widget> _buildDepartmentChips(List<Map<String, dynamic>> departments) {
+    final chips = <Widget>[
+      ThudoFilterPill(
+        key: const Key('info_service_hall_dept_chip_all'),
+        label: '全部部门',
+        selected: _selectedDepartmentCode == null,
+        onPressed: () => _selectDepartment(null),
+      ),
+    ];
+    for (final dept in departments) {
+      final code = _pickServiceMapText(dept, const [
+        'code',
+        'id',
+        'dwh',
+        'orgId',
+        'bmId',
+        'value',
+      ]);
+      final name = _pickServiceMapText(dept, const [
+        'name',
+        'mc',
+        'dwmc',
+        'orgName',
+        'label',
+      ]);
+      if (name.isEmpty) continue;
+      final filterKey = code.isNotEmpty ? code : name;
+      chips.add(
+        ThudoFilterPill(
+          key: Key('info_service_hall_dept_chip_$filterKey'),
+          label: name,
+          selected: _selectedDepartmentCode == filterKey,
+          onPressed: () => _selectDepartment(
+            _selectedDepartmentCode == filterKey ? null : filterKey,
+          ),
+        ),
+      );
+    }
+    return chips;
   }
 
   Widget _buildFilterPills(
@@ -449,22 +727,34 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
       return const SizedBox.shrink();
     }
 
+    final activeFilterCount =
+        (_selectedRoleCode != null ? 1 : 0) +
+        (_selectedHandlingModeCode != null ? 1 : 0);
+    final selectedModeName = _selectedHandlingModeCode == null
+        ? null
+        : codes.handlingModes
+              .where((m) => m.code == _selectedHandlingModeCode)
+              .map((m) => m.name)
+              .firstOrNull;
+    final showModeRow =
+        hasModes && (_modeFiltersExpanded || _selectedHandlingModeCode != null);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (hasRoles) ...[
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              if (hasRoles) ...[
                 ThudoFilterPill(
                   label: '全部对象',
                   selected: _selectedRoleCode == null,
                   onPressed: () => _selectRole(null),
                 ),
                 for (final role in codes.roles) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   ThudoFilterPill(
                     key: Key('info_service_hall_role_${role.code}'),
                     label: role.name,
@@ -475,11 +765,32 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   ),
                 ],
               ],
-            ),
+              if (hasModes) ...[
+                if (hasRoles) const SizedBox(width: 8),
+                ThudoFilterPill(
+                  key: const Key('info_service_hall_mode_toggle_pill'),
+                  label: selectedModeName != null
+                      ? '方式：$selectedModeName'
+                      : activeFilterCount > 0
+                      ? '办理方式 · $activeFilterCount'
+                      : '办理方式',
+                  icon: showModeRow
+                      ? Icons.expand_less_rounded
+                      : Icons.tune_rounded,
+                  selected:
+                      _modeFiltersExpanded || _selectedHandlingModeCode != null,
+                  onPressed: () {
+                    setState(() {
+                      _modeFiltersExpanded = !_modeFiltersExpanded;
+                    });
+                  },
+                ),
+              ],
+            ],
           ),
-        ],
-        if (hasModes) ...[
-          const SizedBox(height: 8),
+        ),
+        if (showModeRow) ...[
+          const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -490,7 +801,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   onPressed: () => _selectHandlingMode(null),
                 ),
                 for (final mode in codes.handlingModes) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   ThudoFilterPill(
                     key: Key('info_service_hall_mode_${mode.code}'),
                     label: mode.name,
@@ -553,9 +864,9 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
               );
             }
             return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
               itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final item = items[index];
                 return _ServiceHallItemCard(
@@ -590,7 +901,7 @@ class _ServiceHallStatsBar extends StatelessWidget {
     return overview.ThudoSurface(
       key: const Key('info_service_hall_stats_bar'),
       leadingAccentColor: colors.primary,
-      padding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(14, 7, 14, 7),
       child: Row(
         children: [
           Expanded(
@@ -603,7 +914,7 @@ class _ServiceHallStatsBar extends StatelessWidget {
           ),
           Container(
             width: 1,
-            height: 28,
+            height: 16,
             color: colors.border.withValues(alpha: 0.7),
           ),
           Expanded(
@@ -615,7 +926,7 @@ class _ServiceHallStatsBar extends StatelessWidget {
           ),
           Container(
             width: 1,
-            height: 28,
+            height: 16,
             color: colors.border.withValues(alpha: 0.7),
           ),
           Expanded(
@@ -647,40 +958,43 @@ class _StatMetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (showPulse) ...[
-              ThudoPulseDot(color: accentColor, size: 6),
-              const SizedBox(width: 4),
-            ],
-            Flexible(
-              child: Text(
-                value,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 5,
+        runSpacing: 2,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showPulse) ...[
+                ThudoPulseDot(color: accentColor, size: 5),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: accentColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: colors.muted),
               ),
+            ],
+          ),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: accentColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: colors.muted),
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -717,16 +1031,16 @@ class _ServiceHallItemCard extends StatelessWidget {
     return overview.ThudoSurface(
       key: Key('info_service_hall_item_${item.sxid}'),
       leadingAccentColor: accentColor,
-      padding: const EdgeInsets.fromLTRB(18, 15, 15, 15),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (isOnline)
                 Padding(
-                  padding: const EdgeInsets.only(top: 3, right: 6),
+                  padding: const EdgeInsets.only(right: 6),
                   child: ThudoPulseDot(color: tokens.success, size: 6),
                 ),
               Expanded(
@@ -750,45 +1064,30 @@ class _ServiceHallItemCard extends StatelessWidget {
                       : ThudoStatusTone.primary,
                   compact: true,
                 ),
+              ] else if (isOnline) ...[
+                const SizedBox(width: 8),
+                const ThudoStatusPill(
+                  icon: Icons.bolt_rounded,
+                  label: '在线办理',
+                  tone: ThudoStatusTone.success,
+                  compact: true,
+                ),
               ],
             ],
           ),
-          if (department.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (department.isNotEmpty)
                 ThudoStatusPill(
                   icon: Icons.apartment_outlined,
                   label: department,
                   tone: ThudoStatusTone.primary,
                   compact: true,
                 ),
-                if (isOnline && handlingMode.isEmpty)
-                  const ThudoStatusPill(
-                    icon: Icons.bolt_rounded,
-                    label: '在线办理',
-                    tone: ThudoStatusTone.success,
-                    compact: true,
-                  ),
-              ],
-            ),
-          ] else if (isOnline && handlingMode.isEmpty) ...[
-            const SizedBox(height: 8),
-            const ThudoStatusPill(
-              icon: Icons.bolt_rounded,
-              label: '在线办理',
-              tone: ThudoStatusTone.success,
-              compact: true,
-            ),
-          ],
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
               if (windowLocation.isNotEmpty)
                 _MetaTag(
                   icon: Icons.storefront_outlined,
@@ -802,12 +1101,10 @@ class _ServiceHallItemCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const ThudoDivider(),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 8,
+            runSpacing: 6,
             children: [
               ThudoButton(
                 key: Key('info_service_hall_guide_${item.sxid}'),
@@ -951,4 +1248,18 @@ String _formatCount(int value) {
     buffer.write(raw[i]);
   }
   return buffer.toString();
+}
+
+
+String _pickServiceMapText(Map<String, dynamic> map, List<String> keys) {
+  for (final key in keys) {
+    final value = map[key];
+    if (value is String && value.trim().isNotEmpty) {
+      return value.trim();
+    }
+    if (value is num) {
+      return value.toString();
+    }
+  }
+  return '';
 }

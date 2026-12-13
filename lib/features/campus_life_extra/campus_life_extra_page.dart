@@ -226,7 +226,7 @@ class _CampusLifeExtraPageState extends ConsumerState<CampusLifeExtraPage> {
         children: [
           Expanded(
             child: ThudoTabs(
-              initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
+              initialIndex: widget.initialTabIndex.clamp(0, 4).toInt(),
               scrollable: true,
               expands: true,
               tabs: [
@@ -246,6 +246,14 @@ class _CampusLifeExtraPageState extends ConsumerState<CampusLifeExtraPage> {
                   label: '宿舍订水',
                   child: _WaterTab(deliveryController: _waterDeliveryController),
                 ),
+                const ThudoTabItem(
+                  label: '教室借用',
+                  child: _ClassroomApplicationsTab(),
+                ),
+                const ThudoTabItem(
+                  label: '历史评教',
+                  child: _HistoryEvaluationsTab(),
+                ),
               ],
             ),
           ),
@@ -263,17 +271,25 @@ Future<void> _openReserveDetailSheet(
   if (referenceId == null || referenceId.isEmpty) return;
   await showThudoDialog<void>(
     context: context,
-    builder: (context) => ThudoDialog(
-      constraints: const BoxConstraints(maxWidth: 620, maxHeight: 660),
-      body: SizedBox(
-        width: 560,
-        height: 540,
-        child: _ReserveBookDetailSheet(
-          bookTitle: book.title,
-          referenceId: referenceId,
+    builder: (dialogContext) {
+      final viewport = MediaQuery.sizeOf(dialogContext);
+      final sheetWidth = (viewport.width * 0.78).clamp(400.0, 760.0);
+      final sheetHeight = (viewport.height * 0.78).clamp(400.0, 680.0);
+      return ThudoDialog(
+        constraints: BoxConstraints(
+          maxWidth: sheetWidth + 48,
+          maxHeight: sheetHeight + 64,
         ),
-      ),
-    ),
+        body: SizedBox(
+          width: sheetWidth,
+          height: sheetHeight,
+          child: _ReserveBookDetailSheet(
+            bookTitle: book.title,
+            referenceId: referenceId,
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -456,14 +472,14 @@ class _ReserveBookCard extends StatelessWidget {
     return ThudoSurface(
       onTap: onTap,
       leadingAccentColor: hasCatalog ? colors.primary : colors.borderStrong,
-      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+      padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Skeuomorphic textbook cover with spine bevel
           Container(
-            width: 44,
-            height: 58,
+            width: 38,
+            height: 50,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -503,7 +519,7 @@ class _ReserveBookCard extends StatelessWidget {
                   child: Center(
                     child: Icon(
                       Icons.menu_book_rounded,
-                      size: 20,
+                      size: 18,
                       color: Colors.white,
                     ),
                   ),
@@ -511,20 +527,20 @@ class _ReserveBookCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   book.title,
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -556,43 +572,40 @@ class _ReserveBookCard extends StatelessWidget {
                   ],
                 ),
                 if (metadataItems.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 7),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
+                      horizontal: 9,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: tokens.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: colors.border.withValues(alpha: 0.7),
+                        color: colors.border.withValues(alpha: 0.65),
                       ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (var i = 0; i < metadataItems.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 4),
+                          if (i > 0) const SizedBox(height: 2),
                           Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Icon(
-                                  metadataItems[i].icon,
-                                  size: 13,
-                                  color: colors.muted,
-                                ),
+                              Icon(
+                                metadataItems[i].icon,
+                                size: 12,
+                                color: colors.muted,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               Expanded(
                                 child: Text(
                                   metadataItems[i].text,
-                                  maxLines: 2,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: textTheme.bodySmall?.copyWith(
+                                  style: textTheme.labelSmall?.copyWith(
                                     color: colors.muted,
                                     fontFeatures: metadataItems[i].tabular
                                         ? const [FontFeature.tabularFigures()]
@@ -1568,18 +1581,18 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
-                          vertical: 12,
+                          vertical: 11,
                         ),
                         decoration: BoxDecoration(
-                          color: tokens.surfaceSubtle,
+                          color: colors.primarySoft.withValues(alpha: 0.45),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: colors.border.withValues(alpha: 0.8),
+                            color: colors.primary.withValues(alpha: 0.22),
                           ),
                         ),
                         child: Wrap(
@@ -1595,7 +1608,8 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                                 Text(
                                   activeDeliveryId.isNotEmpty ? '配送号' : '登记户名',
                                   style: textTheme.labelSmall?.copyWith(
-                                    color: colors.muted,
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -1605,7 +1619,7 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                                       : user.name,
                                   style: textTheme.headlineSmall?.copyWith(
                                     color: colors.ink,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w800,
                                     letterSpacing: -0.3,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
@@ -1623,57 +1637,95 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Icon(
-                              Icons.badge_outlined,
-                              size: 16,
-                              color: colors.muted,
-                            ),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: colors.border.withValues(alpha: 0.7),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '户名：${user.name}',
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: colors.ink,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: colors.primarySoft,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: Icon(
+                                    Icons.badge_outlined,
+                                    size: 14,
+                                    color: colors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    '户名：${user.name}',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.ink,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              child: Divider(
+                                height: 1,
+                                thickness: 0.6,
+                                color: colors.border.withValues(alpha: 0.65),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Icon(
-                              Icons.location_on_outlined,
-                              size: 16,
-                              color: colors.muted,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: colors.primarySoft,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: Icon(
+                                    Icons.location_on_outlined,
+                                    size: 14,
+                                    color: colors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Text(
+                                    '配送地址：${user.address}',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.ink,
+                                      fontWeight: FontWeight.w500,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '配送地址：${user.address}',
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: colors.ink,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -1817,15 +1869,119 @@ class _WaterOrderingGuideCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            '1. 在上方输入宿舍水站配送号，核对登记户名与配送地址。\n'
-            '2. 参考上方可选水品列表确认所需桶装水品牌。\n'
-            '3. 当前水站下单需通过校内紫荆水站官方小程序或联系所属宿舍楼水站提交配送单（本页提供只读信息核对与一键复制）。',
-            style: textTheme.bodySmall?.copyWith(
-              color: colors.muted,
-              height: 1.55,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const steps = <({String title, String detail})>[
+                (
+                  title: '核对配送号',
+                  detail: '输入宿舍水站配送号，确认登记户名与地址。',
+                ),
+                (
+                  title: '确认水品品牌',
+                  detail: '从上方可选水品列表挑选常用桶装水品牌。',
+                ),
+                (
+                  title: '提交配送单',
+                  detail: '复制信息后在紫荆水站官方小程序或楼内水站下单。',
+                ),
+              ];
+              final isWide = constraints.maxWidth >= 560;
+              Widget buildStep(int index) {
+                final step = steps[index];
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: colors.border.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: colors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '${index + 1}',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              step.title,
+                              style: textTheme.labelLarge?.copyWith(
+                                color: colors.ink,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              step.detail,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              if (isWide) {
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < steps.length; i++) ...[
+                        if (i > 0)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Center(
+                              child: Icon(
+                                Icons.chevron_right_rounded,
+                                size: 16,
+                                color: colors.muted,
+                              ),
+                            ),
+                          ),
+                        Expanded(child: buildStep(i)),
+                      ],
+                    ],
+                  ),
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < steps.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 6),
+                    buildStep(i),
+                  ],
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -2352,13 +2508,22 @@ class _LibraryRoomReserveDialogState
   @override
   Widget build(BuildContext context) {
     final dateText = _formatDate(_selectedDate);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final quickDates = <({String keyId, String label, DateTime date})>[
+      (keyId: 'today', label: '今天', date: today),
+      (keyId: 'tomorrow', label: '明天', date: today.add(const Duration(days: 1))),
+      (keyId: 'day-after', label: '后天', date: today.add(const Duration(days: 2))),
+    ];
+    final dialogWidth =
+        (MediaQuery.sizeOf(context).width * 0.72).clamp(400.0, 500.0);
     return ThudoDialog(
       title: Text('原生预约 · ${widget.kind.kindName}'),
       body: SizedBox(
-        width: 440,
+        width: dialogWidth,
         child: SingleChildScrollView(
           child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ThudoSelect<library_room.LibraryRoom>(
                 key: const ValueKey('library-room-reserve-room'),
@@ -2398,10 +2563,34 @@ class _LibraryRoomReserveDialogState
                     key: const ValueKey('library-room-reserve-date'),
                     variant: FButtonVariant.outline,
                     size: FButtonSizeVariant.sm,
-                                        onPress: _submitting ? null : _pickDate,
+                    onPress: _submitting ? null : _pickDate,
                     prefix: const Icon(Icons.calendar_today_outlined, size: 16),
                     child: const Text('选择日期'),
                   ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '快捷日期',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: ThudoColors.of(context).muted,
+                    ),
+                  ),
+                  for (final option in quickDates)
+                    ThudoFilterPill(
+                      key: ValueKey('library-room-date-${option.keyId}'),
+                      label: option.label,
+                      selected: _formatDate(_selectedDate) ==
+                          _formatDate(option.date),
+                      onPressed: _submitting
+                          ? null
+                          : () => setState(() => _selectedDate = option.date),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -2617,4 +2806,391 @@ Widget _foruiButton(
     data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
     child: button,
   );
+}
+
+// ---------------------------------------------------------------------------
+// Tab 4: 我的教室借用申请
+// ---------------------------------------------------------------------------
+
+class _ClassroomApplicationsTab extends ConsumerWidget {
+  const _ClassroomApplicationsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appsAsync = ref.watch(classroomMyApplicationsProvider);
+    final textTheme = Theme.of(context).textTheme;
+    final rawList = appsAsync.value?['applications'];
+    final applications = rawList is List
+        ? rawList.whereType<Map<String, dynamic>>().toList(growable: false)
+        : const <Map<String, dynamic>>[];
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(classroomMyApplicationsProvider);
+            try {
+              await ref.read(classroomMyApplicationsProvider.future);
+            } on Object {
+              // Error state is rendered by the provider watcher.
+            }
+          },
+          child: ListView(
+            key: const ValueKey('campus-life-classroom-applications-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('我的教室借用申请', style: textTheme.titleMedium),
+                  ),
+                  if (appsAsync.hasValue)
+                    ThudoStatusPill(
+                      icon: Icons.meeting_room_outlined,
+                      label: '共 ${applications.length} 条',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              appsAsync.when(
+                loading: () => const _StatusCard(
+                  icon: Icons.meeting_room_outlined,
+                  title: '正在读取教室借用申请…',
+                  loading: true,
+                ),
+                error: (error, _) => _ErrorCard(
+                  message: campusLifeExtraErrorMessage(error),
+                  onRetry: () => ref.invalidate(classroomMyApplicationsProvider),
+                ),
+                data: (_) {
+                  if (applications.isEmpty) {
+                    return const _StatusCard(
+                      icon: Icons.event_available_outlined,
+                      title: '暂无教室借用申请记录',
+                      subtitle: '下拉可刷新最新审批状态。',
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final app in applications) ...[
+                        _ClassroomApplicationCard(application: app),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClassroomApplicationCard extends StatelessWidget {
+  const _ClassroomApplicationCard({required this.application});
+
+  final Map<String, dynamic> application;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final classroom = _asTrimmedText(application['classroom']);
+    final building = _asTrimmedText(application['building']);
+    final date = _asTrimmedText(application['date']);
+    final timeSlot = _asTrimmedText(application['time_slot']);
+    final purpose = _asTrimmedText(application['purpose']);
+    final applicant = _asTrimmedText(application['applicant']);
+    final status = _asTrimmedText(application['status']);
+    final appliedAt = _asTrimmedText(application['applied_at']);
+    final remarks = _asTrimmedText(application['remarks']);
+    final title = [
+      if (building.isNotEmpty) building,
+      if (classroom.isNotEmpty) classroom,
+    ].join(' · ');
+    final timeLine = [
+      if (date.isNotEmpty) date,
+      if (timeSlot.isNotEmpty) timeSlot,
+    ].join(' ');
+    final statusTone = _campusStatusTone(status);
+
+    return ThudoSurface(
+      leadingAccentColor: switch (statusTone) {
+        ThudoStatusTone.success => colors.tokens.success,
+        ThudoStatusTone.danger => colors.tokens.danger,
+        ThudoStatusTone.warning => colors.tokens.warning,
+        _ => colors.primary,
+      },
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  title.isEmpty ? '教室借用申请' : title,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (status.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                ThudoStatusPill(
+                  label: status,
+                  tone: statusTone,
+                  compact: true,
+                ),
+              ],
+            ],
+          ),
+          if (timeLine.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '使用时间：$timeLine',
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.muted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+          if (purpose.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('申请用途：$purpose', style: textTheme.bodySmall),
+          ],
+          if (applicant.isNotEmpty || appliedAt.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              [
+                if (applicant.isNotEmpty) '申请人：$applicant',
+                if (appliedAt.isNotEmpty) '提交时间：$appliedAt',
+              ].join(' · '),
+              style: textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          ],
+          if (remarks.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              '备注：$remarks',
+              style: textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tab 5: 历史评教记录
+// ---------------------------------------------------------------------------
+
+class _HistoryEvaluationsTab extends ConsumerWidget {
+  const _HistoryEvaluationsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final evalAsync = ref.watch(assessmentHistoryEvaluationsProvider);
+    final textTheme = Theme.of(context).textTheme;
+    final rawItems = evalAsync.value?['items'];
+    final items = rawItems is List
+        ? rawItems.whereType<Map<String, dynamic>>().toList(growable: false)
+        : const <Map<String, dynamic>>[];
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(assessmentHistoryEvaluationsProvider);
+            try {
+              await ref.read(assessmentHistoryEvaluationsProvider.future);
+            } on Object {
+              // Error state is rendered by the provider watcher.
+            }
+          },
+          child: ListView(
+            key: const ValueKey('campus-life-history-evaluations-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('历史评教记录', style: textTheme.titleMedium),
+                  ),
+                  if (evalAsync.hasValue)
+                    ThudoStatusPill(
+                      icon: Icons.rate_review_outlined,
+                      label: '共 ${items.length} 条',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              evalAsync.when(
+                loading: () => const _StatusCard(
+                  icon: Icons.rate_review_outlined,
+                  title: '正在读取历史评教记录…',
+                  loading: true,
+                ),
+                error: (error, _) => _ErrorCard(
+                  message: campusLifeExtraErrorMessage(error),
+                  onRetry: () =>
+                      ref.invalidate(assessmentHistoryEvaluationsProvider),
+                ),
+                data: (_) {
+                  if (items.isEmpty) {
+                    return const _StatusCard(
+                      icon: Icons.rate_review_outlined,
+                      title: '暂无历史评教记录',
+                      subtitle: '下拉可刷新已完成评教列表。',
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final item in items) ...[
+                        _HistoryEvaluationCard(item: item),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryEvaluationCard extends StatelessWidget {
+  const _HistoryEvaluationCard({required this.item});
+
+  final Map<String, dynamic> item;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final courseName = _asTrimmedText(item['course_name']);
+    final semester = _asTrimmedText(item['semester']);
+    final courseCode = _asTrimmedText(item['course_code']);
+    final courseSeq = _asTrimmedText(item['course_sequence']);
+    final teacher = _asTrimmedText(item['teacher']);
+    final evalType = _asTrimmedText(item['evaluation_type']);
+    final status = _asTrimmedText(item['status']);
+    final evaluatedAt = _asTrimmedText(item['evaluated_at']);
+    final score = _asTrimmedText(item['score']);
+    final codeLabel = [
+      if (courseCode.isNotEmpty) courseCode,
+      if (courseSeq.isNotEmpty) courseSeq,
+    ].join('-');
+    final metaParts = <String>[
+      if (semester.isNotEmpty) semester,
+      if (codeLabel.isNotEmpty) codeLabel,
+      if (teacher.isNotEmpty) '教师：$teacher',
+      if (evalType.isNotEmpty) evalType,
+    ];
+    final statusTone = _campusStatusTone(status);
+
+    return ThudoSurface(
+      leadingAccentColor: switch (statusTone) {
+        ThudoStatusTone.success => colors.tokens.success,
+        ThudoStatusTone.danger => colors.tokens.danger,
+        ThudoStatusTone.warning => colors.tokens.warning,
+        _ => colors.primary,
+      },
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  courseName.isEmpty ? '未知课程' : courseName,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (score.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                ThudoStatusPill(
+                  label: '评分 $score',
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
+                ),
+              ],
+              if (status.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                ThudoStatusPill(
+                  label: status,
+                  tone: statusTone,
+                  compact: true,
+                ),
+              ],
+            ],
+          ),
+          if (metaParts.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              metaParts.join(' · '),
+              style: textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          ],
+          if (evaluatedAt.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              '评教时间：$evaluatedAt',
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.muted,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+String _asTrimmedText(Object? value) {
+  if (value == null) return '';
+  return value.toString().trim();
+}
+
+ThudoStatusTone _campusStatusTone(String status) {
+  if (status.contains('通过') ||
+      status.contains('完成') ||
+      status.contains('已评') ||
+      status.contains('批准') ||
+      status.contains('成功')) {
+    return ThudoStatusTone.success;
+  }
+  if (status.contains('驳回') ||
+      status.contains('拒绝') ||
+      status.contains('失败') ||
+      status.contains('取消') ||
+      status.contains('未通过')) {
+    return ThudoStatusTone.danger;
+  }
+  if (status.contains('审核') ||
+      status.contains('待') ||
+      status.contains('处理中')) {
+    return ThudoStatusTone.warning;
+  }
+  return ThudoStatusTone.neutral;
 }

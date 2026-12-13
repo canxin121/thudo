@@ -335,3 +335,36 @@ ThudoApp (lib/app.dart)
   - 环形/弧形进度与仪表：`ThudoProgressRing`、`ThudoArcGauge`、`_RegistrarGpaArcPainter`、`ElectricityMeterGauge`、`_LibrarySemiGaugePainter`、`_MiniRingGaugePainter`、`_StudioArcGaugePainter`
   - 时间与分布组件：`ThudoTearOffDateBadge`（撕页日历）、`ThudoSegmentedBar`（空教室/成绩/研读间/雨课堂占比条）、`_MonthlyStackedBarPainter`（月度堆叠柱图）、`_WeekPreviewPainter`（5×7 周历热力图）、`_WasherDrumPainter`（88×88 拟物滚筒）
   - 状态与容器体系：`ThudoPageScaffold`、`ServiceFeatureFrame`、`ThudoSurface`、`ThudoDialog`、`ThudoFilterPill`、`ThudoStatusPill`、`ThudoPulseDot`
+
+---
+
+## 九、第一轮全量页面 UX / 人体工程学升级记录（已完成）
+
+针对全应用 28 个高频页面与弹窗，已完成第一轮「压平头重脚轻、降低操作摩擦、提升信息密度与视觉美感」重构：
+
+- **信息门户 5 页**（`info_workbench_page` / `info_events_page` / `info_news_page` / `info_portal_directory_page` / `info_service_hall_page`）：
+  - 概览 Tab 将「跨系统待办」与「重要倒计时」提至首屏核心位，精简校历条并压缩个人信息/收藏部门为紧凑次级条带；
+  - 活动日程与办事大厅压平多层筛选头（部门/办理方式折叠进带计数的胶囊开关），统计栏缩为纤细单行指标带，并新增列表触底自动加载；
+  - 站内消息/活动/新闻详情弹窗全面升级为响应式视口尺寸与段落化排版；院系电话胶囊新增 `1.4s` 绿色勾选复制反馈。
+- **公共校园 4 页**（`ecollection_page` / `phonebook_page` / `hospital_medicine_page` / `campus_webview_hub_page`）：
+  - 电子资源 27 枚 A–Z 首字母按钮重构为单行横向紧凑滚动条；
+  - 电话簿搜索框支持输入时本地实时过滤当前单位/科室，并强化号码胶囊视觉焦点；
+  - 校医院挂号与报销双横幅压平为单行双入口快捷栏，药品列表支持触底自动加载；WebView Hub 与 93001 链接升级为 1/2/3 列自适应紧凑网格。
+- **体育、财务与 THOS 5 页**（`sports_page` / `finance_page` / `thos_pending` / `thos_task_lists` / `thos_services`）：
+  - 体育预约压平顶部控制与汇总卡，新增**「仅看可预约」**一键过滤胶囊并强化矩阵/列表状态对比度与等宽时间字体；
+  - 财务中心压缩 KPI 与堆叠柱图高度（`148 → 108`），金额统一大号等宽右对齐，发票详情弹窗响应式化；
+  - THOS `ExpansionTile` 展开区纯文本键值对升级为结构化元信息容器与等宽流程号/状态胶囊。
+- **教务、学业扩展与校园生活 3 文件**（`registrar_read_pages` / `academic_extra_page` / `campus_life_extra_page`）：
+  - 课程评教弹窗新增顶部**「一键全满分（好评）」**与「清空/重置」快捷填充条；
+  - 图书馆研读间预约新增**「今天 / 明天 / 后天」**快捷日期胶囊；宿舍订水 3 步指引升级为编号步骤条；
+  - 教务成绩/课表/考试弹窗升级为宽屏响应式（最宽 `960–1020px`，成绩支持 3 列网格），单课考试查询新增已加载考试快捷点选预填课号。
+- **扩展服务、雨课堂与清华邮箱 3 文件**（`extra_campus_services_page` / `yuketang_read_page` / `p2_campus_read_views`）：
+  - 清华云盘将 `CloudLibrariesBrowserCard` 置顶至首屏，Seafile 版本/启动卡压缩至底部单行状态条；
+  - 校园班车新增**「按站点搜索线路」**并在站点条中高亮命中站；
+  - 清华邮箱升级为宽屏（`>= 760px`）**左右 Split-Pane 分栏阅读**（最高 `920×640`）；雨课堂新增**「仅看进行中/未完成」**筛选与触底自动加载。
+- **核心工作台、图书馆座位与服务详情 3 文件**（`library_seat_browser` / `service_workspace_content` / `service_detail_page`）：
+  - 图书馆座位网格上方新增**「仅看可用」**与**「有插座」**一键快捷筛选条；
+  - 空教室展开后的 42 胶囊 `Wrap` 升级为 **7 天 × 6 大节紧凑热力矩阵表**，新增**「仅看此刻空闲」**开关；
+  - `ServiceDetailPage` 升级为宽屏双列结构化卡片网格与语义状态胶囊。
+- **网络学堂 5 大弹窗**（`learn_announcements` / `learn_homework` / `learn_files` / `learn_discussions` / `learn_calendar`）：
+  - 宽屏弹窗放宽至 `860–920px`；作业详情引入 `_HomeworkStructuredContent` 结构化段落/列表/编号步骤渲染并强化 `<=48h` 临近截止视觉对比；文件页新增「仅看新文件」胶囊与高密度 2 行卡片；学期时间线支持宽屏 2 列网格。

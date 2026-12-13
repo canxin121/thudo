@@ -31,7 +31,7 @@ class CampusWebViewHubPage extends ConsumerStatefulWidget {
     this.onOpenUrl,
   });
 
-  /// Loads the 10 canonical high-risk WebView-only campus entries.
+  /// Loads all 26 canonical high-risk & approval WebView-only campus entries.
   /// Defaults to [CampusWebViewCatalog.entries].
   final Future<List<CampusWebViewEntry>> Function()? webviewEntriesLoader;
 
@@ -56,6 +56,8 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
   bool _loadingEntries = true;
   Object? _entriesError;
   String? _selectedGroup;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   List<LogisticsNotice> _notices = const [];
   bool _loadingNotices = true;
@@ -69,6 +71,12 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
   void initState() {
     super.initState();
     unawaited(_loadAll());
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadAll() async {
@@ -188,6 +196,11 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
   Future<void> _showNoticeDetail(LogisticsNotice notice) async {
     final colors = ThudoColors.of(context);
     final theme = Theme.of(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final dialogMaxWidth = (screenSize.width - 32).clamp(280.0, 560.0);
+    final dialogMinWidth = (screenSize.width - 32).clamp(260.0, 320.0);
+    final bodyMaxHeight = (screenSize.height * 0.60).clamp(220.0, 480.0);
+
     await showThudoDialog<void>(
       context: context,
       builder: (dialogContext) => ThudoDialog(
@@ -195,15 +208,21 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
         subtitle: _buildNoticeMeta(notice).isEmpty
             ? null
             : Text(_buildNoticeMeta(notice)),
-        constraints: const BoxConstraints(minWidth: 320, maxWidth: 560),
-        body: SingleChildScrollView(
-          child: Text(
-            (notice.content == null || notice.content!.trim().isEmpty)
-                ? '该公告暂无正文内容。'
-                : notice.content!.trim(),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.ink,
-              height: 1.55,
+        constraints: BoxConstraints(
+          minWidth: dialogMinWidth,
+          maxWidth: dialogMaxWidth,
+        ),
+        body: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: bodyMaxHeight),
+          child: SingleChildScrollView(
+            child: Text(
+              (notice.content == null || notice.content!.trim().isEmpty)
+                  ? '该公告暂无正文内容。'
+                  : notice.content!.trim(),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.ink,
+                height: 1.55,
+              ),
             ),
           ),
         ),
@@ -223,11 +242,24 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final theme = Theme.of(context);
-    final grouped = _groupEntries(_entries);
-    final groupLabels = grouped.keys.toList(growable: false);
-    final visibleGroups = _selectedGroup == null
+    final normalizedQuery = _searchQuery.trim().toLowerCase();
+    final filteredEntries = normalizedQuery.isEmpty
+        ? _entries
+        : _entries
+              .where((entry) => _matchesSearchQuery(entry, normalizedQuery))
+              .toList(growable: false);
+    final allGrouped = _groupEntries(_entries);
+    final groupLabels = allGrouped.keys.toList(growable: false);
+    final grouped = _groupEntries(filteredEntries);
+    final effectiveSelectedGroup =
+        _selectedGroup != null && allGrouped.containsKey(_selectedGroup)
+        ? _selectedGroup
+        : null;
+    final visibleGroups = effectiveSelectedGroup == null
         ? grouped.entries
-        : grouped.entries.where((entry) => entry.key == _selectedGroup);
+        : grouped.entries.where(
+            (entry) => entry.key == effectiveSelectedGroup,
+          );
 
     return ThudoPageScaffold(
       title: const Text('高危业务直达与后勤公告'),
@@ -242,16 +274,16 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             children: [
               const ThudoAlertBanner(
-                icon: Icon(Icons.verified_user_rounded, size: 18),
+                icon: Icon(Icons.verified_user_rounded, size: 17),
                 title: Text('WebView 安全跳转保护'),
                 subtitle: Text(
                   '涉及资金充值、医疗挂号报销、后勤下单及账号改密的高危业务仅通过官方页面安全承载，避免本地代发敏感提交。',
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -265,41 +297,73 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                   ),
                   if (!_loadingEntries && _entriesError == null)
                     Text(
-                      '共 ${_entries.length} 项官方入口',
+                      normalizedQuery.isEmpty
+                          ? '共 ${_entries.length} 项官方入口'
+                          : '匹配 ${filteredEntries.length} / ${_entries.length} 项官方入口',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.muted,
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('webview_hub_search_field'),
+                controller: _searchController,
+                onChanged: (value) => setState(() => _searchQuery = value),
+                decoration: InputDecoration(
+                  hintText: '搜索高危与审批服务（名称、分类、域名或标识）',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          key: const Key('webview_hub_search_clear'),
+                          tooltip: '清空搜索',
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        ),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               if (groupLabels.length > 1) ...[
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
+                  physics: const ClampingScrollPhysics(),
                   child: Row(
                     children: [
                       ThudoFilterPill(
-                        label: '全部 (${_entries.length})',
-                        selected: _selectedGroup == null,
+                        label: '全部 (${filteredEntries.length})',
+                        selected: effectiveSelectedGroup == null,
                         onPressed: () => setState(() => _selectedGroup = null),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       for (final label in groupLabels) ...[
                         ThudoFilterPill(
-                          label: '$label (${grouped[label]!.length})',
-                          selected: _selectedGroup == label,
+                          label: '$label (${grouped[label]?.length ?? 0})',
+                          selected: effectiveSelectedGroup == label,
                           onPressed: () => setState(() {
-                            _selectedGroup = _selectedGroup == label
+                            _selectedGroup = effectiveSelectedGroup == label
                                 ? null
                                 : label;
                           }),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
               ],
               if (_loadingEntries)
                 const _HubStatusCard(
@@ -317,34 +381,65 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                   icon: Icons.inbox_rounded,
                   title: '暂无可用的 WebView 入口',
                 )
+              else if (visibleGroups.isEmpty)
+                _HubStatusCard(
+                  icon: Icons.search_off_rounded,
+                  title: '未找到匹配的官方入口',
+                  subtitle: '尝试更换关键词或清除分类筛选条件。',
+                )
               else
                 for (final group in visibleGroups) ...[
                   Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 8),
-                    child: Text(
-                      group.key,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.muted,
-                      ),
+                    padding: const EdgeInsets.only(top: 4, bottom: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 3,
+                          height: 13,
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          group.key,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: colors.ink,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${group.value.length}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.muted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final columns = constraints.maxWidth >= 720 ? 2 : 1;
-                      final itemWidth = columns == 1
-                          ? constraints.maxWidth
-                          : (constraints.maxWidth - 12) / 2;
+                      const gap = 8.0;
+                      final columns = constraints.maxWidth >= 920
+                          ? 3
+                          : constraints.maxWidth >= 560
+                          ? 2
+                          : 1;
+                      final itemWidth =
+                          (constraints.maxWidth - gap * (columns - 1)) /
+                          columns;
                       return Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
+                        spacing: gap,
+                        runSpacing: gap,
                         children: [
                           for (final entry in group.value)
                             SizedBox(
                               width: itemWidth,
                               child: _HighRiskWebViewCard(
                                 entry: entry,
-                                groupLabel: group.key,
                                 onOpen: () => unawaited(
                                   _openUrl(
                                     title: entry.displayName,
@@ -358,11 +453,11 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                       );
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                 ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
               const ThudoDivider(),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
               Text(
                 '93001 后勤公告与快捷入口',
                 style: theme.textTheme.titleMedium?.copyWith(
@@ -370,9 +465,9 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                   color: colors.ink,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               _buildPortalQuickLinksSection(context),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               _buildLogisticsNoticesSection(context),
             ],
           ),
@@ -407,26 +502,26 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
     final accent = tokens.info;
     return overview.ThudoSurface(
       leadingAccentColor: accent,
-      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: 26,
+                height: 26,
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: isDark ? 0.20 : 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(7),
                   border: Border.all(
                     color: accent.withValues(alpha: isDark ? 0.30 : 0.20),
                     width: 0.75,
                   ),
                 ),
-                child: Icon(Icons.link_rounded, size: 16, color: accent),
+                child: Icon(Icons.link_rounded, size: 14, color: accent),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   '93001 快捷直达',
@@ -444,27 +539,84 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final link in _portalLinks)
-                ThudoButton(
-                  key: Key('logistics_portal_link_${link.key}'),
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-                  onPress: () => unawaited(
-                    _openUrl(
-                      title: _portalLinkTitle(link),
-                      url: link.url,
-                      subtitle: '93001 后勤综合服务平台',
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 8.0;
+              final columns = constraints.maxWidth >= 720
+                  ? 3
+                  : constraints.maxWidth >= 360
+                  ? 2
+                  : 1;
+              final tileWidth =
+                  (constraints.maxWidth - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final link in _portalLinks)
+                    SizedBox(
+                      width: tileWidth,
+                      child: Material(
+                        color: colors.surfaceSubtle.withValues(
+                          alpha: isDark ? 0.55 : 0.85,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          side: BorderSide(
+                            color: colors.border.withValues(alpha: 0.85),
+                            width: 0.75,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          key: Key('logistics_portal_link_${link.key}'),
+                          onTap: () => unawaited(
+                            _openUrl(
+                              title: _portalLinkTitle(link),
+                              url: link.url,
+                              subtitle: '93001 后勤综合服务平台',
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.open_in_new_rounded,
+                                  size: 14,
+                                  color: accent,
+                                ),
+                                const SizedBox(width: 7),
+                                Expanded(
+                                  child: Text(
+                                    _portalLinkTitle(link),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: colors.ink,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 15,
+                                  color: colors.muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Text(_portalLinkTitle(link)),
-                ),
-            ],
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -509,7 +661,7 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
               key: Key('logistics_notice_${notice.id}'),
               onTap: () => unawaited(_showNoticeDetail(notice)),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 15, 16, 15),
+                padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -517,8 +669,8 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
-                          width: 34,
-                          height: 34,
+                          width: 30,
+                          height: 30,
                           decoration: BoxDecoration(
                             color: tokens.warning.withValues(
                               alpha: isDark ? 0.20 : 0.12,
@@ -613,12 +765,10 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
 class _HighRiskWebViewCard extends StatelessWidget {
   const _HighRiskWebViewCard({
     required this.entry,
-    required this.groupLabel,
     required this.onOpen,
   });
 
   final CampusWebViewEntry entry;
-  final String groupLabel;
   final VoidCallback onOpen;
 
   @override
@@ -636,21 +786,21 @@ class _HighRiskWebViewCard extends StatelessWidget {
         key: Key('webview_entry_${entry.key}'),
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+          padding: const EdgeInsets.fromLTRB(13, 10, 11, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 32,
+                    height: 32,
                     decoration: BoxDecoration(
                       color: tokens.warning.withValues(
                         alpha: isDark ? 0.20 : 0.12,
                       ),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: tokens.warning.withValues(
                           alpha: isDark ? 0.32 : 0.22,
@@ -660,23 +810,25 @@ class _HighRiskWebViewCard extends StatelessWidget {
                     ),
                     child: Icon(
                       _iconForEntry(entry),
-                      size: 19,
+                      size: 17,
                       color: tokens.warning,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           entry.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: colors.ink,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Text(
                           host,
                           maxLines: 1,
@@ -690,32 +842,19 @@ class _HighRiskWebViewCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        const ThudoStatusPill(
-                          icon: Icons.shield_outlined,
-                          label: 'WebView 安全跳转',
-                          tone: ThudoStatusTone.warning,
-                          compact: true,
-                        ),
-                        ThudoStatusPill(
-                          label: groupLabel,
-                          tone: ThudoStatusTone.neutral,
-                          compact: true,
-                        ),
-                      ],
-                    ),
+                  const ThudoStatusPill(
+                    icon: Icons.shield_outlined,
+                    label: 'WebView 安全跳转',
+                    tone: ThudoStatusTone.warning,
+                    compact: true,
                   ),
-                  const SizedBox(width: 8),
+                  const Spacer(),
                   Icon(
                     Icons.open_in_new_rounded,
-                    size: 16,
+                    size: 15,
                     color: colors.muted,
                   ),
                 ],
@@ -739,17 +878,30 @@ Map<String, List<CampusWebViewEntry>> _groupEntries(
   return grouped;
 }
 
+bool _matchesSearchQuery(CampusWebViewEntry entry, String normalizedQuery) {
+  if (normalizedQuery.isEmpty) return true;
+  final groupLabel = _categoryLabelForEntry(entry).toLowerCase();
+  return entry.displayName.toLowerCase().contains(normalizedQuery) ||
+      entry.key.toLowerCase().contains(normalizedQuery) ||
+      entry.url.toLowerCase().contains(normalizedQuery) ||
+      entry.category.toLowerCase().contains(normalizedQuery) ||
+      groupLabel.contains(normalizedQuery);
+}
+
 String _categoryLabelForEntry(CampusWebViewEntry entry) {
   final key = entry.key.toLowerCase();
+  final category = entry.category.toLowerCase();
   if (key.contains('electricity') ||
       key.contains('card') ||
       key.contains('sports') ||
       key.contains('tuition') ||
-      key.contains('payment')) {
-    return '缴费与支付';
+      key.contains('payment') ||
+      key.contains('electronic_fee') ||
+      key.contains('invoice')) {
+    return '缴费与财务';
   }
-  if (key.contains('hospital')) {
-    return '校医院服务';
+  if (key.contains('hospital') || key.contains('health_checkup')) {
+    return '校医院与健康';
   }
   if (key.contains('logistics') ||
       key.contains('repair') ||
@@ -757,9 +909,32 @@ String _categoryLabelForEntry(CampusWebViewEntry entry) {
       key.contains('hotel')) {
     return '93001 后勤服务';
   }
+  if (key.contains('visitor') ||
+      key.contains('hukou') ||
+      key.contains('complaint') ||
+      key.contains('archive_destination')) {
+    return '访客与校园事务';
+  }
+  if (key.contains('learning') ||
+      key.contains('teaching_building') ||
+      key.contains('degree_application') ||
+      category.contains('learning') ||
+      category.contains('academic')) {
+    return '学习与教务';
+  }
+  if (key.contains('regulations') ||
+      key.contains('personal_data') ||
+      key.contains('its_user_service') ||
+      category.contains('information') ||
+      category.contains('network')) {
+    return '信息与网络服务';
+  }
+  if (key.contains('career')) {
+    return '就业与发展';
+  }
   if (key.contains('password') ||
       key.contains('account') ||
-      entry.category.toLowerCase().contains('identity')) {
+      category.contains('identity')) {
     return '身份与账号安全';
   }
   return entry.category.isEmpty ? '校园高危服务' : entry.category;
@@ -773,11 +948,31 @@ IconData _iconForEntry(CampusWebViewEntry entry) {
   if (key.contains('hospital') && key.contains('reimburse')) {
     return Icons.receipt_long_rounded;
   }
-  if (key.contains('hospital')) return Icons.local_hospital_rounded;
+  if (key.contains('hospital') || key.contains('health_checkup')) {
+    return Icons.local_hospital_rounded;
+  }
   if (key.contains('repair')) return Icons.build_rounded;
   if (key.contains('dining')) return Icons.restaurant_rounded;
   if (key.contains('hotel')) return Icons.hotel_rounded;
-  if (key.contains('tuition')) return Icons.account_balance_wallet_rounded;
+  if (key.contains('tuition') && key.contains('invoice')) {
+    return Icons.receipt_rounded;
+  }
+  if (key.contains('tuition') || key.contains('electronic_fee')) {
+    return Icons.account_balance_wallet_rounded;
+  }
+  if (key.contains('visitor')) return Icons.badge_outlined;
+  if (key.contains('hukou')) return Icons.home_work_outlined;
+  if (key.contains('complaint')) return Icons.support_agent_rounded;
+  if (key.contains('learning') || key.contains('teaching_building')) {
+    return Icons.school_outlined;
+  }
+  if (key.contains('regulations')) return Icons.gavel_rounded;
+  if (key.contains('personal_data') || key.contains('archive_destination')) {
+    return Icons.folder_shared_outlined;
+  }
+  if (key.contains('its_user_service')) return Icons.router_outlined;
+  if (key.contains('career')) return Icons.work_outline_rounded;
+  if (key.contains('degree_application')) return Icons.workspace_premium_outlined;
   if (key.contains('password') || key.contains('account')) {
     return Icons.lock_reset_rounded;
   }

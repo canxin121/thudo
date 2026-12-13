@@ -40,8 +40,8 @@ class LearnTermCalendarDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
-    final width = (screen.width * 0.86).clamp(320.0, 640.0);
-    final height = (screen.height * 0.78).clamp(380.0, 540.0);
+    final width = (screen.width * 0.88).clamp(320.0, 860.0);
+    final height = (screen.height * 0.82).clamp(380.0, 620.0);
 
     return ServiceActionDialog<LearnTermCalendar>(
       title: '网络学堂 · 学期时间线',
@@ -52,29 +52,109 @@ class LearnTermCalendarDialog extends StatelessWidget {
       errorMessage: (_) => '网络学堂学期日历读取失败，请检查会话后重试',
       onError: onRequestError,
       onSessionExpired: onSessionExpired,
-      contentBuilder: (context, calendar) => ListView(
-        children: [
-          _CurrentTermProgressCard(term: calendar.current),
-          const SizedBox(height: 12),
-          _TermIcsExportBar(
-            calendar: calendar,
-            learnActions: learnActions,
-            savePathPicker: savePathPicker,
-          ),
-          const SizedBox(height: 14),
-          _TermCard(term: calendar.current, heading: '当前学期', highlight: true),
-          const SizedBox(height: 16),
-          Text('后续学期', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (calendar.upcoming.isEmpty)
-            const Text('网络学堂当前未提供后续学期时间')
-          else
-            for (final term in calendar.upcoming) ...[
+      contentBuilder: (context, calendar) => LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 600;
+          final showTwoColumnTerms = constraints.maxWidth >= 540;
+          final upcoming = calendar.upcoming;
+          final upcomingCards = [
+            for (final term in upcoming)
               _TermCard(term: term, heading: term.label),
-              const SizedBox(height: 8),
+          ];
+
+          return ListView(
+            children: [
+              if (isWide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: _CurrentTermProgressCard(term: calendar.current),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: _TermIcsExportBar(
+                        calendar: calendar,
+                        learnActions: learnActions,
+                        savePathPicker: savePathPicker,
+                      ),
+                    ),
+                  ],
+                )
+              else ...[
+                _CurrentTermProgressCard(term: calendar.current),
+                const SizedBox(height: 8),
+                _TermIcsExportBar(
+                  calendar: calendar,
+                  learnActions: learnActions,
+                  savePathPicker: savePathPicker,
+                ),
+              ],
+              const SizedBox(height: 10),
+              if (showTwoColumnTerms && upcoming.length == 1) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _TermCard(
+                        term: calendar.current,
+                        heading: '当前学期',
+                        highlight: true,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: upcomingCards.first),
+                  ],
+                ),
+              ] else ...[
+                _TermCard(
+                  term: calendar.current,
+                  heading: '当前学期',
+                  highlight: true,
+                ),
+                const SizedBox(height: 12),
+                Text('后续学期', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                if (upcoming.isEmpty)
+                  const Text('网络学堂当前未提供后续学期时间')
+                else if (showTwoColumnTerms)
+                  _buildTermGrid(upcomingCards)
+                else
+                  for (final card in upcomingCards) ...[
+                    card,
+                    const SizedBox(height: 8),
+                  ],
+              ],
             ],
-        ],
+          );
+        },
       ),
+    );
+  }
+
+  Widget _buildTermGrid(List<Widget> cards) {
+    final rows = <Widget>[];
+    for (var i = 0; i < cards.length; i += 2) {
+      final hasSecond = i + 1 < cards.length;
+      rows.add(
+        Padding(
+          padding: EdgeInsets.only(bottom: i + 2 < cards.length ? 8 : 0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: cards[i]),
+              const SizedBox(width: 10),
+              Expanded(child: hasSecond ? cards[i + 1] : const SizedBox.shrink()),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
     );
   }
 }
@@ -144,18 +224,18 @@ class _CurrentTermProgressCard extends StatelessWidget {
     return ThudoSurface(
       key: const ValueKey<String>('learn-term-progress-card'),
       leadingAccentColor: isEnded ? tokens.success : scheme.primary,
-      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           ThudoProgressRing(
             value: progress,
-            size: 54,
-            strokeWidth: 5.5,
+            size: 46,
+            strokeWidth: 5,
             activeColor: isEnded ? tokens.success : scheme.primary,
             centerText: '$percent%',
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -164,10 +244,10 @@ class _CurrentTermProgressCard extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.timeline_rounded,
-                      size: 16,
+                      size: 15,
                       color: scheme.primary,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Expanded(
                       child: Text(
                         '当前学期进度',
@@ -180,18 +260,18 @@ class _CurrentTermProgressCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: LinearProgressIndicator(
                     value: progress,
-                    minHeight: 7,
+                    minHeight: 6,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
-                  runSpacing: 6,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ThudoStatusPill(
@@ -241,7 +321,7 @@ class _TermCard extends StatelessWidget {
 
     return ThudoSurface(
       leadingAccentColor: accentColor,
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -250,9 +330,9 @@ class _TermCard extends StatelessWidget {
             dayText: dayText,
             bottomLabel: bottomLabel,
             accentColor: accentColor,
-            width: 52,
+            width: 44,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -264,14 +344,14 @@ class _TermCard extends StatelessWidget {
                         heading,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
+                        style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: highlight
                               ? FontWeight.w700
                               : FontWeight.w600,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     ThudoStatusPill(
                       label: highlight ? '进行中' : '后续',
                       tone: highlight
@@ -281,10 +361,10 @@ class _TermCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 5,
+                  spacing: 5,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (heading != term.label)
@@ -300,10 +380,11 @@ class _TermCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
                   '学期日期：${term.startDate} 至 ${term.endDate}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurface,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -512,7 +593,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
       key: const ValueKey<String>('learn-calendar-ics-export-bar'),
       leadingAccentColor: _isError ? tokens.danger : scheme.primary,
       leadingAccentWidth: 3.5,
-      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

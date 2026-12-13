@@ -66,6 +66,7 @@ class HospitalMedicinePage extends ConsumerStatefulWidget {
 
 class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   HospitalMedicineCategory _selectedCategory =
       HospitalMedicineCategory.westernMedicine;
@@ -81,9 +82,27 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
   List<HospitalMedicineItem> _items = const <HospitalMedicineItem>[];
 
   @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_handleScroll);
+  }
+
+  @override
   void dispose() {
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _handleScroll() {
+    if (!_hasSearched || !_hasMore || _loading || _loadingMore) return;
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.maxScrollExtent <= 0) return;
+    if (position.pixels >= position.maxScrollExtent - 180) {
+      unawaited(_runSearch(reset: false));
+    }
   }
 
   Future<List<HospitalMedicineItem>> _callSearchMedicines({
@@ -261,12 +280,13 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            controller: _scrollController,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             children: [
               _buildQuickActionsBanner(context, colors),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               _buildSearchAndCategoryCard(context, colors),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               _buildResultsArea(context, colors),
             ],
           ),
@@ -276,54 +296,38 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
   }
 
   Widget _buildQuickActionsBanner(BuildContext context, OverviewColors colors) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 640;
-        final registrationCard = _HospitalQuickActionCard(
-          key: const Key('hospital_action_registration'),
-          icon: Icons.medical_services_outlined,
-          accentColor: colors.primary,
-          accentSoftColor: colors.primarySoft,
-          title: '校医院挂号预约',
-          subtitle: '前往清华校医院官方网页办理门诊挂号与预约',
-          onTap: () => _openHospitalFlow(
-            flowKey: _hospitalRegistrationFlowKey,
+    return Row(
+      children: [
+        Expanded(
+          child: _HospitalQuickActionCard(
+            key: const Key('hospital_action_registration'),
+            icon: Icons.medical_services_outlined,
+            accentColor: colors.primary,
+            accentSoftColor: colors.primarySoft,
             title: '校医院挂号预约',
-            subtitle: '校医院官方服务网页版',
+            onTap: () => _openHospitalFlow(
+              flowKey: _hospitalRegistrationFlowKey,
+              title: '校医院挂号预约',
+              subtitle: '校医院官方服务网页版',
+            ),
           ),
-        );
-        final reimbursementCard = _HospitalQuickActionCard(
-          key: const Key('hospital_action_reimbursement'),
-          icon: Icons.receipt_long_outlined,
-          accentColor: colors.amber,
-          accentSoftColor: colors.amberSoft,
-          title: '公费医疗报销',
-          subtitle: '前往校医院官网办理公费医疗与转诊报销流程',
-          onTap: () => _openHospitalFlow(
-            flowKey: _hospitalReimbursementFlowKey,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _HospitalQuickActionCard(
+            key: const Key('hospital_action_reimbursement'),
+            icon: Icons.receipt_long_outlined,
+            accentColor: colors.amber,
+            accentSoftColor: colors.amberSoft,
             title: '公费医疗报销',
-            subtitle: '校医院公费医疗报销网页版',
+            onTap: () => _openHospitalFlow(
+              flowKey: _hospitalReimbursementFlowKey,
+              title: '公费医疗报销',
+              subtitle: '校医院公费医疗报销网页版',
+            ),
           ),
-        );
-
-        if (isWide) {
-          return Row(
-            children: [
-              Expanded(child: registrationCard),
-              const SizedBox(width: 12),
-              Expanded(child: reimbursementCard),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            registrationCard,
-            const SizedBox(height: 10),
-            reimbursementCard,
-          ],
-        );
-      },
+        ),
+      ],
     );
   }
 
@@ -331,8 +335,9 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
     BuildContext context,
     OverviewColors colors,
   ) {
+    final theme = Theme.of(context);
     return ThudoSurface(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -356,18 +361,18 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
                         ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               ThudoButton(
                 key: const Key('hospital_medicine_search_button'),
                 variant: FButtonVariant.primary,
                 size: FButtonSizeVariant.sm,
                 onPress: () => _runSearch(reset: true),
-                prefix: const Icon(Icons.search_rounded, size: 16),
+                prefix: const Icon(Icons.search_rounded, size: 15),
                 child: const Text('查询'),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -381,34 +386,59 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
                     selected: _selectedCategory == category,
                     onPressed: () => _selectCategory(category),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                 ],
               ],
             ),
           ),
           if (!_hasSearched) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  '常用查询：',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: colors.muted),
-                ),
-                for (final kw in _quickMedicineKeywords)
-                  ActionChip(
-                    label: Text(kw),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _applyQuickKeyword(kw),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Text(
+                    '常用查询：',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
                   ),
-              ],
+                  const SizedBox(width: 4),
+                  for (final kw in _quickMedicineKeywords) ...[
+                    Material(
+                      color: colors.surfaceSubtle,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        side: BorderSide(
+                          color: colors.border.withValues(alpha: 0.85),
+                          width: 0.75,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => _applyQuickKeyword(kw),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            kw,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.ink,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
             ),
           ] else if (!_loading) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 7),
             Row(
               children: [
                 Icon(Icons.medication_outlined, size: 15, color: colors.muted),
@@ -483,7 +513,7 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       children: [
         for (final item in _items) ...[
           _MedicineItemCard(item: item, colors: colors),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
         ],
         const SizedBox(height: 4),
         Center(
@@ -517,7 +547,6 @@ class _HospitalQuickActionCard extends StatelessWidget {
     required this.accentColor,
     required this.accentSoftColor,
     required this.title,
-    required this.subtitle,
     required this.onTap,
   });
 
@@ -525,7 +554,6 @@ class _HospitalQuickActionCard extends StatelessWidget {
   final Color accentColor;
   final Color accentSoftColor;
   final String title;
-  final String subtitle;
   final VoidCallback onTap;
 
   @override
@@ -537,40 +565,34 @@ class _HospitalQuickActionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(ThudoMetrics.controlRadius),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: accentSoftColor,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, color: accentColor, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: colors.muted),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
+                child: Icon(icon, color: accentColor, size: 16),
               ),
               const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
               Icon(
                 Icons.open_in_new_rounded,
-                size: 18,
+                size: 14,
                 color: colors.muted,
               ),
             ],
@@ -638,25 +660,25 @@ class _MedicineItemCard extends StatelessWidget {
     final catStyle = _categoryStyle(context, category);
 
     return ThudoSurface(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               color: catStyle.bg,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: catStyle.fg.withValues(alpha: 0.22),
                 width: 0.8,
               ),
             ),
             alignment: Alignment.center,
-            child: Icon(catStyle.icon, size: 19, color: catStyle.fg),
+            child: Icon(catStyle.icon, size: 17, color: catStyle.fg),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -728,15 +750,15 @@ class _MedicineItemCard extends StatelessWidget {
                   ],
                 ),
                 if (spec.isNotEmpty || origin.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 7),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
+                      horizontal: 9,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: colors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -753,8 +775,8 @@ class _MedicineItemCard extends StatelessWidget {
                         if (spec.isNotEmpty && origin.isNotEmpty)
                           Container(
                             width: 1,
-                            height: 28,
-                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                            height: 24,
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
                             color: colors.border,
                           ),
                         if (origin.isNotEmpty)

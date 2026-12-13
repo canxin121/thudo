@@ -42,7 +42,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -61,12 +61,12 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                           selected: _kind == entry.$1,
                           onPressed: () => setState(() => _kind = entry.$1),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                       ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 Expanded(child: _body(value)),
               ],
             ),
@@ -138,7 +138,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _refresh,
@@ -252,16 +252,22 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
         ? '处理中'
         : widget.task.status.trim();
 
+    final tokens = ThudoThemeExtension.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: overview.ThudoSurface(
         padding: EdgeInsets.zero,
-        radius: 16,
+        radius: 14,
         leadingAccentColor: statusAccent,
         leadingAccentWidth: 3.5,
         child: Theme(
           data: theme.copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
+            visualDensity: VisualDensity.compact,
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 2,
+            ),
             onExpansionChanged: (expanded) {
               if (expanded && widget.loadSteps && _steps == null) {
                 _requestSteps(false);
@@ -272,6 +278,8 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                 Expanded(
                   child: Text(
                     widget.task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -285,65 +293,126 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                 ),
               ],
             ),
-            subtitle: widget.task.node.isNotEmpty || widget.task.date.isNotEmpty
+            subtitle:
+                widget.task.node.isNotEmpty || widget.task.date.isNotEmpty
                 ? Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
+                      spacing: 10,
+                      runSpacing: 2,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (widget.task.node.isNotEmpty)
-                          Text(
-                            widget.task.node,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.account_tree_outlined,
+                                size: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                widget.task.node,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         if (widget.task.date.isNotEmpty)
-                          Text(
-                            widget.task.date,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                widget.task.date,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                       ],
                     ),
                   )
                 : null,
-            childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.task.node.isNotEmpty) Text('当前节点：${widget.task.node}'),
-              if (widget.task.date.isNotEmpty)
-                Text(
-                  '时间：${widget.task.date}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: tokens.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.65),
                   ),
                 ),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (widget.task.id.isNotEmpty)
+                      _TaskListMetaPill(
+                        icon: Icons.tag_rounded,
+                        text: '流程号 ${widget.task.id}',
+                        tabular: true,
+                      ),
+                    if (widget.task.node.isNotEmpty)
+                      _TaskListMetaPill(
+                        icon: Icons.account_tree_outlined,
+                        text: '当前节点：${widget.task.node}',
+                        accent: statusAccent,
+                      ),
+                    if (widget.task.date.isNotEmpty)
+                      _TaskListMetaPill(
+                        icon: Icons.schedule_rounded,
+                        text: '时间：${widget.task.date}',
+                        tabular: true,
+                      ),
+                  ],
+                ),
+              ),
               if (widget.task.progress != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  '办理进度：${widget.task.progress}%',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: (widget.task.progress! / 100).clamp(0.0, 1.0),
-                    minHeight: 7,
-                    color: statusAccent,
-                  ),
+                Row(
+                  children: [
+                    Text(
+                      '办理进度：${widget.task.progress}%',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: (widget.task.progress! / 100).clamp(0.0, 1.0),
+                          minHeight: 5,
+                          color: statusAccent,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerLeft,
                 child: _foruiButton(
@@ -356,14 +425,19 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                     url: CampusWebViewRegistry.thosTaskUrl(widget.task.id),
                     subtitle: '在线服务系统 · 办事详情',
                   ),
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 15),
                   child: const Text('在免登录网页中查看/办理'),
                 ),
               ),
               if (widget.loadSteps) ...[
-                const SizedBox(height: 16),
-                Text('阶段步骤', style: theme.textTheme.titleSmall),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
+                Text(
+                  '阶段步骤',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 if (_steps != null)
                   FutureBuilder<ThosPhaseSteps>(
                     future: _steps,
@@ -412,12 +486,12 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       SizedBox(
-                                        width: 26,
+                                        width: 24,
                                         child: Column(
                                           children: [
                                             Container(
-                                              width: 22,
-                                              height: 22,
+                                              width: 20,
+                                              height: 20,
                                               alignment: Alignment.center,
                                               decoration: BoxDecoration(
                                                 color: stepAccent.withValues(
@@ -449,10 +523,10 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                             if (!isLast)
                                               Expanded(
                                                 child: Container(
-                                                  width: 2,
+                                                  width: 1.5,
                                                   margin:
                                                       const EdgeInsets.symmetric(
-                                                        vertical: 3,
+                                                        vertical: 2,
                                                       ),
                                                   color: scheme.outlineVariant,
                                                 ),
@@ -460,11 +534,11 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
+                                      const SizedBox(width: 8),
                                       Expanded(
                                         child: Padding(
                                           padding: EdgeInsets.only(
-                                            bottom: isLast ? 4 : 12,
+                                            bottom: isLast ? 2 : 9,
                                           ),
                                           child: Column(
                                             crossAxisAlignment:
@@ -477,10 +551,10 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                                       '${step.order}. ${step.name}',
                                                       style: theme
                                                           .textTheme
-                                                          .bodyMedium
+                                                          .bodySmall
                                                           ?.copyWith(
                                                             fontWeight:
-                                                                FontWeight.w600,
+                                                                FontWeight.w700,
                                                           ),
                                                     ),
                                                   ),
@@ -492,21 +566,51 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                                   ),
                                                 ],
                                               ),
-                                              for (final item in step.items)
+                                              if (step.items.isNotEmpty)
                                                 Padding(
                                                   padding:
                                                       const EdgeInsets.only(
                                                         top: 4,
                                                       ),
-                                                  child: Text(
-                                                    '${item.name} · ${item.state}',
-                                                    style: theme
-                                                        .textTheme
-                                                        .bodySmall
-                                                        ?.copyWith(
-                                                          color: scheme
-                                                              .onSurfaceVariant,
+                                                  child: Wrap(
+                                                    spacing: 6,
+                                                    runSpacing: 4,
+                                                    children: [
+                                                      for (final item
+                                                          in step.items)
+                                                        Container(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 7,
+                                                                vertical: 2,
+                                                              ),
+                                                          decoration: BoxDecoration(
+                                                            color: tokens
+                                                                .surfaceSubtle,
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  6,
+                                                                ),
+                                                            border: Border.all(
+                                                              color: scheme
+                                                                  .outlineVariant
+                                                                  .withValues(
+                                                                    alpha: 0.55,
+                                                                  ),
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            '${item.name} · ${item.state}',
+                                                            style: theme
+                                                                .textTheme
+                                                                .labelSmall
+                                                                ?.copyWith(
+                                                                  color: scheme
+                                                                      .onSurfaceVariant,
+                                                                ),
+                                                          ),
                                                         ),
+                                                    ],
                                                   ),
                                                 ),
                                             ],
@@ -518,7 +622,7 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                                 );
                               },
                             ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           Align(
                             alignment: Alignment.centerLeft,
                             child: _foruiButton(
@@ -526,7 +630,7 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                               variant: FButtonVariant.ghost,
                               size: FButtonSizeVariant.sm,
                               onPress: () => _requestSteps(true),
-                              prefix: const Icon(Icons.refresh, size: 16),
+                              prefix: const Icon(Icons.refresh, size: 15),
                               child: const Text('刷新步骤'),
                             ),
                           ),
@@ -543,6 +647,57 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
   }
 }
 
+class _TaskListMetaPill extends StatelessWidget {
+  const _TaskListMetaPill({
+    required this.icon,
+    required this.text,
+    this.accent,
+    this.tabular = false,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color? accent;
+  final bool tabular;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final fg = accent ?? scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: accent != null
+            ? accent!.withValues(alpha: 0.1)
+            : scheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: accent != null
+              ? accent!.withValues(alpha: 0.28)
+              : scheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: accent ?? scheme.onSurface,
+              fontWeight: accent != null ? FontWeight.w600 : FontWeight.w500,
+              fontFeatures: tabular
+                  ? const [FontFeature.tabularFigures()]
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 Widget _foruiButton(
   BuildContext context, {

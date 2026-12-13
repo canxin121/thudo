@@ -200,7 +200,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     _ => '状态未确认',
   };
 
-  ({Color accent, ThudoStatusTone tone, IconData icon}) _stateStyle(
+  ({Color accent, ThudoStatusTone tone, IconData icon, int urgency}) _stateStyle(
     BuildContext context,
     LearnHomework item,
   ) {
@@ -216,13 +216,15 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               accent: tokens.danger,
               tone: ThudoStatusTone.danger,
               icon: Icons.error_outline_rounded,
+              urgency: 2,
             );
           }
-          if (diff.inHours < 24) {
+          if (diff <= const Duration(hours: 48)) {
             return (
               accent: tokens.warning,
               tone: ThudoStatusTone.warning,
               icon: Icons.schedule_rounded,
+              urgency: 1,
             );
           }
         }
@@ -230,24 +232,28 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           accent: tokens.info,
           tone: ThudoStatusTone.info,
           icon: Icons.assignment_outlined,
+          urgency: 0,
         );
       case 'submitted':
         return (
           accent: tokens.success,
           tone: ThudoStatusTone.success,
           icon: Icons.check_circle_outline_rounded,
+          urgency: 0,
         );
       case 'graded':
         return (
           accent: tokens.success,
           tone: ThudoStatusTone.success,
           icon: Icons.verified_outlined,
+          urgency: 0,
         );
       default:
         return (
           accent: scheme.outlineVariant,
           tone: ThudoStatusTone.neutral,
           icon: Icons.help_outline_rounded,
+          urgency: 0,
         );
     }
   }
@@ -312,8 +318,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
-    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
-    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+    final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
+    final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
 
     return ServiceFeatureFrame(
       title: const Text('网络学堂 · 课程作业'),
@@ -365,7 +371,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               widget.course.title,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             if (_selected != null)
               Align(
                 alignment: Alignment.centerLeft,
@@ -469,7 +475,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               ],
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
         ],
         Row(
           children: [
@@ -491,7 +497,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Expanded(
           child: list.items.isEmpty
               ? const Center(child: Text('本课程暂无作业'))
@@ -520,7 +526,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                 )
               : ListView.separated(
                   itemCount: visible.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (context, index) {
                     final item = visible[index];
                     return _buildHomeworkCard(context, item);
@@ -534,17 +540,25 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   Widget _buildHomeworkCard(BuildContext context, LearnHomework item) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final stateStyle = _stateStyle(context, item);
     final countdown = _countdownBadge(item);
     final gradedHint = item.state == 'graded' && item.gradedAt != null
         ? '已批改'
         : _stateLabel(item.state);
+    final isOverdue = stateStyle.urgency == 2;
+    final isImminent = stateStyle.urgency == 1;
+    final isHighContrast = isOverdue || isImminent;
+    final deadlineColor = isHighContrast
+        ? stateStyle.accent
+        : scheme.onSurfaceVariant;
 
-    return ThudoSurface(
+    final card = ThudoSurface(
       key: ValueKey(item.selector),
       onTap: item.detailAvailable ? () => _openDetail(item) : null,
       leadingAccentColor: stateStyle.accent,
-      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+      leadingAccentWidth: isHighContrast ? 4.5 : 3.0,
+      padding: const EdgeInsets.fromLTRB(13, 9, 12, 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -557,13 +571,16 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: isHighContrast
+                        ? FontWeight.w700
+                        : FontWeight.w600,
+                    height: 1.3,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 5),
                 Wrap(
                   spacing: 6,
-                  runSpacing: 6,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ThudoStatusPill(
@@ -585,13 +602,16 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                         Icon(
                           Icons.event_outlined,
                           size: 13,
-                          color: scheme.onSurfaceVariant,
+                          color: deadlineColor,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           '截止 ${_deadline(item.dueAt)}',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                            color: deadlineColor,
+                            fontWeight: isHighContrast
+                                ? FontWeight.w600
+                                : FontWeight.w400,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -604,7 +624,13 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           ),
           const SizedBox(width: 8),
           if (item.detailAvailable)
-            Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)
+            Icon(
+              Icons.chevron_right,
+              size: 18,
+              color: isHighContrast
+                  ? stateStyle.accent
+                  : scheme.onSurfaceVariant,
+            )
           else
             ThudoStatusPill(
               label: '详情未提供',
@@ -613,6 +639,19 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             ),
         ],
       ),
+    );
+
+    if (!isHighContrast) return card;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: stateStyle.accent.withValues(
+          alpha: isOverdue
+              ? (isDark ? 0.12 : 0.06)
+              : (isDark ? 0.09 : 0.045),
+        ),
+        borderRadius: ThudoRadius.large,
+      ),
+      child: card,
     );
   }
 
@@ -788,9 +827,9 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     final scheme = theme.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: ThudoSurface(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -806,11 +845,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            SelectableText(
-              cleaned,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
-            ),
+            const SizedBox(height: 10),
+            _HomeworkStructuredContent(text: cleaned),
           ],
         ),
       ),
@@ -837,6 +873,168 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       ],
     ),
   );
+}
+
+class _HomeworkStructuredContent extends StatelessWidget {
+  const _HomeworkStructuredContent({required this.text});
+
+  final String text;
+
+  static final RegExp _bulletPattern = RegExp(r'^[•\-*·▪◦]\s*(.+)$');
+  static final RegExp _numberedPattern = RegExp(
+    r'^(\d+[.、)）]|[（(]\d+[)）]|[一二三四五六七八九十]+[、.])\s*(.+)$',
+  );
+
+  bool _isHeadingLine(String line) {
+    if (line.length > 28) return false;
+    return line.endsWith('：') || line.endsWith(':');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final bodyStyle = theme.textTheme.bodyMedium?.copyWith(
+      height: 1.65,
+      color: scheme.onSurface,
+    );
+    final headingStyle = theme.textTheme.titleSmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      height: 1.45,
+      color: scheme.onSurface,
+    );
+
+    final paragraphs = text
+        .split(RegExp(r'\n\s*\n'))
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+
+    if (paragraphs.length == 1 && !paragraphs.first.contains('\n')) {
+      final single = paragraphs.first;
+      if (!_bulletPattern.hasMatch(single) &&
+          !_numberedPattern.hasMatch(single)) {
+        return SelectableText(single, style: bodyStyle);
+      }
+    }
+
+    final children = <Widget>[];
+    for (var pIndex = 0; pIndex < paragraphs.length; pIndex++) {
+      if (pIndex > 0) {
+        children.add(const SizedBox(height: 10));
+      }
+      final lines = paragraphs[pIndex]
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+
+      for (var lIndex = 0; lIndex < lines.length; lIndex++) {
+        final line = lines[lIndex];
+        final prevIsStructured = lIndex > 0 &&
+            (_bulletPattern.hasMatch(lines[lIndex - 1]) ||
+                _numberedPattern.hasMatch(lines[lIndex - 1]));
+        final bulletMatch = _bulletPattern.firstMatch(line);
+        final numberedMatch = _numberedPattern.firstMatch(line);
+
+        if (lIndex > 0) {
+          children.add(
+            SizedBox(
+              height: (bulletMatch != null ||
+                      numberedMatch != null ||
+                      prevIsStructured)
+                  ? 5
+                  : 6,
+            ),
+          );
+        }
+
+        if (bulletMatch != null) {
+          final itemText = bulletMatch.group(1)!.trim();
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1, right: 8),
+                    child: Text(
+                      '•',
+                      style: bodyStyle?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: SelectableText(
+                      itemText,
+                      style: bodyStyle?.copyWith(height: 1.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else if (numberedMatch != null) {
+          final marker = numberedMatch.group(1)!.trim();
+          final itemText = numberedMatch.group(2)!.trim();
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    margin: const EdgeInsets.only(top: 2, right: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      marker,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: SelectableText(
+                      itemText,
+                      style: bodyStyle?.copyWith(height: 1.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else if (lines.length > 1 &&
+            lIndex < lines.length - 1 &&
+            _isHeadingLine(line)) {
+          children.add(
+            Padding(
+              padding: EdgeInsets.only(top: lIndex > 0 ? 4 : 0),
+              child: SelectableText(line, style: headingStyle),
+            ),
+          );
+        } else {
+          children.add(SelectableText(line, style: bodyStyle));
+        }
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    );
+  }
 }
 
 /// Cleans raw HTML fragments commonly returned by Learn homework descriptions

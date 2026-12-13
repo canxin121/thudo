@@ -1512,7 +1512,7 @@ class _WorkspaceElectricityOverviewState
                     : '数据时间 ${data.remainder.updateTime.trim()}',
               ),
             ],
-            if (widget.canReadHistory) const SizedBox(height: 18),
+            if (widget.canReadHistory) const SizedBox(height: 12),
           ],
           if (widget.canReadHistory) ...[
             _WorkspaceSectionHeader(
@@ -1527,7 +1527,7 @@ class _WorkspaceElectricityOverviewState
                     )
                   : null,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             if (_history.refreshError case final msg?)
               _WorkspaceRefreshErrorBanner(
                 message: msg,
@@ -2243,11 +2243,11 @@ class _WorkspaceCampusCardOverviewState
     final tokens = ThudoThemeExtension.of(context);
 
     final summaryBar = Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: ThudoSurface(
         key: const ValueKey('card-income-expense-summary'),
         tone: ThudoSurfaceTone.subtle,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         child: Wrap(
           spacing: 16,
           runSpacing: 6,
@@ -2332,14 +2332,14 @@ class _WorkspaceCampusCardOverviewState
         children: [
           if (widget.canReadBalance) ...[
             _buildBalanceSection(context),
-            if (widget.canReadTransactions) const SizedBox(height: 18),
+            if (widget.canReadTransactions) const SizedBox(height: 12),
           ],
           if (widget.canReadTransactions) ...[
             const _WorkspaceSectionHeader(
               icon: Icons.receipt_long_outlined,
               title: '交易明细',
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -2995,7 +2995,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
           )
         else
           for (var index = 0; index < devices.length; index++) ...[
-            if (index > 0) const SizedBox(height: 9),
+            if (index > 0) const SizedBox(height: 7),
             Builder(
               builder: (context) {
                 final theme = Theme.of(context);
@@ -3015,7 +3015,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
                 ].join(' · ');
                 return _WorkspaceAccentSurface(
                   leadingAccentColor: tokens.success,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+                  padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -3213,15 +3213,15 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
               serviceId: 'usereg',
               glanceGateway: effectiveGlanceGateway,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
           ],
           if (showHero) ...[
             _buildHeroSection(context),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
           ],
           if (widget.canManageDevices) ...[
             _buildDevicesSection(context),
-            if (showAccountCard) const SizedBox(height: 18),
+            if (showAccountCard) const SizedBox(height: 12),
           ],
           if (showAccountCard) _buildAccountSection(context),
         ],
@@ -3876,13 +3876,13 @@ class _WorkspaceRegistrarOverviewState
         )
       else
         for (var i = 0; i < rows.length; i++) ...[
-          if (i > 0) const SizedBox(height: 10),
+          if (i > 0) const SizedBox(height: 7),
           Builder(
             builder: (context) {
               final row = rows[i];
               final color = _gradeColor(context, row.grade);
               return ThudoSurface(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                 child: Row(
                   children: [
                     DecoratedBox(
@@ -3891,8 +3891,8 @@ class _WorkspaceRegistrarOverviewState
                         borderRadius: ThudoRadius.medium,
                       ),
                       child: SizedBox(
-                        width: 58,
-                        height: 52,
+                        width: 50,
+                        height: 44,
                         child: Center(
                           child: Text(
                             row.grade,
@@ -3959,7 +3959,7 @@ class _WorkspaceRegistrarOverviewState
         children: [
           if (widget.canReadExams) ...[
             _buildExamsSection(context),
-            if (widget.canReadGrades) const SizedBox(height: 18),
+            if (widget.canReadGrades) const SizedBox(height: 12),
           ],
           if (widget.canReadGrades) ..._buildGradesWidgets(context),
         ],
@@ -5935,7 +5935,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
     return _WorkspaceAccentSurface(
       leadingAccentColor: accentColor,
       onTap: () => unawaited(_openDetail(item)),
-      padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
+      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -6266,7 +6266,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                     ];
                     return _WorkspaceAccentSurface(
                       leadingAccentColor: Theme.of(context).colorScheme.primary,
-                      padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -7131,6 +7131,225 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
     );
   }
 
+  Widget _buildWeeklyHeatmapMatrix(
+    BuildContext context, {
+    required ClassroomState classroom,
+    required DateTime now,
+    required int? currentPeriod,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final statuses = classroom.statuses;
+    if (statuses.isEmpty) {
+      return Text(
+        '暂无本周时段详情',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      );
+    }
+
+    const dayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final isFullWeek = statuses.length >= 42;
+    final rowCount = isFullWeek ? 7 : ((statuses.length + 5) ~/ 6).clamp(1, 7);
+    final todayIndex = now.weekday - 1;
+    final freeSlots = statuses
+        .where((slot) => _classroomLooksAvailable([slot]))
+        .length;
+
+    return Column(
+      key: ValueKey('classroom-heatmap-${classroom.name}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              isFullWeek
+                  ? '本周 7×6 时段热力图'
+                  : '时段状态（${statuses.length} 节）',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
+            const Spacer(),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: tokens.success,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '空闲 $freeSlots/${statuses.length}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: tokens.success,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: scheme.outlineVariant.withValues(alpha: 0.75),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '已占',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        // Column headers: 第1–6大节
+        Row(
+          children: [
+            SizedBox(
+              width: 34,
+              child: Text(
+                '周/节',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 10,
+                ),
+              ),
+            ),
+            for (var period = 1; period <= 6; period++) ...[
+              if (period > 1) const SizedBox(width: 4),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    '第$period节',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10,
+                      color:
+                          period == currentPeriod ||
+                              period == _selectedPeriodFilter
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                      fontWeight:
+                          period == currentPeriod ||
+                              period == _selectedPeriodFilter
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 4),
+        for (var day = 0; day < rowCount; day++) ...[
+          if (day > 0) const SizedBox(height: 4),
+          Builder(
+            builder: (context) {
+              final isToday = isFullWeek && day == todayIndex;
+              final rowLabel = isFullWeek
+                  ? dayLabels[day]
+                  : (rowCount == 1 ? '今日' : dayLabels[day]);
+              return Row(
+                children: [
+                  SizedBox(
+                    width: 34,
+                    child: Text(
+                      rowLabel,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        color: isToday
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  for (var period = 1; period <= 6; period++) ...[
+                    if (period > 1) const SizedBox(width: 4),
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final idx = day * 6 + (period - 1);
+                          if (idx >= statuses.length) {
+                            return const SizedBox(height: 22);
+                          }
+                          final slot = statuses[idx];
+                          final isFree = _classroomLooksAvailable([slot]);
+                          final isCurrentCell =
+                              isToday && period == currentPeriod;
+                          final cellBg = isFree
+                              ? tokens.success.withValues(
+                                  alpha: isCurrentCell ? 0.30 : 0.16,
+                                )
+                              : scheme.surfaceContainerHighest.withValues(
+                                  alpha: isToday ? 0.9 : 0.6,
+                                );
+                          final cellFg = isFree
+                              ? tokens.success
+                              : scheme.onSurfaceVariant.withValues(alpha: 0.72);
+                          final borderColor = isCurrentCell
+                              ? scheme.primary
+                              : isFree
+                              ? tokens.success.withValues(alpha: 0.38)
+                              : scheme.outlineVariant.withValues(alpha: 0.45);
+                          return Tooltip(
+                            message:
+                                '$rowLabel 第$period大节 · ${_classroomSlotDisplayLabel(slot)}',
+                            child: Container(
+                              height: 22,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: cellBg,
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: borderColor,
+                                  width: isCurrentCell ? 1.8 : 0.8,
+                                ),
+                              ),
+                              child: Text(
+                                isFree ? '空' : '占',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10,
+                                  height: 1.0,
+                                  color: isCurrentCell && !isFree
+                                      ? scheme.primary
+                                      : cellFg,
+                                  fontWeight: isCurrentCell || isFree
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _stateContent(ClassroomStateResult result) {
     if (result.classroomStates.isEmpty) {
       return const ServiceActionEmptyView(
@@ -7271,7 +7490,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -7284,8 +7503,50 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                 onChanged: (value) => setState(() => _roomSearchQuery = value),
               ),
             ),
+            const SizedBox(width: 8),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: _onlyFreeNow && _selectedPeriodFilter == null
+                    ? tokens.success.withValues(alpha: 0.12)
+                    : scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: _onlyFreeNow && _selectedPeriodFilter == null
+                      ? tokens.success.withValues(alpha: 0.45)
+                      : scheme.outlineVariant.withValues(alpha: 0.55),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 10, right: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '仅看此刻空闲',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: _onlyFreeNow && _selectedPeriodFilter == null
+                            ? tokens.success
+                            : scheme.onSurface,
+                      ),
+                    ),
+                    Transform.scale(
+                      scale: 0.78,
+                      child: Switch.adaptive(
+                        key: const ValueKey('classroom-free-now-switch'),
+                        value: _onlyFreeNow && _selectedPeriodFilter == null,
+                        onChanged: (value) => setState(() {
+                          _onlyFreeNow = value;
+                          if (value) _selectedPeriodFilter = null;
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             if (hasActiveFilter) ...[
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               ThudoButton(
                 key: const ValueKey('classroom-show-all-button'),
                 variant: FButtonVariant.ghost,
@@ -7296,7 +7557,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
             ],
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -7354,7 +7615,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                 )
               : ListView.separated(
                   itemCount: displayed.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  separatorBuilder: (_, _) => const SizedBox(height: 7),
                   itemBuilder: (_, index) {
                     final classroom = displayed[index];
                     final targetPeriod = _selectedPeriodFilter ?? currentPeriod;
@@ -7382,7 +7643,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                         : scheme.outlineVariant;
                     return _WorkspaceAccentSurface(
                       leadingAccentColor: cardAccent,
-                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -7458,31 +7719,15 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                             currentPeriod: currentPeriod,
                           ),
                           if (isExpanded) ...[
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             const ThudoDivider(),
                             const SizedBox(height: 8),
-                            if (classroom.statuses.isEmpty)
-                              Text(
-                                '暂无本周时段详情',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              )
-                            else
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  for (final slot in classroom.statuses)
-                                    ThudoStatusPill(
-                                      label: _classroomSlotDisplayLabel(slot),
-                                      tone: _classroomLooksAvailable([slot])
-                                          ? ThudoStatusTone.success
-                                          : ThudoStatusTone.neutral,
-                                      compact: true,
-                                    ),
-                                ],
-                              ),
+                            _buildWeeklyHeatmapMatrix(
+                              context,
+                              classroom: classroom,
+                              now: now,
+                              currentPeriod: currentPeriod,
+                            ),
                           ],
                         ],
                       ),

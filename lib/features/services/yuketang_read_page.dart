@@ -52,6 +52,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
       TextEditingController();
   String _activitySearchQuery = '';
   String _activityKindFilter = 'all';
+  bool _onlyActiveOrUnfinished = false;
 
   @override
   void initState() {
@@ -66,9 +67,56 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     super.dispose();
   }
 
+  bool _isActivityActiveOrUnfinished(runtime_api.YuketangActivityDto activity) {
+    final status = (activity.status ?? '').trim().toLowerCase();
+    const doneKeywords = [
+      '已完成',
+      '已提交',
+      '已结束',
+      '已关闭',
+      '已作答',
+      '已签',
+      '已读',
+      '已截止',
+      'finished',
+      'completed',
+      'submitted',
+      'closed',
+    ];
+    if (doneKeywords.any(status.contains)) {
+      return false;
+    }
+    const activeKeywords = [
+      '进行中',
+      '直播',
+      '上课中',
+      '答题中',
+      '未提交',
+      '未完成',
+      '未作答',
+      '待提交',
+      '待完成',
+      '开放中',
+      '未签',
+      'live',
+      'ongoing',
+      'unsubmitted',
+      'pending',
+    ];
+    if (activeKeywords.any(status.contains)) {
+      return true;
+    }
+    final kind = activity.kind.toLowerCase();
+    final hasDeadline = (activity.deadline ?? '').trim().isNotEmpty;
+    return (kind == 'homework' || kind == 'quiz') && hasDeadline;
+  }
+
   List<runtime_api.YuketangActivityDto> get _filteredActivities {
     final query = _activitySearchQuery.trim().toLowerCase();
     return _activities.where((activity) {
+      if (_onlyActiveOrUnfinished && !_isActivityActiveOrUnfinished(activity)) {
+        return false;
+      }
       final kind = activity.kind.toLowerCase();
       final matchesKind = switch (_activityKindFilter) {
         'presentation' => kind == 'presentation' || kind == 'card',
@@ -393,7 +441,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
   Widget _buildCoursePane(ThemeData theme) {
     return ThudoSurface(
       radius: 16,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -409,7 +457,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Expanded(
             child: _loadingCourses
                 ? const Center(child: ThudoActivityIndicator(size: 24))
@@ -435,7 +483,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                 ? const Center(child: Text('暂无荷塘雨课堂课程'))
                 : ListView.separated(
                     itemCount: _courses.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
                       final course = _courses[index];
                       final selected =
@@ -460,7 +508,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                             ? accentColor
                             : accentColor.withValues(alpha: 0.30),
                         leadingAccentWidth: selected ? 4.0 : 3.0,
-                        padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+                        padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
                         onTap: () => unawaited(_selectCourse(course)),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -558,7 +606,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
 
     return ThudoSurface(
       radius: 16,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       child: selected == null
           ? const Center(child: Text('点击左侧课程查看课堂活动、课件与回放'))
           : Column(
@@ -620,7 +668,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                     ],
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 ThudoTextField(
                   controller: _activitySearchController,
                   hint: '搜索课件、回放、习题或公告…',
@@ -628,7 +676,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                   onChanged: (value) =>
                       setState(() => _activitySearchQuery = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -649,11 +697,20 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                 setState(() => _activityKindFilter = entry.$1),
                           ),
                         ),
+                      ThudoFilterPill(
+                        icon: Icons.pending_actions_rounded,
+                        label: '仅看进行中/未完成',
+                        selected: _onlyActiveOrUnfinished,
+                        onPressed: () => setState(
+                          () => _onlyActiveOrUnfinished =
+                              !_onlyActiveOrUnfinished,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 if (_activities.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   ThudoSegmentedBar(
                     height: 6,
                     showLegend: true,
@@ -745,13 +802,28 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                             final showLoadMore =
                                 _hasMoreActivities &&
                                 _activityKindFilter == 'all' &&
+                                !_onlyActiveOrUnfinished &&
                                 _activitySearchQuery.trim().isEmpty;
-                            return ListView.separated(
-                              itemCount:
-                                  visibleActivities.length +
-                                  (showLoadMore ? 1 : 0),
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
+                            return NotificationListener<ScrollNotification>(
+                              onNotification: (notification) {
+                                if (showLoadMore &&
+                                    !_loadingMoreActivities &&
+                                    (notification is ScrollUpdateNotification ||
+                                        notification is OverscrollNotification) &&
+                                    notification.metrics.maxScrollExtent > 0 &&
+                                    notification.metrics.pixels >=
+                                        notification.metrics.maxScrollExtent -
+                                            160) {
+                                  unawaited(_loadMoreActivities());
+                                }
+                                return false;
+                              },
+                              child: ListView.separated(
+                                itemCount:
+                                    visibleActivities.length +
+                                    (showLoadMore ? 1 : 0),
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 6),
                               itemBuilder: (context, index) {
                                 if (index >= visibleActivities.length) {
                                   return Center(
@@ -792,10 +864,10 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                       ? statusAccent
                                       : kindAccent,
                                   padding: const EdgeInsets.fromLTRB(
-                                    15,
-                                    11,
                                     12,
-                                    11,
+                                    9,
+                                    10,
+                                    9,
                                   ),
                                   onTap: () => unawaited(
                                     _openActivityDetail(activity),
@@ -964,6 +1036,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                   ),
                                 );
                               },
+                              ),
                             );
                           },
                         ),
@@ -1141,15 +1214,21 @@ class _YuketangActivityDetailDialogState
     final theme = Theme.of(context);
     final videoUrl = _replay?.videoUrl;
 
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 640.0);
+    final maxBodyHeight = (viewport.height - 160).clamp(320.0, 600.0);
     return ThudoDialog(
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
       title: Text(
         widget.activity.title.isNotEmpty
             ? widget.activity.title
             : _activityKindLabel(widget.activity.kind),
       ),
-      body: SizedBox(
-        width: 480,
-        child: _loading
+      body: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxBodyHeight),
+        child: SizedBox(
+          width: dialogWidth,
+          child: _loading
             ? const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: ThudoActivityIndicator(size: 24)),
@@ -1200,6 +1279,7 @@ class _YuketangActivityDetailDialogState
                   ],
                 ),
               ),
+        ),
       ),
       actions: [
         _foruiButton(

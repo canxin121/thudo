@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,6 +59,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   late String _itemId;
   bool _showCustomIds = false;
   bool _matrixView = false;
+  bool _onlyBookable = false;
   bool _recordsExpanded = true;
   bool _creditExpanded = true;
   bool _historyExpanded = true;
@@ -421,7 +421,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
               onRefresh: _refreshAll,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -448,13 +448,13 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                           onPress: _openPeriodAvailabilityDialog,
                           prefix: const Icon(
                             Icons.schedule_outlined,
-                            size: 16,
+                            size: 15,
                           ),
                           child: const Text('分时段精细查询'),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   if (_activeTab == 0) ...[
                     _QueryControlsCard(
                       query: query,
@@ -471,7 +471,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                           setState(() => _selectedDate = date),
                       onPickDate: _pickDate,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     resourcesAsync.when(
                       loading: () => const _StatusCard(
                         loading: true,
@@ -498,31 +498,49 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                         final bookableCount = resources.data
                             .where((slot) => slot.bookable != null)
                             .length;
+                        final visibleSlots = _onlyBookable
+                            ? resources.data
+                                  .where((slot) => slot.bookable != null)
+                                  .toList(growable: false)
+                            : resources.data;
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _VenueSummaryCard(
                               resources: resources,
                               bookableCount: bookableCount,
+                              onlyBookable: _onlyBookable,
+                              onToggleOnlyBookable: () => setState(
+                                () => _onlyBookable = !_onlyBookable,
+                              ),
                               matrixView: _matrixView,
                               onToggleView: (isMatrix) =>
                                   setState(() => _matrixView = isMatrix),
                               onUpdatePhone: _openUpdatePhoneDialog,
                             ),
-                            const SizedBox(height: 12),
-                            if (_matrixView)
+                            const SizedBox(height: 8),
+                            if (visibleSlots.isEmpty)
+                              _StatusCard(
+                                icon: Icons.filter_alt_off_outlined,
+                                title: '当前筛选下暂无可预约时段',
+                                subtitle: '当日暂无剩余可约场地，可关闭筛选查看全部时段或切换日期。',
+                                actionLabel: '显示全部时段',
+                                onAction: () =>
+                                    setState(() => _onlyBookable = false),
+                              )
+                            else if (_matrixView)
                               _VenueHeatmapMatrix(
-                                slots: resources.data,
+                                slots: visibleSlots,
                                 onBook: _openBookingDialog,
                               )
                             else
                               ThudoCardGrid(
-                                minCardWidth: 280,
+                                minCardWidth: 272,
                                 maxColumns: 3,
-                                gap: 10,
+                                gap: 8,
                                 equalHeights: true,
                                 children: [
-                                  for (final slot in resources.data)
+                                  for (final slot in visibleSlots)
                                     _SlotCard(
                                       slot: slot,
                                       onBook: slot.bookable == null
@@ -625,45 +643,44 @@ class _QueryControlsCard extends StatelessWidget {
     ];
 
     return ThudoSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Text('场馆与项目', style: theme.textTheme.titleSmall),
-              const Spacer(),
+              Expanded(
+                child: _HorizontalPillStrip(
+                  children: [
+                    for (final preset in defaultSportsVenuePresets)
+                      ThudoFilterPill(
+                        label: preset.label,
+                        selected:
+                            query.gymId == preset.gymId &&
+                            query.itemId == preset.itemId,
+                        onPressed: () => onSelectPreset(preset),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
               _foruiButton(
                 context,
                 variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
                 onPress: onToggleCustomIds,
                 prefix: Icon(
                   showCustomIds
                       ? Icons.keyboard_arrow_up_rounded
                       : Icons.tune_rounded,
-                  size: 18,
+                  size: 15,
                 ),
                 child: Text(showCustomIds ? '收起编号' : '自定义编号'),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final preset in defaultSportsVenuePresets)
-                ThudoFilterPill(
-                  label: preset.label,
-                  selected:
-                      query.gymId == preset.gymId &&
-                      query.itemId == preset.itemId,
-                  onPressed: () => onSelectPreset(preset),
-                ),
-            ],
-          ),
           if (showCustomIds) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -674,7 +691,7 @@ class _QueryControlsCard extends StatelessWidget {
                     label: const Text('场馆编号 (gymId)'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: ThudoTextField(
                     controller: itemIdController,
@@ -682,7 +699,7 @@ class _QueryControlsCard extends StatelessWidget {
                     label: const Text('项目编号 (itemId)'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 _foruiButton(
                   context,
                   variant: FButtonVariant.primary,
@@ -692,35 +709,53 @@ class _QueryControlsCard extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 7),
           Row(
             children: [
-              Text('预约日期', style: theme.textTheme.titleSmall),
-              const SizedBox(width: 8),
-              Text(
-                query.date,
-                style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final day in quickDays)
-                ThudoFilterPill(
-                  label: day.label,
-                  selected: formatSportsDate(day.date) == query.date,
-                  onPressed: () => onSelectDate(day.date),
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final day in quickDays)
+                      ThudoFilterPill(
+                        label: day.label,
+                        selected: formatSportsDate(day.date) == query.date,
+                        onPressed: () => onSelectDate(day.date),
+                      ),
+                    _foruiButton(
+                      context,
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: onPickDate,
+                      prefix: const Icon(
+                        Icons.calendar_today_rounded,
+                        size: 14,
+                      ),
+                      child: const Text('选择日期'),
+                    ),
+                  ],
                 ),
-              _foruiButton(
-                context,
-                variant: FButtonVariant.outline,
-                onPress: onPickDate,
-                prefix: const Icon(Icons.calendar_today_rounded, size: 16),
-                child: const Text('选择日期'),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: colors.border.withValues(alpha: 0.7),
+                  ),
+                ),
+                child: Text(
+                  query.date,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.muted,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
             ],
           ),
@@ -730,10 +765,85 @@ class _QueryControlsCard extends StatelessWidget {
   }
 }
 
+class _HorizontalPillStrip extends StatefulWidget {
+  const _HorizontalPillStrip({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_HorizontalPillStrip> createState() => _HorizontalPillStripState();
+}
+
+class _HorizontalPillStripState extends State<_HorizontalPillStrip> {
+  final GlobalKey _contentKey = GlobalKey();
+  double _offset = 0;
+  double _maxScroll = 0;
+
+  void _updateBounds(double viewportWidth) {
+    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final nextMax = (box.size.width - viewportWidth).clamp(0.0, double.infinity);
+    if ((nextMax - _maxScroll).abs() > 0.5 || _offset > nextMax) {
+      if (!mounted) return;
+      setState(() {
+        _maxScroll = nextMax;
+        if (_offset > nextMax) _offset = nextMax;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _updateBounds(constraints.maxWidth),
+        );
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragUpdate: (details) {
+            if (_maxScroll <= 0) return;
+            setState(() {
+              _offset = (_offset - details.delta.dx).clamp(0.0, _maxScroll);
+            });
+          },
+          child: ClipRect(
+            child: SizedBox(
+              width: constraints.maxWidth,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Transform.translate(
+                  offset: Offset(-_offset, 0),
+                  child: UnconstrainedBox(
+                    alignment: Alignment.centerLeft,
+                    constrainedAxis: Axis.vertical,
+                    child: Row(
+                      key: _contentKey,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < widget.children.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          widget.children[i],
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _VenueSummaryCard extends StatelessWidget {
   const _VenueSummaryCard({
     required this.resources,
     required this.bookableCount,
+    required this.onlyBookable,
+    required this.onToggleOnlyBookable,
     required this.matrixView,
     required this.onToggleView,
     this.onUpdatePhone,
@@ -741,6 +851,8 @@ class _VenueSummaryCard extends StatelessWidget {
 
   final sdk.SportsResources resources;
   final int bookableCount;
+  final bool onlyBookable;
+  final VoidCallback onToggleOnlyBookable;
   final bool matrixView;
   final ValueChanged<bool> onToggleView;
   final ValueChanged<String?>? onUpdatePhone;
@@ -754,140 +866,122 @@ class _VenueSummaryCard extends StatelessWidget {
     final ratio = total == 0 ? 0.0 : (bookableCount / total).clamp(0.0, 1.0);
     final barColor = bookableCount == 0
         ? tokens.danger
-        : ratio < 0.3
-        ? tokens.warning
-        : tokens.success;
+        : (ratio >= 0.4 ? tokens.success : tokens.warning);
     final pct = (ratio * 100).round();
 
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 6,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          SizedBox(
-            width: 78,
-            height: 48,
-            child: Stack(
-              alignment: Alignment.topCenter,
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  top: 2,
-                  child: ThudoArcGauge(
-                    value: ratio,
-                    size: 74,
-                    strokeWidth: 7,
-                    startAngle: math.pi,
-                    sweepAngle: math.pi,
-                    activeColor: barColor,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: barColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              Text(
+                '可预约 $bookableCount / 共 $total 个时段',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: barColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '余量 $pct%',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: barColor,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                Positioned(
-                  bottom: 0,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '$pct%',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: barColor,
-                          fontWeight: FontWeight.w800,
-                          height: 1.0,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      Text(
-                        '余量',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.muted,
-                          fontSize: 9,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
+              ),
+              Text(
+                '场馆限额 ${resources.count}（初始 ${resources.init}）',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (resources.phone != null && resources.phone!.isNotEmpty)
+                const ThudoStatusPill(
+                  label: '已绑定联系电话',
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
+                ),
+              if (onUpdatePhone != null)
+                _foruiButton(
+                  context,
+                  key: const ValueKey('sports-update-phone-button'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => onUpdatePhone!(resources.phone),
+                  prefix: const Icon(Icons.phone_outlined, size: 13),
+                  child: Text(
+                    resources.phone != null && resources.phone!.isNotEmpty
+                        ? '修改电话'
+                        : '绑定电话',
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThudoFilterPill(
+                key: const ValueKey('sports-only-bookable-toggle'),
+                label: '仅看可预约',
+                selected: onlyBookable,
+                onPressed: onToggleOnlyBookable,
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '可预约 $bookableCount / 共 $total 个时段',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colors.ink,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    _ViewModeChip(
+                      key: const ValueKey('sports-view-matrix'),
+                      icon: Icons.grid_view_rounded,
+                      label: '矩阵',
+                      selected: matrixView,
+                      onTap: () => onToggleView(true),
                     ),
-                    if (resources.phone != null && resources.phone!.isNotEmpty)
-                      ThudoStatusPill(
-                        label: '已绑定联系电话',
-                        tone: ThudoStatusTone.primary,
-                        compact: true,
-                      ),
-                    if (onUpdatePhone != null)
-                      _foruiButton(
-                        context,
-                        key: const ValueKey('sports-update-phone-button'),
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                        onPress: () => onUpdatePhone!(resources.phone),
-                        prefix: const Icon(Icons.phone_outlined, size: 14),
-                        child: Text(
-                          resources.phone != null && resources.phone!.isNotEmpty
-                              ? '修改电话'
-                              : '绑定电话',
-                        ),
-                      ),
+                    const SizedBox(width: 2),
+                    _ViewModeChip(
+                      key: const ValueKey('sports-view-list'),
+                      icon: Icons.view_list_rounded,
+                      label: '列表',
+                      selected: !matrixView,
+                      onTap: () => onToggleView(false),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '场馆限额 ${resources.count}（初始 ${resources.init}）',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: colors.border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _ViewModeChip(
-                  key: const ValueKey('sports-view-matrix'),
-                  icon: Icons.grid_view_rounded,
-                  label: '矩阵',
-                  selected: matrixView,
-                  onTap: () => onToggleView(true),
-                ),
-                const SizedBox(width: 2),
-                _ViewModeChip(
-                  key: const ValueKey('sports-view-list'),
-                  icon: Icons.view_list_rounded,
-                  label: '列表',
-                  selected: !matrixView,
-                  onTap: () => onToggleView(false),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -989,19 +1083,19 @@ class _VenueHeatmapMatrix extends StatelessWidget {
       grid.putIfAbsent(f, () => <String, sdk.SportsResource>{})[t] = slot;
     }
 
-    const fieldColWidth = 92.0;
-    const cellWidth = 76.0;
-    const cellHeight = 40.0;
-    const cellGap = 6.0;
+    const fieldColWidth = 88.0;
+    const cellWidth = 74.0;
+    const cellHeight = 36.0;
+    const cellGap = 5.0;
 
     return ThudoSurface(
       key: const ValueKey('sports-heatmap-matrix'),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
-            spacing: 14,
+            spacing: 12,
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -1013,14 +1107,14 @@ class _VenueHeatmapMatrix extends StatelessWidget {
                 ),
               ),
               _MatrixLegendItem(color: tokens.success, label: '可预约（点击预约）'),
-              _MatrixLegendItem(color: colors.violet, label: '已预约'),
+              _MatrixLegendItem(color: tokens.info, label: '已预约'),
               _MatrixLegendItem(
                 color: colors.muted.withValues(alpha: 0.35),
                 label: '已满/不可约',
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1161,24 +1255,24 @@ class _VenueHeatmapMatrix extends StatelessWidget {
     final String label;
 
     if (isBookable) {
-      bg = tokens.success.withValues(alpha: 0.14);
-      border = tokens.success.withValues(alpha: 0.42);
+      bg = tokens.success.withValues(alpha: 0.16);
+      border = tokens.success.withValues(alpha: 0.55);
       fg = tokens.success;
       label = _compactPrice(slot.cost);
     } else if (isBooked) {
-      bg = colors.violetSoft;
-      border = colors.violet.withValues(alpha: 0.35);
-      fg = colors.violet;
+      bg = tokens.info.withValues(alpha: 0.14);
+      border = tokens.info.withValues(alpha: 0.45);
+      fg = tokens.info;
       label = '已约';
     } else if (isLocked) {
       bg = colors.amberSoft;
-      border = colors.amber.withValues(alpha: 0.35);
+      border = colors.amber.withValues(alpha: 0.38);
       fg = colors.amber;
       label = '锁定';
     } else {
-      bg = colors.surfaceSubtle;
-      border = colors.border.withValues(alpha: 0.7);
-      fg = colors.muted;
+      bg = colors.surfaceSubtle.withValues(alpha: 0.72);
+      border = colors.border.withValues(alpha: 0.5);
+      fg = colors.muted.withValues(alpha: 0.62);
       label = '已满';
     }
 
@@ -1267,82 +1361,139 @@ class _SlotCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
     final status = _slotStatus(context, slot);
+    final isBookable = slot.bookable != null;
 
     return ThudoSurface(
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        slot.fieldName,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: colors.ink,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _StatusBadge(
-                      label: status.label,
-                      foreground: status.foreground,
-                      background: status.background,
-                    ),
-                  ],
+      tone: isBookable ? ThudoSurfaceTone.raised : ThudoSurfaceTone.subtle,
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 3.5,
+              decoration: BoxDecoration(
+                color: status.accent,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 15,
-                          color: colors.muted,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          slot.timeSession,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (slot.cost != null && slot.cost!.isNotEmpty)
-                      Text(
-                        '费用 ${slot.cost!}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.ink,
-                        ),
-                      ),
-                    if (slot.userType != null && slot.userType!.isNotEmpty)
-                      Text(
-                        slot.userType!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.muted,
-                        ),
-                      ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          ThudoButton(
-            variant: FButtonVariant.primary,
-            size: FButtonSizeVariant.sm,
-            mainAxisSize: MainAxisSize.min,
-            onPress: onBook,
-            child: Text(onBook != null ? '预约' : '不可约'),
-          ),
-        ],
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  slot.fieldName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: isBookable
+                                        ? colors.ink
+                                        : colors.muted,
+                                    fontWeight: isBookable
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              _StatusBadge(
+                                label: status.label,
+                                foreground: status.foreground,
+                                background: status.background,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 3,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 14,
+                                    color: isBookable
+                                        ? status.accent
+                                        : colors.faint,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    slot.timeSession,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: isBookable
+                                          ? colors.ink
+                                          : colors.muted,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.2,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (slot.cost != null && slot.cost!.isNotEmpty)
+                                Text(
+                                  '费用 ${slot.cost!}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: isBookable
+                                        ? colors.ink
+                                        : colors.muted,
+                                    fontWeight: isBookable
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              if (slot.userType != null &&
+                                  slot.userType!.isNotEmpty)
+                                Text(
+                                  slot.userType!,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    ThudoButton(
+                      variant: isBookable
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: onBook,
+                      child: Text(onBook != null ? '预约' : '不可约'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1685,16 +1836,18 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
-({String label, Color foreground, Color background}) _slotStatus(
+({String label, Color foreground, Color background, Color accent}) _slotStatus(
   BuildContext context,
   sdk.SportsResource slot,
 ) {
   final colors = ThudoColors.of(context);
+  final tokens = ThudoThemeExtension.of(context);
   if (slot.bookable != null) {
     return (
       label: '可预约',
-      foreground: colors.primary,
-      background: colors.primarySoft,
+      foreground: tokens.success,
+      background: tokens.success.withValues(alpha: 0.14),
+      accent: tokens.success,
     );
   }
   if (slot.locked == true) {
@@ -1702,19 +1855,22 @@ class _StatusBadge extends StatelessWidget {
       label: '已锁定',
       foreground: colors.amber,
       background: colors.amberSoft,
+      accent: colors.amber,
     );
   }
   if (slot.bookId != null && slot.bookId!.isNotEmpty) {
     return (
       label: '已预约',
-      foreground: colors.muted,
-      background: colors.surfaceSubtle,
+      foreground: tokens.info,
+      background: tokens.info.withValues(alpha: 0.13),
+      accent: tokens.info,
     );
   }
   return (
     label: '不可网约',
-    foreground: colors.muted,
+    foreground: colors.muted.withValues(alpha: 0.78),
     background: colors.surfaceSubtle,
+    accent: colors.border,
   );
 }
 

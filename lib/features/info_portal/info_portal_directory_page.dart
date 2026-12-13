@@ -35,7 +35,9 @@ class _InfoPortalDirectoryPageState
   String _appQuery = '';
   String? _selectedCategory;
   String? _selectedDepartment;
+  String? _selectedDepartmentCode;
   bool _favoritesOnly = false;
+  bool _likedOnly = false;
   final Map<String, bool> _favoriteOverrides = <String, bool>{};
   final Set<String> _togglingAppIds = <String>{};
   final Map<String, bool> _likedOverrides = <String, bool>{};
@@ -76,6 +78,12 @@ class _InfoPortalDirectoryPageState
       _likedOverrides.clear();
     });
     ref.invalidate(infoPortalAppsCatalogProvider);
+    ref.invalidate(infoRecommendedAppsProvider);
+    ref.invalidate(infoHotAppsProvider);
+    ref.invalidate(infoSelfLikedAppsProvider);
+    if (_selectedDepartmentCode != null) {
+      ref.invalidate(infoDeptHotAppsProvider(_selectedDepartmentCode!));
+    }
     ref.invalidate(infoDepartmentGuideUnitsProvider);
     for (final code in _expandedUnitCodes) {
       ref.invalidate(infoDepartmentPhonebookProvider(code));
@@ -91,7 +99,26 @@ class _InfoPortalDirectoryPageState
   bool _isAppFavorited(PortalAppEntry app) =>
       _favoriteOverrides[app.yyfwId] ?? app.isFavorited;
 
-  bool _isAppLiked(PortalAppEntry app) => _likedOverrides[app.yyfwId] ?? false;
+  Set<String> _currentSelfLikedIds() =>
+      (ref.read(infoSelfLikedAppsProvider).value ?? const <String>[]).toSet();
+
+  bool _isAppLiked(PortalAppEntry app, [Set<String>? selfLikedIds]) =>
+      _likedOverrides[app.yyfwId] ??
+      (selfLikedIds ?? _currentSelfLikedIds()).contains(app.yyfwId);
+
+  Future<void> _recordSearchKeyword(String rawKeyword) async {
+    final keyword = rawKeyword.trim();
+    if (keyword.isEmpty) return;
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      await client.recordSearchHistory(keyword);
+      if (mounted) {
+        ref.invalidate(infoPortalSearchHistoryProvider);
+      }
+    } on Object {
+      // Recording search history is best-effort.
+    }
+  }
 
   Future<void> _toggleAppFavorite(PortalAppEntry app) async {
     if (_togglingAppIds.contains(app.yyfwId)) return;
@@ -225,6 +252,7 @@ class _InfoPortalDirectoryPageState
     try {
       final client = await ref.read(thuKitInfoPortalProvider.future);
       if (reset) {
+        unawaited(_recordSearchKeyword(keyword));
         final (counts, page) = await (
           client.unifiedSearchCounts(keyword),
           client.unifiedSearch(keyword: keyword, page: targetPage),
@@ -400,6 +428,21 @@ class _InfoPortalDirectoryPageState
             final filterTree = ref.watch(infoPortalFilterTreeProvider).value;
             final searchHistory =
                 ref.watch(infoPortalSearchHistoryProvider).value;
+            final selfLikedIds =
+                (ref.watch(infoSelfLikedAppsProvider).value ?? const <String>[])
+                    .toSet();
+            final recommendedApps =
+                ref.watch(infoRecommendedAppsProvider).value ??
+                const <PortalAppEntry>[];
+            final hotApps = _selectedDepartmentCode != null
+                ? (ref
+                          .watch(
+                            infoDeptHotAppsProvider(_selectedDepartmentCode!),
+                          )
+                          .value ??
+                      const <PortalAppEntry>[])
+                : (ref.watch(infoHotAppsProvider).value ??
+                      const <PortalAppEntry>[]);
             final historyKeywords = _collectHistoryKeywords(searchHistory);
             final normalizedQuery = _appQuery.trim().toLowerCase();
             final categorySet = <String>{
@@ -429,6 +472,9 @@ class _InfoPortalDirectoryPageState
                     if (_favoritesOnly && !_isAppFavorited(app)) {
                       return false;
                     }
+                    if (_likedOnly && !_isAppLiked(app, selfLikedIds)) {
+                      return false;
+                    }
                     if (_selectedDepartment != null &&
                         _selectedDepartment!.isNotEmpty) {
                       final deptName = app.departmentName?.trim() ?? '';
@@ -455,10 +501,10 @@ class _InfoPortalDirectoryPageState
             }
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
               children: [
                 ThudoSurface(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -477,10 +523,15 @@ class _InfoPortalDirectoryPageState
                                 },
                                 icon: const Icon(Icons.close_rounded, size: 16),
                               ),
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (value) {
+                          setState(() => _appQuery = value);
+                          unawaited(_recordSearchKeyword(value));
+                        },
                         onChanged: (value) => setState(() => _appQuery = value),
                       ),
                       if (historyKeywords.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 7),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
@@ -522,7 +573,7 @@ class _InfoPortalDirectoryPageState
                           ],
                         ),
                       ],
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
@@ -531,12 +582,15 @@ class _InfoPortalDirectoryPageState
                               label: '全部',
                               selected:
                                   !_favoritesOnly &&
+                                  !_likedOnly &&
                                   _selectedCategory == null &&
                                   _selectedDepartment == null,
                               onPressed: () => setState(() {
                                 _favoritesOnly = false;
+                                _likedOnly = false;
                                 _selectedCategory = null;
                                 _selectedDepartment = null;
+                                _selectedDepartmentCode = null;
                               }),
                             ),
                             const SizedBox(width: 8),
@@ -546,6 +600,18 @@ class _InfoPortalDirectoryPageState
                               selected: _favoritesOnly,
                               onPressed: () => setState(() {
                                 _favoritesOnly = !_favoritesOnly;
+                              }),
+                            ),
+                            const SizedBox(width: 8),
+                            ThudoFilterPill(
+                              key: const Key('info_portal_liked_only_pill'),
+                              label: selfLikedIds.isEmpty
+                                  ? '已点赞'
+                                  : '已点赞 (${selfLikedIds.length})',
+                              icon: Icons.thumb_up_rounded,
+                              selected: _likedOnly,
+                              onPressed: () => setState(() {
+                                _likedOnly = !_likedOnly;
                               }),
                             ),
                             const SizedBox(width: 8),
@@ -576,8 +642,10 @@ class _InfoPortalDirectoryPageState
                                 key: const Key('info_portal_dept_filter_all'),
                                 label: '全部部门',
                                 selected: _selectedDepartment == null,
-                                onPressed: () =>
-                                    setState(() => _selectedDepartment = null),
+                                onPressed: () => setState(() {
+                                  _selectedDepartment = null;
+                                  _selectedDepartmentCode = null;
+                                }),
                               ),
                               const SizedBox(width: 8),
                               for (final dept in treeDepartments) ...[
@@ -588,10 +656,12 @@ class _InfoPortalDirectoryPageState
                                   label: dept.name,
                                   selected: _selectedDepartment == dept.name,
                                   onPressed: () => setState(() {
+                                    final same =
+                                        _selectedDepartment == dept.name;
                                     _selectedDepartment =
-                                        _selectedDepartment == dept.name
-                                        ? null
-                                        : dept.name;
+                                        same ? null : dept.name;
+                                    _selectedDepartmentCode =
+                                        same ? null : dept.code;
                                   }),
                                 ),
                                 const SizedBox(width: 8),
@@ -603,7 +673,8 @@ class _InfoPortalDirectoryPageState
                       if (normalizedQuery.isNotEmpty ||
                           _selectedCategory != null ||
                           _selectedDepartment != null ||
-                          _favoritesOnly) ...[
+                          _favoritesOnly ||
+                          _likedOnly) ...[
                         const SizedBox(height: 10),
                         Text(
                           '已筛选出 $matchedAppsCount / $totalAppsCount 个应用',
@@ -616,6 +687,36 @@ class _InfoPortalDirectoryPageState
                   ),
                 ),
                 const SizedBox(height: 14),
+                if (recommendedApps.isNotEmpty &&
+                    normalizedQuery.isEmpty &&
+                    !_favoritesOnly &&
+                    !_likedOnly) ...[
+                  _buildHighlightAppsSection(
+                    context,
+                    sectionKey: const Key('info_portal_recommended_section'),
+                    title: '为你推荐',
+                    icon: Icons.auto_awesome_rounded,
+                    apps: recommendedApps,
+                    selfLikedIds: selfLikedIds,
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                if (hotApps.isNotEmpty &&
+                    normalizedQuery.isEmpty &&
+                    !_favoritesOnly &&
+                    !_likedOnly) ...[
+                  _buildHighlightAppsSection(
+                    context,
+                    sectionKey: const Key('info_portal_hot_apps_section'),
+                    title: _selectedDepartmentCode != null
+                        ? '热门应用（$_selectedDepartment）'
+                        : '热门应用',
+                    icon: Icons.local_fire_department_rounded,
+                    apps: hotApps,
+                    selfLikedIds: selfLikedIds,
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 if (filteredGroups.isEmpty)
                   _DirectoryStatusCard(
                     icon: _favoritesOnly
@@ -689,7 +790,7 @@ class _InfoPortalDirectoryPageState
                               togglingFavorite: _togglingAppIds.contains(
                                 group.apps[i].yyfwId,
                               ),
-                              liked: _isAppLiked(group.apps[i]),
+                              liked: _isAppLiked(group.apps[i], selfLikedIds),
                               togglingLike: _togglingLikeAppIds.contains(
                                 group.apps[i].yyfwId,
                               ),
@@ -711,6 +812,68 @@ class _InfoPortalDirectoryPageState
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildHighlightAppsSection(
+    BuildContext context, {
+    required Key sectionKey,
+    required String title,
+    required IconData icon,
+    required List<PortalAppEntry> apps,
+    required Set<String> selfLikedIds,
+  }) {
+    final colors = ThudoColors.of(context);
+    return Column(
+      key: sectionKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Row(
+            children: [
+              Icon(icon, size: 17, color: colors.primary),
+              const SizedBox(width: 6),
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
+              ),
+              const SizedBox(width: 6),
+              ThudoStatusPill(
+                label: '${apps.length} 项',
+                tone: ThudoStatusTone.primary,
+                compact: true,
+              ),
+            ],
+          ),
+        ),
+        overview.ThudoSurface(
+          padding: EdgeInsets.zero,
+          leadingAccentColor: colors.primary,
+          child: Column(
+            children: [
+              for (var i = 0; i < apps.length && i < 8; i++) ...[
+                if (i > 0) const ThudoDivider(),
+                _PortalAppTile(
+                  app: apps[i],
+                  categoryAccent: colors.primary,
+                  favorited: _isAppFavorited(apps[i]),
+                  togglingFavorite: _togglingAppIds.contains(apps[i].yyfwId),
+                  liked: _isAppLiked(apps[i], selfLikedIds),
+                  togglingLike: _togglingLikeAppIds.contains(apps[i].yyfwId),
+                  onTap: () => _openPortalApp(apps[i]),
+                  onShowDescription: () => _openAppDescriptionDialog(apps[i]),
+                  onToggleFavorite: () => _toggleAppFavorite(apps[i]),
+                  onToggleLike: () => _toggleAppLike(apps[i]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -754,10 +917,10 @@ class _InfoPortalDirectoryPageState
                       .toList(growable: false);
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
               children: [
                 ThudoSurface(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1336,17 +1499,17 @@ class _DepartmentUnitCard extends StatelessWidget {
           ThudoTappable(
             onTap: onToggle,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 13, 14, 13),
+              padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
               child: Row(
                 children: [
                   _SoftMonogramBadge(
                     label: unit.name,
                     fallbackIcon: Icons.apartment_rounded,
                     accentColor: accentColor,
-                    size: 36,
+                    size: 32,
                     highlighted: expanded,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       unit.name,
@@ -1461,7 +1624,7 @@ class _DepartmentPhonebookSection extends ConsumerWidget {
               for (var i = 0; i < entries.length; i++) ...[
                 if (i > 0)
                   const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
+                    padding: EdgeInsets.symmetric(vertical: 6),
                     child: ThudoDivider(),
                   ),
                 _DepartmentPhoneRow(
@@ -1479,18 +1642,45 @@ class _DepartmentPhonebookSection extends ConsumerWidget {
   }
 }
 
-class _DepartmentPhoneRow extends StatelessWidget {
+class _DepartmentPhoneRow extends StatefulWidget {
   const _DepartmentPhoneRow({required this.entry, required this.onCopyPhone});
 
   final DepartmentPhoneEntry entry;
   final VoidCallback? onCopyPhone;
 
   @override
+  State<_DepartmentPhoneRow> createState() => _DepartmentPhoneRowState();
+}
+
+class _DepartmentPhoneRowState extends State<_DepartmentPhoneRow> {
+  bool _justCopied = false;
+  Timer? _copiedResetTimer;
+
+  @override
+  void dispose() {
+    _copiedResetTimer?.cancel();
+    super.dispose();
+  }
+
+  void _handleCopy() {
+    widget.onCopyPhone?.call();
+    _copiedResetTimer?.cancel();
+    setState(() => _justCopied = true);
+    _copiedResetTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) {
+        setState(() => _justCopied = false);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    final phone = entry.phone.trim();
-    final location = entry.location?.trim() ?? '';
-    final duty = entry.duty?.trim() ?? '';
+    final tokens = ThudoThemeExtension.of(context);
+    final phone = widget.entry.phone.trim();
+    final location = widget.entry.location?.trim() ?? '';
+    final duty = widget.entry.duty?.trim() ?? '';
+    final pillAccent = _justCopied ? tokens.success : colors.primary;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1500,9 +1690,9 @@ class _DepartmentPhoneRow extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                entry.officeName.trim().isEmpty
+                widget.entry.officeName.trim().isEmpty
                     ? '办公室'
-                    : entry.officeName.trim(),
+                    : widget.entry.officeName.trim(),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: colors.ink,
@@ -1511,41 +1701,97 @@ class _DepartmentPhoneRow extends StatelessWidget {
             ),
             if (phone.isNotEmpty) ...[
               const SizedBox(width: 8),
-              ThudoStatusPill(
-                icon: Icons.phone_outlined,
-                label: phone,
-                tone: ThudoStatusTone.primary,
-                compact: true,
-                onTap: onCopyPhone,
+              Tooltip(
+                message: _justCopied ? '已复制电话' : '点击复制电话',
+                child: ThudoTappable(
+                  onTap: widget.onCopyPhone == null ? null : _handleCopy,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pillAccent.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: pillAccent.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _justCopied
+                              ? Icons.check_rounded
+                              : Icons.phone_outlined,
+                          size: 13,
+                          color: pillAccent,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          phone,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: pillAccent,
+                                fontWeight: FontWeight.w600,
+                                fontFamily: 'monospace',
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                        const SizedBox(width: 5),
+                        Icon(
+                          _justCopied
+                              ? Icons.done_all_rounded
+                              : Icons.content_copy_rounded,
+                          size: 12,
+                          color: pillAccent.withValues(alpha: 0.85),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ],
           ],
         ),
-        if (location.isNotEmpty) ...[
-          const SizedBox(height: 5),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        if (location.isNotEmpty || duty.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 10,
+            runSpacing: 3,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Icon(Icons.location_on_outlined, size: 14, color: colors.muted),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  location,
+              if (location.isNotEmpty)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 13,
+                      color: colors.muted,
+                    ),
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        location,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      ),
+                    ),
+                  ],
+                ),
+              if (duty.isNotEmpty)
+                Text(
+                  '职责：$duty',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: colors.muted),
                 ),
-              ),
             ],
-          ),
-        ],
-        if (duty.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            '职责：$duty',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: colors.muted),
           ),
         ],
       ],

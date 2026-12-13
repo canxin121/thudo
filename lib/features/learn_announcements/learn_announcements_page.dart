@@ -643,12 +643,63 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   Widget build(BuildContext context) {
     final showCourseSelector = _courses.isNotEmpty;
     final screen = MediaQuery.sizeOf(context);
-    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
-    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+    final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
+    final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
+    final isWide = dialogWidth >= 680;
     final unreadCount = _announcements.where((a) => a.read == false).length;
     final importantCount = _announcements
         .where((a) => a.important == true)
         .length;
+
+    Widget buildSearchRow() => Row(
+      children: [
+        Expanded(
+          child: ThudoTextField(
+            key: const ValueKey<String>('learn-announcements-search'),
+            controller: _searchCtrl,
+            hint: '搜索公告标题、发布者或正文…',
+            prefixIcon: const Icon(Icons.search, size: 18),
+            onChanged: (value) => setState(() => _searchQuery = value),
+          ),
+        ),
+        if (_searchQuery.isNotEmpty) ...[
+          const SizedBox(width: 4),
+          ThudoIconButton(
+            tooltip: '清空搜索',
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () {
+              _searchCtrl.clear();
+              setState(() => _searchQuery = '');
+            },
+          ),
+        ],
+      ],
+    );
+
+    Widget buildFilterPills() => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          ThudoFilterPill(
+            label: '全部 (${_announcements.length})',
+            selected: _filter == 'all',
+            onPressed: () => setState(() => _filter = 'all'),
+          ),
+          const SizedBox(width: 6),
+          ThudoFilterPill(
+            label: '未读 ($unreadCount)',
+            selected: _filter == 'unread',
+            onPressed: () => setState(() => _filter = 'unread'),
+          ),
+          const SizedBox(width: 6),
+          ThudoFilterPill(
+            label: '重要 ($importantCount)',
+            selected: _filter == 'important',
+            onPressed: () => setState(() => _filter = 'important'),
+          ),
+        ],
+      ),
+    );
 
     return ServiceFeatureFrame(
       title: const Text('网络学堂公告'),
@@ -659,10 +710,10 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_isBusy || _refreshing) const LinearProgressIndicator(),
-            if (_isBusy || _refreshing) const SizedBox(height: 12),
+            if (_isBusy || _refreshing) const SizedBox(height: 8),
             if (_refreshError != null)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   _refreshError!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -698,61 +749,25 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                       ? '公告列表：已验证过期缓存（实时服务暂时不可用）'
                       : '公告列表：已验证缓存',
                 ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
             ],
             if (_phase == _LearnAnnouncementsPhase.ready &&
                 _announcements.isNotEmpty) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: ThudoTextField(
-                      key: const ValueKey<String>('learn-announcements-search'),
-                      controller: _searchCtrl,
-                      hint: '搜索公告标题、发布者或正文…',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      onChanged: (value) =>
-                          setState(() => _searchQuery = value),
-                    ),
-                  ),
-                  if (_searchQuery.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    ThudoIconButton(
-                      tooltip: '清空搜索',
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        _searchCtrl.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+              if (isWide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    ThudoFilterPill(
-                      label: '全部 (${_announcements.length})',
-                      selected: _filter == 'all',
-                      onPressed: () => setState(() => _filter = 'all'),
-                    ),
+                    Expanded(child: buildSearchRow()),
                     const SizedBox(width: 8),
-                    ThudoFilterPill(
-                      label: '未读 ($unreadCount)',
-                      selected: _filter == 'unread',
-                      onPressed: () => setState(() => _filter = 'unread'),
-                    ),
-                    const SizedBox(width: 8),
-                    ThudoFilterPill(
-                      label: '重要 ($importantCount)',
-                      selected: _filter == 'important',
-                      onPressed: () => setState(() => _filter = 'important'),
-                    ),
+                    buildFilterPills(),
                   ],
-                ),
-              ),
-              const SizedBox(height: 10),
+                )
+              else ...[
+                buildSearchRow(),
+                const SizedBox(height: 6),
+                buildFilterPills(),
+              ],
+              const SizedBox(height: 6),
             ],
             Expanded(child: _buildBody()),
           ],
@@ -864,7 +879,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: visible.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 9),
+        separatorBuilder: (_, _) => const SizedBox(height: 6),
         itemBuilder: (_, index) {
           final item = visible[index];
           return _LearnAnnouncementCard(
@@ -961,10 +976,10 @@ class _LearnAnnouncementCard extends StatelessWidget {
       opacity: enabled ? 1 : 0.6,
       child: overview.ThudoSurface(
         onTap: enabled ? onTap : null,
-        radius: 16,
+        radius: 13,
         leadingAccentColor: leadingAccent,
-        leadingAccentWidth: 3.5,
-        padding: const EdgeInsets.fromLTRB(15, 13, 14, 13),
+        leadingAccentWidth: 3.0,
+        padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -974,10 +989,10 @@ class _LearnAnnouncementCard extends StatelessWidget {
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: unread || important ? 0.13 : 0.08),
-                    borderRadius: ThudoRadius.medium,
+                    borderRadius: ThudoRadius.small,
                   ),
                   child: SizedBox.square(
-                    dimension: 40,
+                    dimension: 34,
                     child: Icon(
                       important
                           ? Icons.priority_high_rounded
@@ -985,11 +1000,11 @@ class _LearnAnnouncementCard extends StatelessWidget {
                           ? Icons.markunread_outlined
                           : Icons.notifications_none_outlined,
                       color: accent,
-                      size: 20,
+                      size: 18,
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -999,7 +1014,7 @@ class _LearnAnnouncementCard extends StatelessWidget {
                         children: [
                           if (unread)
                             Padding(
-                              padding: const EdgeInsets.only(top: 6, right: 6),
+                              padding: const EdgeInsets.only(top: 5, right: 6),
                               child: DecoratedBox(
                                 key: ValueKey<String>(
                                   'learn-announcement-unread-${announcement.announcementId}',
@@ -1008,15 +1023,16 @@ class _LearnAnnouncementCard extends StatelessWidget {
                                   color: scheme.primary,
                                   shape: BoxShape.circle,
                                 ),
-                                child: const SizedBox.square(dimension: 8),
+                                child: const SizedBox.square(dimension: 7),
                               ),
                             ),
                           Expanded(
                             child: Text(
                               announcement.title,
-                              maxLines: 3,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
+                                height: 1.3,
                                 fontWeight: unread
                                     ? FontWeight.w700
                                     : FontWeight.w500,
@@ -1028,7 +1044,7 @@ class _LearnAnnouncementCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Row(
                         children: [
                           if (metaLine.isNotEmpty)
@@ -1090,14 +1106,14 @@ class _LearnAnnouncementCard extends StatelessWidget {
               ],
             ),
             if (hasAttachment) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 7),
               Container(
                 key: ValueKey<String>(
                   'learn-announcement-attachment-${announcement.announcementId}',
                 ),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
+                  horizontal: 8,
+                  vertical: 5,
                 ),
                 decoration: BoxDecoration(
                   color: tokens.surfaceSubtle,
@@ -1679,8 +1695,8 @@ class _LearnAnnouncementDetailDialogState
     ];
 
     final screen = MediaQuery.sizeOf(context);
-    final dialogWidth = (screen.width * 0.88).clamp(320.0, 820.0);
-    final dialogHeight = (screen.height * 0.82).clamp(400.0, 660.0);
+    final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
+    final dialogHeight = (screen.height * 0.85).clamp(400.0, 740.0);
 
     return ServiceFeatureFrame(
       key: const ValueKey<String>('learn-announcement-detail'),
@@ -1730,48 +1746,73 @@ class _LearnAnnouncementDetailDialogState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 7,
-                runSpacing: 7,
-                children: [
-                  if (_read == true)
-                    _LearnAnnouncementPill(
-                      label: '已读',
-                      icon: Icons.mark_email_read_outlined,
-                      color: scheme.primary,
-                    )
-                  else if (_read == false)
-                    _LearnAnnouncementPill(
-                      label: '未读',
-                      icon: Icons.markunread_outlined,
-                      color: scheme.tertiary,
-                    ),
-                  if (announcement.important == true)
-                    _LearnAnnouncementPill(
-                      label: '重要',
-                      icon: Icons.priority_high_rounded,
-                      color: scheme.error,
-                    ),
-                  if (announcement.expired)
-                    _LearnAnnouncementPill(
-                      label: '已过期',
-                      icon: Icons.history_outlined,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                ],
-              ),
               if (_read != null ||
                   announcement.important == true ||
-                  announcement.expired)
-                const SizedBox(height: 10),
-              for (final line in metadata) ...[
-                Text(line, style: Theme.of(context).textTheme.bodySmall),
-                const SizedBox(height: 4),
-              ],
-              if (metadata.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                const ThudoDivider(),
-                const SizedBox(height: 12),
+                  announcement.expired ||
+                  metadata.isNotEmpty) ...[
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_read != null ||
+                          announcement.important == true ||
+                          announcement.expired) ...[
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            if (_read == true)
+                              _LearnAnnouncementPill(
+                                label: '已读',
+                                icon: Icons.mark_email_read_outlined,
+                                color: scheme.primary,
+                              )
+                            else if (_read == false)
+                              _LearnAnnouncementPill(
+                                label: '未读',
+                                icon: Icons.markunread_outlined,
+                                color: scheme.tertiary,
+                              ),
+                            if (announcement.important == true)
+                              _LearnAnnouncementPill(
+                                label: '重要',
+                                icon: Icons.priority_high_rounded,
+                                color: scheme.error,
+                              ),
+                            if (announcement.expired)
+                              _LearnAnnouncementPill(
+                                label: '已过期',
+                                icon: Icons.history_outlined,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                          ],
+                        ),
+                        if (metadata.isNotEmpty) const SizedBox(height: 8),
+                      ],
+                      if (metadata.isNotEmpty)
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 4,
+                          children: [
+                            for (final line in metadata)
+                              Text(
+                                line,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
               ],
               if (_favoriteError != null) ...[
                 _buildInlineErrorBanner(
@@ -1917,7 +1958,13 @@ class _LearnAnnouncementDetailDialogState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < liveDetail.blocks.length; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
+                if (i > 0)
+                  SizedBox(
+                    height: _blockGap(
+                      liveDetail.blocks[i - 1],
+                      liveDetail.blocks[i],
+                    ),
+                  ),
                 _buildBlock(context, liveDetail.blocks[i], gateway),
               ],
             ],
@@ -1930,20 +1977,47 @@ class _LearnAnnouncementDetailDialogState
     );
   }
 
+  double _blockGap(
+    LearnAnnouncementBlock previous,
+    LearnAnnouncementBlock current,
+  ) {
+    if (previous.kind == 'list_item' && current.kind == 'list_item') {
+      return 6;
+    }
+    if (previous.kind == 'image' || current.kind == 'image') {
+      return 14;
+    }
+    return 12;
+  }
+
+  bool _isHeadingParagraph(LearnAnnouncementBlock block) {
+    if (block.kind != 'paragraph') return false;
+    if (block.spans.any((span) => span.kind == 'link')) return false;
+    final plain = block.spans.map((span) => span.text).join().trim();
+    if (plain.isEmpty || plain.length > 28 || plain.contains('\n')) {
+      return false;
+    }
+    return plain.endsWith('：') ||
+        plain.endsWith(':') ||
+        RegExp(r'^[一二三四五六七八九十]+[、.]').hasMatch(plain);
+  }
+
   Widget _buildBlock(
     BuildContext context,
     LearnAnnouncementBlock block,
     LearnAnnouncementDetailRuntimeGateway gateway,
   ) {
+    final scheme = Theme.of(context).colorScheme;
     switch (block.kind) {
       case 'paragraph':
         return _AnnouncementRichTextBlock(
           spans: block.spans,
           onCopyLink: _copyLink,
+          isHeading: _isHeadingParagraph(block),
         );
       case 'list_item':
         return Padding(
-          padding: const EdgeInsets.only(left: 8),
+          padding: const EdgeInsets.only(left: 10, right: 4),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1951,9 +2025,11 @@ class _LearnAnnouncementDetailDialogState
                 padding: const EdgeInsets.only(top: 1, right: 8),
                 child: Text(
                   '•',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w700,
+                    height: 1.6,
+                  ),
                 ),
               ),
               Expanded(
@@ -1967,12 +2043,15 @@ class _LearnAnnouncementDetailDialogState
         );
       case 'image':
         final selector = block.imageSelector!;
-        return _AnnouncementInlineImage(
-          key: ValueKey<String>('learn-announcement-image-$selector'),
-          gateway: gateway,
-          selector: selector,
-          alt: block.imageAlt,
-          onRequestError: widget.onRequestError,
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: _AnnouncementInlineImage(
+            key: ValueKey<String>('learn-announcement-image-$selector'),
+            gateway: gateway,
+            selector: selector,
+            alt: block.imageAlt,
+            onRequestError: widget.onRequestError,
+          ),
         );
       default:
         return const SizedBox.shrink();
@@ -2195,10 +2274,12 @@ class _AnnouncementRichTextBlock extends StatefulWidget {
   const _AnnouncementRichTextBlock({
     required this.spans,
     required this.onCopyLink,
+    this.isHeading = false,
   });
 
   final List<LearnAnnouncementSpan> spans;
   final ValueChanged<String> onCopyLink;
+  final bool isHeading;
 
   @override
   State<_AnnouncementRichTextBlock> createState() =>
@@ -2250,8 +2331,18 @@ class _AnnouncementRichTextBlockState
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final bodyStyle = Theme.of(context).textTheme.bodyMedium;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final bodyStyle = widget.isHeading
+        ? theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            height: 1.45,
+            color: scheme.onSurface,
+          )
+        : theme.textTheme.bodyMedium?.copyWith(
+            height: 1.65,
+            color: scheme.onSurface,
+          );
     final linkStyle = bodyStyle?.copyWith(
       color: scheme.primary,
       decoration: TextDecoration.underline,

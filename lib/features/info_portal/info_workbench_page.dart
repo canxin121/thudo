@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,8 +93,25 @@ class _InfoWorkbenchPageState extends ConsumerState<InfoWorkbenchPage> {
     ref.invalidate(infoWorkbenchFavoriteDepartmentsProvider);
     ref.invalidate(infoUserProfileProvider);
     ref.invalidate(infoWorkbenchAppsProvider);
+    ref.invalidate(infoCommonServicesListProvider);
     ref.invalidate(infoLoginLogsProvider);
     ref.invalidate(infoPortalMessagesProvider);
+  }
+
+  Future<void> _openPreferencesDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: const Padding(
+            padding: EdgeInsets.all(20),
+            child: _PortalPreferencesDialog(),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -100,6 +119,12 @@ class _InfoWorkbenchPageState extends ConsumerState<InfoWorkbenchPage> {
     return ThudoPageScaffold(
       title: const Text('信息门户工作台'),
       actions: [
+        ThudoIconButton(
+          key: const Key('info_workbench_preferences_button'),
+          tooltip: '门户偏好设置',
+          onPressed: _openPreferencesDialog,
+          icon: const Icon(Icons.tune_rounded),
+        ),
         ThudoIconButton(
           tooltip: '刷新工作台',
           onPressed: _refreshAll,
@@ -231,13 +256,8 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
             ),
             data: (summary) => ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
               children: [
-                if (userProfileAsync.value != null &&
-                    _hasVisibleUserProfile(userProfileAsync.value!)) ...[
-                  _UserProfileCompactHeader(profile: userProfileAsync.value!),
-                  const SizedBox(height: 14),
-                ],
                 if (summary.calendar != null) ...[
                   _AcademicCalendarBanner(
                     calendar: summary.calendar!,
@@ -245,14 +265,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                     unreadMessageCount: summary.unreadMessageCount,
                     deadlineCount: summary.deadlines.length,
                   ),
-                  const SizedBox(height: 18),
-                ],
-                if (favoriteDeptsAsync.value != null &&
-                    favoriteDeptsAsync.value!.isNotEmpty) ...[
-                  _FavoriteDepartmentsStrip(
-                    departments: favoriteDeptsAsync.value!,
-                  ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
                 ],
                 _SectionHeaderRow(
                   icon: Icons.checklist_rounded,
@@ -278,7 +291,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     ThudoFilterPill(
@@ -309,7 +322,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 if (!_showDoneTodos) ...[
                   if (summary.todoGroups.isEmpty)
                     const _StatusCard(
@@ -321,7 +334,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                     for (var i = 0; i < summary.todoGroups.length; i++) ...[
                       _TodoGroupCard(group: summary.todoGroups[i]),
                       if (i != summary.todoGroups.length - 1)
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                     ],
                 ] else
                   _DoneTodosSection(
@@ -330,7 +343,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                       setState(() => _donePage = nextPage);
                     },
                   ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 16),
                 _SectionHeaderRow(
                   icon: Icons.timer_outlined,
                   title: '重要倒计时',
@@ -339,7 +352,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                     highlighted: summary.deadlines.isNotEmpty,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 if (summary.deadlines.isEmpty)
                   const _StatusCard(
                     icon: Icons.event_available_outlined,
@@ -350,9 +363,21 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                   for (var i = 0; i < summary.deadlines.length; i++) ...[
                     _DeadlineCard(deadline: summary.deadlines[i]),
                     if (i != summary.deadlines.length - 1)
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                   ],
-                const SizedBox(height: 22),
+                if (userProfileAsync.value != null &&
+                    _hasVisibleUserProfile(userProfileAsync.value!)) ...[
+                  const SizedBox(height: 14),
+                  _UserProfileCompactHeader(profile: userProfileAsync.value!),
+                ],
+                if (favoriteDeptsAsync.value != null &&
+                    favoriteDeptsAsync.value!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _FavoriteDepartmentsStrip(
+                    departments: favoriteDeptsAsync.value!,
+                  ),
+                ],
+                const SizedBox(height: 14),
                 _LoginSecuritySection(
                   lastLoginTime: summary.lastLoginTime,
                   expanded: _showLoginLogs,
@@ -404,20 +429,21 @@ class _UserProfileCompactHeader extends StatelessWidget {
 
     return overview.ThudoSurface(
       key: const Key('info_workbench_user_profile_header'),
+      tone: overview.ThudoSurfaceTone.subtle,
       leadingAccentColor: colors.primary,
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Row(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: 30,
+            height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: colors.primary.withValues(alpha: isDark ? 0.24 : 0.12),
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: colors.primary.withValues(alpha: isDark ? 0.40 : 0.24),
-                width: 0.9,
+                width: 0.8,
               ),
             ),
             child: monogram.isNotEmpty
@@ -425,75 +451,60 @@ class _UserProfileCompactHeader extends StatelessWidget {
                     monogram,
                     maxLines: 1,
                     overflow: TextOverflow.clip,
-                    style: textTheme.titleMedium?.copyWith(
+                    style: textTheme.labelLarge?.copyWith(
                       color: colors.primary,
                       fontWeight: FontWeight.w700,
                     ),
                   )
                 : Icon(
                     Icons.badge_outlined,
-                    size: 19,
+                    size: 15,
                     color: colors.primary,
                   ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      displayName,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    if (profile.identityType?.trim().isNotEmpty ?? false)
-                      ThudoStatusPill(
-                        label: profile.identityType!.trim(),
-                        tone: ThudoStatusTone.primary,
-                        compact: true,
-                      ),
-                    const ThudoStatusPill(
-                      label: '个人基本信息',
-                      tone: ThudoStatusTone.neutral,
-                      compact: true,
-                    ),
-                  ],
-                ),
-                if (showUserId || secondaryMeta.isNotEmpty) ...[
-                  const SizedBox(height: 5),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (showUserId)
-                        Text(
-                          userId,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.ink,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      if (secondaryMeta.isNotEmpty)
-                        Text(
-                          secondaryMeta.join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.muted,
-                          ),
-                        ),
-                    ],
+                Text(
+                  displayName,
+                  style: textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
                   ),
-                ],
+                ),
+                if (profile.identityType?.trim().isNotEmpty ?? false)
+                  ThudoStatusPill(
+                    label: profile.identityType!.trim(),
+                    tone: ThudoStatusTone.primary,
+                    compact: true,
+                  ),
+                const ThudoStatusPill(
+                  label: '个人基本信息',
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
+                ),
+                if (showUserId)
+                  Text(
+                    userId,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.ink,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                if (secondaryMeta.isNotEmpty)
+                  Text(
+                    secondaryMeta.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -515,57 +526,58 @@ class _FavoriteDepartmentsStrip extends StatelessWidget {
 
     return ThudoSurface(
       key: const Key('info_workbench_favorite_departments_strip'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Icon(Icons.apartment_rounded, size: 16, color: colors.primary),
-              const SizedBox(width: 6),
-              Text(
-                '收藏部门',
-                style: textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colors.ink,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${departments.length}',
-                style: textTheme.bodySmall?.copyWith(color: colors.muted),
-              ),
-            ],
+          Icon(Icons.apartment_rounded, size: 15, color: colors.primary),
+          const SizedBox(width: 6),
+          Text(
+            '收藏部门',
+            style: textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.ink,
+            ),
           ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < departments.length; i++) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: Text(
-                      departments[i].name.isNotEmpty
-                          ? departments[i].name
-                          : departments[i].code,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: colors.ink,
-                        fontWeight: FontWeight.w500,
+          const SizedBox(width: 4),
+          Text(
+            '${departments.length}',
+            style: textTheme.labelSmall?.copyWith(
+              color: colors.muted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < departments.length; i++) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Text(
+                        departments[i].name.isNotEmpty
+                            ? departments[i].name
+                            : departments[i].code,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
-                  ),
-                  if (i != departments.length - 1) const SizedBox(width: 8),
+                    if (i != departments.length - 1) const SizedBox(width: 6),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -746,7 +758,7 @@ class _AcademicCalendarBanner extends StatelessWidget {
 
     return ThudoSurface(
       tone: ThudoSurfaceTone.raised,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 11),
       border: BorderSide(
         color: colors.primary.withValues(alpha: 0.25),
         width: 1,
@@ -755,21 +767,21 @@ class _AcademicCalendarBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   color: colors.primarySoft,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(
                   Icons.calendar_month_rounded,
                   color: colors.primary,
-                  size: 22,
+                  size: 18,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -778,28 +790,44 @@ class _AcademicCalendarBanner extends StatelessWidget {
                       calendar.termName.isNotEmpty
                           ? calendar.termName
                           : '官方校历',
-                      style: textTheme.titleMedium?.copyWith(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: colors.ink,
                       ),
                     ),
-                    if (calendar.termNameEn.trim().isNotEmpty) ...[
+                    if (dateText.isNotEmpty ||
+                        calendar.termStartDate.trim().isNotEmpty) ...[
                       const SizedBox(height: 2),
-                      Text(
-                        calendar.termNameEn.trim(),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colors.muted,
-                        ),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 2,
+                        children: [
+                          if (dateText.isNotEmpty)
+                            _MetaChip(
+                              icon: Icons.today_rounded,
+                              text: weekdayText.isNotEmpty
+                                  ? '$dateText · $weekdayText'
+                                  : dateText,
+                            ),
+                          if (calendar.termStartDate.trim().isNotEmpty)
+                            _MetaChip(
+                              icon: Icons.flag_outlined,
+                              text: '开学 ${calendar.termStartDate.trim()}',
+                            ),
+                        ],
                       ),
                     ],
                   ],
                 ),
               ),
-              if (calendar.weekLabel.trim().isNotEmpty)
+              if (calendar.weekLabel.trim().isNotEmpty) ...[
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
+                    horizontal: 9,
+                    vertical: 4,
                   ),
                   decoration: BoxDecoration(
                     color: colors.primarySoft,
@@ -807,39 +835,19 @@ class _AcademicCalendarBanner extends StatelessWidget {
                   ),
                   child: Text(
                     calendar.weekLabel.trim(),
-                    style: textTheme.labelMedium?.copyWith(
+                    style: textTheme.labelSmall?.copyWith(
                       color: colors.primary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+              ],
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 9),
           Wrap(
-            spacing: 14,
+            spacing: 8,
             runSpacing: 6,
-            children: [
-              if (dateText.isNotEmpty)
-                _MetaChip(
-                  icon: Icons.today_rounded,
-                  text: weekdayText.isNotEmpty
-                      ? '$dateText · $weekdayText'
-                      : dateText,
-                ),
-              if (calendar.termStartDate.trim().isNotEmpty)
-                _MetaChip(
-                  icon: Icons.flag_outlined,
-                  text: '开学日期：${calendar.termStartDate.trim()}',
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const ThudoDivider(),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
             children: [
               _SummaryStatPill(
                 label: '待办事项',
@@ -1415,17 +1423,25 @@ class _MessagesTabState extends ConsumerState<_MessagesTab> {
   Future<void> _openMessageDetail(InfoPortalMessage message) async {
     await showThudoDialog<void>(
       context: context,
-      builder: (context) => ThudoDialog(
-        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 680),
-        body: SizedBox(
-          width: 580,
-          height: 520,
-          child: _MessageDetailSheet(
-            message: message,
-            isCurrentlyUnreadView: !_readOnly,
+      builder: (dialogContext) {
+        final viewport = MediaQuery.sizeOf(dialogContext);
+        final dialogWidth = (viewport.width * 0.88).clamp(320.0, 760.0);
+        final dialogHeight = (viewport.height * 0.78).clamp(360.0, 740.0);
+        return ThudoDialog(
+          constraints: BoxConstraints(
+            maxWidth: dialogWidth + 48,
+            maxHeight: dialogHeight + 64,
           ),
-        ),
-      ),
+          body: SizedBox(
+            width: dialogWidth,
+            height: dialogHeight,
+            child: _MessageDetailSheet(
+              message: message,
+              isCurrentlyUnreadView: !_readOnly,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1805,11 +1821,25 @@ class _MessageDetailSheetState extends ConsumerState<_MessageDetailSheet> {
                   ),
                 )
               : SingleChildScrollView(
-                  child: SelectableText(
-                    _bodyText(_detail!),
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.ink,
-                      height: 1.6,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: SelectionArea(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final paragraph in _splitReadableParagraphs(
+                          _bodyText(_detail!),
+                        ))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              paragraph,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.ink,
+                                height: 1.68,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -1864,6 +1894,7 @@ class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
   Future<void> _onRefresh() async {
     setState(() => _localFavorites = null);
     ref.invalidate(infoWorkbenchAppsProvider);
+    ref.invalidate(infoCommonServicesListProvider);
     try {
       await ref.read(infoWorkbenchAppsProvider.future);
     } catch (_) {
@@ -1961,8 +1992,13 @@ class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
               ],
             ),
             data: (apps) {
+              final commonServices =
+                  ref.watch(infoCommonServicesListProvider).value ??
+                  const <InfoWorkbenchApp>[];
               final favoriteApps = _localFavorites ?? apps.favorite;
-              if (apps.frequent.isEmpty && favoriteApps.isEmpty) {
+              if (apps.frequent.isEmpty &&
+                  favoriteApps.isEmpty &&
+                  commonServices.isEmpty) {
                 return ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
@@ -2049,6 +2085,24 @@ class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
                       onMoveDown: (index) =>
                           _moveFavorite(favoriteApps, index, 1),
                     ),
+                  if (commonServices.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    _SectionHeaderRow(
+                      key: const Key('info_workbench_common_services_section'),
+                      icon: Icons.miscellaneous_services_rounded,
+                      title: '常用服务',
+                      trailing: _CountBadge(
+                        label: '${commonServices.length}',
+                        highlighted: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _AppGrid(
+                      apps: commonServices,
+                      isFavoriteSection: false,
+                      onTapApp: _openApp,
+                    ),
+                  ],
                 ],
               );
             },
@@ -2292,7 +2346,7 @@ class _AppTileCard extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _SectionHeaderRow extends StatelessWidget {
-  const _SectionHeaderRow({
+  const _SectionHeaderRow({super.key,
     required this.icon,
     required this.title,
     this.trailing,
@@ -2519,6 +2573,186 @@ class _ErrorCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+List<String> _splitReadableParagraphs(String raw) {
+  final normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
+  if (normalized.isEmpty) return const <String>[''];
+  final parts = normalized
+      .split(RegExp(r'\n\s*\n|\n'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList(growable: false);
+  return parts.isEmpty ? <String>[normalized] : parts;
+}
+
+
+class _PortalPreferencesDialog extends ConsumerStatefulWidget {
+  const _PortalPreferencesDialog();
+
+  @override
+  ConsumerState<_PortalPreferencesDialog> createState() =>
+      _PortalPreferencesDialogState();
+}
+
+class _PortalPreferencesDialogState
+    extends ConsumerState<_PortalPreferencesDialog> {
+  final TextEditingController _prefKeyController = TextEditingController();
+  final TextEditingController _prefValueController = TextEditingController();
+  String _selectedLang = 'zh';
+  bool _savingLang = false;
+  bool _savingPref = false;
+
+  @override
+  void dispose() {
+    _prefKeyController.dispose();
+    _prefValueController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveLanguage(String lang) async {
+    if (_savingLang) return;
+    setState(() {
+      _selectedLang = lang;
+      _savingLang = true;
+    });
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      await gateway.setPortalLanguage(lang);
+      if (!mounted) return;
+      showThudoToast(context, lang == 'en' ? '已切换门户语言为 English' : '已切换门户语言为中文');
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, infoPortalFailureMessage(error), isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _savingLang = false);
+      }
+    }
+  }
+
+  Future<void> _savePreference() async {
+    final key = _prefKeyController.text.trim();
+    final value = _prefValueController.text.trim();
+    if (key.isEmpty || value.isEmpty || _savingPref) {
+      if (key.isEmpty || value.isEmpty) {
+        showThudoToast(context, '请填写偏好项键名与值', isError: true);
+      }
+      return;
+    }
+    setState(() => _savingPref = true);
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      await gateway.setProfilePreference(key: key, value: value);
+      if (!mounted) return;
+      showThudoToast(context, '已保存门户偏好：$key');
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, infoPortalFailureMessage(error), isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _savingPref = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Column(
+      key: const Key('info_workbench_preferences_dialog'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.tune_rounded, size: 20, color: colors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '门户偏好设置',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+            ThudoIconButton(
+              tooltip: '关闭',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        const ThudoDivider(),
+        const SizedBox(height: 14),
+        Text(
+          '门户界面语言',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: colors.ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ThudoFilterPill(
+              key: const Key('info_workbench_lang_zh_pill'),
+              label: '中文 (zh)',
+              selected: _selectedLang == 'zh',
+              onPressed: _savingLang
+                  ? () {}
+                  : () => unawaited(_saveLanguage('zh')),
+            ),
+            ThudoFilterPill(
+              key: const Key('info_workbench_lang_en_pill'),
+              label: 'English (en)',
+              selected: _selectedLang == 'en',
+              onPressed: _savingLang
+                  ? () {}
+                  : () => unawaited(_saveLanguage('en')),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(
+          '个人偏好配置',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: colors.ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ThudoTextField(
+          key: const Key('info_workbench_pref_key_field'),
+          controller: _prefKeyController,
+          hint: '偏好键名（如 theme / layout）',
+        ),
+        const SizedBox(height: 8),
+        ThudoTextField(
+          key: const Key('info_workbench_pref_value_field'),
+          controller: _prefValueController,
+          hint: '偏好值（如 compact / default）',
+        ),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            ThudoButton(
+              key: const Key('info_workbench_save_pref_button'),
+              variant: FButtonVariant.primary,
+              size: FButtonSizeVariant.sm,
+              onPress: _savingPref ? null : _savePreference,
+              child: Text(_savingPref ? '保存中…' : '保存偏好'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

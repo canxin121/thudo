@@ -21,6 +21,7 @@ import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_academic_extra_controller.dart';
+import '../../state/thukit_client_provider.dart';
 import '../../state/thukit_info_portal_controller.dart';
 import '../../state/thukit_registrar_controller.dart';
 import '../overview/overview_theme.dart';
@@ -158,7 +159,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
           children: [
             Expanded(
               child: ThudoTabs(
-                initialIndex: widget.initialTabIndex.clamp(0, 3).toInt(),
+                initialIndex: widget.initialTabIndex.clamp(0, 5).toInt(),
                 scrollable: true,
                 expands: true,
                 tabs: [
@@ -195,6 +196,24 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1120),
                         child: const _CourseScoreTab(initialModeIndex: 1),
+                      ),
+                    ),
+                  ),
+                  ThudoTabItem(
+                    label: '学籍与教务',
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1120),
+                        child: const _ZhjwAcademicServicesTab(),
+                      ),
+                    ),
+                  ),
+                  ThudoTabItem(
+                    label: '论文与毕业',
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1120),
+                        child: const _ZhjwThesisGraduationTab(),
                       ),
                     ),
                   ),
@@ -293,7 +312,7 @@ class _ProgramCompletionView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ThudoSurface(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
           leadingAccentColor: overallAccent,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -303,8 +322,8 @@ class _ProgramCompletionView extends StatelessWidget {
                 children: [
                   ThudoProgressRing(
                     value: overallProgress ?? 0.0,
-                    size: 64,
-                    strokeWidth: 6,
+                    size: 52,
+                    strokeWidth: 5,
                     activeColor: overallAccent,
                     centerText: overallProgress != null
                         ? '${(overallProgress * 100).round()}%'
@@ -409,12 +428,12 @@ class _ProgramCompletionView extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
               ],
               ThudoCardGrid(
-                minCardWidth: 120,
+                minCardWidth: 112,
                 maxColumns: 4,
-                gap: 10,
+                gap: 8,
                 equalHeights: true,
                 children: [
                   _MetricChip(
@@ -440,11 +459,11 @@ class _ProgramCompletionView extends StatelessWidget {
           ),
         ),
         if (completion.duplicatedCourses.isNotEmpty) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
             leadingAccentColor: tokens.warning,
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -460,7 +479,7 @@ class _ProgramCompletionView extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         if (completion.courseSets.isEmpty)
           const _EmptyCard(
             icon: Icons.menu_book_outlined,
@@ -470,7 +489,7 @@ class _ProgramCompletionView extends StatelessWidget {
         else
           ...completion.courseSets.map(
             (courseSet) => Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: 8),
               child: _ProgramCourseSetCard(courseSet: courseSet),
             ),
           ),
@@ -578,8 +597,10 @@ class _ProgramCourseSetCard extends StatelessWidget {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-          childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
           title: Row(
             children: [
               Expanded(
@@ -676,20 +697,37 @@ class _ProgramCourseRow extends StatelessWidget {
       if (course.point != null) '绩点 ${course.point!.toStringAsFixed(1)}',
     ];
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: colors.border.withValues(alpha: 0.45),
+            width: 0.6,
+          ),
+        ),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(course.name, style: textTheme.bodyMedium),
-                const SizedBox(height: 2),
+                Text(
+                  course.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 1),
                 Text(
                   meta.join(' · '),
-                  style: textTheme.bodySmall?.copyWith(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelSmall?.copyWith(
                     color: colors.muted,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
@@ -697,7 +735,7 @@ class _ProgramCourseRow extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           ThudoStatusPill(label: stateLabel, tone: stateTone, compact: true),
         ],
       ),
@@ -776,7 +814,7 @@ class _PhysicalExamView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ThudoSurface(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
           leadingAccentColor: totalTier.color,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -786,16 +824,16 @@ class _PhysicalExamView extends StatelessWidget {
                 children: [
                   ThudoProgressRing(
                     value: totalProgress,
-                    size: 68,
-                    strokeWidth: 6,
+                    size: 54,
+                    strokeWidth: 5,
                     activeColor: totalTier.color,
                     center: Icon(
                       Icons.fitness_center_outlined,
-                      size: 22,
+                      size: 19,
                       color: totalTier.color,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -841,11 +879,11 @@ class _PhysicalExamView extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
               ThudoCardGrid(
-                minCardWidth: 110,
+                minCardWidth: 104,
                 maxColumns: 3,
-                gap: 10,
+                gap: 8,
                 equalHeights: true,
                 children: [
                   if (report.standardScore != null &&
@@ -900,7 +938,7 @@ class _PhysicalExamView extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         if (report.items.isEmpty)
           const _EmptyCard(
             icon: Icons.list_alt_outlined,
@@ -909,7 +947,7 @@ class _PhysicalExamView extends StatelessWidget {
           )
         else ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Text(
               '分项测试详情',
               style: textTheme.titleSmall?.copyWith(
@@ -930,7 +968,7 @@ class _PhysicalExamView extends StatelessWidget {
                 final trackColor = colors.border.withValues(alpha: 0.4);
                 return ThudoSurface(
                   leadingAccentColor: tier.color,
-                  padding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -989,10 +1027,10 @@ class _PhysicalExamView extends StatelessWidget {
                         ],
                       ),
                       if (ratio != null) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         ThudoSegmentedBar(
-                          height: 5,
-                          borderRadius: 3,
+                          height: 4,
+                          borderRadius: 2,
                           gap: 0,
                           trackColor: trackColor,
                           segments: [
@@ -1011,7 +1049,7 @@ class _PhysicalExamView extends StatelessWidget {
                 );
               },
             ),
-            if (i != report.items.length - 1) const SizedBox(height: 10),
+            if (i != report.items.length - 1) const SizedBox(height: 7),
           ],
         ],
       ],
@@ -1392,6 +1430,80 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
   int _clampScore(int raw) =>
       raw.clamp(AssessmentClient.minScore, AssessmentClient.maxScore);
 
+  int get _totalScoreItems {
+    var count = 1;
+    for (final list in _teacherScores) {
+      count += list.length;
+    }
+    for (final list in _assistantScores) {
+      count += list.length;
+    }
+    return count;
+  }
+
+  int get _maxScoreItems {
+    var count = _overallScore == AssessmentClient.maxScore ? 1 : 0;
+    for (final list in _teacherScores) {
+      for (final score in list) {
+        if (score == AssessmentClient.maxScore) count++;
+      }
+    }
+    for (final list in _assistantScores) {
+      for (final score in list) {
+        if (score == AssessmentClient.maxScore) count++;
+      }
+    }
+    return count;
+  }
+
+  void _fillAllMaxScore() {
+    if (_submitting) return;
+    setState(() {
+      _overallScore = AssessmentClient.maxScore;
+      for (final list in _teacherScores) {
+        for (var q = 0; q < list.length; q++) {
+          list[q] = AssessmentClient.maxScore;
+        }
+      }
+      for (final list in _assistantScores) {
+        for (var q = 0; q < list.length; q++) {
+          list[q] = AssessmentClient.maxScore;
+        }
+      }
+      _submitError = null;
+    });
+  }
+
+  void _resetAllScores() {
+    final form = _form;
+    if (form == null || _submitting) return;
+    setState(() {
+      _overallScore = AssessmentClient.minScore;
+      _overallCommentController?.clear();
+      for (final list in _teacherScores) {
+        for (var q = 0; q < list.length; q++) {
+          list[q] = AssessmentClient.minScore;
+        }
+      }
+      for (final list in _teacherComments) {
+        for (final controller in list) {
+          controller?.clear();
+        }
+      }
+      for (final list in _assistantScores) {
+        for (var q = 0; q < list.length; q++) {
+          list[q] = AssessmentClient.minScore;
+        }
+      }
+      for (final list in _assistantComments) {
+        for (final controller in list) {
+          controller?.clear();
+        }
+      }
+      _submitError = null;
+    });
+  }
+
   Future<void> _submit() async {
     final form = _form;
     if (form == null || _submitting) return;
@@ -1448,11 +1560,17 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width * 0.72).clamp(440.0, 620.0);
+    final dialogMaxHeight = (viewport.height * 0.74).clamp(320.0, 620.0);
+    final totalItems = _totalScoreItems;
+    final maxedItems = _maxScoreItems;
+    final allMaxed = totalItems > 0 && maxedItems == totalItems;
 
     return AlertDialog(
       title: Text(widget.item.name),
       content: SizedBox(
-        width: 520,
+        width: dialogWidth,
         child: _loading
             ? const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
@@ -1482,13 +1600,104 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
                   ),
                 ],
               )
-            : SingleChildScrollView(
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: dialogMaxHeight),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '总体评分（${AssessmentClient.minScore}–${AssessmentClient.maxScore} 分）',
+                    ThudoSurface(
+                      key: const ValueKey('assessment-quick-fill-bar'),
+                      tone: ThudoSurfaceTone.subtle,
+                      leadingAccentColor: allMaxed
+                          ? colors.tokens.success
+                          : colors.primary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                allMaxed
+                                    ? Icons.check_circle_rounded
+                                    : Icons.bolt_rounded,
+                                size: 18,
+                                color: allMaxed
+                                    ? colors.tokens.success
+                                    : colors.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '快捷评教填充',
+                                    style: textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    allMaxed
+                                        ? '共 $totalItems 项 · 已全部设为满分（可逐题微调）'
+                                        : '共 $totalItems 项 · 当前 $maxedItems 项满分',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: colors.muted,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              _foruiButton(
+                                context,
+                                key: const ValueKey('assessment-fill-all-max'),
+                                variant: FButtonVariant.primary,
+                                size: FButtonSizeVariant.sm,
+                                onPress: _submitting ? null : _fillAllMaxScore,
+                                prefix: const Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 15,
+                                ),
+                                child: const Text('一键全满分（好评）'),
+                              ),
+                              _foruiButton(
+                                context,
+                                key: const ValueKey('assessment-reset-scores'),
+                                variant: FButtonVariant.outline,
+                                size: FButtonSizeVariant.sm,
+                                onPress: _submitting ? null : _resetAllScores,
+                                child: const Text('清空/重置'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '总体评分（${AssessmentClient.minScore}–${AssessmentClient.maxScore} 分）',
                       style: textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -1544,6 +1753,10 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
                         ),
                       ),
                     ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1741,7 +1954,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
       onRefresh: () => ref.read(thuKitGradesProvider.notifier).refresh(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         children: [
           asyncGrades.when(
             loading: () => const _LoadingCard(label: '正在加载我的成绩单…'),
@@ -1793,7 +2006,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ThudoSurface(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
                     leadingAccentColor: gpaTier.color,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1805,8 +2018,8 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                               value: weightedGpa != null
                                   ? (weightedGpa / 4.0).clamp(0.0, 1.0)
                                   : 0.0,
-                              size: 68,
-                              strokeWidth: 6,
+                              size: 54,
+                              strokeWidth: 5,
                               activeColor: gpaTier.color,
                               centerText: weightedGpa != null
                                   ? weightedGpa.toStringAsFixed(2)
@@ -1861,11 +2074,11 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 10),
                         ThudoCardGrid(
-                          minCardWidth: 160,
+                          minCardWidth: 140,
                           maxColumns: 3,
-                          gap: 10,
+                          gap: 8,
                           equalHeights: true,
                           children: [
                             _MetricChip(
@@ -1910,11 +2123,11 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   ThudoCardGrid(
-                    minCardWidth: 320,
+                    minCardWidth: 300,
                     maxColumns: 2,
-                    gap: 10,
+                    gap: 8,
                     equalHeights: true,
                     children: [
                       for (final course in visibleCourses)
@@ -1984,10 +2197,10 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         children: [
           ThudoSurface(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1997,7 +2210,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -2218,8 +2431,8 @@ class _MyGradeCourseCard extends StatelessWidget {
 
     return ThudoSurface(
       leadingAccentColor: gradeStyle.color,
-      leadingAccentWidth: 4,
-      padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
+      leadingAccentWidth: 3.5,
+      padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -2230,13 +2443,13 @@ class _MyGradeCourseCard extends StatelessWidget {
               children: [
                 Text(
                   course.courseName,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleSmall?.copyWith(
+                  style: textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 2),
                 Text(
                   '${course.semester} · ${_formatCredit(course.credit)} 学分',
                   maxLines: 1,
@@ -2320,10 +2533,10 @@ class _MetricChip extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surfaceSubtle,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -3501,50 +3714,16 @@ class _GraduateProgressSections extends StatelessWidget {
                                 for (var r = 0; r < section.rows.length; r++) ...[
                                   if (r > 0)
                                     Divider(
-                                      height: 12,
+                                      height: 10,
                                       thickness: 0.6,
                                       color: colors.border.withValues(
-                                        alpha: 0.55,
+                                        alpha: 0.5,
                                       ),
                                     ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 2,
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            section.rows[r].isNotEmpty
-                                                ? section.rows[r].first
-                                                : '',
-                                            style: textTheme.bodyMedium
-                                                ?.copyWith(color: colors.ink),
-                                          ),
-                                        ),
-                                        if (section.rows[r].length > 1) ...[
-                                          const SizedBox(width: 12),
-                                          Flexible(
-                                            child: Text(
-                                              section.rows[r]
-                                                  .skip(1)
-                                                  .join(' · '),
-                                              textAlign: TextAlign.right,
-                                              style: textTheme.bodySmall
-                                                  ?.copyWith(
-                                                    color: colors.muted,
-                                                    fontWeight: FontWeight.w600,
-                                                    fontFeatures: const [
-                                                      FontFeature.tabularFigures(),
-                                                    ],
-                                                  ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
+                                  _buildProgressRow(
+                                    context,
+                                    colors: colors,
+                                    row: section.rows[r],
                                   ),
                                 ],
                             ],
@@ -3560,6 +3739,122 @@ class _GraduateProgressSections extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  Widget _buildProgressRow(
+    BuildContext context, {
+    required OverviewColors colors,
+    required List<String> row,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    final keyText = row.isNotEmpty ? row.first.trim() : '';
+    final values = row
+        .skip(1)
+        .map((cell) => cell.trim())
+        .where((cell) => cell.isNotEmpty)
+        .toList(growable: false);
+
+    if (values.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Text(
+          keyText,
+          style: textTheme.bodyMedium?.copyWith(color: colors.ink),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 96, maxWidth: 168),
+            child: Text(
+              keyText,
+              style: textTheme.bodySmall?.copyWith(
+                color: colors.muted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final value in values) _buildProgressValueCell(
+                  context,
+                  colors: colors,
+                  value: value,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressValueCell(
+    BuildContext context, {
+    required OverviewColors colors,
+    required String value,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    final tone = _resolveProgressValueTone(value);
+    if (tone != null) {
+      return ThudoStatusPill(
+        label: value,
+        tone: tone,
+        compact: true,
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        value,
+        textAlign: TextAlign.right,
+        style: textTheme.bodySmall?.copyWith(
+          color: colors.ink,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
+  ThudoStatusTone? _resolveProgressValueTone(String value) {
+    if (value.contains('未通过') ||
+        value.contains('不合格') ||
+        value.contains('退回') ||
+        value.contains('驳回')) {
+      return ThudoStatusTone.danger;
+    }
+    if (value.contains('通过') ||
+        value.contains('已完成') ||
+        value.contains('合格') ||
+        value.contains('已提交') ||
+        value.contains('已达标') ||
+        value.contains('已归档')) {
+      return ThudoStatusTone.success;
+    }
+    if (value.contains('进行中') ||
+        value.contains('审核') ||
+        value.contains('待') ||
+        value.contains('未完成') ||
+        value.contains('未提交')) {
+      return ThudoStatusTone.warning;
+    }
+    return null;
   }
 }
 
@@ -3879,4 +4174,1561 @@ class _GraduateEnglishTranscriptSection extends StatelessWidget {
       ],
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Wave 3: ZHJW / BYLX Read-Only Providers & Tabs
+// ---------------------------------------------------------------------------
+
+final zhjwAllCompletedGradesProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.allCompletedGrades();
+    });
+
+final zhjwStudentStatusInfoProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.studentStatusInfo();
+    });
+
+final zhjwStudentPhotoBytesProvider =
+    FutureProvider.autoDispose<InfoDownloadedFile>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.studentPhotoBytes();
+    });
+
+final zhjwOpenOfficeHoursProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.openOfficeHours();
+    });
+
+final zhjwCetTicketInfoProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.cetTicketInfo();
+    });
+
+final zhjwMajorTrainingPlanProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.majorTrainingPlan();
+    });
+
+final zhjwThesisReviewStatusProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.thesisReviewStatus();
+    });
+
+final zhjwThesisDefenseInfoProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.thesisDefenseInfo();
+    });
+
+final zhjwGraduationPreApplyStatusProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.graduationPreApplyStatus();
+    });
+
+final zhjwGraduationClearanceStatusProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return client.infoPortal.graduationClearanceStatus();
+    });
+
+class _ZhjwAcademicServicesTab extends StatelessWidget {
+  const _ZhjwAcademicServicesTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      key: const ValueKey('zhjw-academic-services-list'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      children: [
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-all-completed-grades'),
+          icon: Icons.fact_check_outlined,
+          title: '全部已修成绩',
+          subtitle: '查看教务系统全部已修课程与学分绩点汇总',
+          onRefresh: (ref) => ref.invalidate(zhjwAllCompletedGradesProvider),
+          bodyBuilder: (_) => const _ZhjwAllCompletedGradesBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-student-status-info'),
+          icon: Icons.badge_outlined,
+          title: '学籍基本信息',
+          subtitle: '学号、院系、专业、导师及在籍状态',
+          onRefresh: (ref) => ref.invalidate(zhjwStudentStatusInfoProvider),
+          bodyBuilder: (_) => const _ZhjwStudentStatusInfoBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-student-photo'),
+          icon: Icons.portrait_outlined,
+          title: '学籍证件照',
+          subtitle: '安全按需预览，默认不自动加载或暴露',
+          bodyBuilder: (_) => const _ZhjwStudentPhotoBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-open-office-hours'),
+          icon: Icons.schedule_outlined,
+          title: '教师开放交流时间',
+          subtitle: '查看院系教师开放答疑与交流安排',
+          onRefresh: (ref) => ref.invalidate(zhjwOpenOfficeHoursProvider),
+          bodyBuilder: (_) => const _ZhjwOpenOfficeHoursBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-cet-ticket-info'),
+          icon: Icons.confirmation_number_outlined,
+          title: '四六级准考证',
+          subtitle: '查询四六级考场、座位号与准考证号',
+          onRefresh: (ref) => ref.invalidate(zhjwCetTicketInfoProvider),
+          bodyBuilder: (_) => const _ZhjwCetTicketInfoBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-major-training-plan'),
+          icon: Icons.menu_book_outlined,
+          title: '本专业培养方案',
+          subtitle: '按模块浏览本专业课程设置与学分要求',
+          onRefresh: (ref) => ref.invalidate(zhjwMajorTrainingPlanProvider),
+          bodyBuilder: (_) => const _ZhjwMajorTrainingPlanBody(),
+        ),
+      ],
+    );
+  }
+}
+
+class _ZhjwThesisGraduationTab extends StatelessWidget {
+  const _ZhjwThesisGraduationTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      key: const ValueKey('zhjw-thesis-graduation-list'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+      children: [
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-thesis-review-status'),
+          icon: Icons.rate_review_outlined,
+          title: '学位论文评阅结果',
+          subtitle: '查看论文送审进度、盲审评分与评阅结论',
+          onRefresh: (ref) => ref.invalidate(zhjwThesisReviewStatusProvider),
+          bodyBuilder: (_) => const _ZhjwThesisReviewStatusBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-thesis-defense-info'),
+          icon: Icons.record_voice_over_outlined,
+          title: '论文答辩信息',
+          subtitle: '答辩时间地点、答辩委员会与最终结果',
+          onRefresh: (ref) => ref.invalidate(zhjwThesisDefenseInfoProvider),
+          bodyBuilder: (_) => const _ZhjwThesisDefenseInfoBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-graduation-pre-apply'),
+          icon: Icons.checklist_rtl_outlined,
+          title: '毕业预申请核对进度',
+          subtitle: '核对毕业预申请状态与各项资格审核结果',
+          onRefresh: (ref) =>
+              ref.invalidate(zhjwGraduationPreApplyStatusProvider),
+          bodyBuilder: (_) => const _ZhjwGraduationPreApplyBody(),
+        ),
+        const SizedBox(height: 12),
+        _ZhjwExpandableCard(
+          headerKey: const ValueKey('zhjw-card-graduation-clearance'),
+          icon: Icons.verified_outlined,
+          title: '毕业离校各部门办理进度',
+          subtitle: '查看离校各职能部门手续完成情况与办理地点',
+          onRefresh: (ref) =>
+              ref.invalidate(zhjwGraduationClearanceStatusProvider),
+          bodyBuilder: (_) => const _ZhjwGraduationClearanceBody(),
+        ),
+      ],
+    );
+  }
+}
+
+class _ZhjwExpandableCard extends ConsumerStatefulWidget {
+  const _ZhjwExpandableCard({
+    required this.headerKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.bodyBuilder,
+    this.onRefresh,
+  });
+
+  final Key headerKey;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final WidgetBuilder bodyBuilder;
+  final void Function(WidgetRef ref)? onRefresh;
+
+  @override
+  ConsumerState<_ZhjwExpandableCard> createState() =>
+      _ZhjwExpandableCardState();
+}
+
+class _ZhjwExpandableCardState extends ConsumerState<_ZhjwExpandableCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ThudoSurface(
+      leadingAccentColor: colors.primary,
+      leadingAccentWidth: 3.5,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: widget.headerKey,
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+              child: Row(
+                children: [
+                  _IconBadge(
+                    icon: widget.icon,
+                    backgroundColor: colors.primary.withValues(alpha: 0.12),
+                    foregroundColor: colors.primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          style: textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_expanded && widget.onRefresh != null)
+                    ThudoIconButton(
+                      tooltip: '刷新${widget.title}',
+                      onPressed: () => widget.onRefresh!(ref),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                    ),
+                  Icon(
+                    _expanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: colors.muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            Divider(height: 1, color: colors.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: widget.bodyBuilder(context),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ZhjwAllCompletedGradesBody extends ConsumerWidget {
+  const _ZhjwAllCompletedGradesBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwAllCompletedGradesProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取全部已修成绩…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwAllCompletedGradesProvider),
+      ),
+      data: (data) {
+        final summaryFields = _zhjwKeyValueList(data['summary_fields']);
+        final courses = _zhjwMapList(data['courses']);
+        if (summaryFields.isEmpty && courses.isEmpty) {
+          return const _ZhjwEmptyInline(message: '暂无已修成绩记录');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (summaryFields.isNotEmpty) ...[
+              _ZhjwKeyValueWrap(fields: summaryFields),
+              const SizedBox(height: 12),
+            ],
+            if (courses.isNotEmpty) ...[
+              Text(
+                '共 ${courses.length} 门已修课程',
+                style: textTheme.labelMedium?.copyWith(color: colors.muted),
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < courses.length; i++) ...[
+                if (i > 0) Divider(height: 16, color: colors.border),
+                _ZhjwCompletedCourseRow(course: courses[i]),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwCompletedCourseRow extends StatelessWidget {
+  const _ZhjwCompletedCourseRow({required this.course});
+
+  final Map<String, dynamic> course;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final name = _zhjwText(course['course_name']);
+    final code = _zhjwText(course['course_code']);
+    final semester = _zhjwText(course['semester']);
+    final grade = _zhjwText(course['grade']);
+    final credit = course['credit'];
+    final gradePoint = course['grade_point'];
+    final property = _zhjwText(course['course_property']);
+    final examType = _zhjwText(course['exam_type']);
+
+    final meta = <String>[
+      if (semester.isNotEmpty) semester,
+      if (code.isNotEmpty) code,
+      if (credit is num) '${_formatCredit(credit.toDouble())} 学分',
+      if (gradePoint is num) '绩点 $gradePoint',
+      if (property.isNotEmpty) property,
+      if (examType.isNotEmpty) examType,
+    ];
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name.isEmpty ? '未知课程' : name,
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (meta.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  meta.join(' · '),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (grade.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          ThudoStatusPill(
+            label: grade,
+            tone: _zhjwGradeTone(grade),
+            compact: true,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ZhjwStudentStatusInfoBody extends ConsumerWidget {
+  const _ZhjwStudentStatusInfoBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwStudentStatusInfoProvider);
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取学籍基本信息…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwStudentStatusInfoProvider),
+      ),
+      data: (data) {
+        final primaryFields = <(String, String)>[
+          if (_zhjwText(data['name']).isNotEmpty) ('姓名', _zhjwText(data['name'])),
+          if (_zhjwText(data['student_id']).isNotEmpty)
+            ('学号', _zhjwText(data['student_id'])),
+          if (_zhjwText(data['gender']).isNotEmpty)
+            ('性别', _zhjwText(data['gender'])),
+          if (_zhjwText(data['department']).isNotEmpty)
+            ('院系', _zhjwText(data['department'])),
+          if (_zhjwText(data['major']).isNotEmpty)
+            ('专业', _zhjwText(data['major'])),
+          if (_zhjwText(data['degree_type']).isNotEmpty)
+            ('培养层次', _zhjwText(data['degree_type'])),
+          if (_zhjwText(data['advisor']).isNotEmpty)
+            ('导师', _zhjwText(data['advisor'])),
+          if (_zhjwText(data['enrollment_date']).isNotEmpty)
+            ('入学日期', _zhjwText(data['enrollment_date'])),
+          if (_zhjwText(data['expected_graduation']).isNotEmpty)
+            ('预计毕业', _zhjwText(data['expected_graduation'])),
+          if (_zhjwText(data['status']).isNotEmpty)
+            ('学籍状态', _zhjwText(data['status'])),
+        ];
+        final extraFields = _zhjwKeyValueList(data['fields']);
+        final seenLabels = primaryFields.map((e) => e.$1).toSet();
+        final merged = <(String, String)>[
+          ...primaryFields,
+          for (final item in extraFields)
+            if (!seenLabels.contains(item.$1)) item,
+        ];
+        if (merged.isEmpty) {
+          return const _ZhjwEmptyInline(message: '暂未获取到学籍基本信息');
+        }
+        return _ZhjwKeyValueWrap(fields: merged);
+      },
+    );
+  }
+}
+
+class _ZhjwStudentPhotoBody extends StatefulWidget {
+  const _ZhjwStudentPhotoBody();
+
+  @override
+  State<_ZhjwStudentPhotoBody> createState() => _ZhjwStudentPhotoBodyState();
+}
+
+class _ZhjwStudentPhotoBodyState extends State<_ZhjwStudentPhotoBody> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    if (!_revealed) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.lock_outline_rounded, size: 18, color: colors.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '为保护个人隐私，学籍证件照默认隐藏，仅在您手动点击后按需加载。',
+                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _foruiButton(
+            context,
+            key: const ValueKey('zhjw-photo-load-button'),
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: () => setState(() => _revealed = true),
+            prefix: const Icon(Icons.visibility_outlined, size: 16),
+            child: const Text('加载证件照预览'),
+          ),
+        ],
+      );
+    }
+
+    return _ZhjwStudentPhotoPreview(
+      onHide: () => setState(() => _revealed = false),
+    );
+  }
+}
+
+class _ZhjwStudentPhotoPreview extends ConsumerWidget {
+  const _ZhjwStudentPhotoPreview({required this.onHide});
+
+  final VoidCallback onHide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwStudentPhotoBytesProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在安全加载学籍证件照…'),
+      error: (err, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _ZhjwErrorInline(
+            message: academicExtraErrorMessage(err),
+            onRetry: () => ref.invalidate(zhjwStudentPhotoBytesProvider),
+          ),
+          const SizedBox(height: 8),
+          _foruiButton(
+            context,
+            key: const ValueKey('zhjw-photo-hide-button'),
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: onHide,
+            prefix: const Icon(Icons.visibility_off_outlined, size: 16),
+            child: const Text('隐藏证件照'),
+          ),
+        ],
+      ),
+      data: (file) {
+        if (file.bytes.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _ZhjwEmptyInline(message: '暂未获取到证件照图像数据'),
+              const SizedBox(height: 8),
+              _foruiButton(
+                context,
+                key: const ValueKey('zhjw-photo-hide-button'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: onHide,
+                child: const Text('收起'),
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 108,
+                    height: 144,
+                    color: colors.muted.withValues(alpha: 0.1),
+                    child: Image.memory(
+                      file.bytes,
+                      key: const ValueKey('zhjw-photo-image'),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Center(
+                        child: Icon(
+                          Icons.portrait_outlined,
+                          size: 36,
+                          color: colors.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ThudoStatusPill(
+                        icon: Icons.verified_user_outlined,
+                        label: '已按需加载',
+                        tone: ThudoStatusTone.success,
+                        compact: true,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '格式：${file.contentType ?? 'image/*'} · '
+                        '${(file.bytes.length / 1024).toStringAsFixed(1)} KB',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.muted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _foruiButton(
+                            context,
+                            key: const ValueKey('zhjw-photo-hide-button'),
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            onPress: onHide,
+                            prefix: const Icon(
+                              Icons.visibility_off_outlined,
+                              size: 16,
+                            ),
+                            child: const Text('隐藏证件照'),
+                          ),
+                          _foruiButton(
+                            context,
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () =>
+                                ref.invalidate(zhjwStudentPhotoBytesProvider),
+                            prefix: const Icon(Icons.refresh_rounded, size: 16),
+                            child: const Text('重新加载'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwOpenOfficeHoursBody extends ConsumerWidget {
+  const _ZhjwOpenOfficeHoursBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwOpenOfficeHoursProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取教师开放交流时间…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwOpenOfficeHoursProvider),
+      ),
+      data: (data) {
+        final records = _zhjwMapList(data['records']);
+        if (records.isEmpty) {
+          return const _ZhjwEmptyInline(message: '当前暂无教师开放交流时间安排');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < records.length; i++) ...[
+              if (i > 0) Divider(height: 16, color: colors.border),
+              Builder(
+                builder: (context) {
+                  final rec = records[i];
+                  final teacher = _zhjwText(rec['teacher_name']);
+                  final dept = _zhjwText(rec['department']);
+                  final officeTime = _zhjwText(rec['office_time']);
+                  final location = _zhjwText(rec['location']);
+                  final topic = _zhjwText(rec['topic']);
+                  final contact = _zhjwText(rec['contact']);
+                  final status = _zhjwText(rec['status']);
+                  final semester = _zhjwText(rec['semester']);
+                  final remarks = _zhjwText(rec['remarks']);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              [
+                                if (teacher.isNotEmpty) teacher,
+                                if (dept.isNotEmpty) dept,
+                              ].join(' · '),
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (status.isNotEmpty)
+                            ThudoStatusPill(
+                              label: status,
+                              tone: _zhjwStatusTone(status),
+                              compact: true,
+                            ),
+                        ],
+                      ),
+                      if (officeTime.isNotEmpty || location.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            if (semester.isNotEmpty) semester,
+                            if (officeTime.isNotEmpty) '时间：$officeTime',
+                            if (location.isNotEmpty) '地点：$location',
+                          ].join(' · '),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                      if (topic.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text('主题：$topic', style: textTheme.bodySmall),
+                      ],
+                      if (contact.isNotEmpty || remarks.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          [
+                            if (contact.isNotEmpty) '联系：$contact',
+                            if (remarks.isNotEmpty) remarks,
+                          ].join(' · '),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwCetTicketInfoBody extends ConsumerWidget {
+  const _ZhjwCetTicketInfoBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwCetTicketInfoProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取四六级准考证信息…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwCetTicketInfoProvider),
+      ),
+      data: (data) {
+        final tickets = _zhjwMapList(data['tickets']);
+        final fields = _zhjwKeyValueList(data['fields']);
+        final notice = _zhjwText(data['notice']);
+        if (tickets.isEmpty && fields.isEmpty && notice.isEmpty) {
+          return const _ZhjwEmptyInline(message: '当前暂无四六级准考证信息');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (notice.isNotEmpty) ...[
+              Text(
+                notice,
+                style: textTheme.bodySmall?.copyWith(color: colors.muted),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (fields.isNotEmpty) ...[
+              _ZhjwKeyValueWrap(fields: fields),
+              if (tickets.isNotEmpty) const SizedBox(height: 12),
+            ],
+            for (var i = 0; i < tickets.length; i++) ...[
+              if (i > 0) Divider(height: 16, color: colors.border),
+              Builder(
+                builder: (context) {
+                  final t = tickets[i];
+                  final level = _zhjwText(t['exam_level']);
+                  final session = _zhjwText(t['exam_session']);
+                  final ticketNo = _zhjwText(t['ticket_number']);
+                  final examDate = _zhjwText(t['exam_date']);
+                  final room = _zhjwText(t['exam_room']);
+                  final seat = _zhjwText(t['seat_number']);
+                  final campus = _zhjwText(t['campus']);
+                  final status = _zhjwText(t['status']);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              [
+                                if (level.isNotEmpty) level,
+                                if (session.isNotEmpty) session,
+                              ].join(' · '),
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (status.isNotEmpty)
+                            ThudoStatusPill(
+                              label: status,
+                              tone: _zhjwStatusTone(status),
+                              compact: true,
+                            ),
+                        ],
+                      ),
+                      if (ticketNo.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          '准考证号：$ticketNo',
+                          style: textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                      if (examDate.isNotEmpty ||
+                          room.isNotEmpty ||
+                          seat.isNotEmpty ||
+                          campus.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          [
+                            if (examDate.isNotEmpty) '时间：$examDate',
+                            if (campus.isNotEmpty) campus,
+                            if (room.isNotEmpty) '考场：$room',
+                            if (seat.isNotEmpty) '座位：$seat',
+                          ].join(' · '),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwMajorTrainingPlanBody extends ConsumerWidget {
+  const _ZhjwMajorTrainingPlanBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwMajorTrainingPlanProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取本专业培养方案…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwMajorTrainingPlanProvider),
+      ),
+      data: (data) {
+        final title = _zhjwText(data['title']);
+        final metadata = _zhjwKeyValueList(data['metadata']);
+        final sections = _zhjwMapList(data['sections']);
+        if (title.isEmpty && metadata.isEmpty && sections.isEmpty) {
+          return const _ZhjwEmptyInline(message: '暂未获取到本专业培养方案');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title.isNotEmpty) ...[
+              Text(
+                title,
+                style: textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (metadata.isNotEmpty) ...[
+              _ZhjwKeyValueWrap(fields: metadata),
+              const SizedBox(height: 12),
+            ],
+            for (var i = 0; i < sections.length; i++) ...[
+              if (i > 0) Divider(height: 18, color: colors.border),
+              Builder(
+                builder: (context) {
+                  final sec = sections[i];
+                  final secTitle = _zhjwText(sec['title']);
+                  final courses = _zhjwMapList(sec['courses']);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (secTitle.isNotEmpty) ...[
+                        Text(
+                          secTitle,
+                          style: textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
+                      for (final c in courses) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  [
+                                    if (_zhjwText(c['course_name']).isNotEmpty)
+                                      _zhjwText(c['course_name']),
+                                    if (_zhjwText(c['course_code']).isNotEmpty)
+                                      '(${_zhjwText(c['course_code'])})',
+                                  ].join(' '),
+                                  style: textTheme.bodySmall,
+                                ),
+                              ),
+                              if (c['credit'] is num) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${_formatCredit((c['credit'] as num).toDouble())} 学分',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              if (c['required'] is bool) ...[
+                                const SizedBox(width: 6),
+                                ThudoStatusPill(
+                                  label: (c['required'] as bool) ? '必修' : '选修',
+                                  tone: (c['required'] as bool)
+                                      ? ThudoStatusTone.primary
+                                      : ThudoStatusTone.neutral,
+                                  compact: true,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwThesisReviewStatusBody extends ConsumerWidget {
+  const _ZhjwThesisReviewStatusBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwThesisReviewStatusProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取学位论文评阅结果…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwThesisReviewStatusProvider),
+      ),
+      data: (data) {
+        final thesisTitle = _zhjwText(data['thesis_title']);
+        final overallStatus = _zhjwText(data['overall_status']);
+        final metadata = _zhjwKeyValueList(data['metadata']);
+        final reviews = _zhjwMapList(data['reviews']);
+        if (thesisTitle.isEmpty &&
+            overallStatus.isEmpty &&
+            metadata.isEmpty &&
+            reviews.isEmpty) {
+          return const _ZhjwEmptyInline(message: '当前暂无学位论文评阅记录');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (thesisTitle.isNotEmpty || overallStatus.isNotEmpty) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (thesisTitle.isNotEmpty)
+                    Expanded(
+                      child: Text(
+                        thesisTitle,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  if (overallStatus.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    ThudoStatusPill(
+                      label: overallStatus,
+                      tone: _zhjwStatusTone(overallStatus),
+                      compact: true,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (metadata.isNotEmpty) ...[
+              _ZhjwKeyValueWrap(fields: metadata),
+              const SizedBox(height: 12),
+            ],
+            for (var i = 0; i < reviews.length; i++) ...[
+              if (i > 0) Divider(height: 16, color: colors.border),
+              Builder(
+                builder: (context) {
+                  final r = reviews[i];
+                  final label = _zhjwText(r['reviewer_label']);
+                  final reviewType = _zhjwText(r['review_type']);
+                  final score = _zhjwText(r['score']);
+                  final conclusion = _zhjwText(r['conclusion']);
+                  final status = _zhjwText(r['status']);
+                  final sentDate = _zhjwText(r['sent_date']);
+                  final returnDate = _zhjwText(r['return_date']);
+                  final comments = _zhjwText(r['comments']);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              [
+                                if (label.isNotEmpty) label,
+                                if (reviewType.isNotEmpty) reviewType,
+                              ].join(' · '),
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (score.isNotEmpty) ...[
+                            ThudoStatusPill(
+                              label: '评分 $score',
+                              tone: ThudoStatusTone.primary,
+                              compact: true,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          if (conclusion.isNotEmpty || status.isNotEmpty)
+                            ThudoStatusPill(
+                              label: conclusion.isNotEmpty ? conclusion : status,
+                              tone: _zhjwStatusTone(
+                                conclusion.isNotEmpty ? conclusion : status,
+                              ),
+                              compact: true,
+                            ),
+                        ],
+                      ),
+                      if (sentDate.isNotEmpty || returnDate.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            if (sentDate.isNotEmpty) '送审：$sentDate',
+                            if (returnDate.isNotEmpty) '返回：$returnDate',
+                          ].join(' · '),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ],
+                      if (comments.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text('评语：$comments', style: textTheme.bodySmall),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwThesisDefenseInfoBody extends ConsumerWidget {
+  const _ZhjwThesisDefenseInfoBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwThesisDefenseInfoProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取论文答辩信息…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwThesisDefenseInfoProvider),
+      ),
+      data: (data) {
+        final title = _zhjwText(data['thesis_title']);
+        final englishTitle = _zhjwText(data['english_title']);
+        final defenseStatus = _zhjwText(data['defense_status']);
+        final result = _zhjwText(data['result']);
+        final primaryFields = <(String, String)>[
+          if (_zhjwText(data['defense_date']).isNotEmpty)
+            ('答辩时间', _zhjwText(data['defense_date'])),
+          if (_zhjwText(data['defense_location']).isNotEmpty)
+            ('答辩地点', _zhjwText(data['defense_location'])),
+          if (_zhjwText(data['committee_chair']).isNotEmpty)
+            ('答辩主席', _zhjwText(data['committee_chair'])),
+          if (_zhjwText(data['secretary']).isNotEmpty)
+            ('答辩秘书', _zhjwText(data['secretary'])),
+          if (result.isNotEmpty) ('答辩结果', result),
+        ];
+        final metadata = _zhjwKeyValueList(data['metadata']);
+        final merged = <(String, String)>[...primaryFields, ...metadata];
+
+        if (title.isEmpty &&
+            englishTitle.isEmpty &&
+            defenseStatus.isEmpty &&
+            merged.isEmpty) {
+          return const _ZhjwEmptyInline(message: '当前暂无论文答辩信息');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title.isNotEmpty || defenseStatus.isNotEmpty) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (title.isNotEmpty)
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  if (defenseStatus.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    ThudoStatusPill(
+                      label: defenseStatus,
+                      tone: _zhjwStatusTone(defenseStatus),
+                      compact: true,
+                    ),
+                  ],
+                ],
+              ),
+              if (englishTitle.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  englishTitle,
+                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                ),
+              ],
+              const SizedBox(height: 10),
+            ],
+            if (merged.isNotEmpty) _ZhjwKeyValueWrap(fields: merged),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwGraduationPreApplyBody extends ConsumerWidget {
+  const _ZhjwGraduationPreApplyBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwGraduationPreApplyStatusProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取毕业预申请核对进度…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwGraduationPreApplyStatusProvider),
+      ),
+      data: (data) {
+        final applyStatus = _zhjwText(data['apply_status']);
+        final expectedDate = _zhjwText(data['expected_graduation_date']);
+        final degreeType = _zhjwText(data['degree_type']);
+        final verified = data['verified'];
+        final fields = _zhjwKeyValueList(data['fields']);
+        final checks = _zhjwMapList(data['checks']);
+        final headerFields = <(String, String)>[
+          if (applyStatus.isNotEmpty) ('申请状态', applyStatus),
+          if (expectedDate.isNotEmpty) ('预计毕业日期', expectedDate),
+          if (degreeType.isNotEmpty) ('学位类别', degreeType),
+          if (verified is bool) ('核对结果', verified ? '已通过核对' : '待核对'),
+          ...fields,
+        ];
+        if (headerFields.isEmpty && checks.isEmpty) {
+          return const _ZhjwEmptyInline(message: '当前暂无毕业预申请核对信息');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (headerFields.isNotEmpty) ...[
+              _ZhjwKeyValueWrap(fields: headerFields),
+              if (checks.isNotEmpty) const SizedBox(height: 12),
+            ],
+            for (var i = 0; i < checks.length; i++) ...[
+              if (i > 0) Divider(height: 14, color: colors.border),
+              Builder(
+                builder: (context) {
+                  final check = checks[i];
+                  final item = _zhjwText(check['item']);
+                  final status = _zhjwText(check['status']);
+                  final detail = _zhjwText(check['detail']);
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.isEmpty ? '核对项' : item,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            if (detail.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                detail,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (status.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        ThudoStatusPill(
+                          label: status,
+                          tone: _zhjwStatusTone(status),
+                          compact: true,
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwGraduationClearanceBody extends ConsumerWidget {
+  const _ZhjwGraduationClearanceBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(zhjwGraduationClearanceStatusProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return async.when(
+      loading: () => const _ZhjwLoadingInline(label: '正在读取毕业离校各部门办理进度…'),
+      error: (err, _) => _ZhjwErrorInline(
+        message: academicExtraErrorMessage(err),
+        onRetry: () => ref.invalidate(zhjwGraduationClearanceStatusProvider),
+      ),
+      data: (data) {
+        final studentInfo = _zhjwKeyValueList(data['student_info']);
+        final steps = _zhjwMapList(data['steps']);
+        final completedCount = (data['completed_count'] as num?)?.toInt() ?? 0;
+        final totalCount =
+            (data['total_count'] as num?)?.toInt() ?? steps.length;
+        if (studentInfo.isEmpty && steps.isEmpty) {
+          return const _ZhjwEmptyInline(message: '当前暂无毕业离校办理进度');
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                ThudoStatusPill(
+                  icon: Icons.verified_outlined,
+                  label: '已完成 $completedCount / $totalCount 项',
+                  tone: totalCount > 0 && completedCount >= totalCount
+                      ? ThudoStatusTone.success
+                      : ThudoStatusTone.primary,
+                  compact: true,
+                ),
+              ],
+            ),
+            if (studentInfo.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _ZhjwKeyValueWrap(fields: studentInfo),
+            ],
+            if (steps.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              for (var i = 0; i < steps.length; i++) ...[
+                if (i > 0) Divider(height: 14, color: colors.border),
+                Builder(
+                  builder: (context) {
+                    final step = steps[i];
+                    final name = _zhjwText(step['step_name']);
+                    final dept = _zhjwText(step['department']);
+                    final status = _zhjwText(step['status']);
+                    final completed = step['completed'];
+                    final handledAt = _zhjwText(step['handled_at']);
+                    final note = _zhjwText(step['location_or_note']);
+                    final tone = completed is bool
+                        ? (completed
+                              ? ThudoStatusTone.success
+                              : ThudoStatusTone.warning)
+                        : _zhjwStatusTone(status);
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                [
+                                  if (name.isNotEmpty) name,
+                                  if (dept.isNotEmpty) dept,
+                                ].join(' · '),
+                                style: textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              if (handledAt.isNotEmpty || note.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  [
+                                    if (handledAt.isNotEmpty) '办理：$handledAt',
+                                    if (note.isNotEmpty) note,
+                                  ].join(' · '),
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (status.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          ThudoStatusPill(
+                            label: status,
+                            tone: tone,
+                            compact: true,
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ZhjwKeyValueWrap extends StatelessWidget {
+  const _ZhjwKeyValueWrap({required this.fields});
+
+  final List<(String, String)> fields;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Wrap(
+      spacing: 14,
+      runSpacing: 8,
+      children: [
+        for (final entry in fields)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: colors.muted.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text.rich(
+              TextSpan(
+                style: textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+                children: [
+                  TextSpan(
+                    text: '${entry.$1}：',
+                    style: TextStyle(color: colors.muted),
+                  ),
+                  TextSpan(
+                    text: entry.$2,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ZhjwLoadingInline extends StatelessWidget {
+  const _ZhjwLoadingInline({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          const ThudoActivityIndicator(size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ZhjwEmptyInline extends StatelessWidget {
+  const _ZhjwEmptyInline({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        message,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: colors.muted,
+        ),
+      ),
+    );
+  }
+}
+
+class _ZhjwErrorInline extends StatelessWidget {
+  const _ZhjwErrorInline({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          message,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: colors.danger,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _foruiButton(
+          context,
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          onPress: onRetry,
+          prefix: const Icon(Icons.refresh_rounded, size: 16),
+          child: const Text('重试'),
+        ),
+      ],
+    );
+  }
+}
+
+String _zhjwText(Object? value) {
+  if (value == null) return '';
+  return value.toString().trim();
+}
+
+List<Map<String, dynamic>> _zhjwMapList(Object? raw) {
+  if (raw is! List) return const [];
+  return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+}
+
+List<(String, String)> _zhjwKeyValueList(Object? raw) {
+  if (raw is! List) return const [];
+  final result = <(String, String)>[];
+  for (final item in raw) {
+    if (item is Map<String, dynamic>) {
+      final label = _zhjwText(item['label']);
+      final value = _zhjwText(item['value']);
+      if (label.isNotEmpty && value.isNotEmpty) {
+        result.add((label, value));
+      }
+    }
+  }
+  return result;
+}
+
+ThudoStatusTone _zhjwStatusTone(String status) {
+  if (status.contains('通过') ||
+      status.contains('完成') ||
+      status.contains('已办') ||
+      status.contains('正常') ||
+      status.contains('在籍') ||
+      status.contains('同意')) {
+    return ThudoStatusTone.success;
+  }
+  if (status.contains('未通过') ||
+      status.contains('驳回') ||
+      status.contains('失败') ||
+      status.contains('不通过') ||
+      status.contains('拒绝')) {
+    return ThudoStatusTone.danger;
+  }
+  if (status.contains('待') ||
+      status.contains('审核') ||
+      status.contains('评阅中') ||
+      status.contains('办理中')) {
+    return ThudoStatusTone.warning;
+  }
+  return ThudoStatusTone.neutral;
+}
+
+ThudoStatusTone _zhjwGradeTone(String grade) {
+  final upper = grade.trim().toUpperCase();
+  if (upper.startsWith('A') ||
+      upper == 'P' ||
+      upper == 'EX' ||
+      upper.contains('优') ||
+      upper.contains('通过')) {
+    return ThudoStatusTone.success;
+  }
+  if (upper == 'F' || upper == 'W' || upper.contains('不及格')) {
+    return ThudoStatusTone.danger;
+  }
+  return ThudoStatusTone.primary;
 }

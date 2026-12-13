@@ -275,11 +275,12 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
           (seat) =>
               (!_onlyAvailable || seat.isValid) &&
               (!_onlyWithSocket ||
-                  !hasSocketReports ||
                   seat.socket == LibrarySocketState.available) &&
               seat.name.toLowerCase().contains(_query.toLowerCase()),
         )
         .toList();
+    final hasActiveQuickFilter =
+        _onlyAvailable || _onlyWithSocket || _query.isNotEmpty;
     final refreshAction =
         widget.onRefresh ??
         (widget.onRetry != null
@@ -298,38 +299,56 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
               Row(
                 children: [
                   Expanded(
-                    child: ThudoTappable(
-                      key: const ValueKey('library-filter-toggle'),
-                      onTap: () => setState(() => _filtersOpen = !filtersOpen),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                          horizontal: 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: filtersOpen
+                              ? scheme.primary.withValues(alpha: 0.45)
+                              : scheme.outlineVariant.withValues(alpha: 0.55),
                         ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.tune, color: scheme.primary, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                widget.summary.isEmpty
-                                    ? '选择场馆与时间'
-                                    : widget.summary,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                      ),
+                      child: ThudoTappable(
+                        key: const ValueKey('library-filter-toggle'),
+                        onTap: () =>
+                            setState(() => _filtersOpen = !filtersOpen),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 7,
+                            horizontal: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.tune, color: scheme.primary, size: 17),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  widget.summary.isEmpty
+                                      ? '选择场馆与时间'
+                                      : widget.summary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
                               ),
-                            ),
-                            Icon(
-                              filtersOpen
-                                  ? Icons.expand_less
-                                  : Icons.expand_more,
-                            ),
-                          ],
+                              const SizedBox(width: 4),
+                              Icon(
+                                filtersOpen
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 18,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  if (widget.onOpenMyReservations != null)
+                  if (widget.onOpenMyReservations != null) ...[
+                    const SizedBox(width: 4),
                     ThudoButton(
                       key: const ValueKey('library-my-reservations'),
                       variant: FButtonVariant.ghost,
@@ -339,10 +358,11 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                           : widget.onOpenMyReservations,
                       prefix: const Icon(
                         Icons.bookmark_border_rounded,
-                        size: 16,
+                        size: 15,
                       ),
                       child: const Text('我的预约'),
                     ),
+                  ],
                   if (refreshAction != null)
                     ThudoIconButton(
                       key: const ValueKey('library-seat-refresh'),
@@ -350,17 +370,17 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       onPressed: widget.loading
                           ? null
                           : () => refreshAction(),
-                      icon: const Icon(Icons.refresh, size: 20),
+                      icon: const Icon(Icons.refresh, size: 19),
                     ),
                 ],
               ),
               if (filtersOpen)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 12),
+                  padding: const EdgeInsets.only(top: 6, bottom: 8),
                   child: ThudoCardGrid(
-                    minCardWidth: 220,
+                    minCardWidth: 210,
                     maxColumns: 3,
-                    gap: 10,
+                    gap: 8,
                     equalHeights: true,
                     children: widget.filters,
                   ),
@@ -368,7 +388,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
               if (widget.loading) const LinearProgressIndicator(minHeight: 2),
               if (widget.message != null)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
                     children: [
                       Expanded(child: Text(widget.message!)),
@@ -383,6 +403,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                   ),
                 ),
               if (hasResult) ...[
+                const SizedBox(height: 6),
                 _LibraryOccupancyGaugeCard(
                   totalCount: all.length,
                   availableCount: all.where((seat) => seat.isValid).length,
@@ -393,21 +414,34 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       .length,
                   hasSocketReports: hasSocketReports,
                   hasSocketError: widget.result?.socketError != null,
+                ),
+                const SizedBox(height: 8),
+                ThudoTextField(
+                  controller: _queryController,
+                  hint: '搜索座位号',
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  onChanged: (value) => setState(() => _query = value.trim()),
+                ),
+                const SizedBox(height: 8),
+                _LibraryQuickFilterBar(
                   onlyAvailable: _onlyAvailable,
                   onlyWithSocket: _onlyWithSocket,
+                  matchedCount: seats.length,
+                  totalCount: all.length,
+                  socketAvailableCount: all
+                      .where(
+                        (seat) => seat.socket == LibrarySocketState.available,
+                      )
+                      .length,
+                  hasSocketReports: hasSocketReports,
+                  hasActiveFilter: hasActiveQuickFilter,
                   onToggleAvailable: () =>
                       setState(() => _onlyAvailable = !_onlyAvailable),
                   onToggleSocket: () =>
                       setState(() => _onlyWithSocket = !_onlyWithSocket),
+                  onReset: _resetFilters,
                 ),
-                const SizedBox(height: 10),
-                ThudoTextField(
-                  controller: _queryController,
-                  hint: '搜索座位号',
-                  prefixIcon: const Icon(Icons.search),
-                  onChanged: (value) => setState(() => _query = value.trim()),
-                ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 if (seats.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(24),
@@ -444,10 +478,10 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
         ),
         SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 168,
-            mainAxisExtent: hasSocketReports ? 104 : 84,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
+            maxCrossAxisExtent: 164,
+            mainAxisExtent: hasSocketReports ? 96 : 78,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
           ),
           itemCount: seats.length,
           itemBuilder: (context, index) {
@@ -632,6 +666,86 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
   }
 }
 
+class _LibraryQuickFilterBar extends StatelessWidget {
+  const _LibraryQuickFilterBar({
+    required this.onlyAvailable,
+    required this.onlyWithSocket,
+    required this.matchedCount,
+    required this.totalCount,
+    required this.socketAvailableCount,
+    required this.hasSocketReports,
+    required this.hasActiveFilter,
+    required this.onToggleAvailable,
+    required this.onToggleSocket,
+    required this.onReset,
+  });
+
+  final bool onlyAvailable;
+  final bool onlyWithSocket;
+  final int matchedCount;
+  final int totalCount;
+  final int socketAvailableCount;
+  final bool hasSocketReports;
+  final bool hasActiveFilter;
+  final VoidCallback onToggleAvailable;
+  final VoidCallback onToggleSocket;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ThudoFilterPill(
+                  key: const ValueKey('library-filter-only-available'),
+                  icon: Icons.event_seat_outlined,
+                  label: '仅看可用',
+                  selected: onlyAvailable,
+                  onPressed: onToggleAvailable,
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  key: const ValueKey('library-filter-with-socket'),
+                  icon: Icons.power_outlined,
+                  label: hasSocketReports
+                      ? '有插座 ($socketAvailableCount)'
+                      : '有插座',
+                  selected: onlyWithSocket,
+                  onPressed: onToggleSocket,
+                ),
+                if (hasActiveFilter) ...[
+                  const SizedBox(width: 6),
+                  ThudoButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: onReset,
+                    child: const Text('重置'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '匹配 $matchedCount / $totalCount 座',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _LibraryOccupancyGaugeCard extends StatelessWidget {
   const _LibraryOccupancyGaugeCard({
     required this.totalCount,
@@ -639,10 +753,6 @@ class _LibraryOccupancyGaugeCard extends StatelessWidget {
     required this.socketAvailableCount,
     required this.hasSocketReports,
     required this.hasSocketError,
-    required this.onlyAvailable,
-    required this.onlyWithSocket,
-    required this.onToggleAvailable,
-    required this.onToggleSocket,
   });
 
   final int totalCount;
@@ -650,10 +760,6 @@ class _LibraryOccupancyGaugeCard extends StatelessWidget {
   final int socketAvailableCount;
   final bool hasSocketReports;
   final bool hasSocketError;
-  final bool onlyAvailable;
-  final bool onlyWithSocket;
-  final VoidCallback onToggleAvailable;
-  final VoidCallback onToggleSocket;
 
   @override
   Widget build(BuildContext context) {
@@ -673,147 +779,133 @@ class _LibraryOccupancyGaugeCard extends StatelessWidget {
         : ('畅通', tokens.success);
 
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
         children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 72,
-                height: 48,
-                child: CustomPaint(
-                  painter: _LibrarySemiGaugePainter(
-                    progress: occupancyRate,
+          SizedBox(
+            width: 58,
+            height: 38,
+            child: CustomPaint(
+              painter: _LibrarySemiGaugePainter(
+                progress: occupancyRate,
+                color: statusColor,
+                trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+              child: Align(
+                alignment: const Alignment(0, 0.85),
+                child: Text(
+                  '$percent%',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
                     color: statusColor,
-                    trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
-                  ),
-                  child: Align(
-                    alignment: const Alignment(0, 0.78),
-                    child: Text(
-                      '$percent%',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: statusColor,
-                      ),
-                    ),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '$availableCount / $totalCount 座可用',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                    Expanded(
+                      child: Text(
+                        '$availableCount / $totalCount 座可用',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.13),
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: statusColor.withValues(alpha: 0.28),
-                            ),
-                          ),
-                          child: Text(
-                            '拥挤度 · $statusText',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: statusColor,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: SizedBox(
-                        height: 7,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColoredBox(
-                              color: scheme.surfaceContainerHighest,
-                            ),
-                            FractionallySizedBox(
-                              alignment: Alignment.centerLeft,
-                              widthFactor: occupancyRate,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      tokens.success,
-                                      occupancyRate >= 0.55
-                                          ? tokens.warning
-                                          : tokens.success.withValues(
-                                              alpha: 0.72,
-                                            ),
-                                      if (occupancyRate >= 0.80) tokens.danger,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                    if (hasSocketReports) ...[
+                      Icon(
+                        Icons.power_outlined,
+                        size: 13,
+                        color: tokens.warning,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        '$socketAvailableCount',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: tokens.warning,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    if (hasSocketError) ...[
+                      Tooltip(
+                        message: '插座信息暂未加载，可刷新重试',
+                        child: Icon(
+                          Icons.power_off_outlined,
+                          size: 16,
+                          color: scheme.onSurfaceVariant,
+                          semanticLabel: '插座信息暂未加载，可刷新重试',
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Text(
+                        '拥挤度 · $statusText',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: statusColor,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ThudoFilterPill(
-                  label: '只看可用',
-                  selected: onlyAvailable,
-                  onPressed: onToggleAvailable,
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: SizedBox(
+                    height: 6,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(
+                          color: scheme.surfaceContainerHighest,
+                        ),
+                        FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: occupancyRate,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  tokens.success,
+                                  occupancyRate >= 0.55
+                                      ? tokens.warning
+                                      : tokens.success.withValues(
+                                          alpha: 0.72,
+                                        ),
+                                  if (occupancyRate >= 0.80) tokens.danger,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                if (hasSocketReports) ...[
-                  const SizedBox(width: 8),
-                  ThudoFilterPill(
-                    icon: Icons.power_outlined,
-                    label: '插座可用',
-                    selected: onlyWithSocket,
-                    onPressed: onToggleSocket,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '有插座 $socketAvailableCount 座',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (hasSocketError) ...[
-                  const SizedBox(width: 8),
-                  Tooltip(
-                    message: '插座信息暂未加载，可刷新重试',
-                    child: Icon(
-                      Icons.power_off_outlined,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                      semanticLabel: '插座信息暂未加载，可刷新重试',
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

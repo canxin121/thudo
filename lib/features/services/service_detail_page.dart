@@ -135,7 +135,7 @@ class _ServiceDetailContent extends StatelessWidget {
       children: [
         _ServiceHero(data: data, actions: actions, onAction: onAction),
         if (data.facts.isNotEmpty) ...[
-          const SizedBox(height: ThudoSpacing.lg),
+          const SizedBox(height: ThudoSpacing.md),
           _DetailEntriesCard(
             title: '信息',
             entries: data.facts,
@@ -144,7 +144,7 @@ class _ServiceDetailContent extends StatelessWidget {
         ],
         for (final section in data.sections)
           if (section.entries.isNotEmpty) ...[
-            const SizedBox(height: ThudoSpacing.lg),
+            const SizedBox(height: ThudoSpacing.md),
             _DetailEntriesCard(
               title: section.title,
               entries: section.entries,
@@ -466,13 +466,22 @@ class _DetailEntriesCard extends StatelessWidget {
     final theme = Theme.of(context);
     final accent = leadingAccentColor ?? theme.colorScheme.primary;
     return ThudoSurface(
-      padding: ThudoSpacing.card,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       leadingAccentColor: accent,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   title,
@@ -489,63 +498,195 @@ class _DetailEntriesCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: ThudoSpacing.md),
-          for (var index = 0; index < entries.length; index++) ...[
-            if (index > 0) ...[
-              const SizedBox(height: ThudoSpacing.sm),
-              const ThudoDivider(),
-              const SizedBox(height: ThudoSpacing.sm),
-            ],
-            _DetailEntryRow(entry: entries[index]),
-          ],
+          const SizedBox(height: ThudoSpacing.sm),
+          const ThudoDivider(),
+          const SizedBox(height: ThudoSpacing.sm),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final twoColumns =
+                  constraints.maxWidth >= 500 && entries.length > 1;
+              if (!twoColumns) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var index = 0; index < entries.length; index++) ...[
+                      if (index > 0) const SizedBox(height: ThudoSpacing.sm),
+                      _DetailEntryTile(
+                        entry: entries[index],
+                        accent: accent,
+                      ),
+                    ],
+                  ],
+                );
+              }
+              final rows = <Widget>[];
+              var i = 0;
+              while (i < entries.length) {
+                final first = entries[i];
+                final firstIsLong = first.value.trim().length > 34;
+                final hasSecond =
+                    !firstIsLong &&
+                    i + 1 < entries.length &&
+                    entries[i + 1].value.trim().length <= 34;
+                if (rows.isNotEmpty) {
+                  rows.add(const SizedBox(height: ThudoSpacing.sm));
+                }
+                if (hasSecond) {
+                  final second = entries[i + 1];
+                  rows.add(
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _DetailEntryTile(
+                              entry: first,
+                              accent: accent,
+                            ),
+                          ),
+                          const SizedBox(width: ThudoSpacing.sm),
+                          Expanded(
+                            child: _DetailEntryTile(
+                              entry: second,
+                              accent: accent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                  i += 2;
+                } else {
+                  rows.add(_DetailEntryTile(entry: first, accent: accent));
+                  i += 1;
+                }
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: rows,
+              );
+            },
+          ),
         ],
       ),
     );
   }
 }
 
-class _DetailEntryRow extends StatelessWidget {
-  const _DetailEntryRow({required this.entry});
+class _DetailEntryTile extends StatelessWidget {
+  const _DetailEntryTile({required this.entry, required this.accent});
 
   final ServiceDetailEntry entry;
+  final Color accent;
+
+  ThudoStatusTone? _inferStatusTone(String value) {
+    final normalized = value.trim();
+    if (normalized.isEmpty || normalized.length > 14) return null;
+    const successValues = {
+      '已连接',
+      '可用',
+      '正常',
+      '已登录',
+      '在线',
+      '已启用',
+      '已开启',
+      '已同步',
+      '运行正常',
+    };
+    const warningValues = {
+      '未登录',
+      '待认证',
+      '受限',
+      '需二次认证',
+      '需要二次认证',
+      '维护中',
+      '降级',
+      '部分可用',
+      '待确认',
+    };
+    const dangerValues = {
+      '不可用',
+      '失败',
+      '已过期',
+      '会话已过期',
+      '离线',
+      '异常',
+      '已断开',
+    };
+    if (successValues.contains(normalized)) return ThudoStatusTone.success;
+    if (warningValues.contains(normalized)) return ThudoStatusTone.warning;
+    if (dangerValues.contains(normalized)) return ThudoStatusTone.danger;
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 500;
-        final label = Text(
-          entry.label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        );
-        final value = Text(
-          entry.value,
-          textAlign: compact ? TextAlign.start : TextAlign.end,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-            color: theme.colorScheme.onSurface,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        );
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final statusTone = _inferStatusTone(entry.value);
 
-        if (compact) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [label, const SizedBox(height: 4), value],
-          );
-        }
-        return Row(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isDark
+            ? scheme.surfaceContainerHigh.withValues(alpha: 0.65)
+            : scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(child: label),
-            const SizedBox(width: ThudoSpacing.lg),
-            Flexible(child: value),
+            Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    entry.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (statusTone != null)
+              ThudoStatusPill(
+                label: entry.value,
+                tone: statusTone,
+                compact: true,
+              )
+            else
+              Text(
+                entry.value,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                  height: 1.35,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 }

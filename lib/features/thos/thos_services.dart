@@ -185,7 +185,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
             child: _body(context, value),
           ),
         ),
@@ -328,7 +328,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () =>
@@ -352,7 +352,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
                 : ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) => _ServiceRow(
                       item: items[index],
                       onOpen: () => _openServiceForm(context, items[index]),
@@ -391,80 +391,82 @@ class _ServiceRow extends StatelessWidget {
     final kindLabel = _kindLabel(item.kind);
 
     return overview.ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      radius: 14,
       leadingAccentColor: statusColor,
       leadingAccentWidth: 3.5,
       child: Row(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: statusColor.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(9),
               border: Border.all(color: statusColor.withValues(alpha: 0.25)),
             ),
             child: Icon(
               Icons.description_outlined,
-              size: 20,
+              size: 18,
               color: statusColor,
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   item.name,
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (item.department.isNotEmpty || kindLabel.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (item.department.isNotEmpty)
-                        ThudoStatusPill(
-                          icon: Icons.apartment_outlined,
-                          label: item.department,
-                          tone: ThudoStatusTone.neutral,
-                          compact: true,
-                        ),
-                      if (kindLabel.isNotEmpty)
-                        ThudoStatusPill(
-                          label: kindLabel,
-                          tone: ThudoStatusTone.info,
-                          compact: true,
-                        ),
-                    ],
-                  ),
-                ],
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (isOpen == true)
+                      const ThudoStatusPill(
+                        label: '开放办理',
+                        tone: ThudoStatusTone.success,
+                        compact: true,
+                      )
+                    else if (isOpen == false)
+                      const ThudoStatusPill(
+                        label: '非开放时段',
+                        tone: ThudoStatusTone.warning,
+                        compact: true,
+                      ),
+                    if (item.department.isNotEmpty)
+                      ThudoStatusPill(
+                        icon: Icons.apartment_outlined,
+                        label: item.department,
+                        tone: ThudoStatusTone.neutral,
+                        compact: true,
+                      ),
+                    if (kindLabel.isNotEmpty)
+                      ThudoStatusPill(
+                        label: kindLabel,
+                        tone: ThudoStatusTone.info,
+                        compact: true,
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
-          if (item.inOpenPeriod == false)
-            Tooltip(
-              message: '当前不在办理时段',
-              child: Icon(Icons.schedule, color: tokens.warning, size: 18),
-            ),
-          if (item.inOpenPeriod == true)
-            Tooltip(
-              message: '当前可办理',
-              child: ThudoPulseDot(color: tokens.success, size: 7),
-            ),
           const SizedBox(width: 8),
           _foruiButton(
             context,
             variant: FButtonVariant.secondary,
             size: FButtonSizeVariant.sm,
             onPress: onOpen,
-            prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+            prefix: const Icon(Icons.open_in_new_rounded, size: 15),
             child: const Text('办理'),
           ),
         ],

@@ -45,6 +45,28 @@ class RegistrarGradesActionDialog extends StatefulWidget {
       _RegistrarGradesActionDialogState();
 }
 
+({double width, double height}) _responsiveRegistrarDialogSize(
+  BuildContext context, {
+  double widthFactor = 0.80,
+  double heightFactor = 0.74,
+  double minWidth = 560,
+  double maxWidth = 980,
+  double minHeight = 420,
+  double maxHeight = 760,
+}) {
+  final size = MediaQuery.sizeOf(context);
+  final maxAvailWidth = (size.width - 80).clamp(320.0, maxWidth);
+  final maxAvailHeight = (size.height - 150).clamp(320.0, maxHeight);
+  return (
+    width: (size.width * widthFactor)
+        .clamp(minWidth, maxWidth)
+        .clamp(320.0, maxAvailWidth),
+    height: (size.height * heightFactor)
+        .clamp(minHeight, maxHeight)
+        .clamp(320.0, maxAvailHeight),
+  );
+}
+
 ProviderContainer? _maybeRegistrarProviderContainer(BuildContext context) {
   try {
     return ProviderScope.containerOf(context, listen: false);
@@ -103,11 +125,12 @@ class _RegistrarGradesActionDialogState
 
   @override
   Widget build(BuildContext context) {
+    final dialogSize = _responsiveRegistrarDialogSize(context);
     return ServiceActionDialog<RegistrarGradeReport>(
       key: ValueKey<String>('registrar-grades-$_selectedSemester-$_reloadEpoch'),
       title: '成绩',
-      width: 620,
-      height: 460,
+      width: dialogSize.width,
+      height: dialogSize.height,
       load: _reloadEpoch == 0
           ? widget.repository.loadGrades
           : widget.repository.refreshGrades,
@@ -148,10 +171,15 @@ class RegistrarScheduleActionDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dialogSize = _responsiveRegistrarDialogSize(
+      context,
+      maxWidth: 1020,
+      maxHeight: 780,
+    );
     return ServiceActionDialog<RegistrarScheduleReport>(
       title: '课表',
-      width: 700,
-      height: 520,
+      width: dialogSize.width,
+      height: dialogSize.height,
       load: () => repository.loadSchedule(date: date),
       errorMessage: registrarErrorMessage,
       onError: onError,
@@ -237,11 +265,16 @@ class _RegistrarExamsActionDialogState
 
   @override
   Widget build(BuildContext context) {
+    final dialogSize = _responsiveRegistrarDialogSize(
+      context,
+      maxWidth: 960,
+      maxHeight: 760,
+    );
     return ServiceActionDialog<RegistrarExamReport>(
       key: ValueKey<String>('registrar-exams-$_selectedSemester-$_reloadEpoch'),
       title: '考试安排',
-      width: 700,
-      height: 500,
+      width: dialogSize.width,
+      height: dialogSize.height,
       load: _reloadEpoch == 0
           ? widget.repository.loadExams
           : widget.repository.refreshExams,
@@ -438,33 +471,35 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?provenance,
-        const _RegistrarQuickActionsBar(actions: gradeShortcuts),
-        const SizedBox(height: 12),
         Row(
           children: [
             Icon(
               Icons.school_outlined,
-              size: 18,
+              size: 17,
               color: Theme.of(context).colorScheme.primary,
             ),
-            const SizedBox(width: 7),
+            const SizedBox(width: 6),
             Text(
               '$stageLabel成绩',
               style: Theme.of(
                 context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const Spacer(),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: _RegistrarQuickActionsBar(actions: gradeShortcuts),
+            ),
+            const SizedBox(width: 8),
             switcherButton,
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         _RegistrarGpaDashboard(
           courses: visibleCourses,
           credits: credits,
           gpa: gpa,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Expanded(
           child: visibleCourses.isEmpty
               ? Center(
@@ -495,9 +530,9 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
                 )
               : SingleChildScrollView(
                   child: ThudoCardGrid(
-                    minCardWidth: 260,
-                    maxColumns: 2,
-                    gap: 10,
+                    minCardWidth: 250,
+                    maxColumns: 3,
+                    gap: 8,
                     equalHeights: true,
                     children: [
                       for (final grade in visibleCourses)
@@ -922,6 +957,7 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
       context: context,
       builder: (_) => _RegistrarExamCourseLookupDialog(
         initialTerm: initialTerm,
+        quickExams: widget.report.exams,
       ),
     );
   }
@@ -998,11 +1034,11 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
       children: [
         ?provenance,
         headerRow,
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Expanded(
           child: ListView.separated(
             itemCount: report.exams.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            separatorBuilder: (_, _) => const SizedBox(height: 7),
             itemBuilder: (_, index) =>
                 RegistrarExamCard(exam: report.exams[index]),
           ),
@@ -1146,9 +1182,9 @@ class RegistrarExamCard extends StatelessWidget {
     ].where((value) => value.isNotEmpty).join('-');
 
     return ThudoSurface(
-      radius: 14,
+      radius: 12,
       leadingAccentColor: countdownColor,
-      padding: const EdgeInsets.fromLTRB(16, 13, 14, 13),
+      padding: const EdgeInsets.fromLTRB(13, 9, 12, 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1157,22 +1193,22 @@ class RegistrarExamCard extends StatelessWidget {
             dayText: dayStr,
             bottomLabel: date,
             accentColor: countdownColor,
-            width: 56,
+            width: 50,
           ),
-          const SizedBox(width: 13),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Text(
                         exam.courseName,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
+                        style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1189,7 +1225,7 @@ class RegistrarExamCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 3),
                 Text(
                   scheduleTail.isEmpty ? details : '$details\n$scheduleTail',
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -1198,7 +1234,7 @@ class RegistrarExamCard extends StatelessWidget {
                   ),
                 ),
                 if (courseCodeText.isNotEmpty) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 3),
                   Text(
                     courseCodeText,
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -1261,17 +1297,17 @@ class _RegistrarGpaDashboard extends StatelessWidget {
         : tokens.danger;
 
     return ThudoSurface(
-      radius: 16,
+      radius: 14,
       leadingAccentColor: dashboardAccent,
-      padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               SizedBox(
-                width: 82,
-                height: 62,
+                width: 74,
+                height: 54,
                 child: CustomPaint(
                   painter: _RegistrarGpaArcPainter(
                     progress: gpa == null ? 0.0 : (gpa! / 4.0).clamp(0.0, 1.0),
@@ -1437,9 +1473,9 @@ class _RegistrarGradeCard extends StatelessWidget {
         : ' · 绩点 ${grade.gradePoint!.toStringAsFixed(2)}';
 
     return ThudoSurface(
-      radius: 14,
+      radius: 12,
       leadingAccentColor: tierColor,
-      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(13, 9, 12, 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -1452,11 +1488,11 @@ class _RegistrarGradeCard extends StatelessWidget {
                   grade.courseName,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   '${grade.semester} · ${_formatNumber(grade.credit)} 学分$point',
                   maxLines: 2,
@@ -1894,9 +1930,13 @@ Widget _foruiButton(
 
 
 class _RegistrarExamCourseLookupDialog extends ConsumerStatefulWidget {
-  const _RegistrarExamCourseLookupDialog({required this.initialTerm});
+  const _RegistrarExamCourseLookupDialog({
+    required this.initialTerm,
+    this.quickExams = const <RegistrarExam>[],
+  });
 
   final String initialTerm;
+  final List<RegistrarExam> quickExams;
 
   @override
   ConsumerState<_RegistrarExamCourseLookupDialog> createState() =>
@@ -1989,62 +2029,139 @@ class _RegistrarExamCourseLookupDialogState
     final cs = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final report = _result?.data;
+    final dialogWidth =
+        (MediaQuery.sizeOf(context).width * 0.72).clamp(420.0, 580.0);
+
+    final seenKeys = <String>{};
+    final quickCandidates = <({String name, String code, String seq})>[];
+    for (final exam in widget.quickExams) {
+      final code = exam.courseCode.trim();
+      if (code.isEmpty) continue;
+      final seq = exam.courseSequence.trim().isEmpty
+          ? '0'
+          : exam.courseSequence.trim();
+      final dedupeKey = '$code-$seq';
+      if (seenKeys.add(dedupeKey)) {
+        quickCandidates.add((name: exam.courseName, code: code, seq: seq));
+      }
+    }
 
     return ThudoDialog(
       key: const ValueKey('registrar-exam-course-lookup-dialog'),
       title: const Text('单课考试查询'),
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '按课程号、课序号与学期查询教务系统中的单门课程考试安排。',
-            style: textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  key: const ValueKey('registrar-exam-course-code-input'),
-                  controller: _courseCodeController,
-                  decoration: const InputDecoration(
-                    labelText: '课程号',
-                    hintText: '如 00740043',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
+      body: SizedBox(
+        width: dialogWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '按课程号、课序号与学期查询教务系统中的单门课程考试安排。',
+              style: textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            if (quickCandidates.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                '快捷预填（已加载考试，点选免手输）',
+                style: textTheme.labelMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  key: const ValueKey('registrar-exam-course-seq-input'),
-                  controller: _courseSequenceController,
-                  decoration: const InputDecoration(
-                    labelText: '课序号',
-                    hintText: '如 0',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < quickCandidates.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      ThudoFilterPill(
+                        key: ValueKey(
+                          'registrar-exam-course-quick-${quickCandidates[i].code}-${quickCandidates[i].seq}',
+                        ),
+                        label:
+                            '${quickCandidates[i].name} (${quickCandidates[i].code}-${quickCandidates[i].seq})',
+                        selected:
+                            _courseCodeController.text.trim() ==
+                                quickCandidates[i].code &&
+                            _courseSequenceController.text.trim() ==
+                                quickCandidates[i].seq,
+                        onPressed: _loading
+                            ? null
+                            : () {
+                                setState(() {
+                                  _courseCodeController.text =
+                                      quickCandidates[i].code;
+                                  _courseSequenceController.text =
+                                      quickCandidates[i].seq;
+                                  _errorText = null;
+                                });
+                              },
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('registrar-exam-course-term-input'),
-            controller: _termController,
-            decoration: const InputDecoration(
-              labelText: '学期',
-              hintText: '如 2026-2027-1',
-              isDense: true,
-              border: OutlineInputBorder(),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.65),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          key: const ValueKey('registrar-exam-course-code-input'),
+                          controller: _courseCodeController,
+                          decoration: const InputDecoration(
+                            labelText: '课程号',
+                            hintText: '如 00740043',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          key: const ValueKey('registrar-exam-course-seq-input'),
+                          controller: _courseSequenceController,
+                          decoration: const InputDecoration(
+                            labelText: '课序号',
+                            hintText: '如 0',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const ValueKey('registrar-exam-course-term-input'),
+                    controller: _termController,
+                    decoration: const InputDecoration(
+                      labelText: '学期',
+                      hintText: '如 2026-2027-1',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => unawaited(_submit()),
+                  ),
+                ],
+              ),
             ),
-            onSubmitted: (_) => unawaited(_submit()),
-          ),
           if (_errorText != null) ...[
             const SizedBox(height: 10),
             Text(
@@ -2159,6 +2276,7 @@ class _RegistrarExamCourseLookupDialogState
               ),
           ],
         ],
+        ),
       ),
       actions: [
         _foruiButton(

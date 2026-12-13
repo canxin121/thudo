@@ -506,8 +506,11 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 740.0);
+    final dialogHeight = (viewport.height - 160).clamp(320.0, 520.0);
     return ThudoDialog(
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 640),
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
       title: Row(
         children: [
           const Expanded(child: Text('我的外链（只读）')),
@@ -526,8 +529,8 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
         ],
       ),
       body: SizedBox(
-        width: 580,
-        height: 400,
+        width: dialogWidth,
+        height: dialogHeight,
         child: _loading
             ? const Center(child: ThudoActivityIndicator(size: 24))
             : _error != null && _links.isEmpty
@@ -1899,11 +1902,16 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
           final scheme = theme.colorScheme;
           final style = _resolveJobStyle(dialogContext, job);
           final parsedDate = _parseDateForBadge(job.publishDate);
+          final viewport = MediaQuery.sizeOf(dialogContext);
+          final dialogWidth = (viewport.width - 48).clamp(320.0, 620.0);
           return ThudoDialog(
-            constraints: const BoxConstraints(minWidth: 320, maxWidth: 540),
+            constraints: BoxConstraints(
+              minWidth: 320,
+              maxWidth: dialogWidth + 40,
+            ),
             title: Text(job.title),
             body: SizedBox(
-              width: 480,
+              width: dialogWidth,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -1912,7 +1920,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
                     tone: ThudoSurfaceTone.subtle,
                     radius: 12,
                     leadingAccentColor: style.accent,
-                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -2428,12 +2436,17 @@ class _HallEventDetailDialogState
     final webUrl =
         detailUrl.isNotEmpty ? detailUrl : 'https://www.hall.tsinghua.edu.cn/';
 
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 680.0);
+    final maxBodyHeight = (viewport.height - 160).clamp(320.0, 600.0);
     return ThudoDialog(
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 600),
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
       title: Text(resolvedTitle),
-      body: SizedBox(
-        width: 540,
-        child: _loading
+      body: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxBodyHeight),
+        child: SizedBox(
+          width: dialogWidth,
+          child: _loading
             ? const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: ThudoActivityIndicator(size: 24)),
@@ -2647,6 +2660,10 @@ class _HallEventDetailDialogState
                           const SizedBox(height: 12),
                           SelectableText(
                             cleanHtmlToReadableText(detail.description),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              height: 1.6,
+                              letterSpacing: 0.1,
+                            ),
                           ),
                         ],
                       ],
@@ -2654,6 +2671,7 @@ class _HallEventDetailDialogState
                   },
                 ),
               ),
+        ),
       ),
       actions: [
         if (detail != null)
@@ -3089,17 +3107,558 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  String _formatMailBodyForReading(runtime_api.MailMessageDetailDto detail) {
+    final raw = _resolveMailBody(detail).replaceAll('\r\n', '\n');
+    return raw.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  }
+
+  Widget _buildMailSearchAndFilterBar(
+    BuildContext context, {
+    required bool compact,
+  }) {
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ThudoTextField(
+            controller: _mailSearchController,
+            hint: '搜索邮件主题、发件人…',
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            onChanged: (value) => setState(() => _mailSearchQuery = value),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              ThudoFilterPill(
+                label: '全部',
+                selected: !_unreadOnly,
+                onPressed: () => setState(() => _unreadOnly = false),
+              ),
+              const SizedBox(width: 6),
+              ThudoFilterPill(
+                label: '未读',
+                selected: _unreadOnly,
+                onPressed: () => setState(() => _unreadOnly = true),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: ThudoTextField(
+            controller: _mailSearchController,
+            hint: '搜索邮件主题、发件人…',
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            onChanged: (value) => setState(() => _mailSearchQuery = value),
+          ),
+        ),
+        const SizedBox(width: 8),
+        ThudoFilterPill(
+          label: '全部',
+          selected: !_unreadOnly,
+          onPressed: () => setState(() => _unreadOnly = false),
+        ),
+        const SizedBox(width: 6),
+        ThudoFilterPill(
+          label: '未读',
+          selected: _unreadOnly,
+          onPressed: () => setState(() => _unreadOnly = true),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMailListPane(
+    BuildContext context, {
+    required List<runtime_api.MailMessageSummaryDto> filteredMessages,
+    required bool splitMode,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    if (_loadingMessages) {
+      return const Center(child: ThudoActivityIndicator(size: 24));
+    }
+    if (filteredMessages.isEmpty) {
+      return Center(
+        child: Text(
+          _messages.isEmpty ? '该文件夹暂无邮件' : '没有符合筛选条件的邮件',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      itemCount: filteredMessages.length,
+      separatorBuilder: (_, _) => SizedBox(height: splitMode ? 6 : 8),
+      itemBuilder: (context, i) {
+        final msg = filteredMessages[i];
+        final tokens = ThudoThemeExtension.of(context);
+        final mutating = _mutatingMailIds.contains(msg.id);
+        final receivedAt = (msg.receivedAt ?? '').trim();
+        final senderLabel = _extractSenderDisplayName(msg.from);
+        final isSelected = splitMode && _detail?.id == msg.id;
+        return ThudoSurface(
+          tone: isSelected || msg.unread
+              ? ThudoSurfaceTone.raised
+              : ThudoSurfaceTone.subtle,
+          radius: 12,
+          borderColor: isSelected
+              ? scheme.primary.withValues(alpha: 0.55)
+              : null,
+          leadingAccentColor: isSelected
+              ? scheme.primary
+              : msg.unread
+              ? scheme.primary
+              : msg.flagged
+              ? tokens.warning
+              : null,
+          leadingAccentWidth: isSelected ? 4.0 : 3.0,
+          padding: splitMode
+              ? const EdgeInsets.fromLTRB(11, 8, 6, 8)
+              : const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          onTap: () => unawaited(_openMessage(msg)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _buildSenderMonogramAvatar(
+                context,
+                from: msg.from,
+                size: splitMode ? 32 : 38,
+              ),
+              SizedBox(width: splitMode ? 9 : 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        if (msg.unread) ...[
+                          ThudoPulseDot(color: scheme.primary, size: 6),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            msg.subject.isEmpty ? '(无主题)' : msg.subject,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: msg.unread || isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (receivedAt.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            receivedAt,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _tabularStyle(
+                              theme.textTheme.labelSmall,
+                              color: msg.unread
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
+                              fontWeight: msg.unread
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          senderLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (msg.hasAttachments)
+                          const ThudoStatusPill(
+                            icon: Icons.attach_file_rounded,
+                            label: '附件',
+                            tone: ThudoStatusTone.info,
+                            compact: true,
+                          ),
+                        if (msg.flagged)
+                          const ThudoStatusPill(
+                            icon: Icons.star_rounded,
+                            label: '已标星',
+                            tone: ThudoStatusTone.warning,
+                            compact: true,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ThudoIconButton(
+                    tooltip: msg.unread ? '标为已读' : '标为未读',
+                    onPressed: mutating
+                        ? null
+                        : () => unawaited(_toggleMailRead(msg)),
+                    icon: Icon(
+                      msg.unread
+                          ? Icons.mark_email_read_outlined
+                          : Icons.mark_email_unread_outlined,
+                      size: 17,
+                    ),
+                  ),
+                  ThudoIconButton(
+                    tooltip: msg.flagged ? '取消标星' : '标星',
+                    onPressed: mutating
+                        ? null
+                        : () => unawaited(_toggleMailFlagged(msg)),
+                    icon: Icon(
+                      msg.flagged
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      size: 17,
+                      color: msg.flagged ? Colors.amber.shade700 : null,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMailDetailPane(
+    BuildContext context, {
+    required runtime_api.MailMessageSummaryDto? detailSummary,
+    required bool showBackButton,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (_loadingDetail) {
+      return const Center(child: ThudoActivityIndicator(size: 24));
+    }
+    final detail = _detail;
+    if (detail == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.mark_email_read_outlined,
+              size: 36,
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.45),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '选择左侧邮件以阅读正文',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final tokens = ThudoThemeExtension.of(context);
+    final isUnread = detailSummary?.unread ?? false;
+    final isFlagged = detailSummary?.flagged ?? false;
+    final folderName = _selectedFolderName;
+    final receivedAt = (detail.receivedAt ?? '').trim();
+    final formattedBody = _formatMailBodyForReading(detail);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (showBackButton)
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () => setState(() => _detail = null),
+                prefix: const Icon(Icons.arrow_back, size: 16),
+                child: const Text('返回邮件列表'),
+              ),
+            if (detailSummary != null) ...[
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: _mutatingMailIds.contains(detailSummary.id)
+                    ? null
+                    : () => unawaited(_toggleMailRead(detailSummary)),
+                prefix: Icon(
+                  detailSummary.unread
+                      ? Icons.mark_email_read_outlined
+                      : Icons.mark_email_unread_outlined,
+                  size: 16,
+                ),
+                child: Text(detailSummary.unread ? '标为已读' : '标为未读'),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: _mutatingMailIds.contains(detailSummary.id)
+                    ? null
+                    : () => unawaited(_toggleMailFlagged(detailSummary)),
+                prefix: Icon(
+                  detailSummary.flagged
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
+                  size: 16,
+                  color: detailSummary.flagged ? Colors.amber.shade700 : null,
+                ),
+                child: Text(detailSummary.flagged ? '取消标星' : '标星'),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        ThudoSurface(
+          tone: ThudoSurfaceTone.subtle,
+          radius: 12,
+          leadingAccentColor: isUnread
+              ? scheme.primary
+              : isFlagged
+              ? tokens.warning
+              : tokens.info,
+          padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSenderMonogramAvatar(context, from: detail.from, size: 38),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        if (isUnread) ...[
+                          ThudoPulseDot(color: scheme.primary, size: 6),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            detail.subject,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '发件人：${detail.from}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (folderName != null)
+                          ThudoStatusPill(
+                            icon: Icons.folder_outlined,
+                            label: folderName,
+                            tone: ThudoStatusTone.neutral,
+                            compact: true,
+                          ),
+                        if (isUnread)
+                          const ThudoStatusPill(
+                            icon: Icons.mark_email_unread_outlined,
+                            label: '未读',
+                            tone: ThudoStatusTone.primary,
+                            compact: true,
+                          ),
+                        if (isFlagged)
+                          const ThudoStatusPill(
+                            icon: Icons.star_rounded,
+                            label: '已标星',
+                            tone: ThudoStatusTone.warning,
+                            compact: true,
+                          ),
+                        if (detail.attachments.isNotEmpty)
+                          ThudoStatusPill(
+                            icon: Icons.attach_file_rounded,
+                            label: '附件 ${detail.attachments.length}',
+                            tone: ThudoStatusTone.info,
+                            compact: true,
+                          ),
+                        if (receivedAt.isNotEmpty)
+                          Text(
+                            receivedAt,
+                            style: _tabularStyle(
+                              theme.textTheme.labelSmall,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (detail.attachments.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            radius: 12,
+            leadingAccentColor: tokens.info,
+            padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    ThudoStatusPill(
+                      icon: Icons.attach_file_rounded,
+                      label: '附件（${detail.attachments.length}）',
+                      tone: ThudoStatusTone.info,
+                      compact: true,
+                    ),
+                    const Spacer(),
+                    Flexible(
+                      child: Text(
+                        '如需下载请点击右上角网页邮箱',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final att in detail.attachments)
+                      Builder(
+                        builder: (context) {
+                          final attAccent = _cloudFileAccentColor(
+                            context,
+                            att.filename,
+                          );
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surface,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: scheme.outlineVariant),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _cloudFileIcon(att.filename),
+                                  size: 14,
+                                  color: attAccent,
+                                ),
+                                const SizedBox(width: 6),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 180,
+                                  ),
+                                  child: Text(
+                                    att.filename.isEmpty
+                                        ? '未命名附件'
+                                        : att.filename,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${_formatBytes(att.sizeBytes)} · ${att.inline ? '内嵌' : '可网页下载'}',
+                                  style: _tabularStyle(
+                                    theme.textTheme.labelSmall,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Expanded(
+          child: ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            radius: 12,
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                formattedBody,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  height: 1.65,
+                  letterSpacing: 0.15,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final profileSummary = _buildProfileSummaryBar(context);
     final detailSummary =
         _detail != null ? _findSummaryById(_detail!.id) : null;
     final filteredMessages = _filteredMessages;
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 920.0);
+    final dialogHeight = (viewport.height - 120).clamp(380.0, 640.0);
+    final useSplitPane = dialogWidth >= 760;
 
     return ThudoDialog(
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 740),
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
       title: Row(
         children: [
           const Expanded(child: Text('清华邮箱（只读收件箱）')),
@@ -3118,8 +3677,8 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         ],
       ),
       body: SizedBox(
-        width: 680,
-        height: 480,
+        width: dialogWidth,
+        height: dialogHeight,
         child: _loadingFolders
             ? const Center(child: ThudoActivityIndicator(size: 24))
             : _error != null
@@ -3172,574 +3731,68 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                         ],
                       ),
                     ),
-                  if (_detail == null) ...[
+                  if (!useSplitPane && _detail == null) ...[
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ThudoTextField(
-                            controller: _mailSearchController,
-                            hint: '搜索邮件主题、发件人…',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                            ),
-                            onChanged: (value) =>
-                                setState(() => _mailSearchQuery = value),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ThudoFilterPill(
-                          label: '全部',
-                          selected: !_unreadOnly,
-                          onPressed: () => setState(() => _unreadOnly = false),
-                        ),
-                        const SizedBox(width: 6),
-                        ThudoFilterPill(
-                          label: '未读',
-                          selected: _unreadOnly,
-                          onPressed: () => setState(() => _unreadOnly = true),
-                        ),
-                      ],
-                    ),
+                    _buildMailSearchAndFilterBar(context, compact: false),
                   ],
                   const SizedBox(height: 10),
                   Expanded(
-                    child: _loadingMessages || _loadingDetail
-                        ? const Center(child: ThudoActivityIndicator(size: 24))
-                        : _detail != null
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    child: useSplitPane
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  ThudoButton(
-                                    variant: FButtonVariant.ghost,
-                                    size: FButtonSizeVariant.sm,
-                                    onPress: () =>
-                                        setState(() => _detail = null),
-                                    prefix: const Icon(
-                                      Icons.arrow_back,
-                                      size: 16,
+                              SizedBox(
+                                width: 320,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _buildMailSearchAndFilterBar(
+                                      context,
+                                      compact: true,
                                     ),
-                                    child: const Text('返回邮件列表'),
-                                  ),
-                                  if (detailSummary != null) ...[
-                                    ThudoButton(
-                                      variant: FButtonVariant.ghost,
-                                      size: FButtonSizeVariant.sm,
-                                      onPress: _mutatingMailIds.contains(
-                                              detailSummary.id,
-                                            )
-                                          ? null
-                                          : () => unawaited(
-                                              _toggleMailRead(detailSummary),
-                                            ),
-                                      prefix: Icon(
-                                        detailSummary.unread
-                                            ? Icons.mark_email_read_outlined
-                                            : Icons.mark_email_unread_outlined,
-                                        size: 16,
-                                      ),
-                                      child: Text(
-                                        detailSummary.unread
-                                            ? '标为已读'
-                                            : '标为未读',
-                                      ),
-                                    ),
-                                    ThudoButton(
-                                      variant: FButtonVariant.ghost,
-                                      size: FButtonSizeVariant.sm,
-                                      onPress: _mutatingMailIds.contains(
-                                              detailSummary.id,
-                                            )
-                                          ? null
-                                          : () => unawaited(
-                                              _toggleMailFlagged(detailSummary),
-                                            ),
-                                      prefix: Icon(
-                                        detailSummary.flagged
-                                            ? Icons.star_rounded
-                                            : Icons.star_border_rounded,
-                                        size: 16,
-                                        color: detailSummary.flagged
-                                            ? Colors.amber.shade700
-                                            : null,
-                                      ),
-                                      child: Text(
-                                        detailSummary.flagged
-                                            ? '取消标星'
-                                            : '标星',
+                                    const SizedBox(height: 8),
+                                    Expanded(
+                                      child: _buildMailListPane(
+                                        context,
+                                        filteredMessages: filteredMessages,
+                                        splitMode: true,
                                       ),
                                     ),
                                   ],
-                                ],
+                                ),
                               ),
-                              const SizedBox(height: 6),
-                              Builder(
-                                builder: (context) {
-                                  final tokens = ThudoThemeExtension.of(
-                                    context,
-                                  );
-                                  final isUnread =
-                                      detailSummary?.unread ?? false;
-                                  final isFlagged =
-                                      detailSummary?.flagged ?? false;
-                                  final folderName = _selectedFolderName;
-                                  final receivedAt =
-                                      (_detail!.receivedAt ?? '').trim();
-                                  return ThudoSurface(
-                                    tone: ThudoSurfaceTone.subtle,
-                                    radius: 12,
-                                    leadingAccentColor: isUnread
-                                        ? scheme.primary
-                                        : isFlagged
-                                        ? tokens.warning
-                                        : tokens.info,
-                                    padding: const EdgeInsets.fromLTRB(
-                                      14,
-                                      10,
-                                      12,
-                                      10,
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        _buildSenderMonogramAvatar(
-                                          context,
-                                          from: _detail!.from,
-                                          size: 40,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  if (isUnread) ...[
-                                                    ThudoPulseDot(
-                                                      color: scheme.primary,
-                                                      size: 6,
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                  ],
-                                                  Expanded(
-                                                    child: Text(
-                                                      _detail!.subject,
-                                                      style: theme
-                                                          .textTheme
-                                                          .titleMedium
-                                                          ?.copyWith(
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                '发件人：${_detail!.from}',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      color: scheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                              const SizedBox(height: 6),
-                                              Wrap(
-                                                spacing: 6,
-                                                runSpacing: 4,
-                                                crossAxisAlignment:
-                                                    WrapCrossAlignment.center,
-                                                children: [
-                                                  if (folderName != null)
-                                                    ThudoStatusPill(
-                                                      icon: Icons
-                                                          .folder_outlined,
-                                                      label: folderName,
-                                                      tone: ThudoStatusTone
-                                                          .neutral,
-                                                      compact: true,
-                                                    ),
-                                                  if (isUnread)
-                                                    const ThudoStatusPill(
-                                                      icon: Icons
-                                                          .mark_email_unread_outlined,
-                                                      label: '未读',
-                                                      tone: ThudoStatusTone
-                                                          .primary,
-                                                      compact: true,
-                                                    ),
-                                                  if (isFlagged)
-                                                    const ThudoStatusPill(
-                                                      icon: Icons.star_rounded,
-                                                      label: '已标星',
-                                                      tone: ThudoStatusTone
-                                                          .warning,
-                                                      compact: true,
-                                                    ),
-                                                  if (_detail!
-                                                      .attachments
-                                                      .isNotEmpty)
-                                                    ThudoStatusPill(
-                                                      icon: Icons
-                                                          .attach_file_rounded,
-                                                      label:
-                                                          '附件 ${_detail!.attachments.length}',
-                                                      tone:
-                                                          ThudoStatusTone.info,
-                                                      compact: true,
-                                                    ),
-                                                  if (receivedAt.isNotEmpty)
-                                                    Text(
-                                                      receivedAt,
-                                                      style: _tabularStyle(
-                                                        theme
-                                                            .textTheme
-                                                            .labelSmall,
-                                                        color: scheme
-                                                            .onSurfaceVariant,
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                              if (_detail!.attachments.isNotEmpty) ...[
-                                const SizedBox(height: 10),
-                                ThudoSurface(
-                                  tone: ThudoSurfaceTone.subtle,
-                                  radius: 12,
-                                  leadingAccentColor: ThudoThemeExtension.of(
-                                    context,
-                                  ).info,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    14,
-                                    10,
-                                    10,
-                                    10,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          ThudoStatusPill(
-                                            icon: Icons.attach_file_rounded,
-                                            label:
-                                                '附件（${_detail!.attachments.length}）',
-                                            tone: ThudoStatusTone.info,
-                                            compact: true,
-                                          ),
-                                          const Spacer(),
-                                          Flexible(
-                                            child: Text(
-                                              '如需下载请点击右上角网页邮箱',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    color:
-                                                        scheme.onSurfaceVariant,
-                                                  ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Wrap(
-                                        spacing: 8,
-                                        runSpacing: 6,
-                                        children: [
-                                          for (final att
-                                              in _detail!.attachments)
-                                            Builder(
-                                              builder: (context) {
-                                                final attAccent =
-                                                    _cloudFileAccentColor(
-                                                      context,
-                                                      att.filename,
-                                                    );
-                                                return Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 5,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: scheme.surface,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          8,
-                                                        ),
-                                                    border: Border.all(
-                                                      color:
-                                                          scheme.outlineVariant,
-                                                    ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Icon(
-                                                        _cloudFileIcon(
-                                                          att.filename,
-                                                        ),
-                                                        size: 15,
-                                                        color: attAccent,
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      ConstrainedBox(
-                                                        constraints:
-                                                            const BoxConstraints(
-                                                              maxWidth: 200,
-                                                            ),
-                                                        child: Text(
-                                                          att.filename.isEmpty
-                                                              ? '未命名附件'
-                                                              : att.filename,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: theme
-                                                              .textTheme
-                                                              .bodySmall
-                                                              ?.copyWith(
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w500,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Text(
-                                                        '${_formatBytes(att.sizeBytes)} · ${att.inline ? '内嵌' : '可网页下载'}',
-                                                        style: _tabularStyle(
-                                                          theme
-                                                              .textTheme
-                                                              .labelSmall,
-                                                          color: scheme
-                                                              .onSurfaceVariant,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                        ],
-                                      ),
-                                    ],
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                child: VerticalDivider(
+                                  width: 1,
+                                  thickness: 1,
+                                  color: scheme.outlineVariant.withValues(
+                                    alpha: 0.65,
                                   ),
                                 ),
-                              ],
-                              const SizedBox(height: 12),
+                              ),
                               Expanded(
-                                child: SingleChildScrollView(
-                                  child: SelectableText(
-                                    _resolveMailBody(_detail!),
-                                  ),
+                                child: _buildMailDetailPane(
+                                  context,
+                                  detailSummary: detailSummary,
+                                  showBackButton: false,
                                 ),
                               ),
                             ],
                           )
-                        : filteredMessages.isEmpty
-                        ? Center(
-                            child: Text(
-                              _messages.isEmpty
-                                  ? '该文件夹暂无邮件'
-                                  : '没有符合筛选条件的邮件',
-                            ),
+                        : _detail != null || _loadingDetail
+                        ? _buildMailDetailPane(
+                            context,
+                            detailSummary: detailSummary,
+                            showBackButton: true,
                           )
-                        : ListView.separated(
-                            itemCount: filteredMessages.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (context, i) {
-                              final msg = filteredMessages[i];
-                              final tokens = ThudoThemeExtension.of(context);
-                              final mutating = _mutatingMailIds.contains(
-                                msg.id,
-                              );
-                              final receivedAt = (msg.receivedAt ?? '').trim();
-                              final senderLabel = _extractSenderDisplayName(
-                                msg.from,
-                              );
-                              return ThudoSurface(
-                                tone: msg.unread
-                                    ? ThudoSurfaceTone.raised
-                                    : ThudoSurfaceTone.subtle,
-                                radius: 12,
-                                leadingAccentColor: msg.unread
-                                    ? scheme.primary
-                                    : msg.flagged
-                                    ? tokens.warning
-                                    : null,
-                                padding: const EdgeInsets.fromLTRB(
-                                  14,
-                                  10,
-                                  8,
-                                  10,
-                                ),
-                                onTap: () => unawaited(_openMessage(msg)),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    _buildSenderMonogramAvatar(
-                                      context,
-                                      from: msg.from,
-                                      size: 38,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              if (msg.unread) ...[
-                                                ThudoPulseDot(
-                                                  color: scheme.primary,
-                                                  size: 6,
-                                                ),
-                                                const SizedBox(width: 4),
-                                              ],
-                                              Expanded(
-                                                child: Text(
-                                                  msg.subject.isEmpty
-                                                      ? '(无主题)'
-                                                      : msg.subject,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: theme
-                                                      .textTheme
-                                                      .titleSmall
-                                                      ?.copyWith(
-                                                        fontWeight: msg.unread
-                                                            ? FontWeight.w700
-                                                            : FontWeight.w500,
-                                                      ),
-                                                ),
-                                              ),
-                                              if (receivedAt.isNotEmpty) ...[
-                                                const SizedBox(width: 8),
-                                                Text(
-                                                  receivedAt,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: _tabularStyle(
-                                                    theme.textTheme.labelSmall,
-                                                    color: msg.unread
-                                                        ? scheme.primary
-                                                        : scheme
-                                                              .onSurfaceVariant,
-                                                    fontWeight: msg.unread
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w400,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Wrap(
-                                            spacing: 6,
-                                            runSpacing: 4,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            children: [
-                                              Text(
-                                                senderLabel,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      color: scheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                              if (msg.hasAttachments)
-                                                const ThudoStatusPill(
-                                                  icon:
-                                                      Icons.attach_file_rounded,
-                                                  label: '附件',
-                                                  tone: ThudoStatusTone.info,
-                                                  compact: true,
-                                                ),
-                                              if (msg.flagged)
-                                                const ThudoStatusPill(
-                                                  icon: Icons.star_rounded,
-                                                  label: '已标星',
-                                                  tone: ThudoStatusTone.warning,
-                                                  compact: true,
-                                                ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        ThudoIconButton(
-                                          tooltip: msg.unread ? '标为已读' : '标为未读',
-                                          onPressed: mutating
-                                              ? null
-                                              : () => unawaited(
-                                                  _toggleMailRead(msg),
-                                                ),
-                                          icon: Icon(
-                                            msg.unread
-                                                ? Icons.mark_email_read_outlined
-                                                : Icons
-                                                      .mark_email_unread_outlined,
-                                            size: 18,
-                                          ),
-                                        ),
-                                        ThudoIconButton(
-                                          tooltip: msg.flagged ? '取消标星' : '标星',
-                                          onPressed: mutating
-                                              ? null
-                                              : () => unawaited(
-                                                  _toggleMailFlagged(msg),
-                                                ),
-                                          icon: Icon(
-                                            msg.flagged
-                                                ? Icons.star_rounded
-                                                : Icons.star_border_rounded,
-                                            size: 18,
-                                            color: msg.flagged
-                                                ? Colors.amber.shade700
-                                                : null,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
+                        : _buildMailListPane(
+                            context,
+                            filteredMessages: filteredMessages,
+                            splitMode: false,
                           ),
                   ),
                 ],

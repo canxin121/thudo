@@ -22,7 +22,8 @@ enum PublicCampusServiceKind {
   hall,
   career,
   discover,
-  bus;
+  bus,
+  campusExtras;
 
   /// Standalone page AppBar title for this public campus service.
   String get title => switch (this) {
@@ -32,6 +33,7 @@ enum PublicCampusServiceKind {
     PublicCampusServiceKind.career => '今日宣讲会',
     PublicCampusServiceKind.discover => '水木搜索',
     PublicCampusServiceKind.bus => '校园班车',
+    PublicCampusServiceKind.campusExtras => '校园综合服务',
   };
 }
 
@@ -76,6 +78,7 @@ class ExtraCampusServicesPage extends StatelessWidget {
     3 => PublicCampusServiceKind.discover,
     4 => PublicCampusServiceKind.bus,
     5 => PublicCampusServiceKind.cloud,
+    6 => PublicCampusServiceKind.campusExtras,
     _ => PublicCampusServiceKind.libraryTraffic,
   };
 
@@ -97,9 +100,11 @@ class _PublicCampusServicePageState
   SwrController<List<CareerTalkDto>>? _careerCtrl;
   SwrController<List<DiscoverSearchHitDto>>? _discoverCtrl;
   TextEditingController? _searchController;
+  TextEditingController? _busStopSearchController;
 
   String _activeDiscoverQuery = '';
   bool _discoverSearched = false;
+  String _busStopQuery = '';
 
   runtime_api.DiscoverLibLoansResultDto? _myLoansResult;
   bool _myLoansLoading = false;
@@ -271,6 +276,7 @@ class _PublicCampusServicePageState
         _discoverCtrl = _createDiscoverController('');
         unawaited(Future<void>.microtask(_loadMyLoans));
       case PublicCampusServiceKind.bus:
+        _busStopSearchController = TextEditingController();
         _busCtrl = SwrController<CampusBusInfoDto>(
           loadCache: () => widget.repository.fetchCampusBusInfoWithPolicy(
             policy: ExtraReadPolicy.cacheOnly,
@@ -298,6 +304,8 @@ class _PublicCampusServicePageState
           },
         );
         unawaited(_busCtrl!.load());
+      case PublicCampusServiceKind.campusExtras:
+        break;
     }
   }
 
@@ -337,8 +345,11 @@ class _PublicCampusServicePageState
     _discoverCtrl = null;
     _searchController?.dispose();
     _searchController = null;
+    _busStopSearchController?.dispose();
+    _busStopSearchController = null;
     _activeDiscoverQuery = '';
     _discoverSearched = false;
+    _busStopQuery = '';
     _myLoansGeneration++;
     _myLoansResult = null;
     _myLoansLoading = false;
@@ -355,6 +366,9 @@ class _PublicCampusServicePageState
     return '$y$m$d';
   }
 
+  final GlobalKey<CampusExtrasOverviewSectionState> _campusExtrasKey =
+      GlobalKey<CampusExtrasOverviewSectionState>();
+
   Future<void> _handleRefresh() {
     return switch (widget.kind) {
       PublicCampusServiceKind.libraryTraffic => _trafficCtrl!.refresh(),
@@ -363,6 +377,8 @@ class _PublicCampusServicePageState
       PublicCampusServiceKind.career => _careerCtrl!.refresh(),
       PublicCampusServiceKind.bus => _busCtrl!.refresh(),
       PublicCampusServiceKind.discover => _refreshDiscover(),
+      PublicCampusServiceKind.campusExtras =>
+        _campusExtrasKey.currentState?.refresh() ?? Future<void>.value(),
     };
   }
 
@@ -525,6 +541,20 @@ class _PublicCampusServicePageState
       title: Text(widget.kind.title),
       maxWidth: ThudoBreakpoints.maxContentWidth,
       actions: [
+        if (widget.kind == PublicCampusServiceKind.libraryTraffic)
+          _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => unawaited(
+              showThudoDialog<void>(
+                context: context,
+                builder: (_) => const CourseSelectionReadDialog(),
+              ),
+            ),
+            prefix: const Icon(Icons.school_outlined, size: 15),
+            child: const Text('选课查询'),
+          ),
         ThudoIconButton(
           tooltip: '刷新',
           icon: const Icon(Icons.refresh),
@@ -554,6 +584,12 @@ class _PublicCampusServicePageState
     PublicCampusServiceKind.career => _buildCareerBody(context),
     PublicCampusServiceKind.discover => _buildDiscoverBody(context),
     PublicCampusServiceKind.bus => _buildBusBody(context),
+    PublicCampusServiceKind.campusExtras => ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        CampusExtrasOverviewSection(key: _campusExtrasKey),
+      ],
+    ),
   };
 
   Widget _buildLibraryTrafficBody(BuildContext context) {
@@ -691,213 +727,149 @@ class _PublicCampusServicePageState
     );
   }
 
-  Widget _buildCloudLaunchCard(BuildContext context) {
+  Widget _buildCloudCompactStatusBar(
+    BuildContext context,
+    SwrState<CloudServerInfoDto> state,
+    VoidCallback onRetry,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return ThudoSurface(
-      padding: const EdgeInsets.all(16),
-      leadingAccentColor: scheme.primary,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final data = state.data;
+    final openWebButton = _foruiButton(
+      context,
+      variant: FButtonVariant.primary,
+      size: FButtonSizeVariant.sm,
+      onPress: () => openAuthenticatedWebView(
+        context,
+        title: '清华云盘',
+        url: CampusWebViewRegistry.campusCloudDriveUrl,
+        subtitle: 'cloud.tsinghua.edu.cn · 免登录文件管理',
+      ),
+      prefix: const Icon(Icons.cloud_done_outlined, size: 15),
+      child: const Text('免登录打开清华云盘'),
+    );
+
+    Widget statusContent;
+    if (state.isInitialLoading) {
+      statusContent = Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.folder_shared_outlined,
-                size: 18,
-                color: scheme.primary,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  '在线文件管理',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const ThudoStatusPill(
-                label: '免登录直达',
-                tone: ThudoStatusTone.primary,
-                compact: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          const ThudoActivityIndicator(size: 14),
+          const SizedBox(width: 8),
           Text(
-            '免登录直达清华云盘，浏览、上传、分享与管理课程资料与个人文件。',
+            '正在加载清华云盘信息…',
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 14),
+        ],
+      );
+    } else if (state.error != null && !state.hasData) {
+      statusContent = Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Icon(Icons.error_outline_rounded, size: 16, color: scheme.error),
+          Text(
+            '清华云盘信息加载失败',
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+          ),
           _foruiButton(
-          context,
-            variant: FButtonVariant.primary,
+            context,
+            variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: '清华云盘',
-              url: CampusWebViewRegistry.campusCloudDriveUrl,
-              subtitle: 'cloud.tsinghua.edu.cn · 免登录文件管理',
-            ),
-            prefix: const Icon(Icons.cloud_done_outlined, size: 16),
-            child: const Text('免登录打开清华云盘'),
+            onPress: onRetry,
+            child: const Text('重试'),
           ),
         ],
+      );
+    } else if (data == null) {
+      statusContent = Text(
+        '暂无云盘服务信息',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      );
+    } else {
+      statusContent = Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Icon(Icons.dns_outlined, size: 15, color: scheme.primary),
+          Text(
+            'Seafile ${data.version}',
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          ThudoStatusPill(
+            label: '已启用特性：${data.features.length} 项',
+            tone: ThudoStatusTone.success,
+            compact: true,
+          ),
+          for (final feature in data.features)
+            ThudoStatusPill(
+              label: feature,
+              tone: ThudoStatusTone.neutral,
+              compact: true,
+            ),
+        ],
+      );
+    }
+
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      leadingAccentColor: scheme.primary,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 560) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: statusContent),
+                const SizedBox(width: 12),
+                openWebButton,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              statusContent,
+              const SizedBox(height: 8),
+              openWebButton,
+            ],
+          );
+        },
       ),
     );
   }
 
   Widget _buildCloudBody(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tokens = ThudoThemeExtension.of(context);
     final ctrl = _cloudCtrl!;
     return ListenableBuilder(
       listenable: ctrl,
       builder: (context, _) {
         final state = ctrl.state;
-        final data = state.data;
-        final launchCard = _buildCloudLaunchCard(context);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (state.hasData)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: SwrStatusBanner<CloudServerInfoDto>(
                   state: state,
                   onRetry: ctrl.refresh,
                   onDismissError: ctrl.dismissRefreshError,
                 ),
               ),
-            if (state.isInitialLoading) ...[
-              launchCard,
-              const SizedBox(height: 12),
-              const _ExtraCompactStatus(loading: true, text: '正在加载清华云盘信息…'),
-            ] else if (state.error != null && !state.hasData) ...[
-              launchCard,
-              const SizedBox(height: 12),
-              _ExtraCompactError(
-                text: '清华云盘信息加载失败：${state.error}',
-                onRetry: ctrl.refresh,
-              ),
-            ] else if (data == null) ...[
-              launchCard,
-              const SizedBox(height: 12),
-              const _ExtraCompactStatus(text: '暂无云盘服务信息'),
-            ] else ...[
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final serverInfoCard = ThudoSurface(
-                    padding: const EdgeInsets.all(16),
-                    leadingAccentColor: tokens.info,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.cloud_outlined,
-                              size: 18,
-                              color: tokens.info,
-                            ),
-                            const SizedBox(width: 7),
-                            Text(
-                              '服务端信息',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Seafile ${data.version}',
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '已启用特性：${data.features.length} 项',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (constraints.maxWidth >= 600) {
-                    return IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: serverInfoCard),
-                          const SizedBox(width: 12),
-                          Expanded(child: launchCard),
-                        ],
-                      ),
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      launchCard,
-                      const SizedBox(height: 12),
-                      serverInfoCard,
-                    ],
-                  );
-                },
-              ),
-              if (data.features.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                ThudoSurface(
-                  padding: const EdgeInsets.all(14),
-                  leadingAccentColor: tokens.success,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '已启用特性',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          ThudoStatusPill(
-                            label: '${data.features.length} 项',
-                            tone: ThudoStatusTone.success,
-                            compact: true,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final feature in data.features)
-                            ThudoStatusPill(
-                              label: feature,
-                              tone: ThudoStatusTone.neutral,
-                              compact: true,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-            const SizedBox(height: 16),
             const CloudLibrariesBrowserCard(),
+            const SizedBox(height: 10),
+            _buildCloudCompactStatusBar(context, state, ctrl.refresh),
           ],
         );
       },
@@ -942,11 +914,11 @@ class _PublicCampusServicePageState
               ),
               const SizedBox(height: 8),
               for (var i = 0; i < events.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
+                if (i > 0) const SizedBox(height: 6),
                 ThudoSurface(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
+                    horizontal: 12,
+                    vertical: 9,
                   ),
                   leadingAccentColor: scheme.primary,
                   child: Row(
@@ -1078,15 +1050,15 @@ class _PublicCampusServicePageState
               ),
               const SizedBox(height: 8),
               for (var i = 0; i < talks.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
+                if (i > 0) const SizedBox(height: 6),
                 ThudoSurface(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
+                    horizontal: 12,
+                    vertical: 9,
                   ),
                   leadingAccentColor: ThudoThemeExtension.of(context).info,
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       _ExtraDateCalendarBlock(
                         rawText: talks[i].time,
@@ -1094,20 +1066,34 @@ class _PublicCampusServicePageState
                         fallbackBottom: '宣讲',
                         accentColor: ThudoThemeExtension.of(context).info,
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              talks[i].title,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    talks[i].title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const _ExtraPillTag(
+                                  label: '宣讲会',
+                                  highlighted: false,
+                                ),
+                              ],
                             ),
                             if (talks[i].time.isNotEmpty ||
                                 talks[i].location.isNotEmpty) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               Text(
                                 [
                                   if (talks[i].time.isNotEmpty) talks[i].time,
@@ -1122,17 +1108,6 @@ class _PublicCampusServicePageState
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 6),
-                            const Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                _ExtraPillTag(
-                                  label: '宣讲会',
-                                  highlighted: false,
-                                ),
-                              ],
-                            ),
                           ],
                         ),
                       ),
@@ -1141,6 +1116,8 @@ class _PublicCampusServicePageState
                 ),
               ],
             ],
+            const SizedBox(height: 16),
+            const CareerJobPostTabsSection(),
             const SizedBox(height: 16),
             const CareerJobsReadSection(),
           ],
@@ -1503,11 +1480,11 @@ class _PublicCampusServicePageState
               ),
               const SizedBox(height: 8),
               for (var i = 0; i < hits.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
+                if (i > 0) const SizedBox(height: 6),
                 ThudoSurface(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
+                    horizontal: 12,
+                    vertical: 9,
                   ),
                   leadingAccentColor: scheme.primary,
                   child: Column(
@@ -1565,17 +1542,34 @@ class _PublicCampusServicePageState
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
     final ctrl = _busCtrl!;
+    final stopController = _busStopSearchController;
     return ListenableBuilder(
       listenable: ctrl,
       builder: (context, _) {
         final state = ctrl.state;
         final bus = state.data;
+        final query = _busStopQuery.trim();
+        final lowerQuery = query.toLowerCase();
+        final filteredRoutes = bus == null
+            ? const <CampusBusRouteDto>[]
+            : lowerQuery.isEmpty
+            ? bus.routes
+            : bus.routes
+                  .where(
+                    (route) =>
+                        route.stops.any(
+                          (stop) => stop.toLowerCase().contains(lowerQuery),
+                        ) ||
+                        route.name.toLowerCase().contains(lowerQuery) ||
+                        route.departure.toLowerCase().contains(lowerQuery),
+                  )
+                  .toList(growable: false);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (state.hasData)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: SwrStatusBanner<CampusBusInfoDto>(
                   state: state,
                   onRetry: ctrl.refresh,
@@ -1597,7 +1591,7 @@ class _PublicCampusServicePageState
                 leadingAccentColor: tokens.info,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 11,
+                  vertical: 10,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1618,7 +1612,7 @@ class _PublicCampusServicePageState
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 2),
                           Text(
                             '工作日：${bus.weekdayHours}\n周末及节假日：${bus.weekendHours}',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -1635,20 +1629,65 @@ class _PublicCampusServicePageState
                 ),
               ),
               if (bus.routes.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
+                ThudoSurface(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  leadingAccentColor: scheme.primary,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ThudoTextField(
+                          controller: stopController,
+                          hint: '按站点搜索线路（如：西门、紫荆、六教）…',
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 18,
+                          ),
+                          onChanged: (value) =>
+                              setState(() => _busStopQuery = value),
+                        ),
+                      ),
+                      if (query.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        _foruiButton(
+                          context,
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () {
+                            stopController?.clear();
+                            setState(() => _busStopQuery = '');
+                          },
+                          child: const Text('清除'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
                 _ExtraSectionSummary(
                   icon: Icons.directions_bus_outlined,
                   title: '班车线路',
-                  trailing: '${bus.routes.length} 条线路',
+                  trailing: query.isEmpty
+                      ? '${bus.routes.length} 条线路'
+                      : '命中 ${filteredRoutes.length} / ${bus.routes.length} 条线路',
                 ),
+                if (filteredRoutes.isEmpty) ...[
+                  const SizedBox(height: 8),
+                  _ExtraCompactStatus(
+                    text: '未找到经过「$query」的班车线路',
+                  ),
+                ],
               ],
-              for (final route in bus.routes) ...[
+              for (final route in filteredRoutes) ...[
                 const SizedBox(height: 8),
                 ThudoSurface(
                   leadingAccentColor: scheme.primary,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 12,
+                    vertical: 10,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1681,7 +1720,7 @@ class _PublicCampusServicePageState
                       ),
                       if (route.departure.isNotEmpty ||
                           route.scheduleSummary.isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
                           [
                             if (route.departure.isNotEmpty)
@@ -1696,8 +1735,11 @@ class _PublicCampusServicePageState
                         ),
                       ],
                       if (route.stops.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        _ShuttleRouteStopBar(stops: route.stops),
+                        const SizedBox(height: 8),
+                        _ShuttleRouteStopBar(
+                          stops: route.stops,
+                          highlightQuery: query,
+                        ),
                       ],
                     ],
                   ),
@@ -1708,7 +1750,7 @@ class _PublicCampusServicePageState
                 ThudoSurface(
                   tone: ThudoSurfaceTone.subtle,
                   leadingAccentColor: tokens.warning,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(11),
                   child: Text(notice, style: theme.textTheme.bodySmall),
                 ),
               ],
@@ -1836,73 +1878,118 @@ class _ExtraPillTag extends StatelessWidget {
 }
 
 class _ShuttleRouteStopBar extends StatelessWidget {
-  const _ShuttleRouteStopBar({required this.stops});
+  const _ShuttleRouteStopBar({
+    required this.stops,
+    this.highlightQuery = '',
+  });
 
   final List<String> stops;
+  final String highlightQuery;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final lowerQuery = highlightQuery.trim().toLowerCase();
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < stops.length; i++) ...[
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+            Builder(
+              builder: (context) {
+                final isTerminal = i == 0 || i == stops.length - 1;
+                final isMatched =
+                    lowerQuery.isNotEmpty &&
+                    stops[i].toLowerCase().contains(lowerQuery);
+                final dotSize = isMatched ? 12.0 : (isTerminal ? 10.0 : 8.0);
+                return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (i > 0)
-                      Container(
-                        width: 18,
-                        height: 2,
-                        color: scheme.primary.withValues(alpha: 0.4),
-                      ),
-                    Container(
-                      width: i == 0 || i == stops.length - 1 ? 10 : 8,
-                      height: i == 0 || i == stops.length - 1 ? 10 : 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: i == 0 || i == stops.length - 1
-                            ? scheme.primary
-                            : scheme.surface,
-                        border: Border.all(
-                          color: scheme.primary,
-                          width: 2,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (i > 0)
+                          Container(
+                            width: 18,
+                            height: 2,
+                            color: scheme.primary.withValues(alpha: 0.35),
+                          ),
+                        Container(
+                          width: dotSize,
+                          height: dotSize,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isMatched
+                                ? scheme.primary
+                                : (isTerminal
+                                      ? scheme.primary
+                                      : scheme.surface),
+                            border: Border.all(
+                              color: isMatched
+                                  ? scheme.primary
+                                  : scheme.primary,
+                              width: isMatched ? 2.5 : 2,
+                            ),
+                            boxShadow: isMatched
+                                ? [
+                                    BoxShadow(
+                                      color: scheme.primary.withValues(
+                                        alpha: 0.38,
+                                      ),
+                                      blurRadius: 6,
+                                      spreadRadius: 1,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                        ),
+                        if (i < stops.length - 1)
+                          Container(
+                            width: 18,
+                            height: 2,
+                            color: scheme.primary.withValues(alpha: 0.35),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 92),
+                      child: Container(
+                        padding: isMatched
+                            ? const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              )
+                            : EdgeInsets.zero,
+                        decoration: isMatched
+                            ? BoxDecoration(
+                                color: scheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(6),
+                              )
+                            : null,
+                        child: Text(
+                          stops[i],
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: isMatched
+                                ? scheme.onPrimaryContainer
+                                : (isTerminal
+                                      ? scheme.onSurface
+                                      : scheme.onSurfaceVariant),
+                            fontWeight: isMatched || isTerminal
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
                         ),
                       ),
                     ),
-                    if (i < stops.length - 1)
-                      Container(
-                        width: 18,
-                        height: 2,
-                        color: scheme.primary.withValues(alpha: 0.4),
-                      ),
                   ],
-                ),
-                const SizedBox(height: 5),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 84),
-                  child: Text(
-                    stops[i],
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: i == 0 || i == stops.length - 1
-                          ? scheme.onSurface
-                          : scheme.onSurfaceVariant,
-                      fontWeight: i == 0 || i == stops.length - 1
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
           ],
         ],
@@ -2342,12 +2429,11 @@ class _CourseSelectionReadDialogState
       _ => _wishListLoading,
     };
 
-    final dialogHeight = (MediaQuery.sizeOf(context).height - 140).clamp(
-      320.0,
-      620.0,
-    );
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 880.0);
+    final dialogHeight = (viewport.height - 120).clamp(360.0, 700.0);
     return ThudoDialog(
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 780),
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
       title: Row(
         children: [
           Icon(Icons.school_outlined, color: scheme.primary),
@@ -2384,7 +2470,7 @@ class _CourseSelectionReadDialogState
         ],
       ),
       body: SizedBox(
-        width: 720,
+        width: dialogWidth,
         height: dialogHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3309,12 +3395,11 @@ class _DiscoverLibraryAccountDialogState
     final scheme = theme.colorScheme;
     final counters = _counters;
 
-    final dialogHeight = (MediaQuery.sizeOf(context).height - 140).clamp(
-      320.0,
-      620.0,
-    );
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 880.0);
+    final dialogHeight = (viewport.height - 120).clamp(360.0, 700.0);
     return ThudoDialog(
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 780),
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
       title: Row(
         children: [
           Icon(Icons.local_library_outlined, color: scheme.primary),
@@ -3340,7 +3425,7 @@ class _DiscoverLibraryAccountDialogState
         ],
       ),
       body: SizedBox(
-        width: 740,
+        width: dialogWidth,
         height: dialogHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4608,4 +4693,1134 @@ class _ThuKitDiscoverLibAdapter
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+// ---------------------------------------------------------------------------
+// Career Job Post Tabs & Detail Dialog (ThuKitClient.career.jobPostTabs / jobPostDetail)
+// ---------------------------------------------------------------------------
+
+typedef ExtraServiceWebViewOpener =
+    Future<void> Function(
+      BuildContext context, {
+      required String title,
+      required String url,
+      String? subtitle,
+    });
+
+/// Displays Tsinghua Career Center job post category tabs (`CareerClient.jobPostTabs`)
+/// and opens a detail dialog (`CareerClient.jobPostDetail`) on tap.
+class CareerJobPostTabsSection extends ConsumerStatefulWidget {
+  const CareerJobPostTabsSection({
+    super.key,
+    this.jobPostTabsLoader,
+    this.jobPostDetailLoader,
+    this.onOpenUrl,
+  });
+
+  final Future<List<Map<String, dynamic>>> Function()? jobPostTabsLoader;
+  final Future<Map<String, dynamic>> Function(String zpxxid)?
+  jobPostDetailLoader;
+  final ExtraServiceWebViewOpener? onOpenUrl;
+
+  @override
+  ConsumerState<CareerJobPostTabsSection> createState() =>
+      _CareerJobPostTabsSectionState();
+}
+
+class _CareerJobPostTabsSectionState
+    extends ConsumerState<CareerJobPostTabsSection> {
+  List<Map<String, dynamic>> _posts = const [];
+  bool _loading = true;
+  Object? _error;
+  String? _selectedCategory;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadTabs());
+  }
+
+  Future<void> _loadTabs() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final loader =
+          widget.jobPostTabsLoader ??
+          () async {
+            final client = await ref.read(thuKitClientProvider.future);
+            return client.career.jobPostTabs();
+          };
+      final rows = await loader();
+      if (!mounted) return;
+      setState(() {
+        _posts = rows;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openJobDetail(Map<String, dynamic> post) async {
+    final zpxxid = _extraStr(post['zpxxid']);
+    if (zpxxid == null) return;
+    final fallbackTitle = _extraStr(post['title']) ?? '招聘岗位详情';
+    await showThudoDialog<void>(
+      context: context,
+      builder: (dialogContext) => _CareerJobPostDetailDialog(
+        zpxxid: zpxxid,
+        fallbackTitle: fallbackTitle,
+        jobPostDetailLoader:
+            widget.jobPostDetailLoader ??
+            (id) async {
+              final client = await ref.read(thuKitClientProvider.future);
+              return client.career.jobPostDetail(id);
+            },
+        onOpenUrl: widget.onOpenUrl,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final categories = <String>{
+      for (final p in _posts)
+        if (_extraStr(p['category']) != null) _extraStr(p['category'])!,
+    }.toList(growable: false);
+
+    final visiblePosts = _selectedCategory == null
+        ? _posts
+        : _posts
+              .where((p) => _extraStr(p['category']) == _selectedCategory)
+              .toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ExtraSectionSummary(
+          icon: Icons.badge_outlined,
+          title: '招聘信息分类精选',
+          trailing: _loading ? '加载中' : '${visiblePosts.length} 条',
+        ),
+        const SizedBox(height: 8),
+        if (_loading)
+          const _ExtraCompactStatus(loading: true, text: '正在加载招聘分类信息…')
+        else if (_error != null)
+          _ExtraCompactError(
+            text: '招聘分类加载失败：$_error',
+            onRetry: _loadTabs,
+          )
+        else if (_posts.isEmpty)
+          const _ExtraCompactStatus(text: '暂无招聘分类信息')
+        else ...[
+          if (categories.isNotEmpty) ...[
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ThudoFilterPill(
+                    label: '全部 (${_posts.length})',
+                    selected: _selectedCategory == null,
+                    onPressed: () => setState(() => _selectedCategory = null),
+                  ),
+                  const SizedBox(width: 6),
+                  for (final cat in categories) ...[
+                    ThudoFilterPill(
+                      label: cat,
+                      selected: _selectedCategory == cat,
+                      onPressed: () => setState(() {
+                        _selectedCategory = _selectedCategory == cat
+                            ? null
+                            : cat;
+                      }),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (var i = 0; i < visiblePosts.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Builder(
+              builder: (context) {
+                final post = visiblePosts[i];
+                final zpxxid = _extraStr(post['zpxxid']) ?? '$i';
+                final title = _extraStr(post['title']) ?? '未命名招聘岗位';
+                final date = _extraStr(post['date']);
+                final category = _extraStr(post['category']);
+                return ThudoSurface(
+                  padding: EdgeInsets.zero,
+                  leadingAccentColor: scheme.primary,
+                  child: ThudoTappable(
+                    key: Key('career_job_post_$zpxxid'),
+                    onTap: () => unawaited(_openJobDetail(post)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (date != null || category != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    [?category, ?date].join(' · '),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _CareerJobPostDetailDialog extends StatefulWidget {
+  const _CareerJobPostDetailDialog({
+    required this.zpxxid,
+    required this.fallbackTitle,
+    required this.jobPostDetailLoader,
+    this.onOpenUrl,
+  });
+
+  final String zpxxid;
+  final String fallbackTitle;
+  final Future<Map<String, dynamic>> Function(String zpxxid)
+  jobPostDetailLoader;
+  final ExtraServiceWebViewOpener? onOpenUrl;
+
+  @override
+  State<_CareerJobPostDetailDialog> createState() =>
+      _CareerJobPostDetailDialogState();
+}
+
+class _CareerJobPostDetailDialogState
+    extends State<_CareerJobPostDetailDialog> {
+  Map<String, dynamic>? _detail;
+  bool _loading = true;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final data = await widget.jobPostDetailLoader(widget.zpxxid);
+      if (!mounted) return;
+      setState(() {
+        _detail = data;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openDetailUrl(String url, String title) async {
+    final opener = widget.onOpenUrl;
+    if (opener != null) {
+      await opener(context, title: title, url: url, subtitle: '清华就业信息网');
+      return;
+    }
+    await openAuthenticatedWebView(
+      context,
+      title: title,
+      url: url,
+      subtitle: '清华就业信息网',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final detail = _detail;
+    final title = _extraStr(detail?['title']) ?? widget.fallbackTitle;
+    final company = _extraStr(detail?['company']);
+    final location = _extraStr(detail?['location']);
+    final detailUrl = _extraStr(detail?['detail_url']);
+    final description =
+        _extraStr(detail?['content_text']) ??
+        _stripHtmlTags(_extraStr(detail?['content_html']) ?? '');
+
+    final metaPairs = <(String, String)>[
+      if (company != null) ('用人单位', company),
+      if (location != null) ('工作地点', location),
+      if (_extraStr(detail?['job_type']) != null)
+        ('职位性质', _extraStr(detail?['job_type'])!),
+      if (_extraStr(detail?['job_category']) != null)
+        ('职位类别', _extraStr(detail?['job_category'])!),
+      if (_extraStr(detail?['degree']) != null)
+        ('学历要求', _extraStr(detail?['degree'])!),
+      if (_extraStr(detail?['headcount']) != null)
+        ('招聘人数', _extraStr(detail?['headcount'])!),
+      if (_extraStr(detail?['industry']) != null)
+        ('所属行业', _extraStr(detail?['industry'])!),
+      if (_extraStr(detail?['company_nature']) != null)
+        ('单位性质', _extraStr(detail?['company_nature'])!),
+      if (_extraStr(detail?['company_scale']) != null)
+        ('单位规模', _extraStr(detail?['company_scale'])!),
+      if (_extraStr(detail?['publish_time']) != null)
+        ('发布时间', _extraStr(detail?['publish_time'])!),
+    ];
+
+    final screenSize = MediaQuery.sizeOf(context);
+    final maxWidth = (screenSize.width - 32).clamp(280.0, 580.0);
+    final maxHeight = (screenSize.height * 0.62).clamp(220.0, 500.0);
+
+    return ThudoDialog(
+      title: Text(title),
+      subtitle: company != null
+          ? Text([company, ?location].join(' · '))
+          : null,
+      constraints: BoxConstraints(minWidth: 280, maxWidth: maxWidth),
+      body: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: _loading
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            : _error != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '加载岗位详情失败：$_error',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ThudoButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _load,
+                    child: const Text('重试'),
+                  ),
+                ],
+              )
+            : SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (metaPairs.isNotEmpty) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final (label, value) in metaPairs)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest
+                                    .withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '$label：$value',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Text(
+                      description.isEmpty ? '暂无详细职位描述。' : description,
+                      style: theme.textTheme.bodyMedium?.copyWith(height: 1.55),
+                    ),
+                  ],
+                ),
+              ),
+      ),
+      actions: [
+        if (detailUrl != null && !_loading)
+          ThudoButton(
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            onPress: () => unawaited(_openDetailUrl(detailUrl, title)),
+            child: const Text('打开原页面'),
+          ),
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Campus Extras Overview Section (ThuKitClient.campusExtras.*)
+// ---------------------------------------------------------------------------
+
+/// Clean read-only cards for all 4 `ThuKitClient.campusExtras` endpoints:
+/// - `offCampusEresources` (校外电子资源导航)
+/// - `regulationsIndex` (清华大学规章制度检索)
+/// - `teachingBuildingRoomsOverview` (教学楼研讨间概览)
+/// - `archiveDestinationOverview` (人事档案去向查询)
+class CampusExtrasOverviewSection extends ConsumerStatefulWidget {
+  const CampusExtrasOverviewSection({
+    super.key,
+    this.offCampusEresourcesLoader,
+    this.regulationsIndexLoader,
+    this.teachingBuildingRoomsLoader,
+    this.archiveDestinationLoader,
+    this.onOpenUrl,
+  });
+
+  final Future<Map<String, dynamic>> Function()? offCampusEresourcesLoader;
+  final Future<Map<String, dynamic>> Function()? regulationsIndexLoader;
+  final Future<Map<String, dynamic>> Function()? teachingBuildingRoomsLoader;
+  final Future<Map<String, dynamic>> Function()? archiveDestinationLoader;
+  final ExtraServiceWebViewOpener? onOpenUrl;
+
+  @override
+  ConsumerState<CampusExtrasOverviewSection> createState() =>
+      CampusExtrasOverviewSectionState();
+}
+
+class CampusExtrasOverviewSectionState
+    extends ConsumerState<CampusExtrasOverviewSection> {
+  Map<String, dynamic>? _eresources;
+  Object? _eresourcesError;
+  bool _loadingEresources = true;
+
+  Map<String, dynamic>? _regulations;
+  Object? _regulationsError;
+  bool _loadingRegulations = true;
+
+  Map<String, dynamic>? _studyRooms;
+  Object? _studyRoomsError;
+  bool _loadingStudyRooms = true;
+
+  Map<String, dynamic>? _archive;
+  Object? _archiveError;
+  bool _loadingArchive = true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(refresh());
+  }
+
+  Future<void> refresh() => Future.wait<void>([
+    _loadEresources(),
+    _loadRegulations(),
+    _loadStudyRooms(),
+    _loadArchive(),
+  ]);
+
+  Future<void> _loadEresources() async {
+    if (mounted) {
+      setState(() {
+        _loadingEresources = true;
+        _eresourcesError = null;
+      });
+    }
+    try {
+      final loader =
+          widget.offCampusEresourcesLoader ??
+          () async {
+            final client = await ref.read(thuKitClientProvider.future);
+            return client.campusExtras.offCampusEresources();
+          };
+      final data = await loader();
+      if (!mounted) return;
+      setState(() {
+        _eresources = data;
+        _loadingEresources = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _eresourcesError = error;
+        _loadingEresources = false;
+      });
+    }
+  }
+
+  Future<void> _loadRegulations() async {
+    if (mounted) {
+      setState(() {
+        _loadingRegulations = true;
+        _regulationsError = null;
+      });
+    }
+    try {
+      final loader =
+          widget.regulationsIndexLoader ??
+          () async {
+            final client = await ref.read(thuKitClientProvider.future);
+            return client.campusExtras.regulationsIndex();
+          };
+      final data = await loader();
+      if (!mounted) return;
+      setState(() {
+        _regulations = data;
+        _loadingRegulations = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _regulationsError = error;
+        _loadingRegulations = false;
+      });
+    }
+  }
+
+  Future<void> _loadStudyRooms() async {
+    if (mounted) {
+      setState(() {
+        _loadingStudyRooms = true;
+        _studyRoomsError = null;
+      });
+    }
+    try {
+      final loader =
+          widget.teachingBuildingRoomsLoader ??
+          () async {
+            final client = await ref.read(thuKitClientProvider.future);
+            return client.campusExtras.teachingBuildingRoomsOverview();
+          };
+      final data = await loader();
+      if (!mounted) return;
+      setState(() {
+        _studyRooms = data;
+        _loadingStudyRooms = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _studyRoomsError = error;
+        _loadingStudyRooms = false;
+      });
+    }
+  }
+
+  Future<void> _loadArchive() async {
+    if (mounted) {
+      setState(() {
+        _loadingArchive = true;
+        _archiveError = null;
+      });
+    }
+    try {
+      final loader =
+          widget.archiveDestinationLoader ??
+          () async {
+            final client = await ref.read(thuKitClientProvider.future);
+            return client.campusExtras.archiveDestinationOverview();
+          };
+      final data = await loader();
+      if (!mounted) return;
+      setState(() {
+        _archive = data;
+        _loadingArchive = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _archiveError = error;
+        _loadingArchive = false;
+      });
+    }
+  }
+
+  Future<void> _openUrl({
+    required String title,
+    required String url,
+    String? subtitle,
+  }) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    final opener = widget.onOpenUrl;
+    if (opener != null) {
+      await opener(context, title: title, url: trimmed, subtitle: subtitle);
+      return;
+    }
+    await openAuthenticatedWebView(
+      context,
+      title: title,
+      url: trimmed,
+      subtitle: subtitle,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildExtrasCard(
+          context,
+          cardKey: const Key('campus_extras_eresources_card'),
+          icon: Icons.public_rounded,
+          title: '校外电子资源导航',
+          loading: _loadingEresources,
+          error: _eresourcesError,
+          onRetry: _loadEresources,
+          child: _buildEresourcesContent(context, _eresources),
+        ),
+        const SizedBox(height: 12),
+        _buildExtrasCard(
+          context,
+          cardKey: const Key('campus_extras_regulations_card'),
+          icon: Icons.gavel_rounded,
+          title: '清华大学规章制度检索',
+          loading: _loadingRegulations,
+          error: _regulationsError,
+          onRetry: _loadRegulations,
+          child: _buildRegulationsContent(context, _regulations),
+        ),
+        const SizedBox(height: 12),
+        _buildExtrasCard(
+          context,
+          cardKey: const Key('campus_extras_study_rooms_card'),
+          icon: Icons.meeting_room_outlined,
+          title: '教学楼研讨间概览',
+          loading: _loadingStudyRooms,
+          error: _studyRoomsError,
+          onRetry: _loadStudyRooms,
+          child: _buildStudyRoomsContent(context, _studyRooms),
+        ),
+        const SizedBox(height: 12),
+        _buildExtrasCard(
+          context,
+          cardKey: const Key('campus_extras_archive_card'),
+          icon: Icons.folder_shared_outlined,
+          title: '人事档案去向查询',
+          loading: _loadingArchive,
+          error: _archiveError,
+          onRetry: _loadArchive,
+          child: _buildArchiveContent(context, _archive),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExtrasCard(
+    BuildContext context, {
+    required Key cardKey,
+    required IconData icon,
+    required String title,
+    required bool loading,
+    required Object? error,
+    required Future<void> Function() onRetry,
+    required Widget child,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      key: cardKey,
+      leadingAccentColor: scheme.primary,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (loading)
+            const _ExtraCompactStatus(loading: true, text: '正在加载…')
+          else if (error != null)
+            _ExtraCompactError(text: '加载失败：$error', onRetry: onRetry)
+          else
+            child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEresourcesContent(
+    BuildContext context,
+    Map<String, dynamic>? data,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final categories = _extraStringList(data?['categories']);
+    final items = _extraMapList(data?['items']);
+    final sourceUrl = _extraStr(data?['source_url']);
+    if (categories.isEmpty && items.isEmpty) {
+      return const _ExtraCompactStatus(text: '暂无校外电子资源条目');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (categories.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final cat in categories)
+                _ExtraPillTag(label: cat, highlighted: false),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        for (final item in items) ...[
+          Builder(
+            builder: (context) {
+              final name = _extraStr(item['name']) ?? '电子资源';
+              final url = _extraStr(item['url']) ?? sourceUrl ?? '';
+              final meta = [
+                if (_extraStr(item['category']) != null)
+                  _extraStr(item['category'])!,
+                if (_extraStr(item['access_type']) != null)
+                  _extraStr(item['access_type'])!,
+              ].join(' · ');
+              final desc = _extraStr(item['description']);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: ThudoTappable(
+                  onTap: url.isEmpty
+                      ? null
+                      : () => unawaited(
+                          _openUrl(
+                            title: name,
+                            url: url,
+                            subtitle: '校外电子资源导航',
+                          ),
+                        ),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.35,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                name,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (url.isNotEmpty)
+                              Icon(
+                                Icons.open_in_new_rounded,
+                                size: 15,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                          ],
+                        ),
+                        if (meta.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            meta,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        if (desc != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            desc,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildRegulationsContent(
+    BuildContext context,
+    Map<String, dynamic>? data,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final categories = _extraMapList(data?['categories']);
+    final notices = _extraMapList(data?['notices']);
+    final sourceUrl = _extraStr(data?['source_url']);
+    final requiresSso = data?['requires_sso'] == true;
+    if (categories.isEmpty && notices.isEmpty) {
+      return const _ExtraCompactStatus(text: '暂无规章制度分类与公告');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (requiresSso) ...[
+          const _ExtraPillTag(label: '需校内统一身份认证', highlighted: true),
+          const SizedBox(height: 8),
+        ],
+        if (categories.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final cat in categories)
+                _ExtraPillTag(
+                  label: cat['count'] != null
+                      ? '${_extraStr(cat['name']) ?? '分类'} (${cat['count']})'
+                      : (_extraStr(cat['name']) ?? '分类'),
+                  highlighted: false,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        for (final notice in notices) ...[
+          Builder(
+            builder: (context) {
+              final title = _extraStr(notice['title']) ?? '规章公告';
+              final url = _extraStr(notice['url']) ?? sourceUrl ?? '';
+              final meta = [
+                if (_extraStr(notice['category']) != null)
+                  _extraStr(notice['category'])!,
+                if (_extraStr(notice['publish_date']) != null)
+                  _extraStr(notice['publish_date'])!,
+              ].join(' · ');
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: ThudoTappable(
+                  onTap: url.isEmpty
+                      ? null
+                      : () => unawaited(
+                          _openUrl(
+                            title: title,
+                            url: url,
+                            subtitle: '清华大学规章制度检索',
+                          ),
+                        ),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.35,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (meta.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            meta,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildStudyRoomsContent(
+    BuildContext context,
+    Map<String, dynamic>? data,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final buildings = _extraMapList(data?['buildings']);
+    final notices = _extraStringList(data?['notices']);
+    final sourceUrl = _extraStr(data?['source_url']);
+    if (buildings.isEmpty && notices.isEmpty) {
+      return const _ExtraCompactStatus(text: '暂无教学楼研讨间概览数据');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final notice in notices) ...[
+          Text(
+            '• $notice',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (notices.isNotEmpty && buildings.isNotEmpty)
+          const SizedBox(height: 6),
+        for (final b in buildings) ...[
+          Builder(
+            builder: (context) {
+              final name = _extraStr(b['building_name']) ?? '教学楼';
+              final avail = b['available_count'];
+              final total = b['room_count'];
+              final openHours = _extraStr(b['open_hours']);
+              final url = _extraStr(b['booking_url']) ?? sourceUrl ?? '';
+              final countLabel = (avail != null && total != null)
+                  ? '可用 $avail / $total 间'
+                  : (total != null ? '共 $total 间' : null);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: ThudoTappable(
+                  onTap: url.isEmpty
+                      ? null
+                      : () => unawaited(
+                          _openUrl(
+                            title: '$name研讨间预约',
+                            url: url,
+                            subtitle: '教学楼研讨间系统',
+                          ),
+                        ),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.35,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (countLabel != null || openHours != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  [?countLabel, ?openHours].join(' · '),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (url.isNotEmpty)
+                          Icon(
+                            Icons.open_in_new_rounded,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildArchiveContent(
+    BuildContext context,
+    Map<String, dynamic>? data,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final heading = _extraStr(data?['heading']);
+    final subtitle = _extraStr(data?['subtitle']);
+    final fields = _extraMapList(data?['query_fields']);
+    final notices = _extraStringList(data?['notices']);
+    final sourceUrl = _extraStr(data?['source_url']);
+    if (heading == null && fields.isEmpty && notices.isEmpty) {
+      return const _ExtraCompactStatus(text: '暂无档案去向查询信息');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (heading != null) ...[
+          Text(
+            heading,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (subtitle != null) ...[
+          Text(
+            subtitle,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (fields.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in fields)
+                _ExtraPillTag(
+                  label: f['required'] == true
+                      ? '${_extraStr(f['name']) ?? '字段'}*'
+                      : (_extraStr(f['name']) ?? '字段'),
+                  highlighted: f['required'] == true,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+        for (final notice in notices) ...[
+          Text(
+            '• $notice',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+        if (sourceUrl != null) ...[
+          const SizedBox(height: 6),
+          ThudoButton(
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+            onPress: () => unawaited(
+              _openUrl(
+                title: heading ?? '人事档案去向查询',
+                url: sourceUrl,
+                subtitle: '清华大学档案馆',
+              ),
+            ),
+            child: const Text('前往官方档案查询'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+String? _extraStr(Object? raw) {
+  if (raw == null) return null;
+  final s = raw.toString().trim();
+  return s.isEmpty ? null : s;
+}
+
+List<Map<String, dynamic>> _extraMapList(Object? raw) {
+  if (raw is! List) return const [];
+  return raw
+      .whereType<Map>()
+      .map((item) => item.map((k, v) => MapEntry(k.toString(), v)))
+      .toList(growable: false);
+}
+
+List<String> _extraStringList(Object? raw) {
+  if (raw is! List) return const [];
+  return raw
+      .map((e) => e?.toString().trim() ?? '')
+      .where((s) => s.isNotEmpty)
+      .toList(growable: false);
+}
+
+String _stripHtmlTags(String html) {
+  if (html.isEmpty) return '';
+  return html
+      .replaceAll(RegExp(r'<[^>]*>'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }

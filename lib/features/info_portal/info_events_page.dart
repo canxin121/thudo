@@ -33,6 +33,34 @@ enum _EventFilterMode {
 }
 
 /// Campus Events Schedule page backed by INFO Portal (`hdrc_fg`).
+enum _FavoriteLookupMode { all, byDay, byMonth }
+
+/// Resolves an INFO event attachment download URL from a `wjid` via
+/// [ThuKitInfoPortalGatewayExtensions.eventAttachmentUrl].
+Future<String?> resolveEventAttachmentUrl(
+  ThuKitInfoPortalGateway gateway,
+  String wjid,
+) async {
+  final payload = await gateway.eventAttachmentUrl(wjid);
+  final candidates = <dynamic>[
+    payload['url'],
+    payload['downloadUrl'],
+    payload['fileUrl'],
+    payload['path'],
+    if (payload['data'] is Map<String, dynamic>) ...[
+      (payload['data'] as Map<String, dynamic>)['url'],
+      (payload['data'] as Map<String, dynamic>)['downloadUrl'],
+      (payload['data'] as Map<String, dynamic>)['fileUrl'],
+    ],
+  ];
+  for (final candidate in candidates) {
+    if (candidate is String && candidate.trim().isNotEmpty) {
+      return candidate.trim();
+    }
+  }
+  return null;
+}
+
 class InfoEventsPage extends ConsumerStatefulWidget {
   const InfoEventsPage({super.key});
 
@@ -46,8 +74,10 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   _EventFilterMode _selectedFilter = _EventFilterMode.all;
   String? _selectedDynamicCategoryCode;
   String? _selectedDepartmentCode;
+  bool _departmentFilterExpanded = false;
   String _activeKeyword = '';
   String? _selectedDate;
+  _FavoriteLookupMode _favoriteLookupMode = _FavoriteLookupMode.all;
   int _currentPage = 1;
   bool _hasMore = false;
   int _totalRows = 0;
@@ -117,7 +147,42 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
           page: targetPage,
         );
       } else if (_selectedFilter.isFavorites) {
-        result = await client.favoriteEvents(page: targetPage);
+        final now = DateTime.now();
+        final todayStr =
+            '${now.year.toString().padLeft(4, '0')}-'
+            '${now.month.toString().padLeft(2, '0')}-'
+            '${now.day.toString().padLeft(2, '0')}';
+        if (_favoriteLookupMode == _FavoriteLookupMode.byDay) {
+          final dayStr = _selectedDate ?? todayStr;
+          final items = await client.favoriteEventsByDay(dayStr);
+          result = InfoEventPage(
+            page: 1,
+            totalPages: 1,
+            totalRows: items.length,
+            hasMore: false,
+            groups: items.isEmpty
+                ? const <InfoEventDateGroup>[]
+                : <InfoEventDateGroup>[
+                    InfoEventDateGroup(dateLabel: dayStr, events: items),
+                  ],
+          );
+        } else if (_favoriteLookupMode == _FavoriteLookupMode.byMonth) {
+          final monthStr = (_selectedDate ?? todayStr).substring(0, 7);
+          final items = await client.favoriteEventsByMonth(monthStr);
+          result = InfoEventPage(
+            page: 1,
+            totalPages: 1,
+            totalRows: items.length,
+            hasMore: false,
+            groups: items.isEmpty
+                ? const <InfoEventDateGroup>[]
+                : <InfoEventDateGroup>[
+                    InfoEventDateGroup(dateLabel: monthStr, events: items),
+                  ],
+          );
+        } else {
+          result = await client.favoriteEvents(page: targetPage);
+        }
       } else if (_selectedFilter.isSubscribed) {
         result = await client.subscribedEvents(page: targetPage);
       } else {
@@ -316,6 +381,27 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
     unawaited(_loadEvents(reset: true));
   }
 
+  Future<void> _openWeekCalendarSheet() async {
+    final now = DateTime.now();
+    final initial = _selectedDate ??
+        '${now.year.toString().padLeft(4, '0')}-'
+            '${now.month.toString().padLeft(2, '0')}-'
+            '${now.day.toString().padLeft(2, '0')}';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680, maxHeight: 620),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: _EventWeekCalendarSheet(initialDateStr: initial),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleFavorite(InfoEventItem event) async {
     if (_togglingFavoriteIds.contains(event.id)) return;
     final previous = _isEventFavorited(event);
@@ -382,12 +468,19 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
   Future<void> _openEventDetail(InfoEventItem event) async {
     await showThudoDialog<void>(
       context: context,
-      builder: (context) => ThudoDialog(
-        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 680),
-        body: SizedBox(
-          width: 580,
-          height: 560,
-          child: _EventDetailDialogBody(
+      builder: (dialogContext) {
+        final viewport = MediaQuery.sizeOf(dialogContext);
+        final dialogWidth = (viewport.width * 0.88).clamp(320.0, 780.0);
+        final dialogHeight = (viewport.height * 0.82).clamp(380.0, 760.0);
+        return ThudoDialog(
+          constraints: BoxConstraints(
+            maxWidth: dialogWidth + 48,
+            maxHeight: dialogHeight + 64,
+          ),
+          body: SizedBox(
+            width: dialogWidth,
+            height: dialogHeight,
+            child: _EventDetailDialogBody(
             event: event,
             initialFavorited: _isEventFavorited(event),
             initialLiked: _isEventLiked(event),
@@ -408,7 +501,8 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
             },
           ),
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -450,11 +544,23 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1120),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            children: [
-              ThudoSurface(
-                padding: const EdgeInsets.all(14),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (_hasMore &&
+                  !_loading &&
+                  !_loadingMore &&
+                  notification.metrics.maxScrollExtent > 0 &&
+                  notification.metrics.pixels >=
+                      notification.metrics.maxScrollExtent - 240) {
+                unawaited(_loadEvents(reset: false));
+              }
+              return false;
+            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              children: [
+                ThudoSurface(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -495,7 +601,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -580,6 +686,107 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                           ),
                           const SizedBox(width: 8),
                           ThudoFilterPill(
+                            key: const Key('info_events_week_view_pill'),
+                            label: '周视图',
+                            icon: Icons.view_week_outlined,
+                            selected: false,
+                            onPressed: _openWeekCalendarSheet,
+                          ),
+                          const SizedBox(width: 8),
+                          if (_selectedFilter.isFavorites &&
+                              _activeKeyword.isEmpty &&
+                              _selectedDate == null) ...[
+                            ThudoFilterPill(
+                              key: const Key('info_events_fav_all_pill'),
+                              label: '全部收藏',
+                              selected:
+                                  _favoriteLookupMode ==
+                                  _FavoriteLookupMode.all,
+                              onPressed: () {
+                                setState(
+                                  () => _favoriteLookupMode =
+                                      _FavoriteLookupMode.all,
+                                );
+                                unawaited(_loadEvents(reset: true));
+                              },
+                            ),
+                            const SizedBox(width: 6),
+                            ThudoFilterPill(
+                              key: const Key('info_events_fav_by_day_pill'),
+                              label: '按日收藏',
+                              selected:
+                                  _favoriteLookupMode ==
+                                  _FavoriteLookupMode.byDay,
+                              onPressed: () {
+                                setState(
+                                  () => _favoriteLookupMode =
+                                      _FavoriteLookupMode.byDay,
+                                );
+                                unawaited(_loadEvents(reset: true));
+                              },
+                            ),
+                            const SizedBox(width: 6),
+                            ThudoFilterPill(
+                              key: const Key('info_events_fav_by_month_pill'),
+                              label: '按月收藏',
+                              selected:
+                                  _favoriteLookupMode ==
+                                  _FavoriteLookupMode.byMonth,
+                              onPressed: () {
+                                setState(
+                                  () => _favoriteLookupMode =
+                                      _FavoriteLookupMode.byMonth,
+                                );
+                                unawaited(_loadEvents(reset: true));
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                                                    if (dynamicDepartments.isNotEmpty &&
+                              !_selectedFilter.isFavorites &&
+                              !_selectedFilter.isSubscribed) ...[
+                            Builder(
+                              builder: (context) {
+                                final selectedDeptName = _selectedDepartmentCode ==
+                                        null
+                                    ? null
+                                    : dynamicDepartments
+                                          .where(
+                                            (d) =>
+                                                d.code ==
+                                                _selectedDepartmentCode,
+                                          )
+                                          .map((d) => d.name)
+                                          .firstOrNull;
+                                final isExpanded =
+                                    _departmentFilterExpanded ||
+                                    _selectedDepartmentCode != null ||
+                                    _selectedDynamicCategoryCode != null;
+                                return ThudoFilterPill(
+                                  key: const Key(
+                                    'info_events_department_toggle_pill',
+                                  ),
+                                  label: selectedDeptName != null
+                                      ? '部门：$selectedDeptName'
+                                      : '按部门筛选',
+                                  icon: isExpanded
+                                      ? Icons.expand_less_rounded
+                                      : Icons.apartment_rounded,
+                                  selected:
+                                      _selectedDepartmentCode != null ||
+                                      _departmentFilterExpanded,
+                                  onPressed: () {
+                                    setState(() {
+                                      _departmentFilterExpanded =
+                                          !_departmentFilterExpanded;
+                                    });
+                                  },
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          ThudoFilterPill(
                             key: const Key(
                               'info_events_subscription_rules_button',
                             ),
@@ -594,7 +801,10 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                     ),
                     if (dynamicDepartments.isNotEmpty &&
                         !_selectedFilter.isFavorites &&
-                        !_selectedFilter.isSubscribed) ...[
+                        !_selectedFilter.isSubscribed &&
+                        (_departmentFilterExpanded ||
+                            _selectedDepartmentCode != null ||
+                            _selectedDynamicCategoryCode != null)) ...[
                       const SizedBox(height: 8),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
@@ -606,7 +816,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                               selected: _selectedDepartmentCode == null,
                               onPressed: () => _selectDepartment(null),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             for (final dept in dynamicDepartments) ...[
                               ThudoFilterPill(
                                 key: Key('info_events_department_${dept.code}'),
@@ -618,7 +828,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                                       : dept.code,
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
                             ],
                           ],
                         ),
@@ -789,6 +999,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                   ),
               ],
             ],
+          ),
           ),
         ),
       ),
@@ -1176,6 +1387,41 @@ class _EventDetailDialogBodyState
     );
   }
 
+  List<String> _extractAttachmentIds() {
+    final ids = <String>[];
+    final seen = <String>{};
+    final pattern = RegExp(r'wjid=([A-Za-z0-9_-]+)');
+    final sources = <String>[
+      if (_detail != null) _detail!.bodyHtml,
+      if (_detail != null) ..._detail!.externalLinks,
+    ];
+    for (final text in sources) {
+      for (final match in pattern.allMatches(text)) {
+        final id = match.group(1);
+        if (id != null && id.isNotEmpty && seen.add(id)) {
+          ids.add(id);
+        }
+      }
+    }
+    return ids;
+  }
+
+  Future<void> _openEventAttachment(String wjid) async {
+    try {
+      final gateway = await ref.read(thuKitInfoPortalProvider.future);
+      final url = await resolveEventAttachmentUrl(gateway, wjid);
+      if (!mounted) return;
+      if (url == null || url.isEmpty) {
+        showThudoToast(context, '未获取到附件下载地址', isError: true);
+        return;
+      }
+      _openExternalLink(url);
+    } on Object catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, infoPortalFailureMessage(error), isError: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
@@ -1333,7 +1579,31 @@ class _EventDetailDialogBodyState
                       color: colors.ink,
                     ),
                   ),
-                  if (externalLinks.isNotEmpty) ...[
+                  if (_extractAttachmentIds().isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      '活动附件',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final (idx, wjid)
+                        in _extractAttachmentIds().indexed) ...[
+                      ThudoButton(
+                        key: ValueKey('info_event_attachment_open_$idx'),
+                        variant: FButtonVariant.secondary,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: () => unawaited(_openEventAttachment(wjid)),
+                        prefix: const Icon(Icons.attach_file_rounded, size: 16),
+                        child: Text('打开活动附件 ${idx + 1}'),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ],
+                                    if (externalLinks.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     Text(
                       '报名与相关链接',
@@ -2016,4 +2286,173 @@ class _EventSubscriptionRulesDialogState
       ),
     );
   }
+}
+
+
+class _EventWeekCalendarSheet extends ConsumerStatefulWidget {
+  const _EventWeekCalendarSheet({required this.initialDateStr});
+
+  final String initialDateStr;
+
+  @override
+  ConsumerState<_EventWeekCalendarSheet> createState() =>
+      _EventWeekCalendarSheetState();
+}
+
+class _EventWeekCalendarSheetState
+    extends ConsumerState<_EventWeekCalendarSheet> {
+  late String _dateStr;
+
+  @override
+  void initState() {
+    super.initState();
+    _dateStr = widget.initialDateStr;
+  }
+
+  void _shiftWeek(int days) {
+    final parsed = DateTime.tryParse(_dateStr) ?? DateTime.now();
+    final next = parsed.add(Duration(days: days));
+    setState(() {
+      _dateStr =
+          '${next.year.toString().padLeft(4, '0')}-'
+          '${next.month.toString().padLeft(2, '0')}-'
+          '${next.day.toString().padLeft(2, '0')}';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final asyncWeek = ref.watch(infoEventWeekCalendarProvider(_dateStr));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.view_week_outlined, size: 20, color: colors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '活动周视图（$_dateStr 所在周）',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
+              ),
+            ),
+            ThudoIconButton(
+              key: const Key('info_events_week_prev_button'),
+              tooltip: '上一周',
+              onPressed: () => _shiftWeek(-7),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            ThudoIconButton(
+              key: const Key('info_events_week_next_button'),
+              tooltip: '下一周',
+              onPressed: () => _shiftWeek(7),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+            ThudoIconButton(
+              tooltip: '关闭',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const ThudoDivider(),
+        const SizedBox(height: 10),
+        Expanded(
+          child: asyncWeek.when(
+            loading: () => const Center(child: ThudoActivityIndicator()),
+            error: (error, _) => _EventsErrorCard(
+              message: infoPortalFailureMessage(error),
+              onRetry: () =>
+                  ref.invalidate(infoEventWeekCalendarProvider(_dateStr)),
+              onOpenWebView: () => unawaited(
+                openAuthenticatedWebView(
+                  context,
+                  title: '校内活动日程',
+                  url: 'https://info.tsinghua.edu.cn/f/info/hdrc_fg/hdrc/index',
+                  subtitle: 'INFO 活动日程网页版',
+                ),
+              ),
+            ),
+            data: (items) {
+              if (items.isEmpty) {
+                return const Center(
+                  child: _EventsStatusCard(
+                    icon: Icons.event_busy_rounded,
+                    title: '本周暂无活动日程',
+                    subtitle: '可点击右上角切换上一周或下一周查看。',
+                  ),
+                );
+              }
+              return ListView.separated(
+                key: const Key('info_events_week_list'),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  final title = _pickEventMapString(item, const [
+                    'hdmc',
+                    'title',
+                    'name',
+                    'bt',
+                  ]);
+                  final date = _pickEventMapString(item, const [
+                    'rq',
+                    'date',
+                    'kssj',
+                    'time',
+                  ]);
+                  final location = _pickEventMapString(item, const [
+                    'hddd',
+                    'location',
+                    'dd',
+                  ]);
+                  return ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title.isEmpty ? '校园活动 ${index + 1}' : title,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        if (date.isNotEmpty || location.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              if (date.isNotEmpty) date,
+                              if (location.isNotEmpty) location,
+                            ].join(' · '),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.muted),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _pickEventMapString(Map<String, dynamic> map, List<String> keys) {
+  for (final key in keys) {
+    final value = map[key];
+    if (value is String && value.trim().isNotEmpty) {
+      return value.trim();
+    }
+  }
+  return '';
 }
