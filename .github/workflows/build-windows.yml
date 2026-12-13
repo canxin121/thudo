@@ -134,7 +134,7 @@ jobs:
         working-directory: thudo
         shell: pwsh
         run: |
-          flutter build windows --release `
+          flutter build windows --release -v `
             --build-name="${{ steps.meta.outputs.build_name }}" `
             --build-number="${{ steps.meta.outputs.build_number }}"
 
