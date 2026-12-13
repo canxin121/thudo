@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:thudo/core/course_color.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'campus_clock.dart';
@@ -318,7 +319,7 @@ class OverviewRepository implements OverviewReader {
     OverviewSectionErrors sectionErrors = const OverviewSectionErrors(),
   }) {
     final schedule = payload.todaySchedule
-        .where((item) => item.kind == 'course')
+        .where((item) => item.kind == 'course' || item.kind == 'exam')
         .map(_courseFromSchedule)
         .toList(growable: false);
     final todos = payload.upcomingTodos
@@ -371,6 +372,7 @@ class OverviewRepository implements OverviewReader {
     final end = item.endsAt == null
         ? null
         : campusWallTime(DateTime.parse(item.endsAt!));
+    final isExam = isExamScheduleEvent(kind: item.kind, title: item.title);
     return Course(
       startTime: DateFormat('HH:mm').format(start),
       endTime: end == null
@@ -378,8 +380,13 @@ class OverviewRepository implements OverviewReader {
           : '${DateUtils.isSameDay(start, end) ? '' : '${end.month}/${end.day} '}${DateFormat('HH:mm').format(end)}',
       title: item.title,
       location: item.location ?? '待确认地点',
-      accent: _courseAccent(item.title),
+      accent: isExam
+          ? const Color(0xFFC62828)
+          : courseAccentColor(title: item.title, courseId: item.courseId),
       isCurrent: end != null && _isCurrent(start, end),
+      isExam: isExam,
+      courseId: item.courseId,
+      description: item.description,
       endsAt: end,
     );
   }
@@ -415,15 +422,5 @@ class OverviewRepository implements OverviewReader {
     return '${parts[0]} · $season';
   }
 
-  static const _courseAccents = [
-    Color(0xFF2D8D72),
-    Color(0xFF3C6EA8),
-    Color(0xFFB77724),
-    Color(0xFF7164A6),
-  ];
 
-  Color _courseAccent(String title) {
-    final hash = title.runes.fold<int>(0, (value, rune) => value + rune);
-    return _courseAccents[hash % _courseAccents.length];
-  }
 }

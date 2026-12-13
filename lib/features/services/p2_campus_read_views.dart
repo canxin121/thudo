@@ -1,0 +1,1681 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/core.dart';
+import '../../data/campus_runtime.dart';
+import '../../src/rust/api/runtime.dart' as runtime_api;
+import '../../state/campus_auth_controller.dart';
+
+String _formatBytes(BigInt bytes) {
+  final value = bytes.toDouble();
+  if (value < 1024) return '${bytes.toInt()} B';
+  if (value < 1024 * 1024) {
+    return '${(value / 1024).toStringAsFixed(1)} KB';
+  }
+  if (value < 1024 * 1024 * 1024) {
+    return '${(value / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+  return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+}
+
+/// Opens a centered read-only dialog listing existing Tsinghua Cloud share links.
+/// Creating or deleting share links remains in Authenticated WebView.
+Future<void> showCloudShareLinksDialog(BuildContext context) {
+  return showThudoDialog<void>(
+    context: context,
+    builder: (_) => const CloudShareLinksDialog(),
+  );
+}
+
+class CloudShareLinksDialog extends ConsumerStatefulWidget {
+  const CloudShareLinksDialog({super.key});
+
+  @override
+  ConsumerState<CloudShareLinksDialog> createState() =>
+      _CloudShareLinksDialogState();
+}
+
+class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
+  bool _loading = true;
+  String? _error;
+  List<runtime_api.CloudShareLinkDto> _links = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadLinks());
+  }
+
+  Future<void> _loadLinks() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final gw = await ref.read(campusRuntimeProvider.future);
+      if (!mounted) return;
+      if (gw is! P3CampusRuntimeGateway) {
+        setState(() {
+          _loading = false;
+          _error = '当前运行时暂不支持读取云盘外链，请使用网页端查看';
+        });
+        return;
+      }
+      final res = await (gw as P3CampusRuntimeGateway).loadCloudShareLinks();
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _loading = false;
+        _links = res.links;
+        _error = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '加载我的外链失败：$e';
+      });
+    }
+  }
+
+  Future<void> _copyLink(String url) async {
+    await Clipboard.setData(ClipboardData(text: url));
+    if (!mounted) return;
+    showThudoToast(context, '已复制外链地址');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoDialog(
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 640),
+      title: Row(
+        children: [
+          const Expanded(child: Text('我的外链（只读）')),
+          ThudoButton(
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '清华云盘',
+              url: CampusWebViewRegistry.campusCloudDriveUrl,
+              subtitle: '安全免登录页（新增 / 删除外链）',
+            ),
+            prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+            child: const Text('网页管理外链'),
+          ),
+        ],
+      ),
+      body: SizedBox(
+        width: 580,
+        height: 400,
+        child: _loading
+            ? const Center(child: ThudoActivityIndicator(size: 24))
+            : _error != null && _links.isEmpty
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 10),
+                    ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => unawaited(_loadLinks()),
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              )
+            : _links.isEmpty
+            ? Center(
+                child: Text(
+                  '暂无已创建的分享外链（新增或删除外链请前往网页端管理）。',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            : ListView.separated(
+                itemCount: _links.length,
+                separatorBuilder: (_, _) => const ThudoDivider(),
+                itemBuilder: (context, index) {
+                  final link = _links[index];
+                  final name = (link.objName ?? '').trim().isNotEmpty
+                      ? link.objName!.trim()
+                      : link.path;
+                  final meta = [
+                    if ((link.repoName ?? '').trim().isNotEmpty)
+                      link.repoName!.trim(),
+                    link.path,
+                    '浏览 ${link.viewCnt} 次',
+                    if (link.isExpired)
+                      '已过期'
+                    else if ((link.expireDate ?? '').trim().isNotEmpty)
+                      '有效期至 ${link.expireDate!.trim()}',
+                  ];
+                  return ThudoTile(
+                    prefix: Icon(
+                      link.isDir
+                          ? Icons.folder_shared_outlined
+                          : Icons.link_rounded,
+                      color: link.isExpired ? scheme.error : scheme.primary,
+                    ),
+                    title: Text(name),
+                    subtitle: Text(meta.join(' · ')),
+                    suffix: ThudoButton(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      onPress: link.link.trim().isEmpty
+                          ? null
+                          : () => unawaited(_copyLink(link.link)),
+                      prefix: const Icon(Icons.copy_rounded, size: 16),
+                      child: const Text('复制链接'),
+                    ),
+                  );
+                },
+              ),
+      ),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新外链',
+          onPressed: _loading ? null : () => unawaited(_loadLinks()),
+          icon: const Icon(Icons.refresh_rounded, size: 20),
+        ),
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Read-only Tsinghua Cloud libraries, folder browser, cross-library search,
+/// download link fetch, and share links viewer card.
+/// High-risk write actions (delete/share/upload) stay in Authenticated WebView.
+class CloudLibrariesBrowserCard extends ConsumerStatefulWidget {
+  const CloudLibrariesBrowserCard({super.key});
+
+  @override
+  ConsumerState<CloudLibrariesBrowserCard> createState() =>
+      _CloudLibrariesBrowserCardState();
+}
+
+class _CloudLibrariesBrowserCardState
+    extends ConsumerState<CloudLibrariesBrowserCard> {
+  final TextEditingController _searchController = TextEditingController();
+
+  bool _loading = false;
+  String? _error;
+  List<runtime_api.CloudLibraryDto> _libraries = const [];
+  runtime_api.CloudLibraryDto? _selectedRepo;
+  String _currentPath = '/';
+  List<runtime_api.CloudDirEntryDto> _entries = const [];
+  bool _dirLoading = false;
+  String? _dirError;
+
+  bool _searchActive = false;
+  bool _searching = false;
+  String? _searchError;
+  String _activeQuery = '';
+  BigInt _searchTotal = BigInt.zero;
+  List<runtime_api.CloudSearchHitDto> _searchHits = const [];
+
+  String? _downloadingKey;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadLibraries());
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<P2ReadOnlyCampusRuntimeGateway?> _gateway() async {
+    try {
+      final gw = await ref.read(campusRuntimeProvider.future);
+      return gw is P2ReadOnlyCampusRuntimeGateway
+          ? gw as P2ReadOnlyCampusRuntimeGateway
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<P3CampusRuntimeGateway?> _p3Gateway() async {
+    try {
+      final gw = await ref.read(campusRuntimeProvider.future);
+      return gw is P3CampusRuntimeGateway ? gw as P3CampusRuntimeGateway : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadLibraries() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final gw = await _gateway();
+    if (!mounted) return;
+    if (gw == null) {
+      setState(() {
+        _loading = false;
+        _error = '当前运行时未启用云盘只读浏览，可直接点击上方免登录打开网页';
+      });
+      return;
+    }
+    try {
+      final res = await gw.loadCloudLibraries();
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _libraries = res.libraries;
+        _error = res.error;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '加载资料库失败：$e';
+      });
+    }
+  }
+
+  Future<void> _openDir(runtime_api.CloudLibraryDto repo, String path) async {
+    setState(() {
+      _searchActive = false;
+      _selectedRepo = repo;
+      _currentPath = path;
+      _dirLoading = true;
+      _dirError = null;
+    });
+    final gw = await _gateway();
+    if (!mounted) return;
+    if (gw == null) {
+      setState(() {
+        _dirLoading = false;
+        _dirError = '当前运行时不支持目录读取';
+      });
+      return;
+    }
+    try {
+      final res = await gw.listCloudDir(repoId: repo.id, path: path);
+      if (!mounted) return;
+      setState(() {
+        _dirLoading = false;
+        _entries = res.entries;
+        _dirError = res.error;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _dirLoading = false;
+        _dirError = '读取目录失败：$e';
+      });
+    }
+  }
+
+  Future<void> _searchFiles() async {
+    final query = _searchController.text.trim();
+    if (query.isEmpty) {
+      _clearSearch();
+      return;
+    }
+    setState(() {
+      _searchActive = true;
+      _searching = true;
+      _activeQuery = query;
+      _searchError = null;
+    });
+    final p3 = await _p3Gateway();
+    if (!mounted) return;
+    if (p3 == null) {
+      setState(() {
+        _searching = false;
+        _searchError = '当前运行时暂不支持跨库文件搜索';
+      });
+      return;
+    }
+    try {
+      final res = await p3.searchCloudFiles(
+        query: query,
+        page: 1,
+        perPage: 20,
+      );
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _searching = false;
+        _searchHits = res.results;
+        _searchTotal = res.total;
+        _searchError = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searching = false;
+        _searchError = '搜索云盘文件失败：$e';
+      });
+    }
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() {
+      _searchActive = false;
+      _searching = false;
+      _activeQuery = '';
+      _searchError = null;
+      _searchHits = const [];
+      _searchTotal = BigInt.zero;
+    });
+  }
+
+  Future<void> _requestDownloadLink({
+    required String repoId,
+    required String path,
+    required String fileName,
+  }) async {
+    final key = '$repoId::$path';
+    if (_downloadingKey != null) return;
+    setState(() => _downloadingKey = key);
+    try {
+      final p3 = await _p3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        showThudoToast(context, '当前运行时暂不支持获取云盘下载链接', isError: true);
+        return;
+      }
+      final res = await p3.getCloudFileDownloadLink(
+        repoId: repoId,
+        path: path,
+        reuse: true,
+      );
+      if (!mounted) return;
+      final err = res.error?.trim();
+      if ((err != null && err.isNotEmpty) || res.downloadUrl.trim().isEmpty) {
+        showThudoToast(
+          context,
+          '获取下载链接失败：${err ?? '未返回有效链接'}',
+          isError: true,
+        );
+        return;
+      }
+      final url = res.downloadUrl.trim();
+      setState(() => _downloadingKey = null);
+      await showThudoDialog<void>(
+        context: context,
+        builder: (dialogContext) => ThudoDialog(
+          constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+          title: Text('下载链接 · $fileName'),
+          body: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('已生成临时文件下载链接，可复制或直接在认证浏览器中打开：'),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(
+                      dialogContext,
+                    ).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: SelectableText(
+                    url,
+                    style: Theme.of(dialogContext).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            ThudoButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: () async {
+                await Clipboard.setData(ClipboardData(text: url));
+                if (!mounted) return;
+                showThudoToast(context, '已复制下载链接');
+              },
+              prefix: const Icon(Icons.copy_rounded, size: 16),
+              child: const Text('复制链接'),
+            ),
+            ThudoButton(
+              variant: FButtonVariant.secondary,
+              size: FButtonSizeVariant.sm,
+              onPress: () {
+                Navigator.of(dialogContext).pop();
+                openAuthenticatedWebView(
+                  context,
+                  title: fileName,
+                  url: url,
+                  subtitle: '清华云盘文件下载',
+                );
+              },
+              prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+              child: const Text('在浏览器中打开'),
+            ),
+            ThudoButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              onPress: () => Navigator.of(dialogContext).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      showThudoToast(context, '获取下载链接失败：$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingKey = null);
+      }
+    }
+  }
+
+  String _parentPath(String path) {
+    final trimmed = path.endsWith('/') && path.length > 1
+        ? path.substring(0, path.length - 1)
+        : path;
+    final idx = trimmed.lastIndexOf('/');
+    if (idx <= 0) return '/';
+    return trimmed.substring(0, idx);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.folder_shared_outlined, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _searchActive
+                      ? '云盘搜索结果（共 $_searchTotal 条）'
+                      : _selectedRepo == null
+                      ? '我的资料库（只读预览）'
+                      : '${_selectedRepo!.name} · $_currentPath',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => unawaited(showCloudShareLinksDialog(context)),
+                prefix: const Icon(Icons.link_rounded, size: 16),
+                child: const Text('我的外链'),
+              ),
+              if (!_searchActive && _selectedRepo != null)
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () {
+                    if (_currentPath == '/') {
+                      setState(() {
+                        _selectedRepo = null;
+                        _entries = const [];
+                        _dirError = null;
+                      });
+                    } else {
+                      unawaited(
+                        _openDir(_selectedRepo!, _parentPath(_currentPath)),
+                      );
+                    }
+                  },
+                  prefix: const Icon(Icons.arrow_back, size: 16),
+                  child: Text(_currentPath == '/' ? '返回资料库' : '上一级'),
+                ),
+              ThudoIconButton(
+                tooltip: '刷新',
+                onPressed: _loading || _dirLoading || _searching
+                    ? null
+                    : () {
+                        if (_searchActive) {
+                          unawaited(_searchFiles());
+                        } else if (_selectedRepo != null) {
+                          unawaited(_openDir(_selectedRepo!, _currentPath));
+                        } else {
+                          unawaited(_loadLibraries());
+                        }
+                      },
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ThudoTextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  hint: '跨库搜索云盘文件名或内容…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  onSubmitted: (_) => unawaited(_searchFiles()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ThudoButton(
+                variant: FButtonVariant.secondary,
+                size: FButtonSizeVariant.sm,
+                onPress: _searching ? null : () => unawaited(_searchFiles()),
+                child: const Text('搜索'),
+              ),
+              if (_searchActive || _activeQuery.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: _clearSearch,
+                  child: const Text('清除'),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_searchActive) ...[
+            if (_searching)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: ThudoActivityIndicator(size: 24)),
+              )
+            else if (_searchError != null)
+              Text(_searchError!, style: TextStyle(color: scheme.error))
+            else if (_searchHits.isEmpty)
+              Text(
+                '未找到包含「$_activeQuery」的文件',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else
+              Column(
+                children: [
+                  for (final hit in _searchHits)
+                    ThudoTile(
+                      prefix: Icon(
+                        hit.isDir
+                            ? Icons.folder_outlined
+                            : Icons.insert_drive_file_outlined,
+                      ),
+                      title: Text(hit.name),
+                      subtitle: Text(
+                        [
+                          if ((hit.repoName ?? '').trim().isNotEmpty)
+                            hit.repoName!.trim(),
+                          hit.fullpath,
+                          if (hit.size != null) _formatBytes(hit.size!),
+                        ].join(' · '),
+                      ),
+                      suffix: hit.isDir
+                          ? null
+                          : _buildDownloadButton(
+                              repoId: hit.repoId,
+                              path: hit.fullpath,
+                              fileName: hit.name,
+                            ),
+                    ),
+                ],
+              ),
+          ] else if (_selectedRepo == null) ...[
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: ThudoActivityIndicator(size: 24)),
+              )
+            else if (_error != null)
+              Text(_error!, style: TextStyle(color: scheme.onSurfaceVariant))
+            else if (_libraries.isEmpty)
+              Text(
+                '暂无可浏览的云盘资料库（如需上传、分享或删除，请使用上方免登录网页）。',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else
+              Column(
+                children: [
+                  for (final repo in _libraries)
+                    ThudoTile(
+                      prefix: Icon(
+                        repo.encrypted
+                            ? Icons.lock_outline
+                            : Icons.cloud_outlined,
+                        color: scheme.primary,
+                      ),
+                      title: Text(repo.name),
+                      subtitle: Text(
+                        '${(repo.ownerName ?? '').isNotEmpty ? repo.ownerName! : repo.owner} · ${repo.permission}',
+                      ),
+                      suffix: const Icon(Icons.chevron_right),
+                      onTap: () => unawaited(_openDir(repo, '/')),
+                    ),
+                ],
+              ),
+          ] else ...[
+            if (_dirLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: ThudoActivityIndicator(size: 24)),
+              )
+            else if (_dirError != null)
+              Text(_dirError!, style: TextStyle(color: scheme.error))
+            else if (_entries.isEmpty)
+              Text(
+                '该目录为空',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else
+              Column(
+                children: [
+                  for (final entry in _entries)
+                    ThudoTile(
+                      prefix: Icon(
+                        entry.entryType == 'dir'
+                            ? Icons.folder_outlined
+                            : Icons.insert_drive_file_outlined,
+                      ),
+                      title: Text(entry.name),
+                      subtitle: Text(
+                        [
+                          if ((entry.modifierName ?? '').isNotEmpty)
+                            entry.modifierName!,
+                          if (entry.size != null) _formatBytes(entry.size!),
+                        ].join(' · '),
+                      ),
+                      suffix: entry.entryType == 'dir'
+                          ? const Icon(Icons.chevron_right)
+                          : _buildDownloadButton(
+                              repoId: _selectedRepo!.id,
+                              path: _currentPath == '/'
+                                  ? '/${entry.name}'
+                                  : '$_currentPath/${entry.name}',
+                              fileName: entry.name,
+                            ),
+                      onTap: entry.entryType == 'dir'
+                          ? () {
+                              final next = _currentPath == '/'
+                                  ? '/${entry.name}'
+                                  : '$_currentPath/${entry.name}';
+                              unawaited(_openDir(_selectedRepo!, next));
+                            }
+                          : null,
+                    ),
+                ],
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDownloadButton({
+    required String repoId,
+    required String path,
+    required String fileName,
+  }) {
+    final key = '$repoId::$path';
+    final busy = _downloadingKey == key;
+    return ThudoButton(
+      variant: FButtonVariant.ghost,
+      size: FButtonSizeVariant.sm,
+      onPress: _downloadingKey != null
+          ? null
+          : () => unawaited(
+              _requestDownloadLink(
+                repoId: repoId,
+                path: path,
+                fileName: fileName,
+              ),
+            ),
+      prefix: busy
+          ? const ThudoActivityIndicator(size: 14, label: '正在获取下载链接')
+          : const Icon(Icons.download_outlined, size: 16),
+      child: const Text('获取下载链接'),
+    );
+  }
+}
+
+/// Read-only Career job postings section with keyword search rendered alongside career talks.
+class CareerJobsReadSection extends ConsumerStatefulWidget {
+  const CareerJobsReadSection({super.key});
+
+  @override
+  ConsumerState<CareerJobsReadSection> createState() =>
+      _CareerJobsReadSectionState();
+}
+
+class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
+  final TextEditingController _searchController = TextEditingController();
+  int _page = 1;
+  bool _loading = false;
+  String? _error;
+  String _activeKeyword = '';
+  List<runtime_api.CareerJobDto> _jobs = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadPage(1));
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSearch() async {
+    final kw = _searchController.text.trim();
+    setState(() => _activeKeyword = kw);
+    await _loadPage(1);
+  }
+
+  Future<void> _clearSearch() async {
+    _searchController.clear();
+    setState(() => _activeKeyword = '');
+    await _loadPage(1);
+  }
+
+  Future<void> _loadPage(int page) async {
+    setState(() {
+      _page = page;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final gw = await ref.read(campusRuntimeProvider.future);
+      if (!mounted) return;
+      final runtime_api.CareerJobsResultDto res;
+      if (_activeKeyword.isNotEmpty) {
+        if (gw is! P3CampusRuntimeGateway) {
+          setState(() {
+            _loading = false;
+            _error = '当前运行时暂不支持招聘岗位关键词搜索';
+          });
+          return;
+        }
+        res = await (gw as P3CampusRuntimeGateway).searchCareerJobs(
+          keyword: _activeKeyword,
+          page: page,
+        );
+      } else {
+        if (gw is! P2ReadOnlyCampusRuntimeGateway) {
+          setState(() {
+            _loading = false;
+            _error = '当前运行时暂不支持招聘岗位查询';
+          });
+          return;
+        }
+        res = await (gw as P2ReadOnlyCampusRuntimeGateway).loadCareerJobs(
+          page: page,
+        );
+      }
+      if (!mounted) return;
+      final err = res.error?.trim();
+      setState(() {
+        _loading = false;
+        _jobs = res.jobs;
+        _error = (err != null && err.isNotEmpty) ? err : null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '加载招聘岗位失败：$e';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.work_outline_rounded, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _activeKeyword.isEmpty
+                      ? '最新招聘岗位（第 $_page 页）'
+                      : '岗位搜索「$_activeKeyword」（第 $_page 页）',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              ThudoIconButton(
+                tooltip: '上一页',
+                onPressed: _loading || _page <= 1
+                    ? null
+                    : () => unawaited(_loadPage(_page - 1)),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              ThudoIconButton(
+                tooltip: '下一页',
+                onPressed: _loading
+                    ? null
+                    : () => unawaited(_loadPage(_page + 1)),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ThudoTextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  hint: '搜索职位、单位或关键词…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  onSubmitted: (_) => unawaited(_runSearch()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ThudoButton(
+                variant: FButtonVariant.secondary,
+                size: FButtonSizeVariant.sm,
+                onPress: _loading ? null : () => unawaited(_runSearch()),
+                child: const Text('搜索'),
+              ),
+              if (_activeKeyword.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: _loading ? null : () => unawaited(_clearSearch()),
+                  child: const Text('清除'),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: ThudoActivityIndicator(size: 24)),
+            )
+          else if (_error != null)
+            Text(_error!, style: TextStyle(color: scheme.onSurfaceVariant))
+          else if (_jobs.isEmpty)
+            Text(
+              _activeKeyword.isEmpty
+                  ? '当前页暂无招聘岗位信息'
+                  : '未找到包含「$_activeKeyword」的招聘岗位',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            )
+          else
+            Column(
+              children: [
+                for (final job in _jobs)
+                  ThudoTile(
+                    title: Text(job.title),
+                    subtitle: Text(
+                      [
+                        if ((job.employer ?? '').isNotEmpty) job.employer!,
+                        if ((job.scope ?? '').isNotEmpty) job.scope!,
+                        if (job.publishDate.isNotEmpty) job.publishDate,
+                      ].join(' · '),
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Centered dialog displaying full New Tsinghua Hall event details.
+Future<void> showHallEventDetailDialog(
+  BuildContext context, {
+  required String eventId,
+  required String title,
+}) {
+  return showThudoDialog<void>(
+    context: context,
+    builder: (_) => _HallEventDetailDialog(eventId: eventId, title: title),
+  );
+}
+
+class _HallEventDetailDialog extends ConsumerStatefulWidget {
+  const _HallEventDetailDialog({required this.eventId, required this.title});
+
+  final String eventId;
+  final String title;
+
+  @override
+  ConsumerState<_HallEventDetailDialog> createState() =>
+      _HallEventDetailDialogState();
+}
+
+class _HallEventDetailDialogState
+    extends ConsumerState<_HallEventDetailDialog> {
+  bool _loading = true;
+  String? _error;
+  runtime_api.HallEventDetailDto? _detail;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final gw = await ref.read(campusRuntimeProvider.future);
+      if (!mounted) return;
+      if (gw is! P2ReadOnlyCampusRuntimeGateway) {
+        setState(() {
+          _loading = false;
+          _error = '当前运行时暂不支持演出详情读取';
+        });
+        return;
+      }
+      final res = await (gw as P2ReadOnlyCampusRuntimeGateway)
+          .loadHallEventDetail(eventId: widget.eventId);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _detail = res.detail;
+        _error = res.error;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '读取演出详情失败：$e';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = _detail;
+    return ThudoDialog(
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+      title: Text(detail?.title.isNotEmpty == true ? detail!.title : widget.title),
+      body: SizedBox(
+        width: 520,
+        child: _loading
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: ThudoActivityIndicator(size: 24)),
+              )
+            : _error != null
+            ? Text(_error!)
+            : SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (detail!.showTime.isNotEmpty)
+                      Text('演出时间：${detail.showTime}'),
+                    if (detail.venue.isNotEmpty) Text('演出地点：${detail.venue}'),
+                    if ((detail.ticketPrice ?? '').isNotEmpty)
+                      Text('票价：${detail.ticketPrice}'),
+                    if ((detail.saleTime ?? '').isNotEmpty)
+                      Text('售票时间：${detail.saleTime}'),
+                    if (detail.ticketStatus.isNotEmpty)
+                      Text('售票状态：${detail.ticketStatus}'),
+                    if ((detail.warmNotice ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        '温馨提示：${detail.warmNotice}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                    if (detail.description.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      SelectableText(detail.description),
+                    ],
+                  ],
+                ),
+              ),
+      ),
+      actions: [
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Centered Tsinghua Student Mail inbox, profile summary, message viewer,
+/// and safe read/flag actions. Sending or deleting mail stays in Authenticated WebView.
+Future<void> showCampusMailReadDialog(BuildContext context) {
+  return showThudoDialog<void>(
+    context: context,
+    builder: (_) => const CampusMailReadDialog(),
+  );
+}
+
+class CampusMailReadDialog extends ConsumerStatefulWidget {
+  const CampusMailReadDialog({super.key});
+
+  @override
+  ConsumerState<CampusMailReadDialog> createState() =>
+      _CampusMailReadDialogState();
+}
+
+class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
+  bool _loadingFolders = true;
+  String? _error;
+  List<runtime_api.MailFolderDto> _folders = const [];
+  int _selectedFid = 1;
+  bool _loadingMessages = false;
+  List<runtime_api.MailMessageSummaryDto> _messages = const [];
+  runtime_api.MailMessageDetailDto? _detail;
+  bool _loadingDetail = false;
+  runtime_api.MailUserProfileResultDto? _profile;
+  final Set<String> _mutatingMailIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadProfile());
+    unawaited(_loadFolders());
+  }
+
+  Future<P2ReadOnlyCampusRuntimeGateway?> _gateway() async {
+    try {
+      final gw = await ref.read(campusRuntimeProvider.future);
+      return gw is P2ReadOnlyCampusRuntimeGateway
+          ? gw as P2ReadOnlyCampusRuntimeGateway
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<P3CampusRuntimeGateway?> _p3Gateway() async {
+    try {
+      final gw = await ref.read(campusRuntimeProvider.future);
+      return gw is P3CampusRuntimeGateway ? gw as P3CampusRuntimeGateway : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadProfile() async {
+    final p3 = await _p3Gateway();
+    if (!mounted || p3 == null) return;
+    try {
+      final profile = await p3.loadMailUserProfile();
+      if (!mounted) return;
+      setState(() => _profile = profile);
+    } catch (_) {
+      // Profile summary is optional enhancement; ignore silently on failure.
+    }
+  }
+
+  Future<void> _loadFolders() async {
+    setState(() {
+      _loadingFolders = true;
+      _error = null;
+    });
+    final gw = await _gateway();
+    if (!mounted) return;
+    if (gw == null) {
+      setState(() {
+        _loadingFolders = false;
+        _error = '当前运行时暂不支持只读邮箱，可直接点击右上角免登录网页邮箱';
+      });
+      return;
+    }
+    try {
+      final res = await gw.loadMailFolders();
+      if (!mounted) return;
+      setState(() {
+        _loadingFolders = false;
+        _folders = res.folders;
+        _error = res.error;
+        if (_folders.isNotEmpty) {
+          _selectedFid = _folders.first.id;
+        }
+      });
+      if (res.error == null) {
+        await _loadMessages(_selectedFid);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingFolders = false;
+        _error = '读取邮箱目录失败：$e';
+      });
+    }
+  }
+
+  Future<void> _loadMessages(int fid) async {
+    setState(() {
+      _selectedFid = fid;
+      _loadingMessages = true;
+      _detail = null;
+      _error = null;
+    });
+    final gw = await _gateway();
+    if (!mounted || gw == null) return;
+    try {
+      final res = await gw.loadMailMessages(fid: fid, limit: 30);
+      if (!mounted) return;
+      setState(() {
+        _loadingMessages = false;
+        _messages = res.messages;
+        _error = res.error;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingMessages = false;
+        _error = '读取邮件列表失败：$e';
+      });
+    }
+  }
+
+  Future<void> _openMessage(runtime_api.MailMessageSummaryDto msg) async {
+    setState(() {
+      _loadingDetail = true;
+      _error = null;
+    });
+    final gw = await _gateway();
+    if (!mounted || gw == null) return;
+    try {
+      final res = await gw.loadMailDetail(mid: msg.id);
+      if (!mounted) return;
+      setState(() {
+        _loadingDetail = false;
+        _detail = res.message;
+        _error = res.error;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingDetail = false;
+        _error = '读取邮件正文失败：$e';
+      });
+    }
+  }
+
+  runtime_api.MailMessageSummaryDto? _findSummaryById(String mid) {
+    for (final msg in _messages) {
+      if (msg.id == mid) return msg;
+    }
+    return null;
+  }
+
+  Future<void> _toggleMailRead(runtime_api.MailMessageSummaryDto msg) async {
+    if (_mutatingMailIds.contains(msg.id)) return;
+    final markAsRead = msg.unread;
+    setState(() => _mutatingMailIds.add(msg.id));
+    try {
+      final p3 = await _p3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        showThudoToast(context, '当前运行时暂不支持标记已读/未读', isError: true);
+        return;
+      }
+      final res = await p3.markMailRead(mids: [msg.id], read: markAsRead);
+      if (!mounted) return;
+      final err = res.error?.trim();
+      if (err != null && err.isNotEmpty) {
+        showThudoToast(context, '操作失败：$err', isError: true);
+        return;
+      }
+      setState(() {
+        _messages = [
+          for (final item in _messages)
+            if (item.id == msg.id)
+              runtime_api.MailMessageSummaryDto(
+                id: item.id,
+                folderId: item.folderId,
+                subject: item.subject,
+                from: item.from,
+                to: item.to,
+                receivedAt: item.receivedAt,
+                sentAt: item.sentAt,
+                sizeBytes: item.sizeBytes,
+                unread: !markAsRead,
+                flagged: item.flagged,
+                hasAttachments: item.hasAttachments,
+                snippet: item.snippet,
+              )
+            else
+              item,
+        ];
+        _folders = [
+          for (final folder in _folders)
+            if (folder.id == msg.folderId)
+              runtime_api.MailFolderDto(
+                id: folder.id,
+                name: folder.name,
+                parentId: folder.parentId,
+                messageCount: folder.messageCount,
+                unreadCount: markAsRead
+                    ? (folder.unreadCount > BigInt.zero
+                        ? folder.unreadCount - BigInt.one
+                        : BigInt.zero)
+                    : folder.unreadCount + BigInt.one,
+                sizeBytes: folder.sizeBytes,
+              )
+            else
+              folder,
+        ];
+      });
+      showThudoToast(context, markAsRead ? '已标为已读' : '已标为未读');
+    } catch (e) {
+      if (!mounted) return;
+      showThudoToast(context, '标记失败：$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _mutatingMailIds.remove(msg.id));
+      }
+    }
+  }
+
+  Future<void> _toggleMailFlagged(runtime_api.MailMessageSummaryDto msg) async {
+    if (_mutatingMailIds.contains(msg.id)) return;
+    final nextFlagged = !msg.flagged;
+    setState(() => _mutatingMailIds.add(msg.id));
+    try {
+      final p3 = await _p3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        showThudoToast(context, '当前运行时暂不支持标星操作', isError: true);
+        return;
+      }
+      final res = await p3.markMailFlagged(
+        mids: [msg.id],
+        flagged: nextFlagged,
+      );
+      if (!mounted) return;
+      final err = res.error?.trim();
+      if (err != null && err.isNotEmpty) {
+        showThudoToast(context, '标星操作失败：$err', isError: true);
+        return;
+      }
+      setState(() {
+        _messages = [
+          for (final item in _messages)
+            if (item.id == msg.id)
+              runtime_api.MailMessageSummaryDto(
+                id: item.id,
+                folderId: item.folderId,
+                subject: item.subject,
+                from: item.from,
+                to: item.to,
+                receivedAt: item.receivedAt,
+                sentAt: item.sentAt,
+                sizeBytes: item.sizeBytes,
+                unread: item.unread,
+                flagged: nextFlagged,
+                hasAttachments: item.hasAttachments,
+                snippet: item.snippet,
+              )
+            else
+              item,
+        ];
+      });
+      showThudoToast(context, nextFlagged ? '已添加标星' : '已取消标星');
+    } catch (e) {
+      if (!mounted) return;
+      showThudoToast(context, '标星操作失败：$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _mutatingMailIds.remove(msg.id));
+      }
+    }
+  }
+
+  Widget? _buildProfileSummaryBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final displayName = _profile?.displayName?.trim() ?? '';
+    final email = _profile?.email?.trim() ?? '';
+    final hasIdentity = displayName.isNotEmpty || email.isNotEmpty;
+    if (!hasIdentity && _folders.isEmpty) return null;
+
+    var totalMessages = BigInt.zero;
+    var totalUnread = BigInt.zero;
+    var totalSize = BigInt.zero;
+    for (final folder in _folders) {
+      totalMessages += folder.messageCount;
+      totalUnread += folder.unreadCount;
+      totalSize += folder.sizeBytes;
+    }
+    final identityText = displayName.isNotEmpty && email.isNotEmpty
+        ? '$displayName <$email>'
+        : (displayName.isNotEmpty ? displayName : email);
+    final quotaParts = [
+      if (_folders.isNotEmpty) '共 $totalMessages 封',
+      if (_folders.isNotEmpty) '未读 $totalUnread 封',
+      if (totalSize > BigInt.zero) '已用 ${_formatBytes(totalSize)}',
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: ThudoSurface(
+        tone: ThudoSurfaceTone.subtle,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (identityText.isNotEmpty)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.account_circle_outlined,
+                    size: 16,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    identityText,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            if (quotaParts.isNotEmpty)
+              Text(
+                quotaParts.join(' · '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final profileSummary = _buildProfileSummaryBar(context);
+    final detailSummary =
+        _detail != null ? _findSummaryById(_detail!.id) : null;
+
+    return ThudoDialog(
+      constraints: const BoxConstraints(minWidth: 320, maxWidth: 740),
+      title: Row(
+        children: [
+          const Expanded(child: Text('清华邮箱（只读收件箱）')),
+          ThudoButton(
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: '清华邮箱',
+              url: CampusWebViewRegistry.campusMailboxUrl,
+              subtitle: '安全免登录页（写信 / 删除 / 完整管理）',
+            ),
+            prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+            child: const Text('网页写信/管理'),
+          ),
+        ],
+      ),
+      body: SizedBox(
+        width: 680,
+        height: 480,
+        child: _loadingFolders
+            ? const Center(child: ThudoActivityIndicator(size: 24))
+            : _error != null
+            ? Center(child: Text(_error!))
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ?profileSummary,
+                  if (_folders.isNotEmpty)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final folder in _folders)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ThudoFilterPill(
+                                label: folder.unreadCount > BigInt.zero
+                                    ? '${folder.name} (${folder.unreadCount})'
+                                    : folder.name,
+                                selected: _selectedFid == folder.id,
+                                onPressed: () =>
+                                    unawaited(_loadMessages(folder.id)),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: _loadingMessages || _loadingDetail
+                        ? const Center(child: ThudoActivityIndicator(size: 24))
+                        : _detail != null
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  ThudoButton(
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.sm,
+                                    onPress: () =>
+                                        setState(() => _detail = null),
+                                    prefix: const Icon(
+                                      Icons.arrow_back,
+                                      size: 16,
+                                    ),
+                                    child: const Text('返回邮件列表'),
+                                  ),
+                                  if (detailSummary != null) ...[
+                                    ThudoButton(
+                                      variant: FButtonVariant.ghost,
+                                      size: FButtonSizeVariant.sm,
+                                      onPress: _mutatingMailIds.contains(
+                                              detailSummary.id,
+                                            )
+                                          ? null
+                                          : () => unawaited(
+                                              _toggleMailRead(detailSummary),
+                                            ),
+                                      prefix: Icon(
+                                        detailSummary.unread
+                                            ? Icons.mark_email_read_outlined
+                                            : Icons.mark_email_unread_outlined,
+                                        size: 16,
+                                      ),
+                                      child: Text(
+                                        detailSummary.unread
+                                            ? '标为已读'
+                                            : '标为未读',
+                                      ),
+                                    ),
+                                    ThudoButton(
+                                      variant: FButtonVariant.ghost,
+                                      size: FButtonSizeVariant.sm,
+                                      onPress: _mutatingMailIds.contains(
+                                              detailSummary.id,
+                                            )
+                                          ? null
+                                          : () => unawaited(
+                                              _toggleMailFlagged(detailSummary),
+                                            ),
+                                      prefix: Icon(
+                                        detailSummary.flagged
+                                            ? Icons.star_rounded
+                                            : Icons.star_border_rounded,
+                                        size: 16,
+                                        color: detailSummary.flagged
+                                            ? Colors.amber.shade700
+                                            : null,
+                                      ),
+                                      child: Text(
+                                        detailSummary.flagged
+                                            ? '取消标星'
+                                            : '标星',
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              Text(
+                                _detail!.subject,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '发件人：${_detail!.from} · ${_detail!.receivedAt ?? ''}',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 12),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  child: SelectableText(
+                                    (_detail!.textBody ?? '').isNotEmpty
+                                        ? _detail!.textBody!
+                                        : (_detail!.htmlBody ?? '(无正文内容)'),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : _messages.isEmpty
+                        ? const Center(child: Text('该文件夹暂无邮件'))
+                        : ListView.separated(
+                            itemCount: _messages.length,
+                            separatorBuilder: (_, _) =>
+                                const ThudoDivider(),
+                            itemBuilder: (context, i) {
+                              final msg = _messages[i];
+                              final mutating = _mutatingMailIds.contains(
+                                msg.id,
+                              );
+                              return ThudoTile(
+                                prefix: Icon(
+                                  msg.unread
+                                      ? Icons.mark_email_unread_outlined
+                                      : Icons.drafts_outlined,
+                                ),
+                                title: Text(
+                                  msg.subject.isEmpty ? '(无主题)' : msg.subject,
+                                  style: msg.unread
+                                      ? const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        )
+                                      : null,
+                                ),
+                                subtitle: Text(
+                                  '${msg.from} · ${msg.receivedAt ?? ''}',
+                                ),
+                                suffix: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (msg.hasAttachments)
+                                      const Padding(
+                                        padding: EdgeInsets.only(right: 4),
+                                        child: Icon(
+                                          Icons.attach_file,
+                                          size: 16,
+                                        ),
+                                      ),
+                                    ThudoIconButton(
+                                      tooltip: msg.unread ? '标为已读' : '标为未读',
+                                      onPressed: mutating
+                                          ? null
+                                          : () => unawaited(
+                                              _toggleMailRead(msg),
+                                            ),
+                                      icon: Icon(
+                                        msg.unread
+                                            ? Icons.mark_email_read_outlined
+                                            : Icons.mark_email_unread_outlined,
+                                        size: 18,
+                                      ),
+                                    ),
+                                    ThudoIconButton(
+                                      tooltip: msg.flagged ? '取消标星' : '标星',
+                                      onPressed: mutating
+                                          ? null
+                                          : () => unawaited(
+                                              _toggleMailFlagged(msg),
+                                            ),
+                                      icon: Icon(
+                                        msg.flagged
+                                            ? Icons.star_rounded
+                                            : Icons.star_border_rounded,
+                                        size: 18,
+                                        color: msg.flagged
+                                            ? Colors.amber.shade700
+                                            : null,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                onTap: () => unawaited(_openMessage(msg)),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+      ),
+      actions: [
+        ThudoButton(
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}

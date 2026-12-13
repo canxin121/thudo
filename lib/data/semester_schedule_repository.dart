@@ -94,7 +94,7 @@ void _validateSemesterScheduleEvent(
       !endsAt.isAfter(firstDay) ||
       !startsAt.isBefore(lastDay.add(const Duration(days: 1))) ||
       !_safeOptionalText(event.location) ||
-      !_safeOptionalText(event.description) ||
+      !_safeOptionalMultilineText(event.description) ||
       !ids.add(id)) {
     throw const RegistrarRepositoryException(
       RegistrarRepositoryFailure.invalidPayload,
@@ -122,4 +122,13 @@ bool _safeOptionalText(String? value) {
   }
   final trimmed = value.trim();
   return trimmed.isNotEmpty && _safeText(trimmed);
+}
+
+bool _safeOptionalMultilineText(String? value) {
+  if (value == null) {
+    return true;
+  }
+  final trimmed = value.trim();
+  return trimmed.isNotEmpty &&
+      !trimmed.contains(RegExp(r'[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]'));
 }

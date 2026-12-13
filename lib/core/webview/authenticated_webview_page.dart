@@ -1,0 +1,694 @@
+import 'dart:async';
+
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:webview_all/webview_all.dart';
+
+import '../design_system/thudo_colors.dart';
+import '../design_system/thudo_theme_extension.dart';
+import '../navigation/app_input_navigation.dart';
+import '../widgets/thudo_activity_indicator.dart';
+import '../widgets/thudo_forui_primitives.dart';
+import 'campus_webview_models.dart';
+
+/// Navigation callbacks exposed by either the real [WebViewController] or a
+/// headless test WebView implementation.
+class AuthenticatedWebViewActions {
+  const AuthenticatedWebViewActions({
+    required this.goBack,
+    required this.goForward,
+    required this.reload,
+  });
+
+  final Future<void> Function() goBack;
+  final Future<void> Function() goForward;
+  final Future<void> Function() reload;
+}
+
+/// State handoff passed to [AuthenticatedWebViewBuilder] in widget tests or
+/// custom embedding scenarios.
+class AuthenticatedWebViewBuildContext {
+  const AuthenticatedWebViewBuildContext({
+    required this.session,
+    required this.targetUri,
+    required this.currentUrl,
+    required this.injectedCookies,
+    required this.skippedCookies,
+    required this.registerActions,
+    required this.updateNavigationState,
+  });
+
+  final CampusWebViewSession session;
+  final Uri targetUri;
+  final String currentUrl;
+  final List<CampusWebViewCookie> injectedCookies;
+  final List<CampusWebViewCookie> skippedCookies;
+
+  /// Registers back/forward/reload callbacks wired to the toolbar buttons.
+  final void Function(AuthenticatedWebViewActions actions) registerActions;
+
+  /// Updates the page's navigation state (canGoBack, canGoForward, progress, URL).
+  final void Function({
+    bool? canGoBack,
+    bool? canGoForward,
+    double? progress,
+    String? currentUrl,
+  })
+  updateNavigationState;
+}
+
+/// Optional builder hook used in headless widget tests where native platform
+/// WebViews cannot instantiate.
+typedef AuthenticatedWebViewBuilder =
+    Widget Function(
+      BuildContext context,
+      AuthenticatedWebViewBuildContext webViewContext,
+    );
+
+/// Full-page Tsinghua-purple themed authenticated WebView.
+///
+/// Always pushed as a full-screen route (never inside a small dialog) so Linux
+/// WebKitGTK, Windows WebView2, macOS WKWebView, iOS, and Android render cleanly
+/// without clipping or IME issues.
+class AuthenticatedWebViewPage extends StatefulWidget {
+  const AuthenticatedWebViewPage({
+    super.key,
+    required this.title,
+    required this.url,
+    this.subtitle,
+    this.onClosed,
+    this.sessionLoader,
+    this.webViewBuilder,
+    this.cookieInjector,
+  });
+
+  final String title;
+  final String url;
+  final String? subtitle;
+  final VoidCallback? onClosed;
+  final CampusWebViewSessionLoader? sessionLoader;
+  final AuthenticatedWebViewBuilder? webViewBuilder;
+  final CampusWebViewCookieInjector? cookieInjector;
+
+  @override
+  State<AuthenticatedWebViewPage> createState() =>
+      _AuthenticatedWebViewPageState();
+}
+
+class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
+  WebViewController? _controller;
+  AuthenticatedWebViewActions? _actions;
+
+  CampusWebViewSession? _session;
+  Uri? _targetUri;
+  String _currentUrl = '';
+  double _progress = 0.0;
+  bool _isPreparingSession = true;
+  bool _canGoBack = false;
+  bool _canGoForward = false;
+  String? _loadError;
+  bool _didNotifyClosed = false;
+
+  final List<CampusWebViewCookie> _injectedCookies = <CampusWebViewCookie>[];
+  final List<CampusWebViewCookie> _skippedCookies = <CampusWebViewCookie>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _currentUrl = widget.url;
+    AppNavigationBus.instance.pushPageKeyHandler(_handlePageKey);
+    unawaited(_initializeSessionAndWebView());
+  }
+
+  @override
+  void dispose() {
+    AppNavigationBus.instance.removePageKeyHandler(_handlePageKey);
+    _notifyClosedOnce();
+    super.dispose();
+  }
+
+  void _notifyClosedOnce() {
+    if (_didNotifyClosed) return;
+    _didNotifyClosed = true;
+    widget.onClosed?.call();
+  }
+
+  Future<void> _initializeSessionAndWebView() async {
+    if (mounted) {
+      setState(() {
+        _isPreparingSession = true;
+        _loadError = null;
+        _progress = 0.0;
+        _injectedCookies.clear();
+        _skippedCookies.clear();
+      });
+    }
+
+    final session = await AppWebViewBridge.instance.prepareSession(
+      widget.url,
+      overrideLoader: widget.sessionLoader,
+    );
+    if (!mounted) return;
+
+    final targetUri = Uri.tryParse(session.targetUrl) ?? Uri.tryParse(widget.url);
+    if (targetUri == null || !targetUri.hasScheme) {
+      setState(() {
+        _session = session;
+        _isPreparingSession = false;
+        _progress = 1.0;
+        _loadError = '无效的网页地址：${session.targetUrl}';
+      });
+      return;
+    }
+
+    await _injectSessionCookies(session, targetUri);
+    if (!mounted) return;
+
+    if (widget.webViewBuilder != null) {
+      setState(() {
+        _session = session;
+        _targetUri = targetUri;
+        _currentUrl = targetUri.toString();
+        _isPreparingSession = false;
+        _progress = 1.0;
+      });
+      return;
+    }
+
+    try {
+      final controller = WebViewController();
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (int progress) {
+            if (!mounted) return;
+            setState(() {
+              _progress = (progress.clamp(0, 100)) / 100.0;
+            });
+          },
+          onPageStarted: (String url) {
+            if (!mounted) return;
+            setState(() {
+              _currentUrl = url;
+              _loadError = null;
+              if (_progress >= 1.0) {
+                _progress = 0.05;
+              }
+            });
+            unawaited(_syncNavigationAvailability());
+          },
+          onPageFinished: (String url) {
+            if (!mounted) return;
+            setState(() {
+              _currentUrl = url;
+              _progress = 1.0;
+            });
+            unawaited(_syncNavigationAvailability());
+          },
+          onUrlChange: (UrlChange change) {
+            final nextUrl = change.url;
+            if (!mounted || nextUrl == null || nextUrl.isEmpty) return;
+            setState(() {
+              _currentUrl = nextUrl;
+            });
+            unawaited(_syncNavigationAvailability());
+          },
+          onWebResourceError: (WebResourceError error) {
+            if (!mounted) return;
+            if (error.isForMainFrame ?? true) {
+              setState(() {
+                _loadError = error.description;
+                _progress = 1.0;
+              });
+            }
+          },
+        ),
+      );
+
+      _controller = controller;
+      _actions = AuthenticatedWebViewActions(
+        goBack: () async {
+          if (await controller.canGoBack()) {
+            await controller.goBack();
+            await _syncNavigationAvailability();
+          }
+        },
+        goForward: () async {
+          if (await controller.canGoForward()) {
+            await controller.goForward();
+            await _syncNavigationAvailability();
+          }
+        },
+        reload: () async {
+          if (mounted) {
+            setState(() {
+              _loadError = null;
+              _progress = 0.1;
+            });
+          }
+          await controller.reload();
+        },
+      );
+
+      setState(() {
+        _session = session;
+        _targetUri = targetUri;
+        _currentUrl = targetUri.toString();
+        _isPreparingSession = false;
+        _progress = 0.15;
+      });
+
+      await controller.loadRequest(targetUri);
+      await _syncNavigationAvailability();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _session = session;
+        _targetUri = targetUri;
+        _isPreparingSession = false;
+        _progress = 1.0;
+        _loadError = '无法初始化内嵌浏览器：$error';
+      });
+    }
+  }
+
+  Future<void> _injectSessionCookies(
+    CampusWebViewSession session,
+    Uri targetUri,
+  ) async {
+    if (session.cookies.isEmpty) return;
+
+    final customInjector = widget.cookieInjector;
+    WebViewCookieManager? cookieManager;
+    if (customInjector == null) {
+      try {
+        cookieManager = WebViewCookieManager();
+      } catch (_) {
+        // Headless or unsupported platform: skip native cookie manager cleanly.
+        _skippedCookies.addAll(session.cookies);
+        return;
+      }
+    }
+
+    for (final cookie in session.cookies) {
+      try {
+        if (cookie.name.trim().isEmpty) {
+          throw ArgumentError.value(cookie.name, 'name', 'Cookie name is empty');
+        }
+        final resolvedDomain = cookie.domain.trim().isEmpty
+            ? targetUri.host
+            : cookie.domain.trim();
+        final resolvedPath = cookie.path.trim().isEmpty
+            ? '/'
+            : cookie.path.trim();
+        final normalized = cookie.copyWith(
+          domain: resolvedDomain,
+          path: resolvedPath,
+        );
+
+        if (customInjector != null) {
+          await customInjector(normalized, targetUri);
+        } else {
+          final webViewCookie = WebViewCookie(
+            name: normalized.name,
+            value: normalized.value,
+            domain: normalized.domain,
+            path: normalized.path,
+            expires: normalized.expiresAt,
+            isSecure: normalized.secure,
+            isHttpOnly: normalized.httpOnly,
+          );
+          webViewCookie.validate();
+          await cookieManager!.setCookie(webViewCookie);
+        }
+        _injectedCookies.add(normalized);
+      } catch (_) {
+        _skippedCookies.add(cookie);
+      }
+    }
+  }
+
+  Future<void> _syncNavigationAvailability() async {
+    final controller = _controller;
+    if (controller == null || !mounted) return;
+    try {
+      final results = await Future.wait<bool>([
+        controller.canGoBack(),
+        controller.canGoForward(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _canGoBack = results[0];
+        _canGoForward = results[1];
+      });
+    } catch (_) {
+      // Ignore transient platform channel errors during navigation/disposal.
+    }
+  }
+
+  bool _handlePageKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.escape) {
+      Navigator.of(context).maybePop();
+      return true;
+    }
+
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    final isAlt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    final isPrimary =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+
+    if (key == LogicalKeyboardKey.browserBack ||
+        (isAlt && key == LogicalKeyboardKey.arrowLeft)) {
+      if (_canGoBack && _actions != null) {
+        unawaited(_actions!.goBack());
+      } else {
+        Navigator.of(context).maybePop();
+      }
+      return true;
+    }
+
+    if (key == LogicalKeyboardKey.browserForward ||
+        (isAlt && key == LogicalKeyboardKey.arrowRight)) {
+      if (_canGoForward && _actions != null) {
+        unawaited(_actions!.goForward());
+        return true;
+      }
+      return false;
+    }
+
+    if (key == LogicalKeyboardKey.f5 ||
+        (isPrimary && key == LogicalKeyboardKey.keyR)) {
+      _handleReload();
+      return true;
+    }
+
+    return false;
+  }
+
+  void _handleGoBack() {
+    if (!_canGoBack || _actions == null) return;
+    unawaited(_actions!.goBack());
+  }
+
+  void _handleGoForward() {
+    if (!_canGoForward || _actions == null) return;
+    unawaited(_actions!.goForward());
+  }
+
+  void _handleReload() {
+    if (_actions != null) {
+      unawaited(_actions!.reload());
+      return;
+    }
+    unawaited(_initializeSessionAndWebView());
+  }
+
+  void _updateNavigationState({
+    bool? canGoBack,
+    bool? canGoForward,
+    double? progress,
+    String? currentUrl,
+  }) {
+    if (!mounted) return;
+    setState(() {
+      if (canGoBack != null) _canGoBack = canGoBack;
+      if (canGoForward != null) _canGoForward = canGoForward;
+      if (progress != null) _progress = progress.clamp(0.0, 1.0);
+      if (currentUrl != null && currentUrl.isNotEmpty) _currentUrl = currentUrl;
+    });
+  }
+
+  String _formatDomainSubtitle() {
+    if (widget.subtitle != null && widget.subtitle!.trim().isNotEmpty) {
+      return widget.subtitle!.trim();
+    }
+    final uri = Uri.tryParse(_currentUrl) ?? Uri.tryParse(widget.url);
+    final host = (uri != null && uri.host.isNotEmpty) ? uri.host : widget.url;
+    final suffix = (_session?.authenticated ?? false) ? '免登录安全页' : '校园网页';
+    return '$host · $suffix';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ext = theme.extension<ThudoThemeExtension>();
+    final isDark = theme.brightness == Brightness.dark;
+    final brandColor = isDark ? scheme.primary : ThudoPalette.brand;
+    final showProgressBar = _isPreparingSession || _progress < 1.0;
+
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) {
+          _notifyClosedOnce();
+        }
+      },
+      child: ThudoPageScaffold(
+        showBackButton: false,
+        leading: ThudoIconButton(
+          key: const Key('webview_close_button'),
+          tooltip: '返回',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: hasForuiTheme(context)
+                    ? FTheme.of(context).colors.foreground
+                    : scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              _formatDomainSubtitle(),
+              key: const Key('webview_domain_subtitle'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: hasForuiTheme(context)
+                    ? FTheme.of(context).colors.mutedForeground
+                    : scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          _SessionStatusBadge(
+            isPreparing: _isPreparingSession,
+            authenticated: _session?.authenticated ?? false,
+            brandColor: brandColor,
+            successColor: ext?.success ?? ThudoPalette.success,
+            warningColor: ext?.warning ?? ThudoPalette.warning,
+          ),
+          ThudoIconButton(
+            key: const Key('webview_back_button'),
+            tooltip: '网页后退',
+            icon: const Icon(Icons.chevron_left),
+            onPressed: _canGoBack ? _handleGoBack : null,
+          ),
+          ThudoIconButton(
+            key: const Key('webview_forward_button'),
+            tooltip: '网页前进',
+            icon: const Icon(Icons.chevron_right),
+            onPressed: _canGoForward ? _handleGoForward : null,
+          ),
+          ThudoIconButton(
+            key: const Key('webview_refresh_button'),
+            tooltip: '刷新页面',
+            icon: const Icon(Icons.refresh),
+            onPressed: _isPreparingSession ? null : _handleReload,
+          ),
+        ],
+        child: Column(
+          children: [
+            if (showProgressBar)
+              LinearProgressIndicator(
+                key: const Key('webview_loading_progress'),
+                minHeight: 3,
+                value: _isPreparingSession ? null : _progress.clamp(0.0, 1.0),
+                color: brandColor,
+                backgroundColor: brandColor.withValues(alpha: 0.14),
+              )
+            else
+              const ThudoDivider(),
+            Expanded(child: _buildBody(context, brandColor)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, Color brandColor) {
+    if (_isPreparingSession) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ThudoActivityIndicator(size: 28, label: '正在同步校园登录态'),
+            const SizedBox(height: 12),
+            Text(
+              '正在同步校园登录态...',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_loadError != null && widget.webViewBuilder == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.cloud_off_outlined,
+                  size: 40,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '页面加载受阻',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _loadError!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ThudoButton(
+                  variant: FButtonVariant.primary,
+                  onPress: _handleReload,
+                  prefix: const Icon(Icons.refresh, size: 18),
+                  child: const Text('重试加载'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final customBuilder = widget.webViewBuilder;
+    if (customBuilder != null && _session != null && _targetUri != null) {
+      return customBuilder(
+        context,
+        AuthenticatedWebViewBuildContext(
+          session: _session!,
+          targetUri: _targetUri!,
+          currentUrl: _currentUrl,
+          injectedCookies: List<CampusWebViewCookie>.unmodifiable(
+            _injectedCookies,
+          ),
+          skippedCookies: List<CampusWebViewCookie>.unmodifiable(
+            _skippedCookies,
+          ),
+          registerActions: (actions) {
+            _actions = actions;
+          },
+          updateNavigationState: _updateNavigationState,
+        ),
+      );
+    }
+
+    final controller = _controller;
+    if (controller == null) {
+      return const SizedBox.shrink();
+    }
+    return WebViewWidget(controller: controller);
+  }
+}
+
+class _SessionStatusBadge extends StatelessWidget {
+  const _SessionStatusBadge({
+    required this.isPreparing,
+    required this.authenticated,
+    required this.brandColor,
+    required this.successColor,
+    required this.warningColor,
+  });
+
+  final bool isPreparing;
+  final bool authenticated;
+  final Color brandColor;
+  final Color successColor;
+  final Color warningColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final String label;
+    final IconData icon;
+    final Color foreground;
+    final Color background;
+
+    if (isPreparing) {
+      label = '同步会话中';
+      icon = Icons.sync;
+      foreground = brandColor;
+      background = brandColor.withValues(alpha: 0.10);
+    } else if (authenticated) {
+      label = '已同步校园登录态';
+      icon = Icons.verified_user_outlined;
+      foreground = successColor;
+      background = successColor.withValues(alpha: 0.12);
+    } else {
+      label = '需要页内登录';
+      icon = Icons.lock_open_outlined;
+      foreground = warningColor;
+      background = warningColor.withValues(alpha: 0.12);
+    }
+
+    return Container(
+      key: const Key('webview_session_badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: foreground.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: foreground),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

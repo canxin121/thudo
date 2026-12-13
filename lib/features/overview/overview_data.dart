@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/campus_clock.dart';
 
@@ -33,6 +33,9 @@ class Course {
     required this.location,
     required this.accent,
     this.isCurrent = false,
+    this.isExam = false,
+    this.courseId,
+    this.description,
     this.endsAt,
   });
 
@@ -42,6 +45,9 @@ class Course {
   final String location;
   final Color accent;
   final bool isCurrent;
+  final bool isExam;
+  final String? courseId;
+  final String? description;
 
   /// Campus wall-clock end taken from the same payload that produced
   /// [endTime].  It stays `null` when the runtime did not confirm the end, so
@@ -149,6 +155,8 @@ class OverviewData {
     this.nextSchedule,
     this.greeting = '早上好，同学',
     this.semesterLabel = '校园生活 · 今日',
+    this.currentWeek,
+    this.weekCount,
     this.source = OverviewSource.unknown,
     this.freshness = OverviewFreshness.ready,
     this.courses = const [],
@@ -167,6 +175,8 @@ class OverviewData {
   final Course? nextSchedule;
   final String greeting;
   final String semesterLabel;
+  final int? currentWeek;
+  final int? weekCount;
   final OverviewSource source;
   final OverviewFreshness freshness;
   final List<Course> courses;

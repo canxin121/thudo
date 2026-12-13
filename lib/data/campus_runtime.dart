@@ -7,12 +7,15 @@ import 'package:thudo/src/rust/bank_read.dart' as bank_api;
 import 'package:thudo/src/rust/campus_card_read.dart' as card_api;
 import 'package:thudo/src/rust/invoice_read.dart' as invoice_api;
 import 'package:thudo/src/rust/library_read.dart' as library_api;
+import 'package:thudo/src/rust/protocol.dart' as protocol_api;
 import 'package:thudo/src/rust/reserves_read.dart' as reserves_api;
 import 'package:thudo/src/rust/sports_write.dart' as sports_api;
 import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' as frb;
 import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/core/webview/campus_webview_models.dart';
 import 'package:thudo/src/rust/api/experience.dart' as experience_api;
 import 'package:thudo/src/rust/api/extra_services.dart' as extra_services_api;
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
@@ -133,6 +136,8 @@ typedef LibrarySeatBrowseResult = runtime_api.LibrarySeatBrowseResultDto;
 typedef LibrarySocketStatuses = library_api.LibrarySocketStatusesDto;
 typedef LibrarySocketStatusRecord = library_api.LibrarySocketStatusRecordDto;
 typedef LibrarySocketState = library_api.LibrarySocketState;
+typedef LibraryReservation = runtime_api.LibraryReservationDto;
+typedef LibraryReservations = runtime_api.LibraryReservationsDto;
 
 /// Validates the small runtime status envelope before it reaches the auth or
 /// service-action state machines.  Rust owns the evidence for every state;
@@ -1788,8 +1793,297 @@ abstract interface class ExtraCampusModulesRuntimeGateway {
   });
 }
 
+/// Authenticated WebView cookie handoff gateway backed by `CampusRuntime`.
+abstract interface class WebViewSessionRuntimeGateway {
+  Future<CampusWebViewSession> prepareWebviewSession({
+    required String targetUrl,
+  });
+}
+
+/// Safe read-only and reversible light-write campus actions exported from `CampusRuntime`.
+abstract interface class SafeCampusActionsRuntimeGateway {
+  Future<runtime_api.CourseSelectionSelectedResultDto>
+  loadCourseSelectionSelected({String? term});
+
+  Future<runtime_api.CourseCatalogSearchResultDto> searchCourseCatalog({
+    required String query,
+    String? term,
+  });
+
+  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLibMyLoans();
+
+  Future<runtime_api.DiscoverLibRenewResultDto> renewDiscoverLibLoans({
+    required List<String> loanIds,
+  });
+
+  Future<runtime_api.LibraryRoomBookResultDto> reserveLibraryRoom({
+    required BigInt deviceId,
+    required BigInt applicantAccNo,
+    required String beginTime,
+    required String endTime,
+    required String topic,
+    String? memo,
+    required List<BigInt> memberAccNos,
+  });
+
+  Future<runtime_api.LibraryRoomCancelResultDto> cancelLibraryRoomReservation({
+    required String uuid,
+    BigInt? resvId,
+  });
+
+  Future<runtime_api.LearnAnnouncementReadResultDto>
+  markLearnAnnouncementRead({
+    required String courseId,
+    required String announcementId,
+  });
+
+  Future<runtime_api.LearnWriteResultDto> createLearnDiscussionPost({
+    required String courseId,
+    required String title,
+    required String content,
+    String? boardId,
+  });
+
+  Future<runtime_api.LearnWriteResultDto> replyLearnDiscussion({
+    required String courseId,
+    required String topicId,
+    required String content,
+    String? parentReplyId,
+  });
+
+  Future<runtime_api.FullProgramResultDto> loadGraduateFullPlan();
+}
+
+/// Safe native library seat booking, cancellation, reservation listing, and
+/// socket reporting operations exported from `CampusRuntime`.
+abstract interface class LibrarySeatActionsRuntimeGateway {
+  Future<CampusRuntimeStatus> bookLibrarySeat({
+    required BigInt sectionId,
+    required BigInt segmentId,
+    required BigInt seatId,
+  });
+
+  Future<CampusRuntimeStatus> cancelLibraryBooking({required String selector});
+
+  Future<LibraryReservations> loadLibraryReservations();
+
+  Future<CampusRuntimeStatus> setLibrarySocketState({
+    required BigInt sectionId,
+    required BigInt seatId,
+    required bool isAvailable,
+  });
+}
+
+/// Safe native INFO news favorite and subscription mutations exported from
+/// `CampusRuntime`.
+abstract interface class InfoNewsMutationRuntimeGateway {
+  Future<CampusRuntimeStatus> addInfoNewsFavorite({
+    required BigInt generation,
+    required String articleId,
+  });
+
+  Future<CampusRuntimeStatus> removeInfoNewsFavorite({
+    required BigInt generation,
+    required String articleId,
+  });
+
+  Future<CampusRuntimeStatus> addInfoNewsSubscription({
+    String? channelId,
+    String? sourceId,
+    String? keyword,
+  });
+
+  Future<CampusRuntimeStatus> removeInfoNewsSubscription({
+    required String selector,
+  });
+}
+
+/// P2 read-only campus capabilities (Tsinghua Cloud libraries/dir, Student Mail
+/// read-only inbox/detail, Career job postings, New Tsinghua Hall event detail).
+abstract interface class P2ReadOnlyCampusRuntimeGateway {
+  Future<runtime_api.CloudLibrariesResultDto> loadCloudLibraries();
+
+  Future<runtime_api.CloudDirEntriesResultDto> listCloudDir({
+    required String repoId,
+    required String path,
+  });
+
+  Future<runtime_api.MailFoldersResultDto> loadMailFolders();
+
+  Future<runtime_api.MailMessagesResultDto> loadMailMessages({
+    required int fid,
+    required int limit,
+  });
+
+  Future<runtime_api.MailDetailResultDto> loadMailDetail({required String mid});
+
+  Future<runtime_api.CareerJobsResultDto> loadCareerJobs({required int page});
+
+  Future<runtime_api.HallEventDetailResultDto> loadHallEventDetail({
+    required String eventId,
+  });
+}
+
+/// P3 extended safe read-only & light-action gateway (Yuketang, Discover Library,
+/// Cloud search/download/shares, Mail profile & read/flag, Sports credit/history/period,
+/// Course Selection wish list, Career search, Reserves search, per-service 2FA).
+abstract interface class P3CampusRuntimeGateway {
+  Future<runtime_api.YuketangCoursesResultDto> loadYuketangCourses();
+
+  Future<runtime_api.YuketangActivitiesResultDto> loadYuketangActivities({
+    required BigInt classroomId,
+    required int page,
+    required int offset,
+  });
+
+  Future<runtime_api.YuketangReplayInfoResultDto> loadYuketangReplayInfo({
+    required BigInt lessonId,
+  });
+
+  Future<runtime_api.YuketangPresentationDetailResultDto>
+  loadYuketangPresentationDetail({required BigInt presentationId});
+
+  Future<runtime_api.YuketangCardDetailResultDto> loadYuketangCardDetail({
+    required BigInt classroomId,
+    required BigInt cardId,
+  });
+
+  Future<runtime_api.DiscoverCatalogSearchResultDto> searchDiscoverCatalog({
+    required String keyword,
+    String? scope,
+    String? sort,
+    required int offset,
+    required int pageSize,
+  });
+
+  Future<runtime_api.DiscoverAccountCountersResultDto>
+  loadDiscoverAccountCounters();
+
+  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLoanHistory({
+    required int offset,
+    required int bulk,
+  });
+
+  Future<runtime_api.DiscoverHoldsResultDto> loadDiscoverHolds();
+
+  Future<runtime_api.DiscoverCancelHoldResultDto> cancelDiscoverHold({
+    required String requestId,
+  });
+
+  Future<runtime_api.DiscoverFinesResultDto> loadDiscoverFines();
+
+  Future<runtime_api.CloudSearchFilesResultDto> searchCloudFiles({
+    required String query,
+    String? repoId,
+    int? page,
+    int? perPage,
+  });
+
+  Future<runtime_api.CloudFileDownloadLinkResultDto> getCloudFileDownloadLink({
+    required String repoId,
+    required String path,
+    required bool reuse,
+  });
+
+  Future<runtime_api.CloudShareLinksResultDto> loadCloudShareLinks({
+    String? repoId,
+    String? path,
+  });
+
+  Future<runtime_api.MailUserProfileResultDto> loadMailUserProfile();
+
+  Future<runtime_api.MailMutationResultDto> markMailRead({
+    required List<String> mids,
+    required bool read,
+  });
+
+  Future<runtime_api.MailMutationResultDto> markMailFlagged({
+    required List<String> mids,
+    required bool flagged,
+  });
+
+  Future<runtime_api.SportsVenueCreditResultDto> loadSportsVenueCredit({
+    required int pageNum,
+    required int pageSize,
+  });
+
+  Future<runtime_api.SportsVenueHistoryResultDto> loadSportsVenueHistory({
+    required String year,
+    required String startDate,
+    required String endDate,
+    required int pageNum,
+    required int pageSize,
+  });
+
+  Future<runtime_api.SportsVenuePeriodAvailabilityResultDto>
+  loadSportsVenuePeriodAvailability({
+    required String sceneUuid,
+    required String siteUuid,
+    required String siteType,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+  });
+
+  Future<runtime_api.CourseSelectionSelectedResultDto>
+  loadCourseSelectionWishList({String? term});
+
+  Future<runtime_api.CareerJobsResultDto> searchCareerJobs({
+    String? keyword,
+    String? employer,
+    String? location,
+    String? jobType,
+    String? degree,
+    required int page,
+  });
+
+  Future<runtime_api.ReservesSearchResultDto> loadReservesSearchResult({
+    required String bookName,
+    required int page,
+  });
+
+  Future<runtime_api.CampusRuntimeStatusDto> sendServiceSecondFactorCode({
+    required String method,
+  });
+
+  Future<runtime_api.CampusRuntimeStatusDto> completeServiceSecondFactor({
+    required String verificationCode,
+  });
+
+  Future<String> setSemester({required String semester});
+
+  Future<protocol_api.AcademicStage> setAcademicStage({
+    required protocol_api.AcademicStage stage,
+  });
+
+  Future<runtime_api.LearnAttachmentDownloadResultDto>
+  downloadLearnAnnouncementAttachmentById({
+    required String courseId,
+    required String announcementId,
+    required String savePath,
+  });
+
+  Future<runtime_api.InvoiceDocumentDownloadResultDto> downloadInvoiceDocument({
+    required InvoiceRef reference,
+    required String savePath,
+  });
+
+  Future<runtime_api.YuketangUserInfoResultDto> loadYuketangUserInfo();
+
+  Future<runtime_api.YuketangPresentationDetailResultDto>
+  loadYuketangLessonPresentationDetail({
+    required BigInt lessonId,
+    required BigInt presentationId,
+  });
+}
+
 class FrbCampusRuntimeGateway
     implements
+        P3CampusRuntimeGateway,
+        P2ReadOnlyCampusRuntimeGateway,
+        WebViewSessionRuntimeGateway,
+        SafeCampusActionsRuntimeGateway,
         CampusRuntimeGateway,
         SwrPolicyRuntimeGateway,
         LearnAnnouncementDetailRuntimeGateway,
@@ -1818,6 +2112,7 @@ class FrbCampusRuntimeGateway
         LibraryDirectoryResultRuntimeGateway,
         LibrarySeatDirectoryRuntimeGateway,
         LibrarySeatBrowseRuntimeGateway,
+        LibrarySeatActionsRuntimeGateway,
         ClassroomRuntimeGateway,
         ClassroomBuildingsResultRuntimeGateway,
         ElectricityRuntimeGateway,
@@ -1829,6 +2124,7 @@ class FrbCampusRuntimeGateway
         InfoNewsDetailResultRuntimeGateway,
         InfoNewsCatalogRuntimeGateway,
         InfoNewsPersonalRuntimeGateway,
+        InfoNewsMutationRuntimeGateway,
         LearnAnnouncementsRuntimeGateway,
         LearnAnnouncementListRuntimeGateway,
         LearnCourseListRuntimeGateway,
@@ -3667,6 +3963,668 @@ class FrbCampusRuntimeGateway
     accountBound: true,
     coalesceKey: 'extra-library-room-records:$begin:$end',
   );
+
+  @override
+  Future<CampusWebViewSession> prepareWebviewSession({
+    required String targetUrl,
+  }) async {
+    try {
+      final dto = await _lifecycle.run(
+        () => _runtime.prepareWebviewSession(targetUrl: targetUrl),
+        accountBound: false,
+      );
+      return CampusWebViewSession(
+        targetUrl: dto.targetUrl,
+        authenticated: dto.authenticated,
+        note: dto.note,
+        cookies: dto.cookies
+            .map(
+              (c) => CampusWebViewCookie(
+                name: c.name,
+                value: c.value,
+                domain: c.domain,
+                path: c.path,
+                secure: c.secure,
+                httpOnly: c.httpOnly,
+                expiresEpochMs: c.expiresEpochMs?.toInt(),
+              ),
+            )
+            .toList(growable: false),
+      );
+    } catch (error) {
+      return CampusWebViewSession.unauthenticated(
+        targetUrl,
+        note: error.toString(),
+      );
+    }
+  }
+
+  @override
+  Future<runtime_api.CourseSelectionSelectedResultDto>
+  loadCourseSelectionSelected({String? term}) => _lifecycle.run(
+    () => _runtime.loadCourseSelectionSelected(term: term),
+    accountBound: true,
+    coalesceKey: 'safe-course-selection-selected:${term ?? ''}',
+  );
+
+  @override
+  Future<runtime_api.CourseCatalogSearchResultDto> searchCourseCatalog({
+    required String query,
+    String? term,
+  }) => _lifecycle.run(
+    () => _runtime.searchCourseCatalog(query: query, term: term),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLibMyLoans() =>
+      _lifecycle.run(
+        () => _runtime.loadDiscoverLibMyLoans(),
+        accountBound: true,
+        coalesceKey: 'safe-discover-lib-loans',
+      );
+
+  @override
+  Future<runtime_api.DiscoverLibRenewResultDto> renewDiscoverLibLoans({
+    required List<String> loanIds,
+  }) => _lifecycle.run(
+    () => _runtime.renewDiscoverLibLoans(loanIds: loanIds),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.LibraryRoomBookResultDto> reserveLibraryRoom({
+    required BigInt deviceId,
+    required BigInt applicantAccNo,
+    required String beginTime,
+    required String endTime,
+    required String topic,
+    String? memo,
+    required List<BigInt> memberAccNos,
+  }) => _lifecycle.run(
+    () => _runtime.reserveLibraryRoom(
+      deviceId: deviceId,
+      applicantAccNo: applicantAccNo,
+      beginTime: beginTime,
+      endTime: endTime,
+      topic: topic,
+      memo: memo,
+      memberAccNos: frb.Uint64List.fromList(memberAccNos.map((id) => id.toInt()).toList()),
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.LibraryRoomCancelResultDto> cancelLibraryRoomReservation({
+    required String uuid,
+    BigInt? resvId,
+  }) => _lifecycle.run(
+    () => _runtime.cancelLibraryRoomReservation(uuid: uuid, resvId: resvId),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.LearnAnnouncementReadResultDto>
+  markLearnAnnouncementRead({
+    required String courseId,
+    required String announcementId,
+  }) => _lifecycle.run(
+    () => _runtime.markLearnAnnouncementRead(
+      courseId: courseId,
+      announcementId: announcementId,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.LearnWriteResultDto> createLearnDiscussionPost({
+    required String courseId,
+    required String title,
+    required String content,
+    String? boardId,
+  }) => _lifecycle.run(
+    () => _runtime.createLearnDiscussionPost(
+      courseId: courseId,
+      title: title,
+      content: content,
+      boardId: boardId,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.LearnWriteResultDto> replyLearnDiscussion({
+    required String courseId,
+    required String topicId,
+    required String content,
+    String? parentReplyId,
+  }) => _lifecycle.run(
+    () => _runtime.replyLearnDiscussion(
+      courseId: courseId,
+      topicId: topicId,
+      content: content,
+      parentReplyId: parentReplyId,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.FullProgramResultDto> loadGraduateFullPlan() =>
+      _lifecycle.run(
+        () => _runtime.loadGraduateFullPlan(),
+        accountBound: true,
+        coalesceKey: 'safe-graduate-full-plan',
+      );
+
+  @override
+  Future<runtime_api.CloudLibrariesResultDto> loadCloudLibraries() =>
+      _lifecycle.run(
+        () => _runtime.loadCloudLibraries(),
+        accountBound: true,
+        coalesceKey: 'p2-cloud-libraries',
+      );
+
+  @override
+  Future<runtime_api.CloudDirEntriesResultDto> listCloudDir({
+    required String repoId,
+    required String path,
+  }) => _lifecycle.run(
+    () => _runtime.listCloudDir(repoId: repoId, path: path),
+    accountBound: true,
+    coalesceKey: 'p2-cloud-dir:$repoId:$path',
+  );
+
+  @override
+  Future<runtime_api.MailFoldersResultDto> loadMailFolders() => _lifecycle.run(
+    () => _runtime.loadMailFolders(),
+    accountBound: true,
+    coalesceKey: 'p2-mail-folders',
+  );
+
+  @override
+  Future<runtime_api.MailMessagesResultDto> loadMailMessages({
+    required int fid,
+    required int limit,
+  }) => _lifecycle.run(
+    () => _runtime.loadMailMessages(fid: fid, limit: limit),
+    accountBound: true,
+    coalesceKey: 'p2-mail-messages:$fid:$limit',
+  );
+
+  @override
+  Future<runtime_api.MailDetailResultDto> loadMailDetail({
+    required String mid,
+  }) => _lifecycle.run(
+    () => _runtime.loadMailDetail(mid: mid),
+    accountBound: true,
+    coalesceKey: 'p2-mail-detail:$mid',
+  );
+
+  @override
+  Future<runtime_api.CareerJobsResultDto> loadCareerJobs({required int page}) =>
+      _lifecycle.run(
+        () => _runtime.loadCareerJobs(page: page),
+        accountBound: false,
+        coalesceKey: 'p2-career-jobs:$page',
+      );
+
+  @override
+  Future<runtime_api.HallEventDetailResultDto> loadHallEventDetail({
+    required String eventId,
+  }) => _lifecycle.run(
+    () => _runtime.loadHallEventDetail(eventId: eventId),
+    accountBound: false,
+    coalesceKey: 'p2-hall-event-detail:$eventId',
+  );
+
+
+  @override
+  Future<runtime_api.YuketangCoursesResultDto> loadYuketangCourses() =>
+      _lifecycle.run(
+        () => _runtime.loadYuketangCourses(),
+        accountBound: true,
+        coalesceKey: 'p3-yuketang-courses',
+      );
+
+  @override
+  Future<runtime_api.YuketangActivitiesResultDto> loadYuketangActivities({
+    required BigInt classroomId,
+    required int page,
+    required int offset,
+  }) => _lifecycle.run(
+    () => _runtime.loadYuketangActivities(
+      classroomId: classroomId,
+      page: page,
+      offset: offset,
+    ),
+    accountBound: true,
+    coalesceKey: 'p3-yuketang-activities:$classroomId:$page:$offset',
+  );
+
+  @override
+  Future<runtime_api.YuketangReplayInfoResultDto> loadYuketangReplayInfo({
+    required BigInt lessonId,
+  }) => _lifecycle.run(
+    () => _runtime.loadYuketangReplayInfo(lessonId: lessonId),
+    accountBound: true,
+    coalesceKey: 'p3-yuketang-replay:$lessonId',
+  );
+
+  @override
+  Future<runtime_api.YuketangPresentationDetailResultDto>
+  loadYuketangPresentationDetail({required BigInt presentationId}) =>
+      _lifecycle.run(
+        () => _runtime.loadYuketangPresentationDetail(
+          presentationId: presentationId,
+        ),
+        accountBound: true,
+        coalesceKey: 'p3-yuketang-presentation:$presentationId',
+      );
+
+  @override
+  Future<runtime_api.YuketangCardDetailResultDto> loadYuketangCardDetail({
+    required BigInt classroomId,
+    required BigInt cardId,
+  }) => _lifecycle.run(
+    () => _runtime.loadYuketangCardDetail(
+      classroomId: classroomId,
+      cardId: cardId,
+    ),
+    accountBound: true,
+    coalesceKey: 'p3-yuketang-card:$classroomId:$cardId',
+  );
+
+  @override
+  Future<runtime_api.DiscoverCatalogSearchResultDto> searchDiscoverCatalog({
+    required String keyword,
+    String? scope,
+    String? sort,
+    required int offset,
+    required int pageSize,
+  }) => _lifecycle.run(
+    () => _runtime.searchDiscoverCatalog(
+      keyword: keyword,
+      scope: scope,
+      sort: sort,
+      offset: offset,
+      pageSize: pageSize,
+    ),
+    accountBound: false,
+    coalesceKey: 'p3-discover-search:$keyword:$scope:$sort:$offset:$pageSize',
+  );
+
+  @override
+  Future<runtime_api.DiscoverAccountCountersResultDto>
+  loadDiscoverAccountCounters() => _lifecycle.run(
+    () => _runtime.loadDiscoverAccountCounters(),
+    accountBound: true,
+    coalesceKey: 'p3-discover-counters',
+  );
+
+  @override
+  Future<runtime_api.DiscoverLibLoansResultDto> loadDiscoverLoanHistory({
+    required int offset,
+    required int bulk,
+  }) => _lifecycle.run(
+    () => _runtime.loadDiscoverLoanHistory(offset: offset, bulk: bulk),
+    accountBound: true,
+    coalesceKey: 'p3-discover-loan-history:$offset:$bulk',
+  );
+
+  @override
+  Future<runtime_api.DiscoverHoldsResultDto> loadDiscoverHolds() =>
+      _lifecycle.run(
+        () => _runtime.loadDiscoverHolds(),
+        accountBound: true,
+        coalesceKey: 'p3-discover-holds',
+      );
+
+  @override
+  Future<runtime_api.DiscoverCancelHoldResultDto> cancelDiscoverHold({
+    required String requestId,
+  }) => _lifecycle.run(
+    () => _runtime.cancelDiscoverHold(requestId: requestId),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.DiscoverFinesResultDto> loadDiscoverFines() =>
+      _lifecycle.run(
+        () => _runtime.loadDiscoverFines(),
+        accountBound: true,
+        coalesceKey: 'p3-discover-fines',
+      );
+
+  @override
+  Future<runtime_api.CloudSearchFilesResultDto> searchCloudFiles({
+    required String query,
+    String? repoId,
+    int? page,
+    int? perPage,
+  }) => _lifecycle.run(
+    () => _runtime.searchCloudFiles(
+      query: query,
+      repoId: repoId,
+      page: page,
+      perPage: perPage,
+    ),
+    accountBound: true,
+    coalesceKey: 'p3-cloud-search:$query:$repoId:$page:$perPage',
+  );
+
+  @override
+  Future<runtime_api.CloudFileDownloadLinkResultDto> getCloudFileDownloadLink({
+    required String repoId,
+    required String path,
+    required bool reuse,
+  }) => _lifecycle.run(
+    () => _runtime.getCloudFileDownloadLink(
+      repoId: repoId,
+      path: path,
+      reuse: reuse,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.CloudShareLinksResultDto> loadCloudShareLinks({
+    String? repoId,
+    String? path,
+  }) => _lifecycle.run(
+    () => _runtime.loadCloudShareLinks(repoId: repoId, path: path),
+    accountBound: true,
+    coalesceKey: 'p3-cloud-shares:$repoId:$path',
+  );
+
+  @override
+  Future<runtime_api.MailUserProfileResultDto> loadMailUserProfile() =>
+      _lifecycle.run(
+        () => _runtime.loadMailUserProfile(),
+        accountBound: true,
+        coalesceKey: 'p3-mail-profile',
+      );
+
+  @override
+  Future<runtime_api.MailMutationResultDto> markMailRead({
+    required List<String> mids,
+    required bool read,
+  }) => _lifecycle.run(
+    () => _runtime.markMailRead(mids: mids, read: read),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.MailMutationResultDto> markMailFlagged({
+    required List<String> mids,
+    required bool flagged,
+  }) => _lifecycle.run(
+    () => _runtime.markMailFlagged(mids: mids, flagged: flagged),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.SportsVenueCreditResultDto> loadSportsVenueCredit({
+    required int pageNum,
+    required int pageSize,
+  }) => _lifecycle.run(
+    () => _runtime.loadSportsVenueCredit(pageNum: pageNum, pageSize: pageSize),
+    accountBound: true,
+    coalesceKey: 'p3-sports-credit:$pageNum:$pageSize',
+  );
+
+  @override
+  Future<runtime_api.SportsVenueHistoryResultDto> loadSportsVenueHistory({
+    required String year,
+    required String startDate,
+    required String endDate,
+    required int pageNum,
+    required int pageSize,
+  }) => _lifecycle.run(
+    () => _runtime.loadSportsVenueHistory(
+      year: year,
+      startDate: startDate,
+      endDate: endDate,
+      pageNum: pageNum,
+      pageSize: pageSize,
+    ),
+    accountBound: true,
+    coalesceKey: 'p3-sports-history:$year:$startDate:$endDate:$pageNum:$pageSize',
+  );
+
+  @override
+  Future<runtime_api.SportsVenuePeriodAvailabilityResultDto>
+  loadSportsVenuePeriodAvailability({
+    required String sceneUuid,
+    required String siteUuid,
+    required String siteType,
+    required String startDate,
+    required String endDate,
+    required String startTime,
+    required String endTime,
+  }) => _lifecycle.run(
+    () => _runtime.loadSportsVenuePeriodAvailability(
+      sceneUuid: sceneUuid,
+      siteUuid: siteUuid,
+      siteType: siteType,
+      startDate: startDate,
+      endDate: endDate,
+      startTime: startTime,
+      endTime: endTime,
+    ),
+    accountBound: true,
+    coalesceKey:
+        'p3-sports-period:$sceneUuid:$siteUuid:$siteType:$startDate:$endDate:$startTime:$endTime',
+  );
+
+  @override
+  Future<runtime_api.CourseSelectionSelectedResultDto>
+  loadCourseSelectionWishList({String? term}) => _lifecycle.run(
+    () => _runtime.loadCourseSelectionWishList(term: term),
+    accountBound: true,
+    coalesceKey: 'p3-course-selection-wishlist:${term ?? ''}',
+  );
+
+  @override
+  Future<runtime_api.CareerJobsResultDto> searchCareerJobs({
+    String? keyword,
+    String? employer,
+    String? location,
+    String? jobType,
+    String? degree,
+    required int page,
+  }) => _lifecycle.run(
+    () => _runtime.searchCareerJobs(
+      keyword: keyword,
+      employer: employer,
+      location: location,
+      jobType: jobType,
+      degree: degree,
+      page: page,
+    ),
+    accountBound: false,
+    coalesceKey:
+        'p3-career-search:${keyword ?? ''}:${employer ?? ''}:${location ?? ''}:${jobType ?? ''}:${degree ?? ''}:$page',
+  );
+
+  @override
+  Future<runtime_api.ReservesSearchResultDto> loadReservesSearchResult({
+    required String bookName,
+    required int page,
+  }) => _lifecycle.run(
+    () => _runtime.loadReservesSearchResult(bookName: bookName, page: page),
+    accountBound: false,
+    coalesceKey: 'p3-reserves-search:$bookName:$page',
+  );
+
+  @override
+  Future<runtime_api.CampusRuntimeStatusDto> sendServiceSecondFactorCode({
+    required String method,
+  }) => _lifecycle.run(
+    () => _runtime.sendServiceSecondFactorCode(method: method),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.CampusRuntimeStatusDto> completeServiceSecondFactor({
+    required String verificationCode,
+  }) => _lifecycle.run(
+    () => _runtime.completeServiceSecondFactor(
+      verificationCode: verificationCode,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<String> setSemester({required String semester}) => _lifecycle.run(
+    () => _runtime.setSemester(semester: semester),
+    accountBound: false,
+  );
+
+  @override
+  Future<protocol_api.AcademicStage> setAcademicStage({
+    required protocol_api.AcademicStage stage,
+  }) => _lifecycle.run(
+    () => _runtime.setAcademicStage(stage: stage),
+    accountBound: false,
+  );
+
+  @override
+  Future<runtime_api.LearnAttachmentDownloadResultDto>
+  downloadLearnAnnouncementAttachmentById({
+    required String courseId,
+    required String announcementId,
+    required String savePath,
+  }) => _lifecycle.run(
+    () => _runtime.downloadLearnAnnouncementAttachmentById(
+      courseId: courseId,
+      announcementId: announcementId,
+      savePath: savePath,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.InvoiceDocumentDownloadResultDto> downloadInvoiceDocument({
+    required InvoiceRef reference,
+    required String savePath,
+  }) => _lifecycle.run(
+    () => _runtime.downloadInvoiceDocument(
+      reference: reference,
+      savePath: savePath,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.YuketangUserInfoResultDto> loadYuketangUserInfo() =>
+      _lifecycle.run(
+        () => _runtime.loadYuketangUserInfo(),
+        accountBound: true,
+        coalesceKey: 'p3-yuketang-user-info',
+      );
+
+  @override
+  Future<runtime_api.YuketangPresentationDetailResultDto>
+  loadYuketangLessonPresentationDetail({
+    required BigInt lessonId,
+    required BigInt presentationId,
+  }) => _lifecycle.run(
+    () => _runtime.loadYuketangLessonPresentationDetail(
+      lessonId: lessonId,
+      presentationId: presentationId,
+    ),
+    accountBound: true,
+    coalesceKey: 'p3-yuketang-lesson-presentation:$lessonId:$presentationId',
+  );
+
+  @override
+  Future<CampusRuntimeStatus> bookLibrarySeat({
+    required BigInt sectionId,
+    required BigInt segmentId,
+    required BigInt seatId,
+  }) => _lifecycle.run(
+    () => _runtime.bookLibrarySeat(
+      sectionId: sectionId,
+      segmentId: segmentId,
+      seatId: seatId,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<CampusRuntimeStatus> cancelLibraryBooking({
+    required String selector,
+  }) => _lifecycle.run(
+    () => _runtime.cancelLibraryBooking(selector: selector),
+    accountBound: true,
+  );
+
+  @override
+  Future<LibraryReservations> loadLibraryReservations() => _lifecycle.run(
+    () => _runtime.loadLibraryReservations(),
+    accountBound: true,
+    coalesceKey: 'library-reservations',
+  );
+
+  @override
+  Future<CampusRuntimeStatus> setLibrarySocketState({
+    required BigInt sectionId,
+    required BigInt seatId,
+    required bool isAvailable,
+  }) => _lifecycle.run(
+    () => _runtime.setLibrarySocketState(
+      sectionId: sectionId,
+      seatId: seatId,
+      isAvailable: isAvailable,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<CampusRuntimeStatus> addInfoNewsFavorite({
+    required BigInt generation,
+    required String articleId,
+  }) => _lifecycle.run(
+    () => _runtime.addInfoNewsFavorite(
+      generation: generation,
+      articleId: articleId,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<CampusRuntimeStatus> removeInfoNewsFavorite({
+    required BigInt generation,
+    required String articleId,
+  }) => _lifecycle.run(
+    () => _runtime.removeInfoNewsFavorite(
+      generation: generation,
+      articleId: articleId,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<CampusRuntimeStatus> addInfoNewsSubscription({
+    String? channelId,
+    String? sourceId,
+    String? keyword,
+  }) => _lifecycle.run(
+    () => _runtime.addInfoNewsSubscription(
+      channelId: channelId,
+      sourceId: sourceId,
+      keyword: keyword,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<CampusRuntimeStatus> removeInfoNewsSubscription({
+    required String selector,
+  }) => _lifecycle.run(
+    () => _runtime.removeInfoNewsSubscription(selector: selector),
+    accountBound: true,
+  );
 }
 
 /// Ask Rust to discover the current Learn semester after authentication. The
@@ -3693,5 +4651,9 @@ Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
   // Construction hydrates only local, account-bound state. The controller
   // restores the online session after publishing that state, not before the
   // first cache-backed frame. Never run the same startup probe twice here.
-  return FrbCampusRuntimeGateway(runtime);
+  final gateway = FrbCampusRuntimeGateway(runtime);
+  AppWebViewBridge.instance.registerSessionLoader(
+    (targetUrl) => gateway.prepareWebviewSession(targetUrl: targetUrl),
+  );
+  return gateway;
 }
