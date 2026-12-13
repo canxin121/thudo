@@ -10,6 +10,7 @@ import '../../data/campus_runtime.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
+import '../update/app_update_dialog.dart';
 import '../widgets/widget_center_dialog.dart';
 
 class AccountManagementPanel extends ConsumerStatefulWidget {
@@ -327,6 +328,27 @@ class _AccountManagementPanelState
               size: FButtonSizeVariant.sm,
               onPress: () => unawaited(showThudoWidgetCenterDialog(context)),
               child: const Text('管理桌面小组件'),
+            ),
+          ),
+          const ThudoDivider(),
+          Text('应用更新', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            '检查 GitHub 最新版本，或在正式版与测试版通道间自由切换',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FButton(
+              key: const ValueKey<String>('account-check-update'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              prefix: const Icon(Icons.system_update_alt_rounded, size: 16),
+              onPress: () => unawaited(showAppUpdateDialog(context)),
+              child: const Text('检查更新'),
             ),
           ),
           const ThudoDivider(),

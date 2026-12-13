@@ -29,6 +29,11 @@ dependencies:
   path_provider: ^2.1.5
   webview_all: ^1.5.5
   widgets_kit: ^0.1.1
+  package_info_plus: ^10.2.2
+  url_launcher: ^6.3.3
+  crypto: ^3.0.8
+  flutter_app_installer: ^2.0.0
+  xue_hua_navite_auto_update: ^1.1.0
 
 dev_dependencies:
   flutter_test:

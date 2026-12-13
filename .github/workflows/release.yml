@@ -271,7 +271,7 @@ jobs:
           | --- | --- | --- |
           | **Android (现代手机 / 平板)** | \`THUdo-${VER}-android-arm64-v8a.apk\` | 推荐大多数 64 位设备；另有 \`armeabi-v7a\`、\`x86_64\`、\`universal.apk\` 及 \`android.aab\` |
           | **iOS (未签名自签版)** | \`THUdo-${VER}-ios-arm64-unsigned.ipa\` | 适用于 TrollStore / AltStore / Sideloadly 自签名安装 |
-          | **macOS** | \`THUdo-${VER}-macos-*.dmg\` | 打开 DMG 拖入 Applications；另提供便携 \`.zip\`（未公证时右键打开或在系统设置允许） |
+          | **macOS** | \`THUdo-${VER}-macos-*.dmg\` | 打开 DMG 拖入 Applications；首次打开如提示“无法验证开发者/已损坏”，在终端运行一次 \`xattr -cr /Applications/THUdo.app\` 放行（后续应用内自更新自动放行）；另提供便携 \`.zip\` |
           | **Windows (x64)** | \`THUdo-${VER}-windows-x64-setup.exe\` | 标准安装向导（支持非管理员安装）；另提供免安装 \`portable.zip\` |
           | **Debian / Ubuntu / Mint / Pop!_OS** | \`THUdo-${VER}-linux-x64.deb\` | \`sudo apt install ./THUdo-${VER}-linux-x64.deb\` |
           | **Fedora / RHEL / openSUSE / Rocky** | \`THUdo-${VER}-linux-x64.rpm\` | \`sudo dnf install ./THUdo-${VER}-linux-x64.rpm\` |

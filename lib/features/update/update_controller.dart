@@ -1,0 +1,491 @@
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import '../../data/thudo_settings_store.dart';
+
+import 'github_release_client.dart';
+import 'platform_update_installer.dart';
+import 'update_downloader.dart';
+import 'update_models.dart';
+
+/// Lifecycle phase of the in-app update flow.
+enum UpdatePhase {
+  idle,
+  checking,
+  upToDate,
+  available,
+  downloading,
+  installing,
+  error,
+}
+
+const Object _unset = Object();
+
+/// Immutable state exposed by [UpdateController].
+@immutable
+class UpdateState {
+  const UpdateState({
+    this.phase = UpdatePhase.idle,
+    this.currentVersion = '',
+    this.includePrerelease = false,
+    this.ignoredVersion,
+    this.result,
+    this.downloadedBytes = 0,
+    this.totalBytes = 0,
+    this.errorMessage,
+  });
+
+  final UpdatePhase phase;
+  final String currentVersion;
+  final bool includePrerelease;
+  final String? ignoredVersion;
+  final UpdateCheckResult? result;
+  final int downloadedBytes;
+  final int totalBytes;
+  final String? errorMessage;
+
+  double? get downloadProgress =>
+      totalBytes > 0 ? (downloadedBytes / totalBytes).clamp(0.0, 1.0) : null;
+
+  UpdateState copyWith({
+    UpdatePhase? phase,
+    String? currentVersion,
+    bool? includePrerelease,
+    Object? ignoredVersion = _unset,
+    Object? result = _unset,
+    int? downloadedBytes,
+    int? totalBytes,
+    Object? errorMessage = _unset,
+  }) {
+    return UpdateState(
+      phase: phase ?? this.phase,
+      currentVersion: currentVersion ?? this.currentVersion,
+      includePrerelease: includePrerelease ?? this.includePrerelease,
+      ignoredVersion: identical(ignoredVersion, _unset)
+          ? this.ignoredVersion
+          : ignoredVersion as String?,
+      result: identical(result, _unset)
+          ? this.result
+          : result as UpdateCheckResult?,
+      downloadedBytes: downloadedBytes ?? this.downloadedBytes,
+      totalBytes: totalBytes ?? this.totalBytes,
+      errorMessage: identical(errorMessage, _unset)
+          ? this.errorMessage
+          : errorMessage as String?,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is UpdateState &&
+        other.phase == phase &&
+        other.currentVersion == currentVersion &&
+        other.includePrerelease == includePrerelease &&
+        other.ignoredVersion == ignoredVersion &&
+        other.result == result &&
+        other.downloadedBytes == downloadedBytes &&
+        other.totalBytes == totalBytes &&
+        other.errorMessage == errorMessage;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    phase,
+    currentVersion,
+    includePrerelease,
+    ignoredVersion,
+    result,
+    downloadedBytes,
+    totalBytes,
+    errorMessage,
+  );
+
+  @override
+  String toString() {
+    return 'UpdateState('
+        'phase: $phase, '
+        'currentVersion: $currentVersion, '
+        'includePrerelease: $includePrerelease, '
+        'ignoredVersion: $ignoredVersion, '
+        'downloadedBytes: $downloadedBytes, '
+        'totalBytes: $totalBytes, '
+        'errorMessage: $errorMessage)';
+  }
+}
+
+final githubReleaseClientProvider = Provider<GitHubReleaseClient>(
+  (ref) => GitHubReleaseClient(),
+);
+
+final updateDownloaderProvider = Provider<UpdateDownloader>(
+  (ref) => UpdateDownloader(),
+);
+
+final platformUpdateInstallerProvider = Provider<PlatformUpdateInstaller>(
+  (ref) => const DefaultPlatformUpdateInstaller(),
+);
+
+final appVersionLoaderProvider = Provider<Future<String> Function()>(
+  (ref) => () async {
+    final info = await PackageInfo.fromPlatform();
+    return info.version;
+  },
+);
+
+final appUpdateControllerProvider =
+    NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
+
+/// Riverpod 3 controller coordinating update checks, channel switching,
+/// package downloads, and platform-specific installation.
+class UpdateController extends Notifier<UpdateState> {
+  static const String _prefsSectionKey = 'update';
+  static const ThudoSettingsFileStore _settingsStore = ThudoSettingsFileStore();
+
+  bool _initialized = false;
+  bool _downloadCancelled = false;
+
+  @override
+  UpdateState build() => const UpdateState();
+
+  /// Loads the installed app version and persisted update preferences.
+  Future<void> initialize() async {
+    var loadedVersion = state.currentVersion;
+    try {
+      loadedVersion = await ref.read(appVersionLoaderProvider)();
+    } catch (_) {
+      // Keep existing currentVersion if platform package info is unavailable.
+    }
+
+    var savedIncludePrerelease = state.includePrerelease;
+    var savedIgnoredVersion = state.ignoredVersion;
+    try {
+      final decoded = await _settingsStore.readSection(_prefsSectionKey);
+      if (decoded != null) {
+        final includePre = decoded['includePrerelease'];
+        if (includePre is bool) {
+          savedIncludePrerelease = includePre;
+        }
+        final ignored = decoded['ignoredVersion'];
+        if (ignored is String && ignored.trim().isNotEmpty) {
+          savedIgnoredVersion = ignored.trim();
+        } else if (ignored == null) {
+          savedIgnoredVersion = null;
+        }
+      }
+    } catch (_) {
+      // Ignore storage failures so tests and restricted environments stay safe.
+    }
+
+    _initialized = true;
+    state = state.copyWith(
+      currentVersion: loadedVersion,
+      includePrerelease: savedIncludePrerelease,
+      ignoredVersion: savedIgnoredVersion,
+    );
+  }
+
+  /// Updates whether prerelease (alpha/beta) releases are included and persists
+  /// the preference.
+  Future<void> setIncludePrerelease(bool value) async {
+    state = state.copyWith(includePrerelease: value);
+    await _savePrefs();
+  }
+
+  /// Checks GitHub Releases for an update or a cross-channel switch between
+  /// Stable and Pre-release channels.
+  Future<UpdateCheckResult?> checkForUpdates({bool manual = true}) async {
+    if (!_initialized || state.currentVersion.isEmpty) {
+      await initialize();
+    }
+
+    state = state.copyWith(
+      phase: UpdatePhase.checking,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      errorMessage: null,
+    );
+
+    try {
+      final client = ref.read(githubReleaseClientProvider);
+      final installer = ref.read(platformUpdateInstallerProvider);
+      final release = await client.findLatestRelease(
+        includePrerelease: state.includePrerelease,
+      );
+
+      final currentVersionStr = state.currentVersion;
+      if (release == null) {
+        final checkResult = UpdateCheckResult(
+          currentVersion: currentVersionStr,
+          hasUpdate: false,
+          release: null,
+          matchedAsset: null,
+          installMode: UpdateInstallMode.openReleasePage,
+          fallbackReason: null,
+        );
+        state = state.copyWith(
+          phase: UpdatePhase.upToDate,
+          result: checkResult,
+          errorMessage: null,
+        );
+        return checkResult;
+      }
+
+      final currentVer = SemanticVersion.tryParse(currentVersionStr);
+      final latestVer =
+          SemanticVersion.tryParse(release.version) ??
+          SemanticVersion.tryParse(release.tagName);
+
+      final bool hasUpdate;
+      final bool isDowngrade;
+
+      if (currentVer != null && latestVer != null) {
+        final cmp = latestVer.compareTo(currentVer);
+        final isUpgrade = latestVer > currentVer;
+        final currentIsPrerelease =
+            currentVer.preRelease != null && currentVer.preRelease!.isNotEmpty;
+        final isSwitchingToStable =
+            currentIsPrerelease &&
+            !state.includePrerelease &&
+            !release.prerelease &&
+            cmp != 0;
+        final isSwitchingToPrerelease =
+            !currentIsPrerelease &&
+            state.includePrerelease &&
+            release.prerelease &&
+            cmp != 0;
+
+        hasUpdate = isUpgrade || isSwitchingToStable || isSwitchingToPrerelease;
+        isDowngrade = cmp < 0;
+      } else {
+        hasUpdate =
+            release.version.trim() != currentVersionStr.trim() &&
+            release.tagName.trim() != currentVersionStr.trim();
+        isDowngrade = false;
+      }
+
+      final runtime = await installer.inspectRuntime();
+      final matchedAsset = selectBestAssetForPlatform(
+        assets: release.assets,
+        platform: runtime.platform,
+        arch: runtime.arch,
+        linuxDistroHint: runtime.linuxDistroHint,
+        isAppImage: runtime.isAppImage,
+      );
+
+      var installMode = installer.resolveInstallMode(runtime, matchedAsset);
+      String? fallbackReason;
+
+      if (hasUpdate &&
+          isDowngrade &&
+          runtime.platform == UpdateTargetPlatform.android) {
+        installMode = UpdateInstallMode.openReleasePage;
+        fallbackReason =
+            'Android does not allow downgrading in-place. Uninstall the '
+            'current version first, then install this release from the '
+            'release page.';
+      } else if (installMode == UpdateInstallMode.openReleasePage) {
+        if (runtime.platform == UpdateTargetPlatform.ios) {
+          fallbackReason =
+              'iOS updates cannot be installed directly in-app. Open the '
+              'release page to view installation instructions.';
+        } else if (matchedAsset == null) {
+          fallbackReason = 'No compatible installer asset found for this device.';
+        } else if (runtime.autoUpdateBlockReason != null &&
+            runtime.autoUpdateBlockReason!.trim().isNotEmpty) {
+          fallbackReason = runtime.autoUpdateBlockReason!.trim();
+        } else {
+          fallbackReason =
+              'Automatic installation is not supported for this package.';
+        }
+      }
+
+      final checkResult = UpdateCheckResult(
+        currentVersion: currentVersionStr,
+        hasUpdate: hasUpdate,
+        release: release,
+        matchedAsset: matchedAsset,
+        installMode: installMode,
+        fallbackReason: fallbackReason,
+      );
+
+      if (!hasUpdate) {
+        state = state.copyWith(
+          phase: UpdatePhase.upToDate,
+          result: checkResult,
+          errorMessage: null,
+        );
+      } else if (!manual && _isReleaseIgnored(release, state.ignoredVersion)) {
+        state = state.copyWith(
+          phase: UpdatePhase.idle,
+          result: checkResult,
+          errorMessage: null,
+        );
+      } else {
+        state = state.copyWith(
+          phase: UpdatePhase.available,
+          result: checkResult,
+          errorMessage: null,
+        );
+      }
+
+      return checkResult;
+    } catch (e) {
+      state = state.copyWith(
+        phase: UpdatePhase.error,
+        errorMessage: e.toString(),
+      );
+      return null;
+    }
+  }
+
+  /// Downloads the matched release asset and invokes the platform installer,
+  /// or opens the release page directly when [UpdateInstallMode.openReleasePage]
+  /// is active.
+  Future<void> downloadAndInstall() async {
+    final result = state.result;
+    final release = result?.release;
+    if (result == null || release == null) {
+      return;
+    }
+
+    if (result.installMode == UpdateInstallMode.openReleasePage ||
+        result.matchedAsset == null) {
+      await openReleasePage();
+      return;
+    }
+
+    final asset = result.matchedAsset!;
+    final downloader = ref.read(updateDownloaderProvider);
+    final installer = ref.read(platformUpdateInstallerProvider);
+
+    _downloadCancelled = false;
+    state = state.copyWith(
+      phase: UpdatePhase.downloading,
+      downloadedBytes: 0,
+      totalBytes: asset.size,
+      errorMessage: null,
+    );
+
+    try {
+      final downloadResult = await downloader.downloadAsset(
+        asset: asset,
+        onProgress: (received, total) {
+          if (_downloadCancelled) return;
+          state = state.copyWith(
+            downloadedBytes: received,
+            totalBytes: total > 0 ? total : asset.size,
+          );
+        },
+        isCancelled: () => _downloadCancelled,
+      );
+
+      if (_downloadCancelled) {
+        state = state.copyWith(
+          phase: UpdatePhase.available,
+          downloadedBytes: 0,
+          totalBytes: 0,
+          errorMessage: null,
+        );
+        return;
+      }
+
+      state = state.copyWith(phase: UpdatePhase.installing, errorMessage: null);
+
+      await installer.installDownloadedPackage(
+        filePath: downloadResult.filePath,
+        mode: result.installMode,
+        release: release,
+      );
+    } catch (e) {
+      if (_downloadCancelled) {
+        state = state.copyWith(
+          phase: UpdatePhase.available,
+          downloadedBytes: 0,
+          totalBytes: 0,
+          errorMessage: null,
+        );
+      } else {
+        state = state.copyWith(
+          phase: UpdatePhase.error,
+          errorMessage: e.toString(),
+        );
+      }
+    }
+  }
+
+  /// Cancels an active download and returns to [UpdatePhase.available].
+  void cancelDownload() {
+    _downloadCancelled = true;
+    if (state.phase == UpdatePhase.downloading) {
+      state = state.copyWith(
+        phase: UpdatePhase.available,
+        downloadedBytes: 0,
+        totalBytes: 0,
+        errorMessage: null,
+      );
+    }
+  }
+
+  /// Opens the current release's GitHub page in an external browser.
+  Future<void> openReleasePage() async {
+    final url = state.result?.release?.htmlUrl;
+    if (url == null || url.isEmpty) {
+      return;
+    }
+
+    try {
+      final opened = await ref
+          .read(platformUpdateInstallerProvider)
+          .openExternalUrl(url);
+      if (!opened) {
+        state = state.copyWith(
+          phase: UpdatePhase.error,
+          errorMessage: 'Unable to open release page.',
+        );
+      }
+    } catch (e) {
+      state = state.copyWith(
+        phase: UpdatePhase.error,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  /// Persists the currently detected release tag as ignored for automatic
+  /// update checks and dismisses the available state.
+  Future<void> ignoreCurrentRelease() async {
+    final release = state.result?.release;
+    if (release == null) {
+      return;
+    }
+
+    state = state.copyWith(
+      ignoredVersion: release.tagName,
+      phase: UpdatePhase.idle,
+      errorMessage: null,
+    );
+    await _savePrefs();
+  }
+
+  bool _isReleaseIgnored(ReleaseInfo release, String? ignoredVersion) {
+    if (ignoredVersion == null || ignoredVersion.trim().isEmpty) {
+      return false;
+    }
+    final normalized = ignoredVersion.trim();
+    return normalized == release.tagName.trim() ||
+        normalized == release.version.trim();
+  }
+
+  Future<void> _savePrefs() async {
+    try {
+      await _settingsStore.writeSection(_prefsSectionKey, <String, dynamic>{
+        'includePrerelease': state.includePrerelease,
+        'ignoredVersion': state.ignoredVersion,
+      });
+    } catch (_) {
+      // Ignore storage failures so preferences updates never crash the app.
+    }
+  }
+}

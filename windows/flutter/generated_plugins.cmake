@@ -4,7 +4,9 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   file_selector_windows
+  url_launcher_windows
   webview_all_windows
+  xue_hua_navite_auto_update
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
