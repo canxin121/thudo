@@ -1,0 +1,424 @@
+import SwiftUI
+import WidgetKit
+
+// MARK: - Campus Status Timeline Provider
+
+struct ThudoCampusStatusProvider: TimelineProvider {
+    func placeholder(in context: Context) -> ThudoWidgetEntry {
+        ThudoWidgetEntry(
+            date: Date(),
+            snapshot: ThudoSnapshotStore.previewSnapshot(),
+            isPlaceholder: true
+        )
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (ThudoWidgetEntry) -> Void) {
+        let now = Date()
+        let snapshot = ThudoSnapshotStore.load() ?? (context.isPreview ? ThudoSnapshotStore.previewSnapshot(reference: now) : nil)
+        completion(ThudoWidgetEntry(date: now, snapshot: snapshot, isPlaceholder: context.isPreview))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<ThudoWidgetEntry>) -> Void) {
+        let now = Date()
+        let snapshot = ThudoSnapshotStore.load()
+        let timeline = ThudoTimelineBuilder.buildTimeline(for: .campusStatus, snapshot: snapshot, now: now)
+        completion(timeline)
+    }
+}
+
+// MARK: - Campus Status Slot Display Model
+
+private struct CampusSlotMetric: Identifiable {
+    let id: String
+    let icon: String
+    let label: String
+    let value: String
+    let subtitle: String?
+    let alertTag: String?
+    let iconColor: Color
+    let iconBg: Color
+    let valueColor: Color
+    let destination: URL
+}
+
+// MARK: - Campus Status Widget Views
+
+struct ThudoCampusStatusEntryView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: ThudoWidgetEntry
+
+    var body: some View {
+        let snapshot = entry.snapshot
+        let config = snapshot?.config ?? .default
+        let authState = snapshot?.authState ?? .signedOut
+        let destination = authState.isAuthenticated ? ThudoWidgetConfig.campusStatusURL : ThudoWidgetConfig.authURL
+
+        ThudoWidgetContainer(config: config, isSmall: family == .systemSmall) { theme in
+            if !authState.isAuthenticated {
+                ThudoAuthPromptView(authState: authState, theme: theme, compact: family == .systemSmall)
+            } else if let snapshot = snapshot, snapshot.campusStatus != nil || snapshot.tunet != nil || snapshot.laundry != nil {
+                let status = snapshot.campusStatus
+                let isStale = status?.isStale(at: entry.date, fallbackGeneratedAtMs: snapshot.generatedAtMs) ?? false
+                let syncTs = ThudoFreshness.syncTimestampLabel(
+                    fetchedAtMs: status?.fetchedAtMs,
+                    fallbackGeneratedAtMs: snapshot.generatedAtMs
+                )
+                switch family {
+                case .systemMedium:
+                    mediumBody(snapshot: snapshot, isStale: isStale, syncTs: syncTs, theme: theme)
+                default:
+                    smallBody(snapshot: snapshot, isStale: isStale, syncTs: syncTs, theme: theme)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: theme.stackSpacing) {
+                    ThudoHeaderBar(
+                        icon: "bolt.fill",
+                        title: "校园状态",
+                        badgeText: nil,
+                        theme: theme,
+                        refreshTarget: "campus_status",
+                        widgetKind: ThudoWidgetConfig.Kind.campusStatus,
+                        isStale: false
+                    )
+                    ThudoEmptyStateView(
+                        icon: "building.columns",
+                        title: "暂无校园状态缓存",
+                        subtitle: "打开 THUdo 同步电费与一卡通",
+                        theme: theme
+                    )
+                }
+            }
+        }
+        .widgetURL(destination)
+    }
+
+    private func buildSlot(_ key: String, snapshot: ThudoWidgetSnapshot, theme: ThudoTheme) -> CampusSlotMetric {
+        let config = snapshot.config
+        let status = snapshot.campusStatus
+
+        switch key {
+        case "electricity":
+            let low = status?.isElectricityAlert(threshold: config.electricityLowThreshold) ?? false
+            return CampusSlotMetric(
+                id: key,
+                icon: "bolt.fill",
+                label: "宿舍电费",
+                value: status?.formattedElectricity ?? "--",
+                subtitle: low ? "低于 \(Int(config.electricityLowThreshold)) 度" : nil,
+                alertTag: low ? "低电" : nil,
+                iconColor: low ? theme.danger : theme.warning,
+                iconBg: low ? theme.dangerSoft : theme.warningSoft,
+                valueColor: low ? theme.danger : theme.primaryText,
+                destination: ThudoWidgetConfig.electricityURL
+            )
+
+        case "campus_card":
+            let low = status?.isCampusCardAlert(threshold: config.campusCardLowThreshold) ?? false
+            return CampusSlotMetric(
+                id: key,
+                icon: "creditcard.fill",
+                label: "一卡通",
+                value: status?.formattedCardBalance(hideSensitive: config.hideSensitiveAmounts) ?? "--",
+                subtitle: low && !config.hideSensitiveAmounts ? "余额偏低" : nil,
+                alertTag: low ? "偏低" : nil,
+                iconColor: low ? theme.danger : theme.accent,
+                iconBg: low ? theme.dangerSoft : theme.accentSoft,
+                valueColor: low ? theme.danger : theme.primaryText,
+                destination: ThudoWidgetConfig.campusCardURL
+            )
+
+        case "library":
+            let activeBooking = status?.libraryBooking.flatMap { $0.isActive(at: entry.date) ? $0 : nil }
+            return CampusSlotMetric(
+                id: key,
+                icon: "books.vertical.fill",
+                label: "图书馆",
+                value: activeBooking?.title ?? "无预约",
+                subtitle: activeBooking?.status,
+                alertTag: activeBooking != nil ? (activeBooking?.status ?? "已约") : nil,
+                iconColor: activeBooking != nil ? theme.success : theme.mutedText,
+                iconBg: activeBooking != nil ? theme.successSoft : theme.subtleSurface,
+                valueColor: activeBooking != nil ? theme.primaryText : theme.mutedText,
+                destination: ThudoWidgetConfig.libraryURL
+            )
+
+        case "tunet":
+            let tunet = snapshot.tunet
+            let over = tunet?.isOverQuota ?? false
+            let valueStr = tunet?.formattedUsed ?? "--"
+            let sub = tunet.map { $0.formattedBalance(hideSensitive: config.hideSensitiveAmounts) }
+            return CampusSlotMetric(
+                id: key,
+                icon: "wifi",
+                label: "校园网",
+                value: valueStr,
+                subtitle: sub,
+                alertTag: over ? "超额" : nil,
+                iconColor: over ? theme.warning : theme.info,
+                iconBg: over ? theme.warningSoft : theme.infoSoft,
+                valueColor: over ? theme.warning : theme.primaryText,
+                destination: ThudoWidgetConfig.tunetURL
+            )
+
+        case "laundry":
+            let laundry = snapshot.laundry
+            let freeW = laundry?.freeWashers ?? 0
+            let totalW = laundry?.totalWashers ?? 0
+            let val = totalW > 0 ? "\(freeW)/\(totalW) 空闲" : "--"
+            return CampusSlotMetric(
+                id: key,
+                icon: ThudoSFSymbol.washer,
+                label: "洗衣机",
+                value: val,
+                subtitle: laundry?.buildingName,
+                alertTag: totalW > 0 && freeW == 0 ? "全忙" : nil,
+                iconColor: freeW > 0 ? theme.success : theme.warning,
+                iconBg: freeW > 0 ? theme.successSoft : theme.warningSoft,
+                valueColor: theme.primaryText,
+                destination: ThudoWidgetConfig.laundryURL
+            )
+
+        case "thos":
+            let pending = status?.thosPendingCount
+            let val = pending.map { "\($0) 项" } ?? "--"
+            return CampusSlotMetric(
+                id: key,
+                icon: "tray.full.fill",
+                label: "办事大厅",
+                value: val,
+                subtitle: (pending ?? 0) > 0 ? "待处理" : "已清零",
+                alertTag: (pending ?? 0) > 0 ? "待办" : nil,
+                iconColor: (pending ?? 0) > 0 ? theme.warning : theme.accent,
+                iconBg: (pending ?? 0) > 0 ? theme.warningSoft : theme.accentSoft,
+                valueColor: theme.primaryText,
+                destination: ThudoWidgetConfig.campusStatusURL
+            )
+
+        default:
+            return CampusSlotMetric(
+                id: key,
+                icon: "building.columns.fill",
+                label: "校园状态",
+                value: "--",
+                subtitle: nil,
+                alertTag: nil,
+                iconColor: theme.accent,
+                iconBg: theme.accentSoft,
+                valueColor: theme.primaryText,
+                destination: ThudoWidgetConfig.campusStatusURL
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func smallBody(snapshot: ThudoWidgetSnapshot, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
+        let slots = snapshot.config.resolvedCampusStatusSlots.map { buildSlot($0, snapshot: snapshot, theme: theme) }
+        let topTwo = Array(slots.prefix(2))
+        let thirdSlot = slots.count >= 3 ? slots[2] : nil
+        let anyAlert = topTwo.first(where: { $0.alertTag != nil })?.alertTag
+
+        VStack(alignment: .leading, spacing: theme.isCompact ? 6 : 8) {
+            ThudoHeaderBar(
+                icon: "building.columns.fill",
+                title: "校园状态",
+                badgeText: anyAlert,
+                theme: theme,
+                refreshTarget: "campus_status",
+                widgetKind: ThudoWidgetConfig.Kind.campusStatus,
+                isStale: isStale
+            )
+
+            ForEach(topTwo) { slot in
+                HStack(spacing: 8) {
+                    Image(systemName: slot.icon)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(slot.iconColor)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(slot.iconBg))
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(slot.label)
+                            .font(.system(size: 10))
+                            .foregroundColor(theme.mutedText)
+                        Text(slot.value)
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(slot.valueColor)
+                            .thudoMonospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, theme.isCompact ? 5 : 6)
+                .background(theme.surfaceBackground(cornerRadius: 10))
+            }
+
+            if let third = thirdSlot {
+                HStack(spacing: 4) {
+                    Image(systemName: third.icon)
+                        .font(.system(size: 9.5))
+                        .foregroundColor(third.iconColor)
+                    Text("\(third.label) · \(third.value)")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(theme.secondaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+            } else if theme.config.showSyncTimestamp, let ts = syncTs {
+                Text("更新 \(ts)")
+                    .font(.system(size: 9.5))
+                    .foregroundColor(theme.mutedText)
+                    .thudoMonospacedDigit()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func mediumBody(snapshot: ThudoWidgetSnapshot, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
+        let slots = snapshot.config.resolvedCampusStatusSlots.map { buildSlot($0, snapshot: snapshot, theme: theme) }
+        let topTwo = Array(slots.prefix(2))
+        let bottomSlotKey = snapshot.config.resolvedCampusStatusSlots.count >= 3 ? snapshot.config.resolvedCampusStatusSlots[2] : "library"
+        let bottomSlot = slots.count >= 3 ? slots[2] : nil
+        let activeBooking = snapshot.campusStatus?.libraryBooking.flatMap { $0.isActive(at: entry.date) ? $0 : nil }
+        let headerAlert = topTwo.first(where: { $0.alertTag != nil })?.alertTag
+
+        VStack(alignment: .leading, spacing: theme.stackSpacing) {
+            ThudoHeaderBar(
+                icon: "building.columns.fill",
+                title: "校园状态看板",
+                badgeText: headerAlert,
+                theme: theme,
+                refreshTarget: "campus_status",
+                widgetKind: ThudoWidgetConfig.Kind.campusStatus,
+                isStale: isStale,
+                syncTimestamp: syncTs
+            )
+
+            // Top 2 KPI cards
+            HStack(spacing: 10) {
+                ForEach(topTwo) { slot in
+                    Link(destination: slot.destination) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 5) {
+                                Image(systemName: slot.icon)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(slot.iconColor)
+                                Text(slot.label)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(theme.secondaryText)
+                                    .lineLimit(1)
+                                Spacer(minLength: 2)
+                                if let tag = slot.alertTag {
+                                    ThudoStatusPill(text: tag, foreground: slot.iconColor, background: slot.iconBg)
+                                }
+                            }
+
+                            Text(slot.value)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(slot.valueColor)
+                                .thudoMonospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .padding(theme.innerCardPadding)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.surfaceBackground(cornerRadius: 12))
+                    }
+                }
+            }
+
+            // Bottom strip (library booking rich countdown if library slot, else generic 3rd slot)
+            if bottomSlotKey == "library" {
+                Link(destination: ThudoWidgetConfig.libraryURL) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "books.vertical.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(activeBooking != nil ? theme.success : theme.mutedText)
+
+                        if let booking = activeBooking {
+                            Text(booking.title)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(theme.primaryText)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 4)
+
+                            if let deadline = booking.checkInDeadlineDate, deadline > entry.date {
+                                ThudoLiveCountdownText(
+                                    targetDate: deadline,
+                                    suffix: "内签到",
+                                    color: theme.warning,
+                                    fontSize: 10.5
+                                )
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(theme.warningSoft))
+                            } else if let start = booking.startDate, start > entry.date {
+                                ThudoLiveCountdownText(
+                                    targetDate: start,
+                                    suffix: "后开始",
+                                    color: theme.accent,
+                                    fontSize: 10.5
+                                )
+                            } else if let bookingStatus = booking.status, !bookingStatus.isEmpty {
+                                ThudoStatusPill(text: bookingStatus, foreground: theme.success, background: theme.successSoft)
+                            }
+                        } else {
+                            Text("当前无图书馆座位预约")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(theme.mutedText)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(theme.surfaceBackground(cornerRadius: 10))
+                }
+            } else if let third = bottomSlot {
+                Link(destination: third.destination) {
+                    HStack(spacing: 8) {
+                        Image(systemName: third.icon)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(third.iconColor)
+                        Text(third.label)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(theme.secondaryText)
+                        Text(third.value)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(third.valueColor)
+                            .thudoMonospacedDigit()
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let sub = third.subtitle, !sub.isEmpty {
+                            Text(sub)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(theme.mutedText)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(theme.surfaceBackground(cornerRadius: 10))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Campus Status Widget Configuration
+
+struct ThudoCampusStatusWidget: Widget {
+    let kind: String = ThudoWidgetConfig.Kind.campusStatus
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: ThudoCampusStatusProvider()) { entry in
+            ThudoCampusStatusEntryView(entry: entry)
+        }
+        .configurationDisplayName("校园状态")
+        .description("自定义一屏查看宿舍电费、一卡通、图书馆、校园网、洗衣机与办事大厅。")
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .thudoContentMarginsDisabled()
+    }
+}
