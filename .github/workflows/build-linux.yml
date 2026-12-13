@@ -1,0 +1,231 @@
+name: Build Linux
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version (defaults to version in pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit sibling checkout'
+        required: false
+        type: string
+        default: 'main'
+      include_arm64:
+        description: 'Also build Linux ARM64 (requires ubuntu-24.04-arm runner availability)'
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      THUKIT_TOKEN:
+        description: 'PAT with read access to canxin121/thukit'
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (defaults to version in pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit sibling checkout'
+        required: false
+        type: string
+        default: 'main'
+      include_arm64:
+        description: 'Also build Linux ARM64 (requires ubuntu-24.04-arm runner availability)'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  prepare:
+    name: Prepare Linux matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Compute target architecture matrix
+        id: set-matrix
+        shell: bash
+        run: |
+          if [[ "${{ inputs.include_arm64 }}" == "true" ]]; then
+            MATRIX='[{"arch":"x64","runner":"ubuntu-latest","nfpm_arch":"x86_64","appimage_arch":"x86_64"},{"arch":"arm64","runner":"ubuntu-24.04-arm","nfpm_arch":"arm64","appimage_arch":"aarch64"}]'
+          else
+            MATRIX='[{"arch":"x64","runner":"ubuntu-latest","nfpm_arch":"x86_64","appimage_arch":"x86_64"}]'
+          fi
+          echo "matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build Linux (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
+
+    steps:
+      - name: Checkout thudo
+        uses: actions/checkout@v4
+        with:
+          path: thudo
+
+      - name: Checkout thukit
+        uses: actions/checkout@v4
+        with:
+          repository: canxin121/thukit
+          ref: ${{ inputs.thukit_ref || 'main' }}
+          token: ${{ secrets.THUKIT_TOKEN || github.token }}
+          path: thukit
+
+      - name: Resolve version metadata
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          RAW_VERSION="${{ inputs.version }}"
+          if [[ -z "${RAW_VERSION}" ]]; then
+            RAW_VERSION="$(awk '/^version:/ {print $2; exit}' thudo/pubspec.yaml | cut -d'+' -f1)"
+          fi
+          VERSION="${RAW_VERSION#v}"
+
+          BUILD_NAME="${{ inputs.build_name }}"
+          if [[ -z "${BUILD_NAME}" ]]; then
+            BUILD_NAME="${VERSION%%-*}"
+          fi
+
+          BUILD_NUMBER="${{ inputs.build_number }}"
+          if [[ -z "${BUILD_NUMBER}" ]]; then
+            BUILD_NUMBER="${{ github.run_number }}"
+          fi
+
+          echo "Resolved version=${VERSION}, build_name=${BUILD_NAME}, build_number=${BUILD_NUMBER}"
+          {
+            echo "version=${VERSION}"
+            echo "build_name=${BUILD_NAME}"
+            echo "build_number=${BUILD_NUMBER}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux system dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            clang \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libgtk-3-dev \
+            liblzma-dev \
+            libwebkit2gtk-4.1-dev \
+            patchelf \
+            desktop-file-utils \
+            file \
+            squashfs-tools \
+            rpm \
+            zstd \
+            curl \
+            jq
+          pkg-config --exists webkit2gtk-4.1
+          echo "webkit2gtk-4.1 version: $(pkg-config --modversion webkit2gtk-4.1)"
+
+      - name: Install nfpm and appimagetool
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BIN_DIR="$HOME/.local/bin"
+          mkdir -p "$BIN_DIR"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+          NFPM_URL="$(curl -fsSL \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/goreleaser/nfpm/releases/latest \
+            | jq -r '.assets[] | select(.name | test("Linux_${{ matrix.nfpm_arch }}\\.tar\\.gz$")) | .browser_download_url' \
+            | head -n 1)"
+          if [[ -z "${NFPM_URL}" || "${NFPM_URL}" == "null" ]]; then
+            echo "Failed to resolve nfpm download URL for ${{ matrix.nfpm_arch }}" >&2
+            exit 1
+          fi
+          curl -fsSL "${NFPM_URL}" | tar -xz -C "${BIN_DIR}" nfpm
+          chmod +x "${BIN_DIR}/nfpm"
+          nfpm --version
+
+          curl -fsSL \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimage_arch }}.AppImage" \
+            -o "${BIN_DIR}/appimagetool"
+          chmod +x "${BIN_DIR}/appimagetool"
+          APPIMAGE_EXTRACT_AND_RUN=1 "${BIN_DIR}/appimagetool" --version
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: thukit/rust
+          cache-on-failure: true
+
+      - name: Install Flutter dependencies
+        working-directory: thudo
+        run: flutter pub get
+
+      - name: Build Linux release bundle
+        working-directory: thudo
+        run: |
+          flutter build linux --release \
+            --build-name="${{ steps.meta.outputs.build_name }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}"
+
+      - name: Package Linux artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x thudo/packaging/linux/package-linux.sh thudo/packaging/linux/install-desktop.sh
+          thudo/packaging/linux/package-linux.sh \
+            --version "${{ steps.meta.outputs.version }}" \
+            --arch "${{ matrix.arch }}" \
+            --bundle-dir "$GITHUB_WORKSPACE/thudo/build/linux/${{ matrix.arch }}/release/bundle" \
+            --out-dir "$GITHUB_WORKSPACE/dist" \
+            --release "${{ steps.meta.outputs.build_number }}"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error

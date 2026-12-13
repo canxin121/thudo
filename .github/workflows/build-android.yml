@@ -1,0 +1,254 @@
+name: Build Android
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or v0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter --build-name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter --build-number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+    secrets:
+      THUKIT_TOKEN:
+        required: false
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or v0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter --build-name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter --build-number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Android (APKs & AAB)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout thudo
+        uses: actions/checkout@v4
+        with:
+          path: thudo
+
+      - name: Checkout thukit
+        uses: actions/checkout@v4
+        with:
+          repository: canxin121/thukit
+          ref: ${{ inputs.thukit_ref || 'main' }}
+          token: ${{ secrets.THUKIT_TOKEN || github.token }}
+          path: thukit
+
+      - name: Resolve version metadata
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_NAME: ${{ inputs.build_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          RAW_VERSION="${INPUT_VERSION}"
+          if [ -z "${RAW_VERSION}" ]; then
+            PUBSPEC_VER=$(grep -E '^version:' thudo/pubspec.yaml | head -n1 | awk '{print $2}')
+            RAW_VERSION="${PUBSPEC_VER%%+*}"
+          fi
+          VERSION="${RAW_VERSION#v}"
+          BUILD_NAME="${INPUT_BUILD_NAME:-${VERSION%%-*}}"
+          BUILD_NUMBER="${INPUT_BUILD_NUMBER:-${GITHUB_RUN_NUMBER}}"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved Android build metadata: version=${VERSION}, build_name=${BUILD_NAME}, build_number=${BUILD_NUMBER}"
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: thukit/rust
+          cache-on-failure: true
+
+      - name: Ensure Android NDK for Flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || echo "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager")"
+          NDK_VERSION=""
+          if [ -n "${FLUTTER_ROOT:-}" ] && [ -d "${FLUTTER_ROOT}/packages/flutter_tools/gradle" ]; then
+            NDK_VERSION=$(grep -RhoE 'ndkVersion[^0-9"]*"[0-9]+\.[0-9]+\.[0-9]+"' "${FLUTTER_ROOT}/packages/flutter_tools/gradle" \
+              | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+          fi
+          echo "Detected Flutter ndkVersion: ${NDK_VERSION:-<none, letting Gradle manage>}"
+          if [ -n "${NDK_VERSION}" ] && [ ! -d "${SDK_ROOT}/ndk/${NDK_VERSION}" ]; then
+            if [ -x "${SDKMANAGER}" ]; then
+              yes | "${SDKMANAGER}" --licenses >/dev/null || true
+              "${SDKMANAGER}" --install "ndk;${NDK_VERSION}"
+            else
+              echo "::warning::sdkmanager not found at ${SDKMANAGER}; Gradle will install NDK ${NDK_VERSION} on demand."
+            fi
+          fi
+
+      - name: Configure Android release signing (optional)
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && \
+             [ -n "${ANDROID_KEYSTORE_PASSWORD}" ] && \
+             [ -n "${ANDROID_KEY_ALIAS}" ] && \
+             [ -n "${ANDROID_KEY_PASSWORD}" ]; then
+            KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_PATH}"
+            {
+              echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}"
+              echo "ANDROID_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
+              echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
+              echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            echo "Release keystore configured at ${KEYSTORE_PATH}."
+          else
+            echo "Release signing secrets not fully configured; falling back to debug signing."
+          fi
+
+      - name: Install Flutter dependencies
+        working-directory: thudo
+        run: flutter pub get
+
+      - name: Build Android split-per-abi APKs
+        working-directory: thudo
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NAME: ${{ steps.meta.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --split-per-abi \
+            --build-name="${BUILD_NAME}" \
+            --build-number="${BUILD_NUMBER}"
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "../dist/THUdo-${VERSION}-android-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "../dist/THUdo-${VERSION}-android-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk "../dist/THUdo-${VERSION}-android-x86_64.apk"
+
+      - name: Build Android universal APK
+        working-directory: thudo
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NAME: ${{ steps.meta.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release \
+            --build-name="${BUILD_NAME}" \
+            --build-number="${BUILD_NUMBER}"
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk "../dist/THUdo-${VERSION}-android-universal.apk"
+
+      - name: Build Android App Bundle (AAB)
+        working-directory: thudo
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_NAME: ${{ steps.meta.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.meta.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          flutter build appbundle --release \
+            --build-name="${BUILD_NAME}" \
+            --build-number="${BUILD_NUMBER}"
+          mkdir -p ../dist
+          cp build/app/outputs/bundle/release/app-release.aab "../dist/THUdo-${VERSION}-android.aab"
+
+      - name: Verify collected Android artifacts
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          EXPECTED=(
+            "dist/THUdo-${VERSION}-android-arm64-v8a.apk"
+            "dist/THUdo-${VERSION}-android-armeabi-v7a.apk"
+            "dist/THUdo-${VERSION}-android-x86_64.apk"
+            "dist/THUdo-${VERSION}-android-universal.apk"
+            "dist/THUdo-${VERSION}-android.aab"
+          )
+          for f in "${EXPECTED[@]}"; do
+            if [ ! -s "${f}" ]; then
+              echo "Missing or empty expected artifact: ${f}"
+              exit 1
+            fi
+          done
+          ls -lh dist/
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist/*
+          if-no-files-found: error

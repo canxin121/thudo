@@ -1,0 +1,294 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or v0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+      prerelease:
+        description: 'Mark GitHub Release as prerelease (auto-detected if version contains "-")'
+        required: false
+        type: boolean
+        default: false
+      create_release:
+        description: 'Publish GitHub Release (set false for dry-run)'
+        required: false
+        type: boolean
+        default: true
+      build_android:
+        description: 'Build Android (APKs + AAB)'
+        required: false
+        type: boolean
+        default: true
+      build_linux:
+        description: 'Build Linux (deb/rpm/arch/AppImage/tar.gz)'
+        required: false
+        type: boolean
+        default: true
+      linux_include_arm64:
+        description: 'Include Linux arm64 runner (requires ubuntu-24.04-arm availability)'
+        required: false
+        type: boolean
+        default: false
+      build_macos:
+        description: 'Build macOS (dmg + zip)'
+        required: false
+        type: boolean
+        default: true
+      build_windows:
+        description: 'Build Windows (setup.exe + portable.zip)'
+        required: false
+        type: boolean
+        default: true
+      build_ios:
+        description: 'Build iOS (ipa)'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare & Verify
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      build_name: ${{ steps.meta.outputs.build_name }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      thukit_ref: ${{ steps.meta.outputs.thukit_ref }}
+      should_release: ${{ steps.meta.outputs.should_release }}
+    steps:
+      - name: Checkout thudo
+        uses: actions/checkout@v4
+        with:
+          path: thudo
+
+      - name: Checkout thukit
+        uses: actions/checkout@v4
+        with:
+          repository: canxin121/thukit
+          ref: ${{ inputs.thukit_ref || 'main' }}
+          token: ${{ secrets.THUKIT_TOKEN || github.token }}
+          path: thukit
+
+      - name: Compute release metadata
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUBSPEC_VER=$(grep -E '^version:' thudo/pubspec.yaml | head -n1 | awk '{print $2}')
+          PUBSPEC_NAME="${PUBSPEC_VER%%+*}"
+          PUBSPEC_BUILD="${PUBSPEC_VER#*+}"
+          if [ "$PUBSPEC_BUILD" = "$PUBSPEC_VER" ] || [ -z "$PUBSPEC_BUILD" ]; then
+            PUBSPEC_BUILD="1"
+          fi
+
+          if [ "${{ github.event_name }}" = "push" ]; then
+            RAW_VER="${GITHUB_REF_NAME}"
+            SHOULD_RELEASE="true"
+          else
+            RAW_VER="${{ inputs.version }}"
+            if [ -z "$RAW_VER" ]; then
+              RAW_VER="$PUBSPEC_NAME"
+            fi
+            SHOULD_RELEASE="${{ inputs.create_release }}"
+          fi
+
+          VERSION="${RAW_VER#v}"
+          TAG="v${VERSION}"
+          BUILD_NAME="${VERSION%%-*}"
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+
+          IS_PRERELEASE="false"
+          if [ "${{ inputs.prerelease }}" = "true" ] || [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          THUKIT_REF="${{ inputs.thukit_ref || 'main' }}"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "thukit_ref=${THUKIT_REF}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+
+          echo "Resolved release: version=${VERSION}, tag=${TAG}, build_name=${BUILD_NAME}, build_number=${BUILD_NUMBER}, prerelease=${IS_PRERELEASE}, thukit_ref=${THUKIT_REF}, should_release=${SHOULD_RELEASE}"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        working-directory: thudo
+        run: flutter pub get
+
+      - name: Run flutter analyze
+        working-directory: thudo
+        run: flutter analyze
+
+      - name: Run core unit tests
+        working-directory: thudo
+        run: flutter test test/design_system_test.dart test/overview_controller_test.dart test/forui_theme_light_dark_test.dart test/login_page_test.dart test/portal_services_catalog_test.dart
+
+  android:
+    name: Build Android
+    needs: prepare
+    if: github.event_name == 'push' || inputs.build_android
+    uses: ./.github/workflows/build-android.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      build_name: ${{ needs.prepare.outputs.build_name }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+      thukit_ref: ${{ needs.prepare.outputs.thukit_ref }}
+    secrets: inherit
+
+  linux:
+    name: Build Linux
+    needs: prepare
+    if: github.event_name == 'push' || inputs.build_linux
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      build_name: ${{ needs.prepare.outputs.build_name }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+      thukit_ref: ${{ needs.prepare.outputs.thukit_ref }}
+      include_arm64: ${{ github.event_name == 'workflow_dispatch' && inputs.linux_include_arm64 || false }}
+    secrets: inherit
+
+  macos:
+    name: Build macOS
+    needs: prepare
+    if: github.event_name == 'push' || inputs.build_macos
+    uses: ./.github/workflows/build-macos.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      build_name: ${{ needs.prepare.outputs.build_name }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+      thukit_ref: ${{ needs.prepare.outputs.thukit_ref }}
+    secrets: inherit
+
+  windows:
+    name: Build Windows
+    needs: prepare
+    if: github.event_name == 'push' || inputs.build_windows
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      build_name: ${{ needs.prepare.outputs.build_name }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+      thukit_ref: ${{ needs.prepare.outputs.thukit_ref }}
+    secrets: inherit
+
+  ios:
+    name: Build iOS
+    needs: prepare
+    if: github.event_name == 'push' || inputs.build_ios
+    uses: ./.github/workflows/build-ios.yml
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      build_name: ${{ needs.prepare.outputs.build_name }}
+      build_number: ${{ needs.prepare.outputs.build_number }}
+      thukit_ref: ${{ needs.prepare.outputs.thukit_ref }}
+    secrets: inherit
+
+  publish:
+    name: Publish GitHub Release
+    needs: [prepare, android, linux, macos, windows, ios]
+    if: |
+      always() &&
+      needs.prepare.result == 'success' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify artifacts & generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -lh
+          shopt -s nullglob
+          FILES=(*)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No release artifacts found in dist/"
+            exit 1
+          fi
+          sha256sum "${FILES[@]}" | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload combined release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle-${{ needs.prepare.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Build release notes body
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${{ needs.prepare.outputs.version }}"
+          cat > release_body.md <<EOF
+          ## THUdo ${VER}
+
+          ### 各平台下载与安装说明
+
+          | 平台 / 发行版 | 推荐安装包 | 说明 |
+          | --- | --- | --- |
+          | **Android (现代手机 / 平板)** | \`THUdo-${VER}-android-arm64-v8a.apk\` | 推荐大多数 64 位设备；另有 \`armeabi-v7a\`、\`x86_64\`、\`universal.apk\` 及 \`android.aab\` |
+          | **iOS (未签名自签版)** | \`THUdo-${VER}-ios-arm64-unsigned.ipa\` | 适用于 TrollStore / AltStore / Sideloadly 自签名安装 |
+          | **macOS** | \`THUdo-${VER}-macos-*.dmg\` | 打开 DMG 拖入 Applications；另提供便携 \`.zip\`（未公证时右键打开或在系统设置允许） |
+          | **Windows (x64)** | \`THUdo-${VER}-windows-x64-setup.exe\` | 标准安装向导（支持非管理员安装）；另提供免安装 \`portable.zip\` |
+          | **Debian / Ubuntu / Mint / Pop!_OS** | \`THUdo-${VER}-linux-x64.deb\` | \`sudo apt install ./THUdo-${VER}-linux-x64.deb\` |
+          | **Fedora / RHEL / openSUSE / Rocky** | \`THUdo-${VER}-linux-x64.rpm\` | \`sudo dnf install ./THUdo-${VER}-linux-x64.rpm\` |
+          | **Arch Linux / Manjaro / EndeavourOS** | \`THUdo-${VER}-linux-x64.pkg.tar.zst\` | \`sudo pacman -U ./THUdo-${VER}-linux-x64.pkg.tar.zst\` |
+          | **Linux 通用 (NixOS / Gentoo / 跨发行版)** | \`THUdo-${VER}-linux-x64.AppImage\` / \`.tar.gz\` | \`chmod +x *.AppImage && ./THUdo-${VER}-linux-x64.AppImage\`，或解压 \`.tar.gz\` 后运行 \`./install-desktop.sh\` |
+
+          完整校验值请见附件 \`SHA256SUMS.txt\`。
+          EOF
+
+      - name: Publish GitHub Release
+        if: needs.prepare.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: THUdo ${{ needs.prepare.outputs.tag }}
+          body_path: release_body.md
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*

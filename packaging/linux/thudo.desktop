@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=THUdo
+GenericName=Tsinghua Campus Companion
+Comment=Your Tsinghua campus day, powered by Flutter and Rust
+Exec=/usr/bin/thudo %u
+Icon=thudo
+Terminal=false
+Categories=Education;Utility;
+StartupNotify=true
+StartupWMClass=io.github.canxin121.thudo

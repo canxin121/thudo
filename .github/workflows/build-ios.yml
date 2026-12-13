@@ -1,0 +1,261 @@
+name: Build iOS
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+
+jobs:
+  build-ios:
+    name: Build iOS (arm64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout thudo
+        uses: actions/checkout@v4
+        with:
+          path: thudo
+
+      - name: Checkout thukit
+        uses: actions/checkout@v4
+        with:
+          repository: canxin121/thukit
+          ref: ${{ inputs.thukit_ref || 'main' }}
+          token: ${{ secrets.THUKIT_TOKEN || github.token }}
+          path: thukit
+
+      - name: Resolve version metadata
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_NAME: ${{ inputs.build_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          RAW_VER="${INPUT_VERSION}"
+          if [ -z "$RAW_VER" ]; then
+            PUBSPEC_VER=$(grep -E '^version:' thudo/pubspec.yaml | head -n1 | awk '{print $2}')
+            RAW_VER="${PUBSPEC_VER%%+*}"
+          fi
+          VERSION="${RAW_VER#v}"
+
+          BUILD_NAME="${INPUT_BUILD_NAME}"
+          if [ -z "$BUILD_NAME" ]; then
+            BUILD_NAME="${VERSION%%-*}"
+          fi
+
+          BUILD_NUMBER="${INPUT_BUILD_NUMBER}"
+          if [ -z "$BUILD_NUMBER" ]; then
+            BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved iOS metadata: version=${VERSION}, build_name=${BUILD_NAME}, build_number=${BUILD_NUMBER}"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: thukit/rust
+          cache-on-failure: true
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            thudo/ios/Pods
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods
+          key: ${{ runner.os }}-pods-${{ hashFiles('thudo/ios/Podfile.lock', 'thudo/ios/Podfile', 'thudo/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pods-
+
+      - name: Install Flutter dependencies
+        working-directory: thudo
+        run: flutter pub get
+
+      - name: Check iOS signing configuration
+        id: signing
+        shell: bash
+        env:
+          IOS_CERT_BASE64: ${{ secrets.IOS_CERT_BASE64 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_EXPORT_OPTIONS_PLIST_BASE64: ${{ secrets.IOS_EXPORT_OPTIONS_PLIST_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$IOS_CERT_BASE64" ] && [ -n "$IOS_CERT_PASSWORD" ] && [ -n "$IOS_PROVISIONING_PROFILE_BASE64" ] && [ -n "$IOS_EXPORT_OPTIONS_PLIST_BASE64" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "iOS signing secrets configured: building signed IPA."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "iOS signing secrets not configured: building unsigned IPA."
+          fi
+
+      - name: Import signing certificate and provisioning profile
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        env:
+          IOS_CERT_BASE64: ${{ secrets.IOS_CERT_BASE64 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_EXPORT_OPTIONS_PLIST_BASE64: ${{ secrets.IOS_EXPORT_OPTIONS_PLIST_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="${RUNNER_TEMP}/thudo-ios-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          CERT_PATH="${RUNNER_TEMP}/ios_cert.p12"
+          PROFILE_TMP="${RUNNER_TEMP}/profile.mobileprovision"
+          EXPORT_OPTIONS_PATH="${RUNNER_TEMP}/ExportOptions.plist"
+
+          printf '%s' "$IOS_CERT_BASE64" | base64 --decode > "$CERT_PATH"
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_TMP"
+          printf '%s' "$IOS_EXPORT_OPTIONS_PLIST_BASE64" | base64 --decode > "$EXPORT_OPTIONS_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          security import "$CERT_PATH" \
+            -P "$IOS_CERT_PASSWORD" \
+            -A -t cert -f pkcs12 \
+            -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          EXISTING_KEYCHAINS=$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $EXISTING_KEYCHAINS
+          security default-keychain -s "$KEYCHAIN_PATH"
+
+          PROFILES_DIR="${HOME}/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$PROFILES_DIR"
+          PROFILE_UUID=$(security cms -D -i "$PROFILE_TMP" | /usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin 2>/dev/null || true)
+          if [ -z "$PROFILE_UUID" ]; then
+            PROFILE_UUID="thudo_profile"
+          fi
+          PROFILE_DEST="${PROFILES_DIR}/${PROFILE_UUID}.mobileprovision"
+          cp "$PROFILE_TMP" "$PROFILE_DEST"
+
+          echo "KEYCHAIN_PATH=${KEYCHAIN_PATH}" >> "$GITHUB_ENV"
+          echo "PROFILE_DEST=${PROFILE_DEST}" >> "$GITHUB_ENV"
+          echo "EXPORT_OPTIONS_PATH=${EXPORT_OPTIONS_PATH}" >> "$GITHUB_ENV"
+
+          rm -f "$CERT_PATH" "$PROFILE_TMP"
+
+      - name: Build signed iOS IPA
+        if: steps.signing.outputs.enabled == 'true'
+        working-directory: thudo
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build ipa --release \
+            --build-name="${{ steps.version.outputs.build_name }}" \
+            --build-number="${{ steps.version.outputs.build_number }}" \
+            --export-options-plist="${EXPORT_OPTIONS_PATH}"
+
+          mkdir -p ../dist
+          shopt -s nullglob
+          IPAS=(build/ios/ipa/*.ipa)
+          if [ ${#IPAS[@]} -eq 0 ]; then
+            echo "Error: no signed IPA found in build/ios/ipa/" >&2
+            exit 1
+          fi
+          cp "${IPAS[0]}" "../dist/THUdo-${{ steps.version.outputs.version }}-ios-arm64.ipa"
+          ls -lh ../dist
+
+      - name: Build unsigned iOS app
+        if: steps.signing.outputs.enabled != 'true'
+        working-directory: thudo
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build ios --release --no-codesign \
+            --build-name="${{ steps.version.outputs.build_name }}" \
+            --build-number="${{ steps.version.outputs.build_number }}"
+
+      - name: Package unsigned iOS IPA
+        if: steps.signing.outputs.enabled != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x thudo/packaging/ios/package-ios.sh
+          thudo/packaging/ios/package-ios.sh \
+            --app thudo/build/ios/iphoneos/Runner.app \
+            --output "dist/THUdo-${{ steps.version.outputs.version }}-ios-arm64-unsigned.ipa"
+          ls -lh dist
+
+      - name: Clean up temporary signing keychain and profile
+        if: always() && steps.signing.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+          if [ -n "${PROFILE_DEST:-}" ] && [ -f "$PROFILE_DEST" ]; then
+            rm -f "$PROFILE_DEST"
+          fi
+          if [ -n "${EXPORT_OPTIONS_PATH:-}" ] && [ -f "$EXPORT_OPTIONS_PATH" ]; then
+            rm -f "$EXPORT_OPTIONS_PATH"
+          fi
+
+      - name: Upload iOS release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: dist/*
+          if-no-files-found: error

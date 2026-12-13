@@ -1,0 +1,246 @@
+name: Build Windows
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or v0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or v0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+
+jobs:
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout thudo
+        uses: actions/checkout@v4
+        with:
+          path: thudo
+
+      - name: Checkout thukit
+        uses: actions/checkout@v4
+        with:
+          repository: canxin121/thukit
+          ref: ${{ inputs.thukit_ref || 'main' }}
+          token: ${{ secrets.THUKIT_TOKEN || github.token }}
+          path: thukit
+
+      - name: Resolve version metadata
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $rawVersion = "${{ inputs.version }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($rawVersion)) {
+            $pubspecLine = Select-String -Path "thudo/pubspec.yaml" -Pattern '^\s*version:\s*(.+)$' | Select-Object -First 1
+            if (-not $pubspecLine) {
+              throw "Failed to parse version from thudo/pubspec.yaml"
+            }
+            $rawVersion = ($pubspecLine.Matches[0].Groups[1].Value.Trim() -split '\+')[0]
+          }
+          $version = $rawVersion -replace '^v', ''
+
+          $buildName = "${{ inputs.build_name }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($buildName)) {
+            $buildName = ($version -split '-')[0]
+          }
+
+          $buildNumber = "${{ inputs.build_number }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($buildNumber)) {
+            $buildNumber = "${{ github.run_number }}"
+          }
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "build_name=$buildName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "build_number=$buildNumber" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Resolved Windows build: version=$version, build_name=$buildName, build_number=$buildNumber"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: thukit/rust
+          cache-on-failure: true
+
+      - name: Install Flutter dependencies
+        working-directory: thudo
+        shell: pwsh
+        run: flutter pub get
+
+      - name: Build Windows release
+        working-directory: thudo
+        shell: pwsh
+        run: |
+          flutter build windows --release `
+            --build-name="${{ steps.meta.outputs.build_name }}" `
+            --build-number="${{ steps.meta.outputs.build_number }}"
+
+      - name: Package portable ZIP and Inno Setup installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $version = $env:APP_VERSION
+          $buildDir = (Resolve-Path "thudo\build\windows\x64\runner\Release").Path
+          $iconFile = (Resolve-Path "thudo\windows\runner\resources\app_icon.ico").Path
+          $issFile = (Resolve-Path "thudo\packaging\windows\thudo.iss").Path
+
+          if (-not (Test-Path (Join-Path $buildDir "thudo.exe"))) {
+            throw "Expected build output thudo.exe not found in $buildDir"
+          }
+
+          New-Item -ItemType Directory -Force -Path "dist" | Out-Null
+          $distDir = (Resolve-Path "dist").Path
+
+          Write-Host "Release bundle contents ($buildDir):"
+          Get-ChildItem -Path $buildDir | Format-Table Name, Length -AutoSize
+
+          # 1. Portable ZIP archive
+          $portableZip = Join-Path $distDir "THUdo-$version-windows-x64-portable.zip"
+          Compress-Archive -Path "$buildDir\*" -DestinationPath $portableZip -CompressionLevel Optimal -Force
+
+          # 2. Inno Setup installer
+          $iscc = $null
+          $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+          if ($cmd) {
+            $iscc = $cmd.Source
+          } else {
+            foreach ($candidate in @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )) {
+              if (Test-Path $candidate) {
+                $iscc = $candidate
+                break
+              }
+            }
+          }
+
+          if (-not $iscc) {
+            Write-Host "Inno Setup not found; installing via Chocolatey..."
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to install Inno Setup via Chocolatey"
+            }
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+
+          Write-Host "Using Inno Setup compiler: $iscc"
+          $innoDir = Split-Path -Parent $iscc
+          $bundledChineseIsl = Join-Path $innoDir "Languages\ChineseSimplified.isl"
+
+          $isccArgs = @(
+            "/DMyAppVersion=$version",
+            "/DBuildDir=$buildDir",
+            "/DOutputDir=$distDir",
+            "/DOutputBaseFilename=THUdo-$version-windows-x64-setup",
+            "/DSetupIconFile=$iconFile"
+          )
+
+          if (Test-Path $bundledChineseIsl) {
+            Write-Host "Found bundled ChineseSimplified.isl at $bundledChineseIsl"
+            $isccArgs += "/DHasChinese=1"
+          } else {
+            $downloadedIsl = Join-Path $env:RUNNER_TEMP "ChineseSimplified.isl"
+            $islDownloaded = $false
+            foreach ($islUrl in @(
+              "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseSimplified.isl",
+              "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/ChineseSimplified.isl"
+            )) {
+              try {
+                Write-Host "Attempting to download ChineseSimplified.isl from $islUrl"
+                Invoke-WebRequest -Uri $islUrl -OutFile $downloadedIsl -UseBasicParsing
+                if ((Test-Path $downloadedIsl) -and ((Get-Item $downloadedIsl).Length -gt 0)) {
+                  $islDownloaded = $true
+                  break
+                }
+              } catch {
+                Write-Warning "Failed to download from $islUrl : $_"
+              }
+            }
+
+            if ($islDownloaded) {
+              Write-Host "Using downloaded ChineseSimplified.isl at $downloadedIsl"
+              $isccArgs += "/DHasChinese=1"
+              $isccArgs += "/DChineseIslFile=$downloadedIsl"
+            } else {
+              Write-Warning "ChineseSimplified.isl unavailable; building English-only installer."
+            }
+          }
+
+          $isccArgs += $issFile
+          & $iscc @isccArgs
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed with exit code $LASTEXITCODE"
+          }
+
+          $setupExe = Join-Path $distDir "THUdo-$version-windows-x64-setup.exe"
+          if (-not (Test-Path $setupExe)) {
+            throw "Expected installer $setupExe was not created"
+          }
+          if (-not (Test-Path $portableZip)) {
+            throw "Expected portable archive $portableZip was not created"
+          }
+
+          Write-Host "Generated Windows artifacts:"
+          Get-ChildItem -Path $distDir | Format-Table Name, Length -AutoSize
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*
+          if-no-files-found: error

@@ -1,0 +1,156 @@
+name: Build macOS
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or v0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build-name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build-number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or v0.1.0; defaults to pubspec.yaml)'
+        required: false
+        type: string
+        default: ''
+      build_name:
+        description: 'Flutter build-name (defaults to version without prerelease suffix)'
+        required: false
+        type: string
+        default: ''
+      build_number:
+        description: 'Flutter build-number (defaults to github.run_number)'
+        required: false
+        type: string
+        default: ''
+      thukit_ref:
+        description: 'Git ref for canxin121/thukit'
+        required: false
+        type: string
+        default: 'main'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build macOS (DMG & ZIP)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout thudo
+        uses: actions/checkout@v4
+        with:
+          path: thudo
+
+      - name: Checkout thukit
+        uses: actions/checkout@v4
+        with:
+          repository: canxin121/thukit
+          ref: ${{ inputs.thukit_ref || 'main' }}
+          token: ${{ secrets.THUKIT_TOKEN || github.token }}
+          path: thukit
+
+      - name: Resolve version metadata
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_NAME: ${{ inputs.build_name }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          RAW_VER="${INPUT_VERSION}"
+          if [ -z "$RAW_VER" ]; then
+            PUBSPEC_VER=$(grep -E '^version:' thudo/pubspec.yaml | head -n1 | awk '{print $2}')
+            RAW_VER="${PUBSPEC_VER%%+*}"
+          fi
+
+          VERSION="${RAW_VER#v}"
+          BUILD_NAME="${INPUT_BUILD_NAME:-${VERSION%%-*}}"
+          BUILD_NUMBER="${INPUT_BUILD_NUMBER:-${GITHUB_RUN_NUMBER}}"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${BUILD_NAME}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved macOS build: version=${VERSION}, build_name=${BUILD_NAME}, build_number=${BUILD_NUMBER}"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: thukit/rust
+          cache-on-failure: true
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            thudo/macos/Pods
+            ~/.cocoapods
+            ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-pods-${{ hashFiles('thudo/macos/Podfile.lock', 'thudo/macos/Podfile', 'thudo/pubspec.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pods-
+
+      - name: Install Flutter dependencies
+        working-directory: thudo
+        run: flutter pub get
+
+      - name: Build macOS release app
+        working-directory: thudo
+        run: |
+          flutter build macos --release \
+            --build-name="${{ steps.meta.outputs.build_name }}" \
+            --build-number="${{ steps.meta.outputs.build_number }}"
+
+      - name: Sign, package, and optionally notarize macOS app
+        shell: bash
+        env:
+          MACOS_CERT_BASE64: ${{ secrets.MACOS_CERT_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          chmod +x thudo/packaging/macos/package-macos.sh
+          thudo/packaging/macos/package-macos.sh \
+            --app thudo/build/macos/Build/Products/Release/THUdo.app \
+            --version "${{ steps.meta.outputs.version }}" \
+            --out-dir dist
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*
+          if-no-files-found: error
