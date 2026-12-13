@@ -9,6 +9,7 @@ import 'package:thukit/info_portal.dart';
 import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 const String _roamingAppBaseUrl =
     'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=';
@@ -521,38 +522,53 @@ class _InfoPortalDirectoryPageState
                             width: 4,
                             height: 16,
                             decoration: BoxDecoration(
-                              color: colors.primary,
+                              color: _categoryAccentColor(
+                                context,
+                                group.categoryName,
+                              ),
                               borderRadius: BorderRadius.circular(2),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            group.categoryName.isEmpty
-                                ? '其他应用'
-                                : group.categoryName,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.ink,
-                                ),
+                          Flexible(
+                            child: Text(
+                              group.categoryName.isEmpty
+                                  ? '其他应用'
+                                  : group.categoryName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.ink,
+                                  ),
+                            ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '${group.apps.length} 项',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.muted),
+                          ThudoStatusPill(
+                            label: '${group.apps.length} 项',
+                            tone: _categoryStatusTone(group.categoryName),
+                            compact: true,
                           ),
                         ],
                       ),
                     ),
-                    ThudoSurface(
+                    overview.ThudoSurface(
                       padding: EdgeInsets.zero,
+                      leadingAccentColor: _categoryAccentColor(
+                        context,
+                        group.categoryName,
+                      ),
                       child: Column(
                         children: [
                           for (var i = 0; i < group.apps.length; i++) ...[
                             if (i > 0) const ThudoDivider(),
                             _PortalAppTile(
                               app: group.apps[i],
+                              categoryAccent: _categoryAccentColor(
+                                context,
+                                group.categoryName,
+                              ),
                               favorited: _isAppFavorited(group.apps[i]),
                               togglingFavorite: _togglingAppIds.contains(
                                 group.apps[i].yyfwId,
@@ -980,6 +996,7 @@ class _InfoPortalDirectoryPageState
 class _PortalAppTile extends StatelessWidget {
   const _PortalAppTile({
     required this.app,
+    required this.categoryAccent,
     required this.favorited,
     required this.togglingFavorite,
     required this.liked,
@@ -990,6 +1007,7 @@ class _PortalAppTile extends StatelessWidget {
   });
 
   final PortalAppEntry app;
+  final Color categoryAccent;
   final bool favorited;
   final bool togglingFavorite;
   final bool liked;
@@ -1001,104 +1019,108 @@ class _PortalAppTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    final subtitleParts = <String>[
-      if (app.departmentName != null && app.departmentName!.trim().isNotEmpty)
-        app.departmentName!.trim(),
-      if (app.subcategoryName != null &&
-          app.subcategoryName!.trim().isNotEmpty &&
-          app.subcategoryName!.trim() != app.categoryName?.trim())
-        app.subcategoryName!.trim(),
-    ];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final badgeColor = favorited ? colors.amber : categoryAccent;
+    final department = app.departmentName?.trim() ?? '';
+    final subcategory = app.subcategoryName?.trim() ?? '';
+    final showSubcategory =
+        subcategory.isNotEmpty && subcategory != app.categoryName?.trim();
 
-    return ThudoTappable(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.primarySoft,
-                borderRadius: BorderRadius.circular(10),
+    return ColoredBox(
+      color: favorited
+          ? colors.amber.withValues(alpha: isDark ? 0.09 : 0.05)
+          : Colors.transparent,
+      child: ThudoTappable(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
+          child: Row(
+            children: [
+              _SoftMonogramBadge(
+                label: app.name,
+                fallbackIcon: Icons.open_in_browser_rounded,
+                accentColor: badgeColor,
+                highlighted: favorited,
               ),
-              child: Icon(
-                Icons.open_in_browser_rounded,
-                size: 18,
-                color: colors.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          app.name,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: colors.ink,
-                              ),
-                        ),
-                      ),
-                      if (app.mobileFriendly) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceSubtle,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '移动端适配',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colors.muted, fontSize: 10),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (subtitleParts.isNotEmpty) ...[
-                    const SizedBox(height: 3),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      subtitleParts.join(' · '),
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      app.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.ink,
+                      ),
                     ),
+                    if (department.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        department,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      ),
+                    ],
+                    if (favorited || app.mobileFriendly || showSubcategory) ...[
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (favorited)
+                            const ThudoStatusPill(
+                              icon: Icons.star_rounded,
+                              label: '已收藏',
+                              tone: ThudoStatusTone.warning,
+                              compact: true,
+                            ),
+                          if (showSubcategory)
+                            ThudoStatusPill(
+                              label: subcategory,
+                              tone: ThudoStatusTone.neutral,
+                              compact: true,
+                            ),
+                          if (app.mobileFriendly)
+                            const ThudoStatusPill(
+                              icon: Icons.smartphone_rounded,
+                              label: '移动端适配',
+                              tone: ThudoStatusTone.info,
+                              compact: true,
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            ThudoIconButton(
-              key: Key('info_portal_app_like_${app.yyfwId}'),
-              tooltip: liked ? '取消点赞' : '点赞应用',
-              onPressed: togglingLike ? null : onToggleLike,
-              icon: Icon(
-                liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
-                size: 18,
-                color: liked ? colors.primary : colors.muted,
+              const SizedBox(width: 6),
+              ThudoIconButton(
+                key: Key('info_portal_app_like_${app.yyfwId}'),
+                tooltip: liked ? '取消点赞' : '点赞应用',
+                onPressed: togglingLike ? null : onToggleLike,
+                icon: Icon(
+                  liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
+                  size: 18,
+                  color: liked ? colors.primary : colors.muted,
+                ),
               ),
-            ),
-            ThudoIconButton(
-              tooltip: favorited ? '取消收藏' : '收藏应用',
-              onPressed: togglingFavorite ? null : onToggleFavorite,
-              icon: Icon(
-                favorited ? Icons.star_rounded : Icons.star_border_rounded,
-                color: favorited ? colors.amber : colors.muted,
+              ThudoIconButton(
+                tooltip: favorited ? '取消收藏' : '收藏应用',
+                onPressed: togglingFavorite ? null : onToggleFavorite,
+                icon: Icon(
+                  favorited ? Icons.star_rounded : Icons.star_border_rounded,
+                  color: favorited ? colors.amber : colors.muted,
+                ),
               ),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: colors.faint),
-          ],
+              Icon(Icons.chevron_right_rounded, size: 18, color: colors.faint),
+            ],
+          ),
         ),
       ),
     );
@@ -1119,37 +1141,53 @@ class _DepartmentUnitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    return ThudoSurface(
+    final accentColor = expanded ? colors.primary : colors.violet;
+
+    return overview.ThudoSurface(
       padding: EdgeInsets.zero,
+      leadingAccentColor: expanded ? colors.primary : colors.borderStrong,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ThudoTappable(
             onTap: onToggle,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              padding: const EdgeInsets.fromLTRB(18, 13, 14, 13),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.apartment_rounded,
-                    size: 18,
-                    color: expanded ? colors.primary : colors.muted,
+                  _SoftMonogramBadge(
+                    label: unit.name,
+                    fallbackIcon: Icons.apartment_rounded,
+                    accentColor: accentColor,
+                    size: 36,
+                    highlighted: expanded,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       unit.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: colors.ink,
                       ),
                     ),
                   ),
+                  if (expanded) ...[
+                    const SizedBox(width: 8),
+                    const ThudoStatusPill(
+                      label: '已展开',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                  ],
+                  const SizedBox(width: 6),
                   Icon(
                     expanded
                         ? Icons.expand_less_rounded
                         : Icons.expand_more_rounded,
-                    color: colors.muted,
+                    color: expanded ? colors.primary : colors.muted,
                   ),
                 ],
               ),
@@ -1289,43 +1327,12 @@ class _DepartmentPhoneRow extends StatelessWidget {
             ),
             if (phone.isNotEmpty) ...[
               const SizedBox(width: 8),
-              ThudoTappable(
+              ThudoStatusPill(
+                icon: Icons.phone_outlined,
+                label: phone,
+                tone: ThudoStatusTone.primary,
+                compact: true,
                 onTap: onCopyPhone,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.primarySoft,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.phone_outlined,
-                        size: 14,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        phone,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: colors.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.copy_rounded,
-                        size: 12,
-                        color: colors.primary,
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ],
           ],
@@ -1455,19 +1462,29 @@ class _DepartmentServiceItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final phone = item.phone?.trim() ?? '';
     final location = item.location?.trim() ?? '';
     final description = item.description?.trim() ?? '';
     final departmentName = item.departmentName?.trim() ?? '';
+    final accentColor = onOpenOnline != null ? colors.primary : tokens.info;
 
-    return ThudoSurface(
-      padding: const EdgeInsets.all(15),
+    return overview.ThudoSurface(
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(18, 15, 15, 15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _SoftMonogramBadge(
+                label: departmentName.isNotEmpty ? departmentName : item.title,
+                fallbackIcon: Icons.support_agent_rounded,
+                accentColor: accentColor,
+                size: 36,
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1480,12 +1497,12 @@ class _DepartmentServiceItemCard extends StatelessWidget {
                       ),
                     ),
                     if (departmentName.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        departmentName,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: colors.primary),
+                      const SizedBox(height: 5),
+                      ThudoStatusPill(
+                        icon: Icons.apartment_rounded,
+                        label: departmentName,
+                        tone: ThudoStatusTone.primary,
+                        compact: true,
                       ),
                     ],
                   ],
@@ -1515,7 +1532,7 @@ class _DepartmentServiceItemCard extends StatelessWidget {
           if (location.isNotEmpty || phone.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
-              spacing: 12,
+              spacing: 10,
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
@@ -1529,46 +1546,25 @@ class _DepartmentServiceItemCard extends StatelessWidget {
                         color: colors.muted,
                       ),
                       const SizedBox(width: 4),
-                      Text(
-                        location,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      Flexible(
+                        child: Text(
+                          location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                        ),
                       ),
                     ],
                   ),
                 if (phone.isNotEmpty)
-                  ThudoTappable(
+                  ThudoStatusPill(
+                    icon: Icons.phone_outlined,
+                    label: phone,
+                    tone: ThudoStatusTone.primary,
+                    compact: true,
                     onTap: () => _copyPhone(context, phone),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.primarySoft,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.phone_outlined,
-                            size: 13,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            phone,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
               ],
             ),
@@ -1593,9 +1589,38 @@ class _UnifiedSearchResultCard extends StatelessWidget {
     _ => kind.isEmpty ? '门户' : kind,
   };
 
+  ThudoStatusTone _kindTone(String kind) => switch (kind) {
+    'news' => ThudoStatusTone.info,
+    'event' => ThudoStatusTone.warning,
+    'app' => ThudoStatusTone.primary,
+    'personal' => ThudoStatusTone.success,
+    _ => ThudoStatusTone.neutral,
+  };
+
+  IconData _kindIcon(String kind) => switch (kind) {
+    'news' => Icons.article_outlined,
+    'event' => Icons.event_outlined,
+    'app' => Icons.apps_rounded,
+    'personal' => Icons.person_outline_rounded,
+    _ => Icons.travel_explore_rounded,
+  };
+
+  Color _kindAccentColor(BuildContext context, String kind) {
+    final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+    return switch (kind) {
+      'news' => tokens.info,
+      'event' => tokens.warning,
+      'app' => colors.primary,
+      'personal' => tokens.success,
+      _ => colors.violet,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final accentColor = _kindAccentColor(context, item.kind);
     final metaParts = <String>[
       if (item.department != null && item.department!.trim().isNotEmpty)
         item.department!.trim(),
@@ -1605,48 +1630,44 @@ class _UnifiedSearchResultCard extends StatelessWidget {
         item.location!.trim(),
     ];
 
-    return ThudoSurface(
+    return overview.ThudoSurface(
       padding: EdgeInsets.zero,
+      leadingAccentColor: accentColor,
       child: ThudoTappable(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.fromLTRB(18, 15, 15, 15),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _SoftMonogramBadge(
+                label: '',
+                fallbackIcon: _kindIcon(item.kind),
+                accentColor: accentColor,
+                size: 36,
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.primarySoft,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            _kindLabel(item.kind),
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
+                        ThudoStatusPill(
+                          label: _kindLabel(item.kind),
+                          tone: _kindTone(item.kind),
+                          compact: true,
                         ),
                         if (item.category != null &&
-                            item.category!.trim().isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            item.category!.trim(),
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colors.muted),
+                            item.category!.trim().isNotEmpty)
+                          ThudoStatusPill(
+                            label: item.category!.trim(),
+                            tone: ThudoStatusTone.neutral,
+                            compact: true,
                           ),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -1673,6 +1694,8 @@ class _UnifiedSearchResultCard extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         metaParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(
                           context,
                         ).textTheme.labelSmall?.copyWith(color: colors.faint),
@@ -1695,6 +1718,90 @@ class _UnifiedSearchResultCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SoftMonogramBadge extends StatelessWidget {
+  const _SoftMonogramBadge({
+    required this.label,
+    required this.fallbackIcon,
+    required this.accentColor,
+    this.size = 38,
+    this.highlighted = false,
+  });
+
+  final String label;
+  final IconData fallbackIcon;
+  final Color accentColor;
+  final double size;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final trimmed = label.trim();
+    final monogram = trimmed.isNotEmpty
+        ? String.fromCharCode(trimmed.runes.first).toUpperCase()
+        : '';
+
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: accentColor.withValues(
+          alpha: highlighted
+              ? (isDark ? 0.28 : 0.18)
+              : (isDark ? 0.20 : 0.11),
+        ),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: accentColor.withValues(
+            alpha: highlighted
+                ? (isDark ? 0.48 : 0.34)
+                : (isDark ? 0.30 : 0.18),
+          ),
+          width: highlighted ? 1 : 0.75,
+        ),
+      ),
+      child: monogram.isNotEmpty
+          ? Text(
+              monogram,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: accentColor,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          : Icon(fallbackIcon, size: size * 0.48, color: accentColor),
+    );
+  }
+}
+
+ThudoStatusTone _categoryStatusTone(String categoryName) {
+  final trimmed = categoryName.trim();
+  if (trimmed.isEmpty) return ThudoStatusTone.primary;
+  const tones = <ThudoStatusTone>[
+    ThudoStatusTone.primary,
+    ThudoStatusTone.info,
+    ThudoStatusTone.success,
+    ThudoStatusTone.warning,
+  ];
+  return tones[trimmed.hashCode.abs() % tones.length];
+}
+
+Color _categoryAccentColor(BuildContext context, String categoryName) {
+  final colors = ThudoColors.of(context);
+  final tokens = ThudoThemeExtension.of(context);
+  return switch (_categoryStatusTone(categoryName)) {
+    ThudoStatusTone.primary => colors.primary,
+    ThudoStatusTone.info => tokens.info,
+    ThudoStatusTone.success => tokens.success,
+    ThudoStatusTone.warning => tokens.warning,
+    ThudoStatusTone.danger => tokens.danger,
+    ThudoStatusTone.neutral => colors.violet,
+  };
 }
 
 bool _matchesAppQuery(PortalAppEntry app, String normalizedQuery) {

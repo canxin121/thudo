@@ -8,6 +8,7 @@ import 'package:thukit/public_campus.dart';
 import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_client_provider.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 
 const List<String> _alphabetLetters = <String>[
   'A',
@@ -795,81 +796,110 @@ class _JournalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final theme = Theme.of(context);
-    final metaParts = <String>[
-      if (journal.publisher != null && journal.publisher!.trim().isNotEmpty)
-        journal.publisher!.trim(),
-      if (journal.issn != null && journal.issn!.trim().isNotEmpty)
-        'ISSN ${journal.issn!.trim()}',
-      if (journal.eissn != null && journal.eissn!.trim().isNotEmpty)
-        'eISSN ${journal.eissn!.trim()}',
-      if (journal.coverage != null && journal.coverage!.trim().isNotEmpty)
-        journal.coverage!.trim(),
-    ];
+    final isOpenAccess = journal.openAccess == true;
+    final accentColor = isOpenAccess ? tokens.success : colors.primary;
+    final publisher = journal.publisher?.trim() ?? '';
+    final issn = journal.issn?.trim() ?? '';
+    final eissn = journal.eissn?.trim() ?? '';
+    final coverage = journal.coverage?.trim() ?? '';
+    final subject = journal.subject?.trim() ?? '';
+    final language = journal.language?.trim() ?? '';
+    final hasMeta =
+        publisher.isNotEmpty ||
+        issn.isNotEmpty ||
+        eissn.isNotEmpty ||
+        coverage.isNotEmpty;
 
-    return ThudoSurface(
-      padding: const EdgeInsets.all(16),
-      child: Row(
+    return overview.ThudoSurface(
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(18, 15, 16, 15),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      journal.title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.ink,
-                      ),
-                    ),
-                    if (journal.openAccess == true)
-                      _TagChip(
-                        label: 'OA 开放获取',
-                        background: colors.primarySoft,
-                        foreground: colors.primary,
-                      ),
-                    if (journal.subject != null &&
-                        journal.subject!.trim().isNotEmpty)
-                      _TagChip(
-                        label: journal.subject!.trim(),
-                        background: colors.surfaceSubtle,
-                        foreground: colors.muted,
-                      ),
-                    if (journal.language != null &&
-                        journal.language!.trim().isNotEmpty)
-                      _TagChip(
-                        label: journal.language!.trim(),
-                        background: colors.surfaceSubtle,
-                        foreground: colors.muted,
-                      ),
-                  ],
-                ),
-                if (metaParts.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    metaParts.join(' · '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
-                    ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  journal.title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
                   ),
-                ],
+                ),
+              ),
+              if (onOpen != null) ...[
+                const SizedBox(width: 10),
+                ThudoButton(
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.xs,
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                  onPress: onOpen,
+                  child: const Text('直达'),
+                ),
               ],
-            ),
+            ],
           ),
-          if (onOpen != null) ...[
-            const SizedBox(width: 12),
-            ThudoButton(
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-              onPress: onOpen,
-              child: const Text('直达'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ThudoStatusPill(
+                icon: isOpenAccess
+                    ? Icons.lock_open_rounded
+                    : Icons.school_outlined,
+                label: isOpenAccess ? 'OA 开放获取' : '电子期刊',
+                tone: isOpenAccess
+                    ? ThudoStatusTone.success
+                    : ThudoStatusTone.primary,
+                compact: true,
+              ),
+              if (subject.isNotEmpty)
+                ThudoStatusPill(
+                  icon: Icons.category_outlined,
+                  label: subject,
+                  tone: ThudoStatusTone.info,
+                  compact: true,
+                ),
+              if (language.isNotEmpty)
+                ThudoStatusPill(
+                  icon: Icons.translate_rounded,
+                  label: language,
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
+                ),
+            ],
+          ),
+          if (hasMeta) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 5,
+              children: [
+                if (publisher.isNotEmpty)
+                  _CompactMetaItem(
+                    icon: Icons.business_outlined,
+                    label: publisher,
+                  ),
+                if (issn.isNotEmpty)
+                  _CompactMetaItem(
+                    icon: Icons.tag_rounded,
+                    label: 'ISSN $issn',
+                  ),
+                if (eissn.isNotEmpty)
+                  _CompactMetaItem(
+                    icon: Icons.qr_code_2_rounded,
+                    label: 'eISSN $eissn',
+                  ),
+                if (coverage.isNotEmpty)
+                  _CompactMetaItem(
+                    icon: Icons.date_range_outlined,
+                    label: coverage,
+                  ),
+              ],
             ),
           ],
         ],
@@ -892,16 +922,55 @@ class _DatabaseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final letter = database.letter?.trim() ?? '';
+    final databaseType = database.databaseType?.trim() ?? '';
+    final subject = database.subject?.trim() ?? '';
+    final language = database.language?.trim() ?? '';
+    final brief = database.brief?.trim() ?? '';
+    final titleEn = database.titleEn?.trim() ?? '';
+    final accentColor = onOpen != null ? colors.primary : tokens.info;
 
-    return ThudoSurface(
-      padding: const EdgeInsets.all(16),
+    return overview.ThudoSurface(
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(18, 15, 16, 15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: isDark ? 0.20 : 0.11),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: accentColor.withValues(alpha: isDark ? 0.34 : 0.20),
+                    width: 0.75,
+                  ),
+                ),
+                child: letter.isNotEmpty
+                    ? Text(
+                        letter,
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: accentColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    : Icon(
+                        Icons.storage_rounded,
+                        size: 18,
+                        color: accentColor,
+                      ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -913,11 +982,12 @@ class _DatabaseCard extends StatelessWidget {
                         color: colors.ink,
                       ),
                     ),
-                    if (database.titleEn != null &&
-                        database.titleEn!.trim().isNotEmpty) ...[
+                    if (titleEn.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        database.titleEn!.trim(),
+                        titleEn,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.muted,
                         ),
@@ -926,30 +996,6 @@ class _DatabaseCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  ThudoButton(
-                    key: Key('db_detail_${database.mmsid}'),
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    prefix: const Icon(Icons.info_outline_rounded, size: 15),
-                    onPress: onViewDetail,
-                    child: const Text('简介'),
-                  ),
-                  if (onOpen != null)
-                    ThudoButton(
-                      key: Key('db_open_${database.mmsid}'),
-                      variant: FButtonVariant.primary,
-                      size: FButtonSizeVariant.sm,
-                      prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-                      onPress: onOpen,
-                      child: const Text('访问'),
-                    ),
-                ],
-              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -957,39 +1003,40 @@ class _DatabaseCard extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (database.letter != null && database.letter!.trim().isNotEmpty)
-                _TagChip(
-                  label: database.letter!.trim(),
-                  background: colors.primarySoft,
-                  foreground: colors.primary,
+              if (databaseType.isNotEmpty)
+                ThudoStatusPill(
+                  icon: Icons.layers_outlined,
+                  label: databaseType,
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
                 ),
-              if (database.databaseType != null &&
-                  database.databaseType!.trim().isNotEmpty)
-                _TagChip(
-                  label: database.databaseType!.trim(),
-                  background: colors.surfaceSubtle,
-                  foreground: colors.muted,
+              if (onOpen != null)
+                const ThudoStatusPill(
+                  icon: Icons.public_rounded,
+                  label: '在线访问',
+                  tone: ThudoStatusTone.success,
+                  compact: true,
                 ),
-              if (database.subject != null &&
-                  database.subject!.trim().isNotEmpty)
-                _TagChip(
-                  label: database.subject!.trim(),
-                  background: colors.surfaceSubtle,
-                  foreground: colors.muted,
+              if (subject.isNotEmpty)
+                ThudoStatusPill(
+                  icon: Icons.menu_book_outlined,
+                  label: subject,
+                  tone: ThudoStatusTone.info,
+                  compact: true,
                 ),
-              if (database.language != null &&
-                  database.language!.trim().isNotEmpty)
-                _TagChip(
-                  label: database.language!.trim(),
-                  background: colors.surfaceSubtle,
-                  foreground: colors.muted,
+              if (language.isNotEmpty)
+                ThudoStatusPill(
+                  icon: Icons.translate_rounded,
+                  label: language,
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
                 ),
             ],
           ),
-          if (database.brief != null && database.brief!.trim().isNotEmpty) ...[
+          if (brief.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              database.brief!.trim(),
+              brief,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -998,8 +1045,66 @@ class _DatabaseCard extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 12),
+          const ThudoDivider(),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ThudoButton(
+                key: Key('db_detail_${database.mmsid}'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.xs,
+                prefix: const Icon(Icons.info_outline_rounded, size: 14),
+                onPress: onViewDetail,
+                child: const Text('简介'),
+              ),
+              if (onOpen != null)
+                ThudoButton(
+                  key: Key('db_open_${database.mmsid}'),
+                  variant: FButtonVariant.primary,
+                  size: FButtonSizeVariant.xs,
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                  onPress: onOpen,
+                  child: const Text('访问'),
+                ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _CompactMetaItem extends StatelessWidget {
+  const _CompactMetaItem({
+    required this.icon,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: colors.muted),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colors.muted,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1102,37 +1207,41 @@ class _DatabaseDetailDialogState extends State<_DatabaseDetailDialog> {
                     children: [
                       if (detail?.databaseType != null &&
                           detail!.databaseType!.trim().isNotEmpty)
-                        _TagChip(
+                        ThudoStatusPill(
+                          icon: Icons.layers_outlined,
                           label: detail.databaseType!.trim(),
-                          background: colors.primarySoft,
-                          foreground: colors.primary,
+                          tone: ThudoStatusTone.primary,
+                          compact: true,
                         ),
                       if (detail?.provider != null &&
                           detail!.provider!.trim().isNotEmpty)
-                        _TagChip(
+                        ThudoStatusPill(
+                          icon: Icons.business_outlined,
                           label: detail.provider!.trim(),
-                          background: colors.surfaceSubtle,
-                          foreground: colors.muted,
+                          tone: ThudoStatusTone.info,
+                          compact: true,
                         ),
                       if (detail?.language != null &&
                           detail!.language!.trim().isNotEmpty)
-                        _TagChip(
+                        ThudoStatusPill(
+                          icon: Icons.translate_rounded,
                           label: detail.language!.trim(),
-                          background: colors.surfaceSubtle,
-                          foreground: colors.muted,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                       if (detail?.coverage != null &&
                           detail!.coverage!.trim().isNotEmpty)
-                        _TagChip(
+                        ThudoStatusPill(
+                          icon: Icons.date_range_outlined,
                           label: detail.coverage!.trim(),
-                          background: colors.surfaceSubtle,
-                          foreground: colors.muted,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                       for (final subject in detail?.subjects ?? const <String>[])
-                        _TagChip(
+                        ThudoStatusPill(
                           label: subject,
-                          background: colors.surfaceSubtle,
-                          foreground: colors.muted,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                     ],
                   ),
@@ -1256,36 +1365,6 @@ class _PaginationBar extends StatelessWidget {
             child: const Text('下一页'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TagChip extends StatelessWidget {
-  const _TagChip({
-    required this.label,
-    required this.background,
-    required this.foreground,
-  });
-
-  final String label;
-  final Color background;
-  final Color foreground;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: foreground,
-          fontWeight: FontWeight.w600,
-        ),
       ),
     );
   }
