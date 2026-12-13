@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:label="THUdo"
         android:name="${applicationName}"
@@ -25,7 +27,159 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="com.widgetskit.widgets_kit.action.LAUNCH" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="thudo"
+                    android:host="widget" />
+            </intent-filter>
         </activity>
+
+        <!-- THUdo Home Screen Widgets -->
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoScheduleWidgetProvider"
+            android:label="@string/widget_schedule_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_schedule_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoTodoWidgetProvider"
+            android:label="@string/widget_todo_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_todo_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoCampusStatusWidgetProvider"
+            android:label="@string/widget_campus_status_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_campus_status_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoOverviewWidgetProvider"
+            android:label="@string/widget_overview_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_overview_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoExamWidgetProvider"
+            android:label="@string/widget_exam_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_exam_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoTermProgressWidgetProvider"
+            android:label="@string/widget_term_progress_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_term_progress_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoLaundryWidgetProvider"
+            android:label="@string/widget_laundry_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_laundry_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoTunetWidgetProvider"
+            android:label="@string/widget_tunet_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_tunet_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoLearnUpdatesWidgetProvider"
+            android:label="@string/widget_learn_updates_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_learn_updates_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="io.github.canxin121.thudo.widget.ThudoQuickLaunchWidgetProvider"
+            android:label="@string/widget_quick_launch_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/thudo_quick_launch_widget_info" />
+        </receiver>
+
+        <!-- widgets_kit Interactive Background Refresh & Scheduled Updates -->
+        <receiver
+            android:name="com.widgetskit.widgets_kit.WidgetsKitBackgroundReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.widgetskit.widgets_kit.action.BACKGROUND" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name="com.widgetskit.widgets_kit.WidgetsKitScheduledUpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

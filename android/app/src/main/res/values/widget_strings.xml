@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget Labels & Descriptions -->
+    <string name="widget_schedule_label">今日课表</string>
+    <string name="widget_schedule_description">实时显示当前与下一节课程及上课倒计时</string>
+
+    <string name="widget_todo_label">DDL 倒计时</string>
+    <string name="widget_todo_description">展示近期未完成作业与截止时间倒计时</string>
+
+    <string name="widget_campus_status_label">校园状态</string>
+    <string name="widget_campus_status_description">一屏查看宿舍电费、一卡通余额与图书馆预约</string>
+
+    <string name="widget_overview_label">今日校园</string>
+    <string name="widget_overview_description">聚合下一节课程与近期重要 DDL</string>
+
+    <!-- Common Widget Strings -->
+    <string name="widget_refresh_cd">刷新小组件</string>
+    <string name="widget_state_not_signed_in">未登录 THUdo</string>
+    <string name="widget_state_not_signed_in_sub">点此登录同步课表与校园状态</string>
+    <string name="widget_state_expired">登录已过期 · 点此重新登录</string>
+    <string name="widget_state_expired_sub">会话已失效，打开 THUdo 重新认证</string>
+    <string name="widget_state_second_factor">需要二次验证</string>
+    <string name="widget_state_second_factor_sub">点此打开 THUdo 完成身份验证</string>
+    <string name="widget_stale_hint">数据已旧 · 点击刷新</string>
+    <string name="widget_pending_sync">待同步</string>
+    <string name="widget_ongoing">进行中</string>
+
+    <!-- Schedule -->
+    <string name="widget_schedule_empty_done">今日课程已全部结束</string>
+    <string name="widget_schedule_empty_none">今日无课程安排</string>
+    <string name="widget_schedule_empty_sub">点击查看完整学期课表</string>
+
+    <!-- Todos -->
+    <string name="widget_todo_empty">近期暂无待办 DDL</string>
+    <string name="widget_todo_empty_sub">所有作业已完成，保持节奏</string>
+
+    <!-- Campus Status -->
+    <string name="widget_electricity_label">宿舍电费</string>
+    <string name="widget_electricity_low">电量偏低</string>
+    <string name="widget_campus_card_label">一卡通余额</string>
+    <string name="widget_library_label">图书馆预约</string>
+
+    <!-- Overview -->
+    <string name="widget_overview_next_empty">今日无更多课程</string>
+    <string name="widget_overview_ddl_section">近期 DDL</string>
+    <string name="widget_overview_ddl_empty">暂无紧急 DDL</string>
+    <string name="widget_tomorrow_preview_badge">明日预告</string>
+
+    <!-- Campus Status Extra Slots -->
+    <string name="widget_campus_card_low">余额偏低</string>
+    <string name="widget_thos_label">家园待办</string>
+    <string name="widget_slot_tunet_label">TUNet 流量</string>
+    <string name="widget_slot_laundry_label">宿舍洗衣机</string>
+
+    <!-- New Widget 1: Exam Countdown -->
+    <string name="widget_exam_label">考试倒计时</string>
+    <string name="widget_exam_description">实时追踪近期课程考试时间、地点与倒计时</string>
+    <string name="widget_exam_empty">近期暂无考试安排</string>
+    <string name="widget_exam_empty_sub">点击查看完整课表与考试日程</string>
+
+    <!-- New Widget 2: Term Progress -->
+    <string name="widget_term_progress_label">学期进度</string>
+    <string name="widget_term_progress_description">显示当前教学周、学期进度条与剩余天数</string>
+    <string name="widget_term_empty">暂无学期校历信息</string>
+    <string name="widget_term_empty_sub">点击同步当前学期校历</string>
+
+    <!-- New Widget 3: Dorm Laundry -->
+    <string name="widget_laundry_label">宿舍洗衣机</string>
+    <string name="widget_laundry_description">实时查看宿舍楼洗衣机与烘干机空闲数量</string>
+    <string name="widget_laundry_washers">空闲洗衣机</string>
+    <string name="widget_laundry_dryers">空闲烘干机</string>
+    <string name="widget_laundry_stale_banner">数据超 15 分钟 · 下楼前请点此刷新</string>
+    <string name="widget_laundry_empty">暂未绑定宿舍洗衣房</string>
+    <string name="widget_laundry_empty_sub">点击前往选择常驻宿舍楼</string>
+
+    <!-- New Widget 4: TUNet -->
+    <string name="widget_tunet_label">TUNet 流量</string>
+    <string name="widget_tunet_description">查看校园网已用流量、网费余额与在线设备</string>
+    <string name="widget_tunet_empty">暂无校园网数据</string>
+    <string name="widget_tunet_empty_sub">点击同步 TUNet 流量与余额</string>
+    <string name="widget_tunet_over_quota">超出免费</string>
+    <string name="widget_tunet_low_balance">余额偏低</string>
+
+    <!-- New Widget 5: Learn Updates -->
+    <string name="widget_learn_updates_label">网络学堂动态</string>
+    <string name="widget_learn_updates_description">汇聚网络学堂最新公告、作业与课件动态</string>
+    <string name="widget_learn_updates_empty">暂无学堂新动态</string>
+    <string name="widget_learn_updates_empty_sub">点击前往网络学堂查看课程</string>
+
+    <!-- New Widget 6: Quick Launch -->
+    <string name="widget_quick_launch_label">校园快捷启动</string>
+    <string name="widget_quick_launch_description">自定义 4 个常用校园入口，一键直达</string>
+    <string name="widget_ql_schedule">课表</string>
+    <string name="widget_ql_todos">DDL</string>
+    <string name="widget_ql_library">图书馆</string>
+    <string name="widget_ql_classrooms">空教室</string>
+    <string name="widget_ql_laundry">洗衣机</string>
+    <string name="widget_ql_electricity">查电费</string>
+    <string name="widget_ql_learn">学堂</string>
+    <string name="widget_ql_tunet">校园网</string>
+    <string name="widget_ql_campus_card">一卡通</string>
+</resources>

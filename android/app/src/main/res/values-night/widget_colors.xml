@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- THUdo Widget Palette — Dark Mode -->
+    <color name="widget_bg">#1E1B26</color>
+    <color name="widget_bg_90">#E61E1B26</color>
+    <color name="widget_bg_80">#CC1E1B26</color>
+    <color name="widget_surface">#272331</color>
+    <color name="widget_border">#3E384B</color>
+    <color name="widget_divider">#342F40</color>
+
+    <color name="widget_hc_bg">#000000</color>
+    <color name="widget_hc_bg_90">#E6000000</color>
+    <color name="widget_hc_bg_80">#CC000000</color>
+    <color name="widget_hc_surface">#141414</color>
+    <color name="widget_hc_border">#FFFFFF</color>
+
+    <color name="widget_text_primary">#F4F1F8</color>
+    <color name="widget_text_secondary">#ABA3B8</color>
+    <color name="widget_text_tertiary">#827A90</color>
+
+    <color name="widget_accent">#C77DDB</color>
+    <color name="widget_accent_soft">#382644</color>
+
+    <color name="widget_warning">#F4BA68</color>
+    <color name="widget_warning_soft">#3E311E</color>
+    <color name="widget_warning_border">#5C4627</color>
+
+    <color name="widget_danger">#FFB4AB</color>
+    <color name="widget_danger_soft">#442325</color>
+
+    <color name="widget_success">#62D9A3</color>
+    <color name="widget_success_soft">#1D3A2F</color>
+
+    <color name="widget_icon_muted">#9D95AA</color>
+    <color name="widget_progress_track">#352F42</color>
+</resources>
