@@ -13,27 +13,43 @@ abstract interface class ThudoWidgetConfigStore {
   Future<void> save(ThudoWidgetConfig config);
 }
 
-/// Persists [ThudoWidgetConfig] inside the `'widget'` section of
-/// `<ApplicationSupportDirectory>/thudo-settings-v1.json`, falling back safely
-/// to defaults when `path_provider` is unavailable (e.g. unit tests).
+/// Persists [ThudoWidgetConfig] across the 4-layer storage layout:
+/// - Cross-device widget preferences under `sync/app/preferences.json` (`'widget'`)
+/// - Device-local display/refresh preferences under `local/app/device_prefs.json` (`'widget'`)
+///
+/// Falls back safely to defaults when `path_provider` is unavailable (e.g. unit
+/// tests).
 class FileThudoWidgetConfigStore implements ThudoWidgetConfigStore {
   const FileThudoWidgetConfigStore({this.supportDirectoryProvider});
 
   final Future<Directory> Function()? supportDirectoryProvider;
 
-  static const String fileName = ThudoSettingsFileStore.fileName;
   static const String sectionKey = 'widget';
 
-  ThudoSettingsFileStore get _store => ThudoSettingsFileStore(
-    supportDirectoryProvider: supportDirectoryProvider,
-  );
+  ThudoSettingsFileStore get _appStore =>
+      ThudoSettingsFileStore.appPreferences(
+        supportDirectoryProvider: supportDirectoryProvider,
+      );
+
+  ThudoSettingsFileStore get _deviceStore =>
+      ThudoSettingsFileStore.devicePrefs(
+        supportDirectoryProvider: supportDirectoryProvider,
+      );
 
   @override
   Future<ThudoWidgetConfig> load() async {
     try {
-      final section = await _store.readSection(sectionKey);
-      if (section != null) {
-        return ThudoWidgetConfig.fromJson(section);
+      final results = await Future.wait<Map<String, dynamic>?>([
+        _appStore.readSection(sectionKey),
+        _deviceStore.readSection(sectionKey),
+      ]);
+      final synced = results[0];
+      final local = results[1];
+      if (synced != null || local != null) {
+        return ThudoWidgetConfig.fromJson(<String, dynamic>{
+          ...?synced,
+          ...?local,
+        });
       }
     } on Object {
       // Corrupt or unreadable config file falls back safely to defaults.
@@ -44,7 +60,27 @@ class FileThudoWidgetConfigStore implements ThudoWidgetConfigStore {
   @override
   Future<void> save(ThudoWidgetConfig config) async {
     try {
-      await _store.writeSection(sectionKey, config.toJson());
+      await Future.wait([
+        _appStore.writeSection(sectionKey, <String, dynamic>{
+          'themeStyle': config.themeStyle,
+          'accentPreset': config.accentPreset,
+          'hideSensitiveAmounts': config.hideSensitiveAmounts,
+          'showCourseLocation': config.showCourseLocation,
+          'showTomorrowPreview': config.showTomorrowPreview,
+          'showSyncTimestamp': config.showSyncTimestamp,
+          'showRefreshButton': config.showRefreshButton,
+          'ddlUrgentHours': config.ddlUrgentHours,
+          'electricityLowThreshold': config.electricityLowThreshold,
+          'campusCardLowThreshold': config.campusCardLowThreshold,
+          'campusStatusSlots': List<String>.of(config.campusStatusSlots),
+          'quickLaunchTargets': List<String>.of(config.quickLaunchTargets),
+        }),
+        _deviceStore.writeSection(sectionKey, <String, dynamic>{
+          'density': config.density,
+          'backgroundOpacity': config.backgroundOpacity,
+          'desktopRefreshMinutes': config.desktopRefreshMinutes,
+        }),
+      ]);
     } on Object {
       // Keep in-memory config responsive even if disk write fails.
     }

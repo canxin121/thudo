@@ -10,6 +10,7 @@ import '../../data/campus_runtime.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
+import '../services/cloud_sync_dialog.dart';
 import '../update/app_update_dialog.dart';
 import '../widgets/widget_center_dialog.dart';
 
@@ -366,6 +367,14 @@ class _AccountManagementPanelState
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              FButton(
+                key: const ValueKey<String>('settings-cloud-sync-button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => unawaited(showCloudSyncDialog(context, ref)),
+                prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
+                child: const Text('云盘同步'),
+              ),
               FButton(
                 key: const ValueKey<String>('settings-clear-cache-button'),
                 variant: FButtonVariant.outline,

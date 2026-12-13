@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:thukit/core.dart';
 
+import '../data/app_storage_layout.dart';
+
 /// One app-scoped SDK Client shared by the new domain controllers.
 ///
 /// During the route migration, campus-account-bound authentication and reads
@@ -17,22 +19,22 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((
 
   final appDirectory = await getApplicationSupportDirectory();
   if (!ref.mounted) throw StateError('ThuKit client owner was released');
-  final privateRoot = appDirectory.uri.resolve('ThuKit/');
-  String directory(String segment) =>
-      privateRoot.resolve('$segment/').toFilePath();
+  final layout = AppStorageLayout(appDirectory);
 
   final created = await ThuKit.createClient(
-    cache: ClientCachePersistence.directory(root: directory('cache')),
+    cache: ClientCachePersistence.directory(
+      root: layout.thukitClientCacheDir.path,
+    ),
     authCredentials: AuthCredentialPersistence.jsonDirectory(
-      root: directory('auth-credentials'),
+      root: layout.vaultCredentialsDir.path,
       namespace: 'io.github.canxin121.thudo',
     ),
     identitySession: IdentitySessionPersistence.jsonDirectory(
-      root: directory('identity-session'),
+      root: layout.vaultSessionDir.path,
       namespace: 'io.github.canxin121.thudo',
     ),
     networkProfiles: NetworkProfilePersistence.jsonDirectory(
-      root: directory('network-profiles'),
+      root: layout.vaultNetworkDir.path,
       namespace: 'io.github.canxin121.thudo',
     ),
   );

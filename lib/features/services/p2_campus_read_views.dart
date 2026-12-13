@@ -13,6 +13,7 @@ import '../../src/rust/api/runtime.dart' as runtime_api;
 import '../../state/campus_auth_controller.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
+import 'cloud_sync_dialog.dart';
 
 String _formatBytes(BigInt bytes) {
   final value = bytes.toDouble();
@@ -748,6 +749,15 @@ class _CloudLibrariesBrowserCardState
                 ),
                 const SizedBox(width: 6),
               ],
+              ThudoButton(
+                key: const ValueKey<String>('cloud-sync-button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => unawaited(showCloudSyncDialog(context, ref)),
+                prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
+                child: const Text('云盘同步'),
+              ),
+              const SizedBox(width: 6),
               ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,

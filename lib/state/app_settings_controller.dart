@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../data/app_storage_layout.dart';
 import '../data/campus_runtime.dart';
 import '../data/thudo_settings_store.dart';
 import '../data/thukit_extra_services.dart';
@@ -147,18 +148,37 @@ class FileAppSettingsStore implements AppSettingsStore {
 
   final Future<Directory> Function()? supportDirectoryProvider;
 
-  static const String sectionKey = 'app';
+  static const String academicSectionKey = 'academic';
+  static const String appearanceSectionKey = 'appearance';
 
-  ThudoSettingsFileStore get _store => ThudoSettingsFileStore(
-    supportDirectoryProvider: supportDirectoryProvider,
-  );
+  ThudoSettingsFileStore get _campusStore =>
+      ThudoSettingsFileStore.campusPreferences(
+        supportDirectoryProvider: supportDirectoryProvider,
+      );
+
+  ThudoSettingsFileStore get _appStore =>
+      ThudoSettingsFileStore.appPreferences(
+        supportDirectoryProvider: supportDirectoryProvider,
+      );
 
   @override
   Future<AppSettingsState> load() async {
     try {
-      final section = await _store.readSection(sectionKey);
-      if (section != null) {
-        return AppSettingsState.fromJson(section.cast<String, Object?>());
+      final results = await Future.wait<Map<String, dynamic>?>([
+        _campusStore.readSection(academicSectionKey),
+        _appStore.readSection(appearanceSectionKey),
+      ]);
+      final academic = results[0];
+      final appearance = results[1];
+      if (academic != null || appearance != null) {
+        return AppSettingsState.fromJson(<String, Object?>{
+          if (appearance != null && appearance.containsKey('themeMode'))
+            'themeMode': appearance['themeMode'],
+          if (academic != null && academic.containsKey('academicStage'))
+            'academicStage': academic['academicStage'],
+          if (academic != null && academic.containsKey('selectedSemester'))
+            'selectedSemester': academic['selectedSemester'],
+        });
       }
     } on Object {
       // Corrupt or unreadable settings file falls back safely to defaults.
@@ -169,10 +189,16 @@ class FileAppSettingsStore implements AppSettingsStore {
   @override
   Future<void> save(AppSettingsState settings) async {
     try {
-      await _store.writeSection(
-        sectionKey,
-        settings.toJson().cast<String, dynamic>(),
-      );
+      await Future.wait([
+        _campusStore.writeSection(academicSectionKey, <String, dynamic>{
+          if (settings.academicStage != null)
+            'academicStage': settings.academicStage!.storageValue,
+          'selectedSemester': settings.selectedSemester,
+        }),
+        _appStore.writeSection(appearanceSectionKey, <String, dynamic>{
+          'themeMode': settings.themeMode.name,
+        }),
+      ]);
     } on Object {
       // Keep in-memory settings responsive even if disk write fails.
     }
@@ -379,9 +405,7 @@ Future<void> clearLocalCampusCaches(WidgetRef ref) async {
 
   final supportDir = await ref.read(appSupportDirectoryProvider)();
   if (supportDir != null) {
-    final cacheDir = Directory(
-      '${supportDir.path}${Platform.pathSeparator}ThuKit${Platform.pathSeparator}cache',
-    );
+    final cacheDir = AppStorageLayout(supportDir).cacheDir;
     try {
       if (await cacheDir.exists()) {
         await for (final entity in cacheDir.list(followLinks: false)) {

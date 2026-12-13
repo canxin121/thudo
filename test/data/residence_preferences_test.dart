@@ -72,7 +72,10 @@ void main() {
       final otherAccount = await store.load('different-account');
       expect(otherAccount.dormitory, isNull);
       expect(otherAccount.laundryBuilding?.buildingId, 'building-17');
-      final files = await directory.list().toList();
+      final files = await directory
+          .list(recursive: true)
+          .where((entity) => entity is File)
+          .toList();
       expect(files, hasLength(2));
       expect(files.every((file) => !file.path.contains(account)), isTrue);
     },
@@ -195,7 +198,10 @@ void main() {
       expect(signedOut.dormitoryPromptSkipped, isFalse);
       expect(signedOut.laundryBuilding?.buildingId, 'building-29');
 
-      final files = await directory.list().toList();
+      final files = await directory
+          .list(recursive: true)
+          .where((entity) => entity is File)
+          .toList();
       expect(files, hasLength(2));
       expect(
         files.every((file) => !file.path.contains('student-alpha')),

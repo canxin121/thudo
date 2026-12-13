@@ -141,7 +141,8 @@ final appUpdateControllerProvider =
 /// package downloads, and platform-specific installation.
 class UpdateController extends Notifier<UpdateState> {
   static const String _prefsSectionKey = 'update';
-  static const ThudoSettingsFileStore _settingsStore = ThudoSettingsFileStore();
+  static const ThudoSettingsFileStore _settingsStore =
+      ThudoSettingsFileStore.devicePrefs();
 
   bool _initialized = false;
   bool _downloadCancelled = false;

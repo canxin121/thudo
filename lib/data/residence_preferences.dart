@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'app_storage_layout.dart';
 import 'residence_catalog.dart';
 import 'thudo_settings_store.dart';
 
@@ -328,16 +329,15 @@ class FileResidencePreferencesStore
     await temporary.rename(file.path);
   }
 
-  ThudoSettingsFileStore get _settingsStore => ThudoSettingsFileStore(
-    supportDirectoryProvider: supportDirectoryProvider,
-  );
+  ThudoSettingsFileStore get _settingsStore =>
+      ThudoSettingsFileStore.campusPreferences(
+        supportDirectoryProvider: supportDirectoryProvider,
+      );
 
   Future<File> _accountFileFor(String account) async {
     final directory =
         await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
-    return File(
-      '${directory.path}${Platform.pathSeparator}accounts${Platform.pathSeparator}residence-${_accountKey(account)}.json',
-    );
+    return AppStorageLayout(directory).campusResidenceFile(_accountKey(account));
   }
 }
 

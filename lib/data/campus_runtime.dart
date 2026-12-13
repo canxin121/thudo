@@ -13,7 +13,6 @@ import 'package:thudo/src/rust/sports_write.dart' as sports_api;
 import 'package:thudo/src/rust/api/academic.dart' as academic_api;
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' as frb;
-import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/core/webview/campus_webview_models.dart';
 import 'package:thudo/src/rust/api/experience.dart' as experience_api;
@@ -22,6 +21,8 @@ import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/src/rust/api/schedule.dart' as schedule_api;
 import 'package:thudo/src/rust/api/service_catalog.dart' as service_catalog_api;
 import 'package:thudo/src/rust/api/thos.dart' as thos_api;
+
+import 'app_storage_layout.dart';
 
 import 'registrar_repository.dart' as registrar;
 import 'campus_native_bridge.dart';
@@ -2089,6 +2090,23 @@ abstract interface class P3CampusRuntimeGateway {
   loadYuketangLessonPresentationDetail({
     required BigInt lessonId,
     required BigInt presentationId,
+  });
+
+  Future<runtime_api.CloudSyncDiffResultDto> inspectCloudSyncDiff({
+    required String syncDir,
+    String? repoId,
+  });
+
+  Future<runtime_api.CloudSyncTransferResultDto> pushCloudSync({
+    required String syncDir,
+    String? repoId,
+    required List<String> relativePaths,
+  });
+
+  Future<runtime_api.CloudSyncTransferResultDto> pullCloudSync({
+    required String syncDir,
+    String? repoId,
+    required List<String> relativePaths,
   });
 }
 
@@ -4671,6 +4689,43 @@ class FrbCampusRuntimeGateway
     () => _runtime.removeInfoNewsSubscription(selector: selector),
     accountBound: true,
   );
+
+  @override
+  Future<runtime_api.CloudSyncDiffResultDto> inspectCloudSyncDiff({
+    required String syncDir,
+    String? repoId,
+  }) => _lifecycle.run(
+    () => _runtime.inspectCloudSyncDiff(syncDir: syncDir, repoId: repoId),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.CloudSyncTransferResultDto> pushCloudSync({
+    required String syncDir,
+    String? repoId,
+    required List<String> relativePaths,
+  }) => _lifecycle.run(
+    () => _runtime.pushCloudSync(
+      syncDir: syncDir,
+      repoId: repoId,
+      relativePaths: relativePaths,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.CloudSyncTransferResultDto> pullCloudSync({
+    required String syncDir,
+    String? repoId,
+    required List<String> relativePaths,
+  }) => _lifecycle.run(
+    () => _runtime.pullCloudSync(
+      syncDir: syncDir,
+      repoId: repoId,
+      relativePaths: relativePaths,
+    ),
+    accountBound: true,
+  );
 }
 
 /// Ask Rust to discover the current Learn semester after authentication. The
@@ -4681,19 +4736,28 @@ const defaultCampusSemester = 'auto';
 
 Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
   await initializeCampusNativeBridge();
-  try {
-    final supportDir = await getApplicationSupportDirectory();
-    await extra_services_api.configureExtraCacheDir(
-      dir: '${supportDir.path}/ThuKit/cache/extra_service',
-    );
-  } catch (_) {
-    // Non-fatal: unit tests without path_provider continue working.
+  final layout = await AppStorageLayout.resolveDefault();
+  if (layout != null) {
+    try {
+      await extra_services_api.configureExtraCacheDir(
+        dir: layout.thukitExtraCacheDir.path,
+      );
+    } catch (_) {
+      // Non-fatal: unit tests without native bridge continue working.
+    }
   }
   final runtime = await runtime_api.createRuntime(
     semester: defaultCampusSemester,
     graduate: false,
-    cachePath: '',
+    cachePath: layout?.thukitRuntimeCacheDir.path ?? '',
   );
+  if (layout != null) {
+    try {
+      await runtime.configureSyncDir(syncDir: layout.syncDir.path);
+    } catch (_) {
+      // Non-fatal: unit tests without native bridge continue working.
+    }
+  }
   // Construction hydrates only local, account-bound state. The controller
   // restores the online session after publishing that state, not before the
   // first cache-backed frame. Never run the same startup probe twice here.

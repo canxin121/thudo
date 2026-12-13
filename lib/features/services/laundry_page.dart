@@ -17,18 +17,17 @@ import '../../state/thukit_laundry_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/residence_settings_dialog.dart';
 
-/// Persists starred laundry buildings to a JSON file in the application
-/// support directory provided by `path_provider`.
+/// Persists starred laundry buildings in `sync/campus/preferences.json`
+/// (`'laundry'` section, key `'favorites'`).
 class LaundryFavoriteBuildingsStore {
   const LaundryFavoriteBuildingsStore({this.directoryProvider});
 
   final Future<Directory> Function()? directoryProvider;
 
-  static const String fileName = ThudoSettingsFileStore.fileName;
-
-  ThudoSettingsFileStore get _store => ThudoSettingsFileStore(
-    supportDirectoryProvider: directoryProvider,
-  );
+  ThudoSettingsFileStore get _store =>
+      ThudoSettingsFileStore.campusPreferences(
+        supportDirectoryProvider: directoryProvider,
+      );
 
   Future<List<LaundryBuildingPreference>> load() async {
     try {

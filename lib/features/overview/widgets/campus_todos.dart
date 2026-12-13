@@ -8,8 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoDivider, ThudoIconButton, ThudoMenuItem, ThudoPageScaffold, ThudoPopoverMenu, ThudoTappable, ThudoTextField, hasForuiTheme, showThudoDialog;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 
+import '../../../data/app_storage_layout.dart';
 import '../../../data/campus_clock.dart';
 import '../../../data/campus_runtime.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
@@ -135,16 +135,11 @@ class FileCustomTodoStore implements CustomTodoStore {
 
   final Future<Directory> Function()? supportDirectoryProvider;
 
-  static const _fileName = 'custom-todos-v1.json';
-
   Future<File?> _resolveFile() async {
-    try {
-      final dir =
-          await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
-      return File('${dir.path}${Platform.pathSeparator}$_fileName');
-    } on Object {
-      return null;
-    }
+    final layout = await AppStorageLayout.resolveDefault(
+      supportDirectoryProvider: supportDirectoryProvider,
+    );
+    return layout?.campusTodosFile;
   }
 
   @override

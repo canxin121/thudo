@@ -592,6 +592,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CloudSharePermissionsDto dco_decode_cloud_share_permissions_dto(dynamic raw);
 
   @protected
+  CloudSyncDiffResultDto dco_decode_cloud_sync_diff_result_dto(dynamic raw);
+
+  @protected
+  CloudSyncFileDiffDto dco_decode_cloud_sync_file_diff_dto(dynamic raw);
+
+  @protected
+  CloudSyncTransferItemDto dco_decode_cloud_sync_transfer_item_dto(dynamic raw);
+
+  @protected
+  CloudSyncTransferResultDto dco_decode_cloud_sync_transfer_result_dto(
+    dynamic raw,
+  );
+
+  @protected
   CourseCatalogEntryDto dco_decode_course_catalog_entry_dto(dynamic raw);
 
   @protected
@@ -1075,6 +1089,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CloudShareLinkDto> dco_decode_list_cloud_share_link_dto(dynamic raw);
+
+  @protected
+  List<CloudSyncFileDiffDto> dco_decode_list_cloud_sync_file_diff_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<CloudSyncTransferItemDto> dco_decode_list_cloud_sync_transfer_item_dto(
+    dynamic raw,
+  );
 
   @protected
   List<CourseCatalogEntryDto> dco_decode_list_course_catalog_entry_dto(
@@ -2335,6 +2359,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudSyncDiffResultDto sse_decode_cloud_sync_diff_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudSyncFileDiffDto sse_decode_cloud_sync_file_diff_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudSyncTransferItemDto sse_decode_cloud_sync_transfer_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudSyncTransferResultDto sse_decode_cloud_sync_transfer_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CourseCatalogEntryDto sse_decode_course_catalog_entry_dto(
     SseDeserializer deserializer,
   );
@@ -2962,6 +3006,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CloudShareLinkDto> sse_decode_list_cloud_share_link_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CloudSyncFileDiffDto> sse_decode_list_cloud_sync_file_diff_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CloudSyncTransferItemDto> sse_decode_list_cloud_sync_transfer_item_dto(
     SseDeserializer deserializer,
   );
 
@@ -4511,6 +4565,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_cloud_sync_diff_result_dto(
+    CloudSyncDiffResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cloud_sync_file_diff_dto(
+    CloudSyncFileDiffDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cloud_sync_transfer_item_dto(
+    CloudSyncTransferItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cloud_sync_transfer_result_dto(
+    CloudSyncTransferResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_course_catalog_entry_dto(
     CourseCatalogEntryDto self,
     SseSerializer serializer,
@@ -5288,6 +5366,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_cloud_share_link_dto(
     List<CloudShareLinkDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cloud_sync_file_diff_dto(
+    List<CloudSyncFileDiffDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cloud_sync_transfer_item_dto(
+    List<CloudSyncTransferItemDto> self,
     SseSerializer serializer,
   );
 

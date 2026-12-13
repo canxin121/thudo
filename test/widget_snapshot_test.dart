@@ -626,7 +626,7 @@ void main() {
   });
 
   group('ThudoWidgetConfigController', () {
-    test('persists config to thudo-settings-v1.json and enforces constraints', () async {
+    test('persists config across sync/app/preferences.json and local/app/device_prefs.json and enforces constraints', () async {
       final tempDir = await Directory.systemTemp.createTemp('thudo_widget_cfg_');
       addTearDown(() async {
         if (await tempDir.exists()) {
@@ -666,6 +666,16 @@ void main() {
         container.read(thudoWidgetConfigProvider).campusStatusSlots,
         contains('thos'),
       );
+
+      // Verify split persistence files exist.
+      final appPrefsFile = File(
+        '${tempDir.path}${Platform.pathSeparator}sync${Platform.pathSeparator}app${Platform.pathSeparator}preferences.json',
+      );
+      final devicePrefsFile = File(
+        '${tempDir.path}${Platform.pathSeparator}local${Platform.pathSeparator}app${Platform.pathSeparator}device_prefs.json',
+      );
+      expect(await appPrefsFile.exists(), isTrue);
+      expect(await devicePrefsFile.exists(), isTrue);
 
       // Reload from disk verifies JSON persistence.
       final reloaded = await store.load();

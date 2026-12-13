@@ -2,21 +2,48 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
+import 'app_storage_layout.dart';
 
-/// Unified, serialized, atomic JSON store for lightweight device-level user
-/// preferences under `<ApplicationSupportDirectory>/thudo-settings-v1.json`.
+/// Serialized, atomic JSON preference store rooted under [AppStorageLayout].
 ///
-/// Consolidates global preference sections (`app`, `update`, `widget`,
-/// `laundry`) into a single V1 envelope so different controllers never scatter
-/// tiny config files or race when updating independent sections concurrently.
+/// Supports independent preference files across the 4-layer lifecycle layout:
+/// - `sync/campus/preferences.json` ([ThudoSettingsFileStore.campusPreferences])
+/// - `sync/app/preferences.json` ([ThudoSettingsFileStore.appPreferences])
+/// - `local/app/device_prefs.json` ([ThudoSettingsFileStore.devicePrefs])
+///
+/// Each target file path is protected by its own per-path async mutex and
+/// written via atomic temp-file rename so concurrent section updates never
+/// clobber each other.
 class ThudoSettingsFileStore {
-  const ThudoSettingsFileStore({this.supportDirectoryProvider});
+  const ThudoSettingsFileStore({
+    this.supportDirectoryProvider,
+    this.relativePath = AppStorageLayout.campusPreferencesRelativePath,
+  });
+
+  const ThudoSettingsFileStore.campusPreferences({
+    Future<Directory> Function()? supportDirectoryProvider,
+  }) : this(
+         supportDirectoryProvider: supportDirectoryProvider,
+         relativePath: AppStorageLayout.campusPreferencesRelativePath,
+       );
+
+  const ThudoSettingsFileStore.appPreferences({
+    Future<Directory> Function()? supportDirectoryProvider,
+  }) : this(
+         supportDirectoryProvider: supportDirectoryProvider,
+         relativePath: AppStorageLayout.appPreferencesRelativePath,
+       );
+
+  const ThudoSettingsFileStore.devicePrefs({
+    Future<Directory> Function()? supportDirectoryProvider,
+  }) : this(
+         supportDirectoryProvider: supportDirectoryProvider,
+         relativePath: AppStorageLayout.devicePrefsRelativePath,
+       );
 
   final Future<Directory> Function()? supportDirectoryProvider;
+  final String relativePath;
 
-  static const String fileName = 'thudo-settings-v1.json';
   static const int schemaVersion = 1;
   static const int _maxFileBytes = 256 * 1024;
 
@@ -24,19 +51,13 @@ class ThudoSettingsFileStore {
   static final Map<String, Future<void>> _locks = <String, Future<void>>{};
 
   Future<File?> resolveFile() async {
-    if (kIsWeb) return null;
-    try {
-      final dir =
-          await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
-      return File('${dir.path}${Platform.pathSeparator}$fileName');
-    } on Object {
-      // Non-fatal in unit/widget tests without path_provider registered.
-      return null;
-    }
+    final layout = await AppStorageLayout.resolveDefault(
+      supportDirectoryProvider: supportDirectoryProvider,
+    );
+    return layout?.resolveRelativeFile(relativePath);
   }
 
-  /// Reads one top-level section map (e.g. `'app'`, `'update'`, `'widget'`,
-  /// `'laundry'`) from `thudo-settings-v1.json`.
+  /// Reads one top-level section map from the configured preference file.
   Future<Map<String, dynamic>?> readSection(String section) async {
     final file = await resolveFile();
     if (file == null) return null;
