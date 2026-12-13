@@ -363,6 +363,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Tab 0 should focus on venue availability without duplicate history/credit sections.
+        expect(find.text('新系统场馆历史预约'), findsNothing);
+
+        // Switch to Tab 1 (预约记录与信用) to verify history & year switching.
+        await tester.tap(find.text('预约记录与信用'));
+        await tester.pumpAndSettle();
+
         expect(p3Runtime.historyCalls, hasLength(1));
         expect(p3Runtime.historyCalls.first.year, '2026');
         expect(p3Runtime.historyCalls.first.startDate, '2026-01-01');
@@ -394,6 +401,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('sports-history-refresh')));
         await tester.pumpAndSettle();
         expect(p3Runtime.historyCalls, hasLength(3));
+
+        // Switch back to Tab 0 for paid venue booking via authenticated WebView.
+        await tester.tap(find.text('场馆余量'));
+        await tester.pumpAndSettle();
 
         // Paid venue booking still goes through authenticated WebView.
         final bookBtn = find.widgetWithText(ThudoButton, '预约');

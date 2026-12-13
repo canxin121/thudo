@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -240,6 +242,27 @@ class _GraduateIncomeTab extends ConsumerWidget {
   }
 }
 
+String _formatFinanceDisplayDate(String raw) {
+  final trimmed = raw.trim();
+  if (RegExp(r'^\d{8}$').hasMatch(trimmed)) {
+    return '${trimmed.substring(0, 4)}-${trimmed.substring(4, 6)}-${trimmed.substring(6, 8)}';
+  }
+  return trimmed;
+}
+
+DateTime? _parseFinanceDateParam(String raw) {
+  final trimmed = raw.trim();
+  if (RegExp(r'^\d{8}$').hasMatch(trimmed)) {
+    final year = int.tryParse(trimmed.substring(0, 4));
+    final month = int.tryParse(trimmed.substring(4, 6));
+    final day = int.tryParse(trimmed.substring(6, 8));
+    if (year != null && month != null && day != null) {
+      return DateTime(year, month, day);
+    }
+  }
+  return DateTime.tryParse(trimmed);
+}
+
 class _GraduateIncomeBody extends StatelessWidget {
   const _GraduateIncomeBody({
     required this.result,
@@ -255,6 +278,27 @@ class _GraduateIncomeBody extends StatelessWidget {
   final String currentBegin;
   final String currentEnd;
 
+  Future<void> _pickCustomRange(BuildContext context, DateTime now) async {
+    final initialStart =
+        _parseFinanceDateParam(currentBegin) ??
+        now.subtract(const Duration(days: 90));
+    final initialEnd = _parseFinanceDateParam(currentEnd) ?? now;
+    final safeEnd = initialEnd.isAfter(now) ? now : initialEnd;
+    final safeStart = initialStart.isAfter(safeEnd) ? safeEnd : initialStart;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 6, 1, 1),
+      lastDate: now,
+      initialDateRange: DateTimeRange(start: safeStart, end: safeEnd),
+      helpText: '选择研究生补助查询日期范围',
+    );
+    if (picked == null) return;
+    await onSelectRange(
+      formatFinanceDateParam(picked.start),
+      formatFinanceDateParam(picked.end),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final page = result.data;
@@ -268,28 +312,45 @@ class _GraduateIncomeBody extends StatelessWidget {
     final lastCalendarBegin = '${now.year - 1}0101';
     final lastCalendarEnd = '${now.year - 1}1231';
 
+    final isLastYear =
+        currentBegin == lastYearBegin && currentEnd == todayEnd;
+    final isThisYear =
+        currentBegin == thisYearBegin && currentEnd == todayEnd;
+    final isLastCalendar =
+        currentBegin == lastCalendarBegin && currentEnd == lastCalendarEnd;
+    final isCustomRange = !isLastYear && !isThisYear && !isLastCalendar;
+    final formattedBegin = _formatFinanceDisplayDate(currentBegin);
+    final formattedEnd = _formatFinanceDisplayDate(currentEnd);
+
     final rangeBar = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
           ThudoFilterPill(
             label: '近一年',
-            selected: currentBegin == lastYearBegin && currentEnd == todayEnd,
+            selected: isLastYear,
             onPressed: () => onSelectRange(lastYearBegin, todayEnd),
           ),
           const SizedBox(width: 8),
           ThudoFilterPill(
             label: '${now.year} 年',
-            selected: currentBegin == thisYearBegin && currentEnd == todayEnd,
+            selected: isThisYear,
             onPressed: () => onSelectRange(thisYearBegin, todayEnd),
           ),
           const SizedBox(width: 8),
           ThudoFilterPill(
             label: '${now.year - 1} 年',
-            selected:
-                currentBegin == lastCalendarBegin &&
-                currentEnd == lastCalendarEnd,
+            selected: isLastCalendar,
             onPressed: () => onSelectRange(lastCalendarBegin, lastCalendarEnd),
+          ),
+          const SizedBox(width: 8),
+          ThudoFilterPill(
+            key: const ValueKey('graduate-income-custom-range'),
+            label: isCustomRange
+                ? '自定义：$formattedBegin ~ $formattedEnd'
+                : '自定义范围',
+            selected: isCustomRange,
+            onPressed: () => _pickCustomRange(context, now),
           ),
         ],
       ),
@@ -303,7 +364,7 @@ class _GraduateIncomeBody extends StatelessWidget {
           _FinanceEmptyCard(
             icon: Icons.school_outlined,
             title: '暂无研究生补助记录',
-            subtitle: '所选时间段（$currentBegin - $currentEnd）内没有查询到补助发放记录。',
+            subtitle: '所选时间段（$formattedBegin 至 $formattedEnd）内没有查询到补助发放记录。',
             onRefresh: onRefresh,
           ),
         ],
@@ -377,7 +438,7 @@ class _GraduateIncomeCard extends StatelessWidget {
     final subtitleParts = <String>[
       if (record.department.isNotEmpty) record.department,
       if (record.date.isNotEmpty)
-        record.date
+        _formatFinanceDisplayDate(record.date)
       else if (record.yearMonth.isNotEmpty)
         record.yearMonth,
     ];
@@ -675,87 +736,129 @@ class _BankReceiptCard extends StatelessWidget {
     );
 
     return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: colors.primary,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.primarySoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: SizedBox.square(
+                            dimension: 36,
+                            child: Icon(
+                              Icons.account_balance_outlined,
+                              size: 18,
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (metaParts.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  metaParts.join(' · '),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                    fontFeatures: _tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          amountText,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: _tabularFigures,
+                          ),
+                        ),
+                      ],
                     ),
-                    if (metaParts.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                    if (receipt.description.isNotEmpty) ...[
+                      const SizedBox(height: 8),
                       Text(
-                        metaParts.join(' · '),
+                        receipt.description,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.muted,
-                          fontFeatures: _tabularFigures,
                         ),
+                      ),
+                    ],
+                    if (receipt.totalCents != null ||
+                        receipt.deductionCents != null ||
+                        receipt.depositCents != null ||
+                        receipt.cashCents != null) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          if (receipt.totalCents != null)
+                            _InlineStat(
+                              label: '应发',
+                              value: formatFinanceCents(receipt.totalCents),
+                            ),
+                          if (receipt.deductionCents != null)
+                            _InlineStat(
+                              label: '扣税',
+                              value: formatFinanceCents(receipt.deductionCents),
+                            ),
+                          if (receipt.depositCents != null)
+                            _InlineStat(
+                              label: '入卡',
+                              value: formatFinanceCents(receipt.depositCents),
+                            ),
+                          if (receipt.cashCents != null)
+                            _InlineStat(
+                              label: '现金',
+                              value: formatFinanceCents(receipt.cashCents),
+                            ),
+                        ],
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Text(
-                amountText,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: _tabularFigures,
-                ),
-              ),
-            ],
-          ),
-          if (receipt.description.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              receipt.description,
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
             ),
           ],
-          if (receipt.totalCents != null ||
-              receipt.deductionCents != null ||
-              receipt.depositCents != null ||
-              receipt.cashCents != null) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              children: [
-                if (receipt.totalCents != null)
-                  _InlineStat(
-                    label: '应发',
-                    value: formatFinanceCents(receipt.totalCents),
-                  ),
-                if (receipt.deductionCents != null)
-                  _InlineStat(
-                    label: '扣税',
-                    value: formatFinanceCents(receipt.deductionCents),
-                  ),
-                if (receipt.depositCents != null)
-                  _InlineStat(
-                    label: '入卡',
-                    value: formatFinanceCents(receipt.depositCents),
-                  ),
-                if (receipt.cashCents != null)
-                  _InlineStat(
-                    label: '现金',
-                    value: formatFinanceCents(receipt.cashCents),
-                  ),
-              ],
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -1365,7 +1468,46 @@ class _InvoiceDetailDialog extends ConsumerStatefulWidget {
 class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
   bool _loading = false;
   invoice_sdk.InvoiceDocument? _document;
+  String? _savedPath;
   String? _errorMessage;
+
+  Future<void> _saveDocumentToDisk(invoice_sdk.InvoiceDocument doc) async {
+    final suggestedName = _suggestedInvoiceFilename(widget.record);
+    try {
+      final location = await getSaveLocation(suggestedName: suggestedName);
+      if (!mounted || location == null || location.path.trim().isEmpty) {
+        return;
+      }
+      final path = location.path.trim();
+      await File(path).writeAsBytes(doc.bytes, flush: true);
+      if (!mounted) return;
+      setState(() => _savedPath = path);
+      showThudoToast(
+        context,
+        '已保存票据文件（${_formatBytes(doc.length)}）',
+      );
+    } on Object {
+      // Headless/unsupported platform save picker: keep fetched bytes & status.
+    }
+  }
+
+  Future<void> _openSavedDocument() async {
+    final path = _savedPath;
+    if (path == null || path.isEmpty) return;
+    final opened = await openSavedLearnFileOnDesktop(path);
+    if (!mounted) return;
+    if (!opened) {
+      showThudoToast(context, '无法直接打开 PDF，可复制路径手动查看', isError: true);
+    }
+  }
+
+  Future<void> _copySavedPath() async {
+    final path = _savedPath;
+    if (path == null || path.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: path));
+    if (!mounted) return;
+    showThudoToast(context, '已复制票据保存路径');
+  }
 
   Future<void> _downloadDocument() async {
     final referenceId = widget.record.referenceId;
@@ -1383,6 +1525,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
         _document = result.data;
         _loading = false;
       });
+      await _saveDocumentToDisk(result.data);
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1399,6 +1542,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
     final theme = Theme.of(context);
     final hasReference =
         record.referenceId != null && record.referenceId!.isNotEmpty;
+    final heroAmount = formatFinanceCents(record.invoiceAmountCents);
 
     return ThudoDialog(
       title: Text(record.title.isNotEmpty ? record.title : '电子发票详情'),
@@ -1409,6 +1553,75 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ThudoSurface(
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 42,
+                        child: Icon(
+                          Icons.receipt_long_outlined,
+                          size: 20,
+                          color: colors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '开票金额',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            heroAmount,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: _tabularFigures,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        _StatusBadge(
+                          label: record.reimbursable ? '可报销' : '不可报销',
+                          foreground: record.reimbursable
+                              ? colors.primary
+                              : colors.muted,
+                          background: record.reimbursable
+                              ? colors.primarySoft
+                              : colors.surface,
+                        ),
+                        if (record.redLetter) ...[
+                          const SizedBox(height: 4),
+                          _StatusBadge(
+                            label: '红字冲销',
+                            foreground: colors.danger,
+                            background: colors.danger.withValues(alpha: 0.12),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               _DetailRow(label: '开票金额', value: formatFinanceCents(record.invoiceAmountCents)),
               _DetailRow(label: '账单金额', value: formatFinanceCents(record.billAmountCents)),
               _DetailRow(label: '税额', value: formatFinanceCents(record.taxAmountCents)),
@@ -1461,23 +1674,80 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
                         ],
                       )
                     else if (_document != null)
-                      Row(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.check_circle_outline_rounded,
-                            size: 18,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '已获取 PDF 文件（${_formatBytes(_document!.length)}）',
-                              style: theme.textTheme.bodySmall?.copyWith(
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 18,
                                 color: colors.primary,
-                                fontFeatures: _tabularFigures,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _savedPath != null
+                                      ? '已保存 PDF（${_formatBytes(_document!.length)}）'
+                                      : '已获取 PDF 文件（${_formatBytes(_document!.length)}）',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.primary,
+                                    fontFeatures: _tabularFigures,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_savedPath != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _savedPath!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                _foruiButton(
+                                  context,
+                                  variant: FButtonVariant.secondary,
+                                  onPress: _openSavedDocument,
+                                  prefix: const Icon(
+                                    Icons.open_in_new_rounded,
+                                    size: 14,
+                                  ),
+                                  child: const Text('打开 PDF'),
+                                ),
+                                _foruiButton(
+                                  context,
+                                  variant: FButtonVariant.ghost,
+                                  onPress: _copySavedPath,
+                                  prefix: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 14,
+                                  ),
+                                  child: const Text('复制路径'),
+                                ),
+                              ],
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 8),
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.secondary,
+                              onPress: () => _saveDocumentToDisk(_document!),
+                              prefix: const Icon(
+                                Icons.save_alt_rounded,
+                                size: 14,
+                              ),
+                              child: const Text('保存到本地'),
+                            ),
+                          ],
                         ],
                       )
                     else if (_errorMessage != null)
@@ -1489,7 +1759,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
                       )
                     else
                       Text(
-                        '可获取原始电子发票 PDF 文件并校验完整性。',
+                        '点击下方「获取票据文件」后将下载并提示保存原始电子发票 PDF。',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.muted,
                         ),
@@ -1520,7 +1790,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
             variant: FButtonVariant.primary,
             onPress: _loading ? null : _downloadDocument,
             prefix: const Icon(Icons.download_rounded, size: 16),
-            child: Text(_document == null ? '获取票据文件' : '重新获取'),
+            child: Text(_document == null ? '获取票据文件' : '重新获取并保存'),
           ),
         _foruiButton(
           context,

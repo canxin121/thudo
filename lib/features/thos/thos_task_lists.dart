@@ -91,7 +91,8 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
     if (value.hasError) {
       return Center(
         child: Column(
-                    children: [
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Text(
               thosErrorMessage(value.error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -205,122 +206,326 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
     });
   }
 
+  Color _statusAccent(BuildContext context, String status) {
+    final tokens = ThudoThemeExtension.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    if (status.contains('完成') ||
+        status.contains('通过') ||
+        status.contains('已办') ||
+        status.contains('已阅')) {
+      return tokens.success;
+    }
+    if (status.contains('退回') ||
+        status.contains('驳回') ||
+        status.contains('拒绝') ||
+        status.contains('终止')) {
+      return tokens.danger;
+    }
+    if (status.contains('待') ||
+        status.contains('审核') ||
+        status.contains('进行') ||
+        status.contains('草稿')) {
+      return tokens.warning;
+    }
+    return scheme.primary;
+  }
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: ThudoSurface(
-      padding: EdgeInsets.zero,
-      child: ExpansionTile(
-        onExpansionChanged: (expanded) {
-          if (expanded && widget.loadSteps && _steps == null) {
-            _requestSteps(false);
-          }
-        },
-        title: Text(widget.task.title),
-        subtitle: Text(
-          [
-            widget.task.status,
-            if (widget.task.node.isNotEmpty) widget.task.node,
-          ].join(' · '),
-        ),
-        childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (widget.task.node.isNotEmpty) Text('当前节点：${widget.task.node}'),
-          if (widget.task.date.isNotEmpty) Text('时间：${widget.task.date}'),
-        if (widget.task.progress != null) ...[
-          const SizedBox(height: 8),
-          Text('办理进度：${widget.task.progress}%'),
-          const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: (widget.task.progress! / 100).clamp(0.0, 1.0),
-              minHeight: 7,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final statusAccent = _statusAccent(context, widget.task.status);
+    final statusText = widget.task.status.trim().isEmpty
+        ? '处理中'
+        : widget.task.status.trim();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ThudoSurface(
+        padding: EdgeInsets.zero,
+        child: Theme(
+          data: theme.copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            onExpansionChanged: (expanded) {
+              if (expanded && widget.loadSteps && _steps == null) {
+                _requestSteps(false);
+              }
+            },
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.task.title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusAccent.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: statusAccent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _foruiButton(
-              context,
-              variant: FButtonVariant.secondary,
-              size: FButtonSizeVariant.sm,
-                            onPress: () => openAuthenticatedWebView(
-                context,
-                title: widget.task.title,
-                url: CampusWebViewRegistry.thosTaskUrl(widget.task.id),
-                subtitle: '在线服务系统 · 办事详情',
-              ),
-              prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-              child: const Text('在免登录网页中查看/办理'),
-            ),
-          ),
-          if (widget.loadSteps) ...[
-            const SizedBox(height: 16),
-            Text('阶段步骤', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            if (_steps != null)
-              FutureBuilder<ThosPhaseSteps>(
-                future: _steps,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Center(child: ThudoActivityIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          thosErrorMessage(snapshot.error!),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _foruiButton(
-                          context,
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.sm,
-                                                    onPress: () => _requestSteps(true),
-                          prefix: const Icon(Icons.refresh, size: 16),
-                          child: const Text('重试步骤'),
-                        ),
-                      ],
-                    );
-                  }
-                  final steps = snapshot.requireData.steps;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (steps.isEmpty) const Text('暂无阶段步骤'),
-                      for (final step in steps) ...[
-                        Text('${step.order}. ${step.name} · ${step.state}'),
-                        for (final item in step.items)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 16, top: 4),
-                            child: Text('${item.name} · ${item.state}'),
-                          ),
-                      ],
-                      const SizedBox(height: 8),
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                                                onPress: () => _requestSteps(true),
-                        prefix: const Icon(Icons.refresh, size: 16),
-                        child: const Text('刷新步骤'),
+            subtitle: widget.task.node.isNotEmpty
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      widget.task.node,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
-                    ],
-                  );
-                },
+                    ),
+                  )
+                : null,
+            childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.task.node.isNotEmpty) Text('当前节点：${widget.task.node}'),
+              if (widget.task.date.isNotEmpty) Text('时间：${widget.task.date}'),
+              if (widget.task.progress != null) ...[
+                const SizedBox(height: 8),
+                Text('办理进度：${widget.task.progress}%'),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: (widget.task.progress! / 100).clamp(0.0, 1.0),
+                    minHeight: 7,
+                    color: statusAccent,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _foruiButton(
+                  context,
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => openAuthenticatedWebView(
+                    context,
+                    title: widget.task.title,
+                    url: CampusWebViewRegistry.thosTaskUrl(widget.task.id),
+                    subtitle: '在线服务系统 · 办事详情',
+                  ),
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                  child: const Text('在免登录网页中查看/办理'),
+                ),
               ),
-          ],
-        ],
+              if (widget.loadSteps) ...[
+                const SizedBox(height: 16),
+                Text('阶段步骤', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 10),
+                if (_steps != null)
+                  FutureBuilder<ThosPhaseSteps>(
+                    future: _steps,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(child: ThudoActivityIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              thosErrorMessage(snapshot.error!),
+                              style: TextStyle(color: scheme.error),
+                            ),
+                            const SizedBox(height: 8),
+                            _foruiButton(
+                              context,
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => _requestSteps(true),
+                              prefix: const Icon(Icons.refresh, size: 16),
+                              child: const Text('重试步骤'),
+                            ),
+                          ],
+                        );
+                      }
+                      final steps = snapshot.requireData.steps;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (steps.isEmpty) const Text('暂无阶段步骤'),
+                          for (var i = 0; i < steps.length; i++)
+                            Builder(
+                              builder: (context) {
+                                final step = steps[i];
+                                final isLast = i == steps.length - 1;
+                                final stepAccent = _statusAccent(
+                                  context,
+                                  step.state,
+                                );
+                                return IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      SizedBox(
+                                        width: 26,
+                                        child: Column(
+                                          children: [
+                                            Container(
+                                              width: 22,
+                                              height: 22,
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                color: stepAccent.withValues(
+                                                  alpha: 0.15,
+                                                ),
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: stepAccent,
+                                                  width: 1.5,
+                                                ),
+                                              ),
+                                              child: Text(
+                                                step.order,
+                                                style: theme
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: stepAccent,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 10,
+                                                    ),
+                                              ),
+                                            ),
+                                            if (!isLast)
+                                              Expanded(
+                                                child: Container(
+                                                  width: 2,
+                                                  margin:
+                                                      const EdgeInsets.symmetric(
+                                                        vertical: 3,
+                                                      ),
+                                                  color: scheme.outlineVariant,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.only(
+                                            bottom: isLast ? 4 : 12,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      '${step.order}. ${step.name}',
+                                                      style: theme
+                                                          .textTheme
+                                                          .bodyMedium
+                                                          ?.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 7,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: stepAccent
+                                                          .withValues(
+                                                            alpha: 0.12,
+                                                          ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            999,
+                                                          ),
+                                                    ),
+                                                    child: Text(
+                                                      step.state,
+                                                      style: theme
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: stepAccent,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              for (final item in step.items)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        top: 4,
+                                                      ),
+                                                  child: Text(
+                                                    '${item.name} · ${item.state}',
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          color: scheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: _foruiButton(
+                              context,
+                              variant: FButtonVariant.ghost,
+                              size: FButtonSizeVariant.sm,
+                              onPress: () => _requestSteps(true),
+                              prefix: const Icon(Icons.refresh, size: 16),
+                              child: const Text('刷新步骤'),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+              ],
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 

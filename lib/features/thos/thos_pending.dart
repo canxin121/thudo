@@ -145,13 +145,28 @@ class _ThosContents extends StatelessWidget {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         if (data.items.isEmpty && data.complete)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 28),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.task_alt, size: 32),
-                SizedBox(height: 8),
-                Text('暂无待我处理的事项'),
+                const Icon(Icons.task_alt, size: 32),
+                const SizedBox(height: 8),
+                const Text('暂无待我处理的事项'),
+                const SizedBox(height: 14),
+                _foruiButton(
+                  context,
+                  key: const ValueKey('thos-pending-browse-services'),
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ThosServicesPage(),
+                    ),
+                  ),
+                  prefix: const Icon(Icons.apps_outlined, size: 16),
+                  child: const Text('浏览服务目录'),
+                ),
               ],
             ),
           ),

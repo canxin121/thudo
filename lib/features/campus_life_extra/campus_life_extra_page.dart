@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
@@ -11,6 +16,85 @@ import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
 import '../overview/overview_theme.dart';
+
+/// Best-effort local persistence for campus life conveniences (e.g. last used
+/// library room applicant accNo and dorm water delivery number).
+class _CampusLifeExtraPrefs {
+  static String? _cachedAccNo;
+  static String? _cachedWaterDeliveryNo;
+
+  static Future<File?> _prefsFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File('${dir.path}/campus_life_extra_prefs.json');
+    } on Object {
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> _readAll() async {
+    final file = await _prefsFile();
+    if (file == null || !await file.exists()) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map<String, dynamic>) return decoded;
+    } on Object {
+      // Ignore corrupt or unreadable cache.
+    }
+    return <String, dynamic>{};
+  }
+
+  static Future<void> _writeKey(String key, String value) async {
+    final file = await _prefsFile();
+    if (file == null) return;
+    try {
+      final data = await _readAll();
+      data[key] = value;
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode(data));
+    } on Object {
+      // Ignore write failures in headless test environments.
+    }
+  }
+
+  static Future<String?> loadAccNo() async {
+    if (_cachedAccNo != null && _cachedAccNo!.isNotEmpty) return _cachedAccNo;
+    final data = await _readAll();
+    final raw = data['library_room_acc_no'];
+    if (raw is String && raw.trim().isNotEmpty) {
+      _cachedAccNo = raw.trim();
+      return _cachedAccNo;
+    }
+    return null;
+  }
+
+  static Future<void> saveAccNo(String accNo) async {
+    final trimmed = accNo.trim();
+    if (trimmed.isEmpty) return;
+    _cachedAccNo = trimmed;
+    await _writeKey('library_room_acc_no', trimmed);
+  }
+
+  static Future<String?> loadWaterDeliveryNo() async {
+    if (_cachedWaterDeliveryNo != null && _cachedWaterDeliveryNo!.isNotEmpty) {
+      return _cachedWaterDeliveryNo;
+    }
+    final data = await _readAll();
+    final raw = data['water_delivery_no'];
+    if (raw is String && raw.trim().isNotEmpty) {
+      _cachedWaterDeliveryNo = raw.trim();
+      return _cachedWaterDeliveryNo;
+    }
+    return null;
+  }
+
+  static Future<void> saveWaterDeliveryNo(String deliveryNo) async {
+    final trimmed = deliveryNo.trim();
+    if (trimmed.isEmpty) return;
+    _cachedWaterDeliveryNo = trimmed;
+    await _writeKey('water_delivery_no', trimmed);
+  }
+}
 
 class ReservesPage extends ConsumerStatefulWidget {
   const ReservesPage({super.key});
@@ -446,7 +530,7 @@ class _ReserveBookCard extends StatelessWidget {
   }
 }
 
-class _ReserveBookDetailSheet extends ConsumerWidget {
+class _ReserveBookDetailSheet extends ConsumerStatefulWidget {
   const _ReserveBookDetailSheet({
     required this.bookTitle,
     required this.referenceId,
@@ -456,118 +540,208 @@ class _ReserveBookDetailSheet extends ConsumerWidget {
   final String referenceId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detailAsync = ref.watch(reserveBookDetailProvider(referenceId));
+  ConsumerState<_ReserveBookDetailSheet> createState() =>
+      _ReserveBookDetailSheetState();
+}
+
+class _ReserveBookDetailSheetState
+    extends ConsumerState<_ReserveBookDetailSheet> {
+  final TextEditingController _chapterSearchController =
+      TextEditingController();
+  String _chapterQuery = '';
+
+  @override
+  void dispose() {
+    _chapterSearchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detailAsync = ref.watch(
+      reserveBookDetailProvider(widget.referenceId),
+    );
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.72,
-      minChildSize: 0.45,
-      maxChildSize: 0.92,
-      builder: (context, scrollController) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: detailAsync.when(
-          loading: () => Center(
-            child: Column(
-                            children: [
-                const ThudoActivityIndicator(),
-                const SizedBox(height: 12),
-                Text('正在读取《$bookTitle》章节目录…'),
-              ],
-            ),
-          ),
-          error: (error, _) => Center(
-            child: _ErrorCard(
-              message: campusLifeExtraErrorMessage(error),
-              onRetry: () =>
-                  ref.invalidate(reserveBookDetailProvider(referenceId)),
-            ),
-          ),
-          data: (detail) => ListView(
-            controller: scrollController,
-            children: [
-              Text(
-                detail.title.isNotEmpty ? detail.title : bookTitle,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                detailAsync.value?.title.isNotEmpty == true
+                    ? detailAsync.value!.title
+                    : widget.bookTitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: textTheme.titleLarge,
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
+            ),
+            const SizedBox(width: 8),
+            ThudoIconButton(
+              key: const ValueKey('reserve-book-detail-close'),
+              tooltip: '关闭',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close_rounded, size: 20),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: detailAsync.when(
+            loading: () => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (detail.author.isNotEmpty)
-                    Text(
-                      '作者：${detail.author}',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
-                  if (detail.publisher.isNotEmpty)
-                    Text(
-                      '出版社：${detail.publisher}',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
-                  if (detail.version.isNotEmpty)
-                    Text(
-                      '版次：${detail.version}',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
-                  if (detail.volume.isNotEmpty)
-                    Text(
-                      '卷册：${detail.volume}',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
-                  if (detail.isbn.isNotEmpty)
-                    Text(
-                      'ISBN：${detail.isbn}',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
+                  const ThudoActivityIndicator(),
+                  const SizedBox(height: 12),
+                  Text('正在读取《${widget.bookTitle}》章节目录…'),
                 ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                '章节目录（${detail.chapters.length}）',
-                style: textTheme.titleMedium,
+            ),
+            error: (error, _) => Center(
+              child: _ErrorCard(
+                message: campusLifeExtraErrorMessage(error),
+                onRetry: () => ref.invalidate(
+                  reserveBookDetailProvider(widget.referenceId),
+                ),
               ),
-              const SizedBox(height: 10),
-              if (detail.chapters.isEmpty)
-                const _StatusCard(
-                  icon: Icons.list_alt_outlined,
-                  title: '暂无章节目录',
-                  subtitle: '该教参暂未提供可展示的章节列表。',
-                )
-              else
-                for (var i = 0; i < detail.chapters.length; i++) ...[
-                  ThudoSurface(
-                    tone: ThudoSurfaceTone.subtle,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
+            ),
+            data: (detail) {
+              final normalizedQuery = _chapterQuery.trim().toLowerCase();
+              final filteredChapters = normalizedQuery.isEmpty
+                  ? detail.chapters
+                  : detail.chapters
+                        .where(
+                          (chapter) => chapter.title.toLowerCase().contains(
+                            normalizedQuery,
+                          ),
+                        )
+                        .toList(growable: false);
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      if (detail.author.isNotEmpty)
                         Text(
-                          '${i + 1}.',
-                          style: textTheme.labelMedium?.copyWith(
-                            color: colors.primary,
+                          '作者：${detail.author}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            detail.chapters[i].title,
-                            style: textTheme.bodyMedium,
+                      if (detail.publisher.isNotEmpty)
+                        Text(
+                          '出版社：${detail.publisher}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
                           ),
                         ),
-                      ],
-                    ),
+                      if (detail.version.isNotEmpty)
+                        Text(
+                          '版次：${detail.version}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      if (detail.volume.isNotEmpty)
+                        Text(
+                          '卷册：${detail.volume}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      if (detail.isbn.isNotEmpty)
+                        Text(
+                          'ISBN：${detail.isbn}',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Text(
+                        normalizedQuery.isEmpty
+                            ? '章节目录（${detail.chapters.length}）'
+                            : '章节目录（${filteredChapters.length} / ${detail.chapters.length}）',
+                        style: textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                  if (detail.chapters.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    ThudoTextField(
+                      key: const ValueKey('reserve-book-chapter-search'),
+                      controller: _chapterSearchController,
+                      hint: '搜索章节名称…',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      onChanged: (value) =>
+                          setState(() => _chapterQuery = value),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: detail.chapters.isEmpty
+                        ? const _StatusCard(
+                            icon: Icons.list_alt_outlined,
+                            title: '暂无章节目录',
+                            subtitle: '该教参暂未提供可展示的章节列表。',
+                          )
+                        : filteredChapters.isEmpty
+                        ? _StatusCard(
+                            icon: Icons.search_off_rounded,
+                            title: '未找到匹配的章节',
+                            subtitle: '没有包含“${_chapterQuery.trim()}”的章节标题。',
+                          )
+                        : ListView.separated(
+                            itemCount: filteredChapters.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final chapter = filteredChapters[index];
+                              final originalIndex =
+                                  detail.chapters.indexOf(chapter) + 1;
+                              return ThudoSurface(
+                                tone: ThudoSurfaceTone.subtle,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      '$originalIndex.',
+                                      style: textTheme.labelMedium?.copyWith(
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        chapter.title,
+                                        style: textTheme.bodyMedium,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
                 ],
-            ],
+              );
+            },
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -881,13 +1055,54 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                        Text(room.name, style: textTheme.bodyMedium),
-                        Text(
-                          '最短预约 ${room.minReserveMinutes} 分钟',
-                          style: textTheme.labelSmall?.copyWith(
-                            color: colors.muted,
-                          ),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: ThudoThemeExtension.of(context).success,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(room.name, style: textTheme.bodyMedium),
+                            const SizedBox(width: 6),
+                            Text(
+                              '可预约',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: ThudoThemeExtension.of(context).success,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '08:00–22:00',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                            Text(
+                              ' · ',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                            Text(
+                              '最短预约 ${room.minReserveMinutes} 分钟',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -901,22 +1116,54 @@ class _LibraryRoomKindCard extends ConsumerWidget {
   }
 }
 
-class _WaterTab extends ConsumerWidget {
+class _WaterTab extends ConsumerStatefulWidget {
   const _WaterTab({required this.deliveryController});
 
   final TextEditingController deliveryController;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_WaterTab> createState() => _WaterTabState();
+}
+
+class _WaterTabState extends ConsumerState<_WaterTab> {
+  String? _selectedBrandKey;
+  String? _rememberedDeliveryNo;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreRememberedDeliveryNo());
+  }
+
+  Future<void> _restoreRememberedDeliveryNo() async {
+    final saved = await _CampusLifeExtraPrefs.loadWaterDeliveryNo();
+    if (!mounted || saved == null || saved.isEmpty) return;
+    setState(() {
+      _rememberedDeliveryNo = saved;
+      if (widget.deliveryController.text.trim().isEmpty) {
+        widget.deliveryController.text = saved;
+      }
+    });
+  }
+
+  void _submit() {
+    final raw = widget.deliveryController.text.trim();
+    if (raw.isNotEmpty) {
+      unawaited(_CampusLifeExtraPrefs.saveWaterDeliveryNo(raw));
+      if (_rememberedDeliveryNo != raw) {
+        setState(() => _rememberedDeliveryNo = raw);
+      }
+    }
+    ref.read(waterUserLookupProvider.notifier).lookup(widget.deliveryController.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final userAsync = ref.watch(waterUserLookupProvider);
     final brandsAsync = ref.watch(waterBrandsProvider);
     final controller = ref.read(waterUserLookupProvider.notifier);
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-
-    void submit() {
-      controller.lookup(deliveryController.text);
-    }
 
     return Center(
       child: ConstrainedBox(
@@ -924,7 +1171,19 @@ class _WaterTab extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
           children: [
-            Text('配送号查询', style: textTheme.titleMedium),
+            Row(
+              children: [
+                Text('配送号查询', style: textTheme.titleMedium),
+                if (_rememberedDeliveryNo != null &&
+                    _rememberedDeliveryNo!.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '已记住最近配送号',
+                    style: textTheme.labelSmall?.copyWith(color: colors.primary),
+                  ),
+                ],
+              ],
+            ),
             const SizedBox(height: 10),
             ThudoSurface(
               padding: const EdgeInsets.all(16),
@@ -933,9 +1192,9 @@ class _WaterTab extends ConsumerWidget {
                   Expanded(
                     child: ThudoTextField(
                       key: const Key('water_delivery_field'),
-                      controller: deliveryController,
+                      controller: widget.deliveryController,
                       textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => submit(),
+                      onSubmitted: (_) => _submit(),
                       hint: '输入清紫源泉配送号',
                       prefixIcon: const Icon(Icons.water_drop_outlined),
                     ),
@@ -946,7 +1205,7 @@ class _WaterTab extends ConsumerWidget {
                     key: const Key('water_lookup_button'),
                     variant: FButtonVariant.primary,
                     size: FButtonSizeVariant.sm,
-                                        onPress: submit,
+                    onPress: _submit,
                     prefix: const Icon(Icons.search_rounded, size: 16),
                     child: const Text('查询'),
                   ),
@@ -998,7 +1257,16 @@ class _WaterTab extends ConsumerWidget {
               },
             ),
             const SizedBox(height: 20),
-            Text('可选水品', style: textTheme.titleMedium),
+            Row(
+              children: [
+                Text('可选水品', style: textTheme.titleMedium),
+                const SizedBox(width: 8),
+                Text(
+                  '点击选择常用品牌',
+                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
             brandsAsync.when(
               loading: () => const _StatusCard(
@@ -1017,21 +1285,24 @@ class _WaterTab extends ConsumerWidget {
                     title: '暂无可用水品信息',
                   );
                 }
-                return ThudoSurface(
-                  padding: const EdgeInsets.all(16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final brand in brands) _WaterBrandChip(brand: brand),
-                    ],
-                  ),
+                final selectedKey = _selectedBrandKey ?? brands.first.key;
+                return Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final brand in brands)
+                      _WaterBrandCard(
+                        brand: brand,
+                        selected: brand.key == selectedKey,
+                        onTap: () => setState(() => _selectedBrandKey = brand.key),
+                      ),
+                  ],
                 );
               },
             ),
             const SizedBox(height: 20),
             _WaterOrderingGuideCard(
-              deliveryId: deliveryController.text.trim(),
+              deliveryId: widget.deliveryController.text.trim(),
               user: userAsync.value,
             ),
           ],
@@ -1109,24 +1380,84 @@ class _WaterOrderingGuideCard extends StatelessWidget {
   }
 }
 
-class _WaterBrandChip extends StatelessWidget {
-  const _WaterBrandChip({required this.brand});
+class _WaterBrandCard extends StatelessWidget {
+  const _WaterBrandCard({
+    required this.brand,
+    required this.selected,
+    required this.onTap,
+  });
 
   final water.WaterBrandOption brand;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
-    return thudoEnsureForuiTheme(
-      context,
-      FBadge(
-        variant: FBadgeVariant.secondary,
+    final textTheme = Theme.of(context).textTheme;
+    return ThudoTappable(
+      key: ValueKey('water-brand-card-${brand.key}'),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 176,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: selected ? colors.primarySoft : colors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? colors.primary : colors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.water_drop_outlined, size: 15, color: colors.primary),
-            const SizedBox(width: 4),
-            Text(brand.label),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: selected
+                    ? colors.primary.withValues(alpha: 0.14)
+                    : colors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.water_drop_rounded,
+                size: 18,
+                color: selected ? colors.primary : colors.muted,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    brand.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.ink,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    selected ? '已选常用水品' : '点击选择',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: selected ? colors.primary : colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (selected)
+              Icon(
+                Icons.check_circle_rounded,
+                size: 16,
+                color: colors.primary,
+              ),
           ],
         ),
       ),
@@ -1221,21 +1552,8 @@ class _LibraryRoomCancelDialog extends ConsumerStatefulWidget {
 
 class _LibraryRoomCancelDialogState
     extends ConsumerState<_LibraryRoomCancelDialog> {
-  late final TextEditingController _uuidController;
   var _submitting = false;
   String? _errorText;
-
-  @override
-  void initState() {
-    super.initState();
-    _uuidController = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _uuidController.dispose();
-    super.dispose();
-  }
 
   Future<void> _submitCancel() async {
     if (_submitting) return;
@@ -1249,13 +1567,12 @@ class _LibraryRoomCancelDialogState
         throw StateError('当前运行时暂不支持原生取消研读间预约');
       }
       final safeGateway = runtime as SafeCampusActionsRuntimeGateway;
-      final typedUuid = _uuidController.text.trim();
       final record = widget.record;
-      final fallbackUuid = record.name.trim().isNotEmpty
+      final resolvedUuid = record.name.trim().isNotEmpty
           ? record.name.trim()
           : '${record.deviceName}_${record.date}_${record.beginTime}';
       final result = await safeGateway.cancelLibraryRoomReservation(
-        uuid: typedUuid.isNotEmpty ? typedUuid : fallbackUuid,
+        uuid: resolvedUuid,
       );
       if (result.error != null && result.error!.trim().isNotEmpty) {
         throw StateError(result.error!.trim());
@@ -1274,23 +1591,79 @@ class _LibraryRoomCancelDialogState
   @override
   Widget build(BuildContext context) {
     final record = widget.record;
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
     return ThudoDialog(
       title: const Text('取消研读间预约'),
       body: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('确认取消 ${record.deviceName} 的预约？'),
-          const SizedBox(height: 6),
           Text(
-            '${record.date}  ${record.beginTime} - ${record.endTime}',
-            style: Theme.of(context).textTheme.bodySmall,
+            '取消后将释放该时段，操作不可撤销，请确认以下预约信息：',
+            style: textTheme.bodySmall?.copyWith(color: colors.muted),
           ),
           const SizedBox(height: 12),
-          ThudoTextField(
-            controller: _uuidController,
-            enabled: !_submitting,
-            label: const Text('预约编号 UUID（可选）'),
-            hint: '留空将使用当前预约记录标识',
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.meeting_room_outlined,
+                      size: 18,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        record.deviceName,
+                        style: textTheme.titleSmall?.copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 15,
+                      color: colors.muted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      record.date,
+                      style: textTheme.bodySmall?.copyWith(color: colors.ink),
+                    ),
+                    const SizedBox(width: 14),
+                    Icon(
+                      Icons.schedule_outlined,
+                      size: 15,
+                      color: colors.muted,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${record.beginTime} - ${record.endTime}',
+                      style: textTheme.bodySmall?.copyWith(color: colors.ink),
+                    ),
+                  ],
+                ),
+                if (record.name.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '预约主题：${record.name.trim()}',
+                    style: textTheme.labelSmall?.copyWith(color: colors.muted),
+                  ),
+                ],
+              ],
+            ),
           ),
           if (_submitting) ...[
             const SizedBox(height: 12),
@@ -1310,7 +1683,7 @@ class _LibraryRoomCancelDialogState
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-                    onPress: _submitting ? null : () => Navigator.of(context).pop(false),
+          onPress: _submitting ? null : () => Navigator.of(context).pop(false),
           child: const Text('返回'),
         ),
         _foruiButton(
@@ -1318,7 +1691,7 @@ class _LibraryRoomCancelDialogState
           key: const ValueKey('library-room-cancel-confirm'),
           variant: FButtonVariant.destructive,
           size: FButtonSizeVariant.sm,
-                    onPress: _submitting ? null : _submitCancel,
+          onPress: _submitting ? null : _submitCancel,
           child: const Text('确认取消'),
         ),
       ],
@@ -1383,6 +1756,8 @@ class _LibraryRoomReserveDialogState
   late final TextEditingController _applicantAccNoController;
   late final TextEditingController _memberAccNosController;
   late final TextEditingController _memoController;
+  bool _hasRememberedAccNo = false;
+  bool _editingAccNo = false;
   var _submitting = false;
   String? _errorText;
 
@@ -1398,6 +1773,32 @@ class _LibraryRoomReserveDialogState
     _applicantAccNoController = TextEditingController();
     _memberAccNosController = TextEditingController();
     _memoController = TextEditingController();
+    unawaited(_restoreRememberedAccNo());
+  }
+
+  Future<void> _restoreRememberedAccNo() async {
+    final saved = await _CampusLifeExtraPrefs.loadAccNo();
+    if (!mounted || saved == null || saved.isEmpty) return;
+    setState(() {
+      _hasRememberedAccNo = true;
+      if (_applicantAccNoController.text.trim().isEmpty) {
+        _applicantAccNoController.text = saved;
+      }
+    });
+  }
+
+  String _minutesToSlot(int totalMinutes) {
+    final clamped = totalMinutes.clamp(8 * 60, 22 * 60);
+    final hh = (clamped ~/ 60).toString().padLeft(2, '0');
+    final mm = (clamped % 60).toString().padLeft(2, '0');
+    final formatted = '$hh:$mm';
+    return _timeSlots.contains(formatted) ? formatted : _timeSlots.last;
+  }
+
+  void _applyDurationHours(int hours) {
+    final startMin = _slotMinutes(_beginTime);
+    final targetEnd = _minutesToSlot(startMin + hours * 60);
+    setState(() => _endTime = targetEnd);
   }
 
   @override
@@ -1500,6 +1901,7 @@ class _LibraryRoomReserveDialogState
       if (result.error != null && result.error!.trim().isNotEmpty) {
         throw StateError(result.error!.trim());
       }
+      await _CampusLifeExtraPrefs.saveAccNo(applicantText);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on Object catch (error) {
@@ -1569,6 +1971,31 @@ class _LibraryRoomReserveDialogState
               const SizedBox(height: 12),
               Row(
                 children: [
+                  Text(
+                    '快捷时长',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: ThudoColors.of(context).muted,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  for (final hours in const [1, 2, 3]) ...[
+                    ThudoFilterPill(
+                      key: ValueKey('library-room-duration-${hours}h'),
+                      label: '$hours 小时',
+                      selected:
+                          _slotMinutes(_endTime) - _slotMinutes(_beginTime) ==
+                          hours * 60,
+                      onPressed: _submitting
+                          ? null
+                          : () => _applyDurationHours(hours),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
                   Expanded(
                     child: ThudoSelect<String>(
                       key: const ValueKey('library-room-reserve-begin'),
@@ -1583,7 +2010,16 @@ class _LibraryRoomReserveDialogState
                           ? null
                           : (value) {
                               if (value != null) {
-                                setState(() => _beginTime = value);
+                                final prevDuration =
+                                    (_slotMinutes(_endTime) -
+                                            _slotMinutes(_beginTime))
+                                        .clamp(60, 180);
+                                setState(() {
+                                  _beginTime = value;
+                                  _endTime = _minutesToSlot(
+                                    _slotMinutes(value) + prevDuration,
+                                  );
+                                });
                               }
                             },
                     ),
@@ -1619,14 +2055,56 @@ class _LibraryRoomReserveDialogState
                 hint: '例如：小组讨论 / 课程研讨',
               ),
               const SizedBox(height: 12),
-              ThudoTextField(
-                key: const ValueKey('library-room-reserve-applicant'),
-                controller: _applicantAccNoController,
-                enabled: !_submitting,
-                keyboardType: TextInputType.number,
-                label: const Text('申请人账号编号 (accNo)'),
-                hint: '输入图书馆账号编号',
-              ),
+              if (_hasRememberedAccNo && !_editingAccNo)
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.verified_user_outlined,
+                        size: 16,
+                        color: ThudoColors.of(context).primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '已自动回填申请人账号编号：${_applicantAccNoController.text.trim()}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _submitting
+                            ? null
+                            : () => setState(() => _editingAccNo = true),
+                        child: const Text('修改'),
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                ThudoTextField(
+                  key: const ValueKey('library-room-reserve-applicant'),
+                  controller: _applicantAccNoController,
+                  enabled: !_submitting,
+                  keyboardType: TextInputType.number,
+                  label: const Text('申请人图书馆账号编号'),
+                  hint: '纯数字编号，首次填写后将自动记住',
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '提示：可在图书馆研讨间系统个人中心查看纯数字账号编号，提交后下次将自动回填。',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: ThudoColors.of(context).muted,
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               ThudoTextField(
                 key: const ValueKey('library-room-reserve-members'),

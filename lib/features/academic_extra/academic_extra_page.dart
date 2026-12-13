@@ -721,43 +721,82 @@ class _PhysicalExamView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                ...report.items.map(
-                  (item) => Padding(
+                ...report.items.map((item) {
+                  final rawScore = item.score?.trim() ?? '';
+                  final scoreMatch = RegExp(
+                    r'\d+(?:\.\d+)?',
+                  ).firstMatch(rawScore);
+                  final numericScore = scoreMatch == null
+                      ? null
+                      : double.tryParse(scoreMatch.group(0)!);
+                  final ratio = numericScore == null
+                      ? null
+                      : (numericScore / 100.0).clamp(0.0, 1.0);
+                  final tokens = ThudoThemeExtension.of(context);
+                  final levelColor = numericScore == null
+                      ? colors.muted
+                      : numericScore >= 90
+                      ? tokens.success
+                      : numericScore >= 80
+                      ? colors.primary
+                      : numericScore >= 60
+                      ? colors.amber
+                      : colors.danger;
+                  return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            _physicalExamItemLabel(item.key),
-                            style: textTheme.bodyMedium,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _physicalExamItemLabel(item.key),
+                                style: textTheme.bodyMedium,
+                              ),
+                            ),
+                            if (item.measurement != null &&
+                                item.measurement!.isNotEmpty)
+                              Text(
+                                item.measurement!,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: colors.muted,
+                                ),
+                              ),
+                            const SizedBox(width: 14),
+                            SizedBox(
+                              width: 64,
+                              child: Text(
+                                rawScore.isNotEmpty ? '$rawScore 分' : '—',
+                                textAlign: TextAlign.right,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: levelColor,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        if (item.measurement != null &&
-                            item.measurement!.isNotEmpty)
-                          Text(
-                            item.measurement!,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: colors.muted,
+                        if (ratio != null) ...[
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: ratio,
+                              minHeight: 5,
+                              backgroundColor: colors.border.withValues(
+                                alpha: 0.35,
+                              ),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                levelColor,
+                              ),
                             ),
                           ),
-                        const SizedBox(width: 14),
-                        SizedBox(
-                          width: 64,
-                          child: Text(
-                            item.score?.isNotEmpty == true
-                                ? '${item.score} 分'
-                                : '—',
-                            textAlign: TextAlign.right,
-                            style: textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: colors.primary,
-                            ),
-                          ),
-                        ),
+                        ],
                       ],
                     ),
-                  ),
-                ),
+                  );
+                }),
               ],
             ),
           ),
@@ -803,13 +842,22 @@ class _AssessmentTab extends ConsumerWidget {
   }
 }
 
-class _AssessmentListView extends ConsumerWidget {
+class _AssessmentListView extends ConsumerStatefulWidget {
   const _AssessmentListView({required this.list});
 
   final AssessmentList list;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AssessmentListView> createState() =>
+      _AssessmentListViewState();
+}
+
+class _AssessmentListViewState extends ConsumerState<_AssessmentListView> {
+  bool _onlyPending = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.list;
     if (list.isEmpty) {
       return const _EmptyCard(
         icon: Icons.rate_review_outlined,
@@ -822,6 +870,14 @@ class _AssessmentListView extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final evaluatedCount = list.items.where((item) => item.evaluated).length;
     final pendingCount = list.length - evaluatedCount;
+    final sortedItems = [...list.items]
+      ..sort((a, b) {
+        if (a.evaluated == b.evaluated) return 0;
+        return a.evaluated ? 1 : -1;
+      });
+    final visibleItems = _onlyPending
+        ? sortedItems.where((item) => !item.evaluated).toList(growable: false)
+        : sortedItems;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -854,53 +910,70 @@ class _AssessmentListView extends ConsumerWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              ThudoFilterPill(
+                key: const ValueKey('assessment-only-pending-toggle'),
+                label: '仅看待评教 ($pendingCount)',
+                selected: _onlyPending,
+                onPressed: () => setState(() => _onlyPending = !_onlyPending),
+              ),
             ],
           ),
         ),
         const SizedBox(height: 14),
-        ...list.items.map(
-          (item) => Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: ThudoSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          style: textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
+        if (visibleItems.isEmpty)
+          const _EmptyCard(
+            icon: Icons.check_circle_outline_rounded,
+            title: '全部课程已完成评教',
+            subtitle: '当前没有待评教的课程，可关闭“仅看待评教”查看已评记录。',
+          )
+        else
+          ...visibleItems.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ThudoSurface(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.name,
+                            style: textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        _StatusPill(
-                          label: item.evaluated ? '已评教' : '待评教',
-                          backgroundColor: item.evaluated
-                              ? colors.primarySoft
-                              : colors.amberSoft,
-                          foregroundColor: item.evaluated
-                              ? colors.primary
-                              : colors.amber,
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          _StatusPill(
+                            label: item.evaluated ? '已评教' : '待评教',
+                            backgroundColor: item.evaluated
+                                ? colors.primarySoft
+                                : colors.amberSoft,
+                            foregroundColor: item.evaluated
+                                ? colors.primary
+                                : colors.amber,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  _foruiButton(
-        context,
-                    variant: FButtonVariant.secondary,
-                    size: FButtonSizeVariant.sm,
-                    onPress: () => _openAssessmentDialog(context, ref, item),
-                    child: Text(item.evaluated ? '修改评教' : '去评教'),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    _foruiButton(
+                      context,
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => _openAssessmentDialog(context, ref, item),
+                      child: Text(item.evaluated ? '修改评教' : '去评教'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -915,7 +988,10 @@ class _AssessmentListView extends ConsumerWidget {
       title: '学生课程学习反馈（评教）',
       url: CampusWebViewRegistry.courseAssessmentUrl,
       subtitle: item.name,
-      onClosed: () => ref.invalidate(assessmentListProvider),
+      onClosed: () {
+        if (!mounted) return;
+        ref.invalidate(assessmentListProvider);
+      },
     );
   }
 }
@@ -931,6 +1007,8 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
   final TextEditingController _courseIdController = TextEditingController();
   int _modeIndex = 0; // 0 = 我的成绩 (默认首屏), 1 = 课程给分查询
   String? _selectedSemester;
+  String _lookupFilter = '';
+  registrar_sdk.CourseGrade? _quickSelectedGrade;
 
   @override
   void dispose() {
@@ -939,6 +1017,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
   }
 
   void _submitLookup() {
+    setState(() => _quickSelectedGrade = null);
     ref.read(thosCourseScoreProvider.notifier).lookup(_courseIdController.text);
   }
 
@@ -1054,6 +1133,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                                   ? weightedGpa.toStringAsFixed(2)
                                   : '—',
                               maxScore: 4.0,
+                              icon: Icons.school_outlined,
                             ),
                             const SizedBox(width: 18),
                             Expanded(
@@ -1151,8 +1231,51 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
 
   Widget _buildCourseLookupView(BuildContext context) {
     final asyncScore = ref.watch(thosCourseScoreProvider);
+    final gradesAsync = ref.watch(thuKitGradesProvider);
+    final programAsync = ref.watch(programCompletionProvider);
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
+
+    // Build courseName -> courseId lookup from program completion if available.
+    final courseIdByName = <String, String>{};
+    final planCourses = <({String name, String courseId})>[];
+    final plan = programAsync.value;
+    if (plan != null) {
+      final seenIds = <String>{};
+      for (final group in plan.courseSets) {
+        for (final course in group.courses) {
+          final id = course.courseId.trim();
+          final name = course.name.trim();
+          if (id.isNotEmpty && name.isNotEmpty) {
+            courseIdByName.putIfAbsent(name, () => id);
+            if (seenIds.add(id)) {
+              planCourses.add((name: name, courseId: id));
+            }
+          }
+        }
+      }
+    }
+
+    final myCourses = gradesAsync.value?.data.courses ?? const [];
+    final normalizedFilter = _lookupFilter.trim().toLowerCase();
+    final filteredMyCourses = normalizedFilter.isEmpty
+        ? myCourses
+        : myCourses
+              .where((c) {
+                final id = courseIdByName[c.courseName] ?? '';
+                return c.courseName.toLowerCase().contains(normalizedFilter) ||
+                    id.toLowerCase().contains(normalizedFilter);
+              })
+              .toList(growable: false);
+    final filteredPlanCourses = normalizedFilter.isEmpty
+        ? planCourses
+        : planCourses
+              .where(
+                (c) =>
+                    c.name.toLowerCase().contains(normalizedFilter) ||
+                    c.courseId.toLowerCase().contains(normalizedFilter),
+              )
+              .toList(growable: false);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -1168,7 +1291,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '按课程号查询单科成绩',
+                  '按课程号或课程名查询单科成绩',
                   style: textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -1179,10 +1302,13 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                   children: [
                     Expanded(
                       child: ThudoTextField(
+                        key: const ValueKey('course-score-lookup-input'),
                         controller: _courseIdController,
                         textInputAction: TextInputAction.search,
+                        onChanged: (value) =>
+                            setState(() => _lookupFilter = value),
                         onSubmitted: (_) => _submitLookup(),
-                        hint: '输入课程号，例如 10421055',
+                        hint: '输入 8 位课程号或课程名称过滤，例如 10421055 / 微积分',
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1195,9 +1321,82 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                     ),
                   ],
                 ),
+                if (filteredMyCourses.isNotEmpty ||
+                    filteredPlanCourses.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    normalizedFilter.isEmpty
+                        ? '从我的成绩快捷点选'
+                        : '匹配的课程（点击即查）',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: colors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final course in filteredMyCourses.take(20)) ...[
+                          ThudoFilterPill(
+                            label: courseIdByName[course.courseName] != null
+                                ? '${course.courseName} (${courseIdByName[course.courseName]})'
+                                : course.courseName,
+                            selected:
+                                _quickSelectedGrade?.courseName ==
+                                    course.courseName &&
+                                _quickSelectedGrade?.semester ==
+                                    course.semester,
+                            onPressed: () {
+                              final matchedId =
+                                  courseIdByName[course.courseName];
+                              if (matchedId != null && matchedId.isNotEmpty) {
+                                _courseIdController.text = matchedId;
+                                setState(() {
+                                  _lookupFilter = matchedId;
+                                  _quickSelectedGrade = course;
+                                });
+                                ref
+                                    .read(thosCourseScoreProvider.notifier)
+                                    .lookup(matchedId);
+                              } else {
+                                setState(() => _quickSelectedGrade = course);
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        for (final item in filteredPlanCourses.take(15))
+                          if (!filteredMyCourses.any(
+                            (c) => c.courseName == item.name,
+                          )) ...[
+                            ThudoFilterPill(
+                              label: '${item.name} (${item.courseId})',
+                              selected:
+                                  _courseIdController.text.trim() ==
+                                  item.courseId,
+                              onPressed: () {
+                                _courseIdController.text = item.courseId;
+                                setState(() {
+                                  _lookupFilter = item.courseId;
+                                  _quickSelectedGrade = null;
+                                });
+                                _submitLookup();
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
+          if (_quickSelectedGrade != null) ...[
+            const SizedBox(height: 12),
+            _MyGradeCourseCard(course: _quickSelectedGrade!),
+          ],
           const SizedBox(height: 14),
           asyncScore.when(
             loading: () => const _LoadingCard(label: '正在查询课程成绩…'),
@@ -1207,10 +1406,13 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
             ),
             data: (score) {
               if (score == null) {
+                if (_quickSelectedGrade != null) {
+                  return const SizedBox.shrink();
+                }
                 return const _EmptyCard(
                   icon: Icons.search_rounded,
-                  title: '输入课程号开始查询',
-                  subtitle: '实时查询指定课程号的成绩与学分信息。',
+                  title: '输入课程号或点选上方课程开始查询',
+                  subtitle: '支持从我的成绩快捷点选，或输入 8 位课程号实时查询单科成绩与学分。',
                 );
               }
               if (score.empty) {
@@ -1448,10 +1650,15 @@ class _MetricChip extends StatelessWidget {
 }
 
 class _PhysicalScoreRing extends StatelessWidget {
-  const _PhysicalScoreRing({required this.scoreText, this.maxScore = 100.0});
+  const _PhysicalScoreRing({
+    required this.scoreText,
+    this.maxScore = 100.0,
+    this.icon = Icons.fitness_center_outlined,
+  });
 
   final String scoreText;
   final double maxScore;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1482,11 +1689,15 @@ class _PhysicalScoreRing extends StatelessWidget {
           trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
         ),
         child: Center(
-          child: Icon(
-            Icons.fitness_center_outlined,
-            size: 22,
-            color: accent,
-          ),
+          child: icon != null
+              ? Icon(icon, size: 22, color: accent)
+              : Text(
+                  scoreText,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
         ),
       ),
     );
@@ -1768,11 +1979,20 @@ class _GraduateFullPlanDialogState
   runtime_api.FullProgramResultDto? _result;
   String? _error;
   bool _loading = true;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  rust_program.CourseSetKind? _selectedKind;
 
   @override
   void initState() {
     super.initState();
     Future<void>.microtask(_load);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -1865,82 +2085,243 @@ class _GraduateFullPlanDialogState
               )
             : courseSets.isEmpty
             ? const Center(child: Text('暂无研究生完整培养计划数据'))
-            : ListView.separated(
-                itemCount: courseSets.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final group = courseSets[index];
-                  return ThudoSurface(
-                    tone: ThudoSurfaceTone.subtle,
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+            : Builder(
+                builder: (context) {
+                  double totalCredits = 0;
+                  double compulsoryCredits = 0;
+                  double restrictedCredits = 0;
+                  double electiveCredits = 0;
+                  int totalCourses = 0;
+                  for (final group in courseSets) {
+                    for (final c in group.courses) {
+                      totalCourses++;
+                      totalCredits += c.credit;
+                      switch (group.kind) {
+                        case rust_program.CourseSetKind.compulsory:
+                          compulsoryCredits += c.credit;
+                        case rust_program.CourseSetKind.restricted:
+                          restrictedCredits += c.credit;
+                        case rust_program.CourseSetKind.elective:
+                          electiveCredits += c.credit;
+                        case rust_program.CourseSetKind.excluded:
+                          break;
+                      }
+                    }
+                  }
+                  final query = _searchQuery.trim().toLowerCase();
+                  final filteredGroups = [
+                    for (final group in courseSets)
+                      if (_selectedKind == null || group.kind == _selectedKind)
+                        () {
+                          final matchingCourses = query.isEmpty
+                              ? group.courses
+                              : group.courses
+                                    .where(
+                                      (c) =>
+                                          c.name.toLowerCase().contains(
+                                            query,
+                                          ) ||
+                                          c.courseId.toLowerCase().contains(
+                                            query,
+                                          ) ||
+                                          group.name.toLowerCase().contains(
+                                            query,
+                                          ),
+                                    )
+                                    .toList(growable: false);
+                          if (query.isEmpty || matchingCourses.isNotEmpty) {
+                            return (group: group, courses: matchingCourses);
+                          }
+                          return null;
+                        }(),
+                  ].nonNulls.toList(growable: false);
+                  final compulsoryRatio = totalCredits > 0
+                      ? (compulsoryCredits / totalCredits).clamp(0.0, 1.0)
+                      : 0.0;
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ThudoSurface(
+                        tone: ThudoSurfaceTone.subtle,
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Text(
-                                group.name,
-                                style: textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                            Row(
+                              children: [
+                                Text(
+                                  '计划总学分 ${_formatCredit(totalCredits)}',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '共 $totalCourses 门课',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: compulsoryRatio,
+                                minHeight: 6,
+                                backgroundColor: colors.border.withValues(
+                                  alpha: 0.4,
+                                ),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  colors.primary,
                                 ),
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.primarySoft,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                _kindLabel(group.kind),
-                                style: textTheme.labelSmall?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '必修 ${_formatCredit(compulsoryCredits)} · 限选 ${_formatCredit(restrictedCredits)} · 任选 ${_formatCredit(electiveCredits)} 学分',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
                               ),
                             ),
                           ],
                         ),
-                        if (group.courses.isEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            '该课程组暂无课程',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colors.muted,
+                      ),
+                      const SizedBox(height: 10),
+                      ThudoTextField(
+                        key: const ValueKey('graduate-full-plan-search'),
+                        controller: _searchController,
+                        hint: '搜索课程名称或课程号…',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value),
+                      ),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            ThudoFilterPill(
+                              label: '全部',
+                              selected: _selectedKind == null,
+                              onPressed: () =>
+                                  setState(() => _selectedKind = null),
                             ),
-                          ),
-                        ] else ...[
-                          const SizedBox(height: 8),
-                          for (final course in group.courses)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${course.name} (${course.courseId})',
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: colors.ink,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    '${_formatCredit(course.credit)} 学分',
-                                    style: textTheme.labelSmall?.copyWith(
-                                      color: colors.muted,
-                                    ),
-                                  ),
-                                ],
+                            const SizedBox(width: 6),
+                            for (final kind
+                                in rust_program.CourseSetKind.values) ...[
+                              ThudoFilterPill(
+                                label: _kindLabel(kind),
+                                selected: _selectedKind == kind,
+                                onPressed: () =>
+                                    setState(() => _selectedKind = kind),
                               ),
-                            ),
-                        ],
-                      ],
-                    ),
+                              const SizedBox(width: 6),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: filteredGroups.isEmpty
+                            ? const Center(child: Text('未找到匹配的培养计划课程'))
+                            : ListView.separated(
+                                itemCount: filteredGroups.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, index) {
+                                  final entry = filteredGroups[index];
+                                  final group = entry.group;
+                                  final courses = entry.courses;
+                                  return ThudoSurface(
+                                    tone: ThudoSurfaceTone.subtle,
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                group.name,
+                                                style: textTheme.titleSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
+                                            ),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 3,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: colors.primarySoft,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                _kindLabel(group.kind),
+                                                style: textTheme.labelSmall
+                                                    ?.copyWith(
+                                                      color: colors.primary,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (courses.isEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            '该课程组暂无课程',
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(color: colors.muted),
+                                          ),
+                                        ] else ...[
+                                          const SizedBox(height: 8),
+                                          for (final course in courses)
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 4,
+                                                  ),
+                                              child: Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      '${course.name} (${course.courseId})',
+                                                      style: textTheme.bodySmall
+                                                          ?.copyWith(
+                                                            color: colors.ink,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    '${_formatCredit(course.credit)} 学分',
+                                                    style: textTheme.labelSmall
+                                                        ?.copyWith(
+                                                          color: colors.muted,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
                   );
                 },
               ),
@@ -2163,6 +2544,50 @@ class _GraduateProgressSections extends StatelessWidget {
 
   final GraduateProgressOverview overview;
 
+  ({String label, Color fg, Color bg, IconData icon}) _resolveSectionStatus(
+    BuildContext context,
+    OverviewColors colors,
+    List<List<String>> rows,
+  ) {
+    final tokens = ThudoThemeExtension.of(context);
+    final joined = rows.expand((r) => r).join(' ');
+    if (joined.contains('通过') ||
+        joined.contains('已完成') ||
+        joined.contains('合格') ||
+        joined.contains('已提交')) {
+      return (
+        label: '已完成',
+        fg: tokens.success,
+        bg: tokens.success.withValues(alpha: 0.14),
+        icon: Icons.check_rounded,
+      );
+    }
+    if (joined.contains('进行中') ||
+        joined.contains('审核') ||
+        joined.contains('待')) {
+      return (
+        label: '进行中',
+        fg: colors.amber,
+        bg: colors.amberSoft,
+        icon: Icons.hourglass_bottom_rounded,
+      );
+    }
+    if (rows.isNotEmpty) {
+      return (
+        label: '已记录',
+        fg: colors.primary,
+        bg: colors.primarySoft,
+        icon: Icons.article_outlined,
+      );
+    }
+    return (
+      label: '未开始',
+      fg: colors.muted,
+      bg: colors.surfaceSubtle,
+      icon: Icons.radio_button_unchecked_rounded,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
@@ -2180,57 +2605,129 @@ class _GraduateProgressSections extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < overview.sections.length; i++) ...[
-          ThudoSurface(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  overview.sections[i].title.isEmpty
-                      ? '培养环节'
-                      : overview.sections[i].title,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (overview.sections[i].rows.isEmpty)
-                  Text(
-                    '暂无明细',
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                  )
-                else
-                  for (final row in overview.sections[i].rows)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+          Builder(
+            builder: (context) {
+              final section = overview.sections[i];
+              final status = _resolveSectionStatus(
+                context,
+                colors,
+                section.rows,
+              );
+              final isLast = i == overview.sections.length - 1;
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: Text(
-                              row.isNotEmpty ? row.first : '',
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: colors.ink,
+                          Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: status.bg,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: status.fg.withValues(alpha: 0.6),
+                                width: 1.5,
                               ),
+                            ),
+                            child: Icon(
+                              status.icon,
+                              size: 14,
+                              color: status.fg,
                             ),
                           ),
-                          if (row.length > 1) ...[
-                            const SizedBox(width: 12),
-                            Text(
-                              row.skip(1).join(' · '),
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colors.muted,
-                                fontWeight: FontWeight.w600,
+                          if (!isLast)
+                            Expanded(
+                              child: Container(
+                                width: 2,
+                                margin: const EdgeInsets.symmetric(vertical: 4),
+                                color: colors.border,
                               ),
                             ),
-                          ],
                         ],
                       ),
                     ),
-              ],
-            ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
+                        child: ThudoSurface(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      section.title.isEmpty
+                                          ? '培养环节 ${i + 1}'
+                                          : section.title,
+                                      style: textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _StatusPill(
+                                    label: status.label,
+                                    backgroundColor: status.bg,
+                                    foregroundColor: status.fg,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              if (section.rows.isEmpty)
+                                Text(
+                                  '暂无明细',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                )
+                              else
+                                for (final row in section.rows)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 5,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            row.isNotEmpty ? row.first : '',
+                                            style: textTheme.bodyMedium
+                                                ?.copyWith(color: colors.ink),
+                                          ),
+                                        ),
+                                        if (row.length > 1) ...[
+                                          const SizedBox(width: 12),
+                                          Text(
+                                            row.skip(1).join(' · '),
+                                            style: textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: colors.muted,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-          if (i != overview.sections.length - 1) const SizedBox(height: 10),
         ],
       ],
     );

@@ -414,19 +414,19 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
               .where((course) => course.semester.trim() == _selectedSemester)
               .toList(growable: false);
 
-    final graded = visibleCourses
-        .where((course) => course.gradePoint != null)
-        .toList(growable: false);
     final credits = visibleCourses.fold<double>(
       0,
       (sum, course) => sum + course.credit,
     );
-    final gpa = graded.isEmpty
-        ? null
-        : graded
-                  .map((course) => course.gradePoint!)
-                  .reduce((left, right) => left + right) /
-              graded.length;
+    double gpaCredits = 0;
+    double gpaWeighted = 0;
+    for (final course in visibleCourses) {
+      if (course.gradePoint != null && course.credit > 0) {
+        gpaCredits += course.credit;
+        gpaWeighted += course.gradePoint! * course.credit;
+      }
+    }
+    final gpa = gpaCredits > 0 ? gpaWeighted / gpaCredits : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -504,13 +504,66 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
   }
 }
 
-class RegistrarScheduleReportView extends StatelessWidget {
+class RegistrarScheduleReportView extends StatefulWidget {
   const RegistrarScheduleReportView({super.key, required this.report});
 
   final RegistrarScheduleReport report;
 
   @override
+  State<RegistrarScheduleReportView> createState() =>
+      _RegistrarScheduleReportViewState();
+}
+
+class _RegistrarScheduleReportViewState
+    extends State<RegistrarScheduleReportView> {
+  int _dayOffset = 0;
+
+  DateTime _anchorDate() {
+    final overview = widget.report.overview;
+    if (overview != null && overview.todaySchedule.isNotEmpty) {
+      final parsed = DateTime.tryParse(overview.todaySchedule.first.startsAt);
+      if (parsed != null) {
+        return DateTime(parsed.year, parsed.month, parsed.day);
+      }
+    }
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  String _formatDateLabel(DateTime date) {
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final mm = date.month.toString().padLeft(2, '0');
+    final dd = date.day.toString().padLeft(2, '0');
+    final wd = weekdays[(date.weekday - 1).clamp(0, 6)];
+    return '${date.year}-$mm-$dd 周$wd';
+  }
+
+  String _periodTag(RegistrarSchedule record) {
+    if (record.allDay) return '全天';
+    final start = DateTime.tryParse(record.startsAt);
+    if (start == null) return '课程';
+    final minutes = start.hour * 60 + start.minute;
+    if (minutes < 10 * 60) return '第1-2节';
+    if (minutes < 12 * 60 + 30) return '第3-5节';
+    if (minutes < 15 * 60 + 30) return '第6-7节';
+    if (minutes < 18 * 60) return '第8-9节';
+    return '第10-12节';
+  }
+
+  Color _periodAccent(BuildContext context, RegistrarSchedule record) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    if (record.kind.trim() != 'course') return tokens.info;
+    final start = DateTime.tryParse(record.startsAt);
+    if (start == null) return scheme.primary;
+    if (start.hour < 12) return scheme.primary;
+    if (start.hour < 18) return tokens.success;
+    return tokens.warning;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final report = widget.report;
     final overview = report.overview;
     final provenance = _registrarProvenanceNotice(
       context,
@@ -528,66 +581,197 @@ class RegistrarScheduleReportView extends StatelessWidget {
         ],
       );
     }
-    final records = overview.todaySchedule;
-    if (records.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ?provenance,
-          const Expanded(child: Center(child: Text('今天没有课程或校园安排'))),
-        ],
-      );
-    }
+
+    final anchor = _anchorDate();
+    final selectedDate = anchor.add(Duration(days: _dayOffset));
+    final allRecords = overview.todaySchedule;
+    final records = _dayOffset == 0
+        ? allRecords
+        : allRecords
+              .where((item) {
+                final dt = DateTime.tryParse(item.startsAt);
+                if (dt == null) return false;
+                return dt.year == selectedDate.year &&
+                    dt.month == selectedDate.month &&
+                    dt.day == selectedDate.day;
+              })
+              .toList(growable: false);
 
     final semester = overview.semester?.trim();
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?provenance,
+        Row(
+          children: [
+            _foruiButton(
+              context,
+              key: const ValueKey('registrar-schedule-prev-day'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: () => setState(() => _dayOffset--),
+              prefix: const Icon(Icons.chevron_left_rounded, size: 16),
+              child: const Text('前一天'),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Center(
+                child: Text(
+                  _dayOffset == 0
+                      ? '今天 · ${_formatDateLabel(selectedDate)}'
+                      : _formatDateLabel(selectedDate),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            if (_dayOffset != 0) ...[
+              _foruiButton(
+                context,
+                key: const ValueKey('registrar-schedule-today'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () => setState(() => _dayOffset = 0),
+                child: const Text('今天'),
+              ),
+              const SizedBox(width: 6),
+            ],
+            _foruiButton(
+              context,
+              key: const ValueKey('registrar-schedule-next-day'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: () => setState(() => _dayOffset++),
+              child: const Text('后一天'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         Text(
           '来源：${_scheduleSourceLabel(report.source)} · ${_scheduleStatusLabel(report.status)}'
           '${semester == null || semester.isEmpty ? '' : ' · 学期 $semester'}',
-          style: Theme.of(context).textTheme.bodySmall,
+          style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 10),
         Expanded(
-          child: ListView.separated(
-            itemCount: records.length,
-            separatorBuilder: (_, _) => const ThudoDivider(),
-            itemBuilder: (_, index) {
-              final record = records[index];
-              final details = <String>[
-                _scheduleTimeLabel(record),
-                if (record.location case final value?
-                    when value.trim().isNotEmpty)
-                  value,
-                if (record.kind.trim() != 'course')
-                  _scheduleKindLabel(record.kind),
-              ].join(' · ');
-              final description = record.description?.trim();
-              return ThudoSurface(
-                padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      record.title,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      description == null || description.isEmpty
-                          ? details
-                          : '$details\n$description',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+          child: records.isEmpty
+              ? Center(
+                  child: Text(
+                    _dayOffset == 0
+                        ? '今天没有课程或校园安排'
+                        : '${_formatDateLabel(selectedDate)} 暂无课程或校园安排',
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: records.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, index) {
+                    final record = records[index];
+                    final accent = _periodAccent(context, record);
+                    final periodTag = _periodTag(record);
+                    final timeText = _scheduleTimeLabel(record);
+                    final details = <String>[
+                      if (record.location case final value?
+                          when value.trim().isNotEmpty)
+                        value,
+                      if (record.kind.trim() != 'course')
+                        _scheduleKindLabel(record.kind),
+                    ].join(' · ');
+                    final description = record.description?.trim();
+                    return ThudoSurface(
+                      padding: EdgeInsets.zero,
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              width: 86,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.12),
+                                borderRadius: const BorderRadius.only(
+                                  topLeft: Radius.circular(14),
+                                  bottomLeft: Radius.circular(14),
+                                ),
+                                border: Border(
+                                  left: BorderSide(color: accent, width: 4),
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    periodTag,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: accent,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    timeText,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  12,
+                                  14,
+                                  12,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      record.title,
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    if (details.isNotEmpty ||
+                                        (description != null &&
+                                            description.isNotEmpty)) ...[
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        [
+                                          if (details.isNotEmpty) details,
+                                          if (description != null &&
+                                              description.isNotEmpty)
+                                            description,
+                                        ].join('\n'),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
       ],
     );
@@ -1442,6 +1626,38 @@ class RegistrarUnsupportedPage extends StatelessWidget {
                   capability.unavailableReason,
                   style: theme.textTheme.bodyLarge,
                   textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _foruiButton(
+                      context,
+                      key: const ValueKey('registrar-unsupported-open-web'),
+                      variant: FButtonVariant.primary,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () => openAuthenticatedWebView(
+                        context,
+                        title: '网页版教务 · ${capability.title}',
+                        url: CampusWebViewRegistry.undergradCourseSelectionUrl,
+                        subtitle: '在网页版教务系统中继续操作',
+                      ),
+                      prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+                      child: const Text('前往网页版教务'),
+                    ),
+                    _foruiButton(
+                      context,
+                      key: const ValueKey('registrar-unsupported-back'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress:
+                          onBack ?? () => Navigator.of(context).maybePop(),
+                      prefix: const Icon(Icons.arrow_back_rounded, size: 16),
+                      child: const Text('返回'),
+                    ),
+                  ],
                 ),
               ],
             ),

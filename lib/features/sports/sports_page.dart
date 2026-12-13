@@ -39,19 +39,22 @@ final sportsVenueCreditProvider =
       return gateway.loadSportsVenueCredit(pageNum: 1, pageSize: 20);
     }, retry: (_, _) => null);
 
-/// Historical reservations from the new sports venue system by year (read-only).
+/// Historical reservations query key (year + 1-based page number).
+typedef SportsVenueHistoryQuery = ({String year, int pageNum});
+
+/// Historical reservations from the new sports venue system by year & page (read-only).
 final sportsVenueHistoryProvider = FutureProvider.autoDispose
-    .family<runtime_api.SportsVenueHistoryResultDto?, String>((
+    .family<runtime_api.SportsVenueHistoryResultDto?, SportsVenueHistoryQuery>((
       ref,
-      year,
+      query,
     ) async {
       final gateway = await ref.watch(sportsVenueP3GatewayProvider.future);
       if (gateway == null) return null;
       return gateway.loadSportsVenueHistory(
-        year: year,
-        startDate: '$year-01-01',
-        endDate: '$year-12-31',
-        pageNum: 1,
+        year: query.year,
+        startDate: '${query.year}-01-01',
+        endDate: '${query.year}-12-31',
+        pageNum: query.pageNum,
         pageSize: 20,
       );
     }, retry: (_, _) => null);
@@ -81,6 +84,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   bool _creditExpanded = true;
   bool _historyExpanded = true;
   late String _historyYear;
+  int _historyPageNum = 1;
   late final TextEditingController _gymIdController;
   late final TextEditingController _itemIdController;
 
@@ -161,11 +165,14 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     });
   }
 
+  SportsVenueHistoryQuery get _historyQuery =>
+      (year: _historyYear, pageNum: _historyPageNum);
+
   Future<void> _refreshAll() async {
     final query = _currentQuery;
     ref.invalidate(sportsResourcesProvider(query));
     ref.invalidate(sportsVenueCreditProvider);
-    ref.invalidate(sportsVenueHistoryProvider(_historyYear));
+    ref.invalidate(sportsVenueHistoryProvider(_historyQuery));
     await Future.wait<void>([
       ref.read(sportsRecordsProvider.notifier).refresh(),
       () async {
@@ -179,12 +186,19 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   }
 
   Future<void> _openPeriodAvailabilityDialog() async {
+    SportsVenuePreset? matchedPreset;
+    for (final preset in defaultSportsVenuePresets) {
+      if (preset.gymId == _gymId && preset.itemId == _itemId) {
+        matchedPreset = preset;
+        break;
+      }
+    }
     await showThudoDialog<void>(
       context: context,
       builder: (_) => _SportsPeriodAvailabilityDialog(
         initialDate: _selectedDate,
-        initialSceneUuid: _gymId,
-        initialSiteUuid: _itemId,
+        initialVenueName: matchedPreset?.venueName,
+        initialItemName: matchedPreset?.itemName,
       ),
     );
   }
@@ -246,13 +260,11 @@ class _SportsPageState extends ConsumerState<SportsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
     final query = _currentQuery;
     final resourcesAsync = ref.watch(sportsResourcesProvider(query));
     final recordsAsync = ref.watch(sportsRecordsProvider);
     final creditAsync = ref.watch(sportsVenueCreditProvider);
-    final historyAsync = ref.watch(sportsVenueHistoryProvider(_historyYear));
-    final theme = Theme.of(context);
+    final historyAsync = ref.watch(sportsVenueHistoryProvider(_historyQuery));
 
     return ThudoPageScaffold(
       title: const Text('体育场馆预约'),
@@ -375,57 +387,47 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                         );
                       },
                     ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.history_rounded,
-                          size: 17,
-                          color: colors.muted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '我的预约与体育信用',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: colors.muted,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
+                  ] else ...[
+                    _RecordsSection(
+                      recordsAsync: recordsAsync,
+                      expanded: _recordsExpanded,
+                      onToggleExpanded: () => setState(
+                        () => _recordsExpanded = !_recordsExpanded,
+                      ),
+                      onRetry: () =>
+                          ref.read(sportsRecordsProvider.notifier).refresh(),
+                      onCancelRecord: _confirmCancel,
                     ),
-                    const SizedBox(height: 10),
+                    _SportsCreditSection(
+                      creditAsync: creditAsync,
+                      expanded: _creditExpanded,
+                      onToggleExpanded: () => setState(
+                        () => _creditExpanded = !_creditExpanded,
+                      ),
+                      onRefresh: () =>
+                          ref.invalidate(sportsVenueCreditProvider),
+                    ),
+                    _SportsHistorySection(
+                      selectedYear: _historyYear,
+                      pageNum: _historyPageNum,
+                      yearOptions: _historyYearOptions,
+                      historyAsync: historyAsync,
+                      expanded: _historyExpanded,
+                      onToggleExpanded: () => setState(
+                        () => _historyExpanded = !_historyExpanded,
+                      ),
+                      onSelectYear: (year) => setState(() {
+                        _historyYear = year;
+                        _historyPageNum = 1;
+                      }),
+                      onChangePage: (page) => setState(() {
+                        _historyPageNum = page;
+                      }),
+                      onRefresh: () => ref.invalidate(
+                        sportsVenueHistoryProvider(_historyQuery),
+                      ),
+                    ),
                   ],
-                  _RecordsSection(
-                    recordsAsync: recordsAsync,
-                    expanded: _recordsExpanded,
-                    onToggleExpanded: () => setState(
-                      () => _recordsExpanded = !_recordsExpanded,
-                    ),
-                    onRetry: () =>
-                        ref.read(sportsRecordsProvider.notifier).refresh(),
-                    onCancelRecord: _confirmCancel,
-                  ),
-                  _SportsCreditSection(
-                    creditAsync: creditAsync,
-                    expanded: _creditExpanded,
-                    onToggleExpanded: () => setState(
-                      () => _creditExpanded = !_creditExpanded,
-                    ),
-                    onRefresh: () => ref.invalidate(sportsVenueCreditProvider),
-                  ),
-                  _SportsHistorySection(
-                    selectedYear: _historyYear,
-                    yearOptions: _historyYearOptions,
-                    historyAsync: historyAsync,
-                    expanded: _historyExpanded,
-                    onToggleExpanded: () => setState(
-                      () => _historyExpanded = !_historyExpanded,
-                    ),
-                    onSelectYear: (year) => setState(() => _historyYear = year),
-                    onRefresh: () => ref.invalidate(
-                      sportsVenueHistoryProvider(_historyYear),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -1312,22 +1314,105 @@ class _SportsCreditSection extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Text(
-                            '当前信用分 $currentScore 分',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.ink,
-                              fontWeight: FontWeight.w700,
+                          SizedBox(
+                            width: 68,
+                            height: 68,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 64,
+                                  height: 64,
+                                  child: CircularProgressIndicator(
+                                    value: (currentScore / 100).clamp(0.0, 1.0),
+                                    strokeWidth: 6,
+                                    backgroundColor: colors.border.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      scoreColor,
+                                    ),
+                                  ),
+                                ),
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '$currentScore',
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            color: scoreColor,
+                                            fontWeight: FontWeight.w800,
+                                            height: 1.0,
+                                          ),
+                                    ),
+                                    Text(
+                                      '/100',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: colors.muted,
+                                            fontSize: 10,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                          Text(
-                            '生效违约 $activeCount 条 · 共 ${records.length} 条记录',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.muted,
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      '当前信用分 $currentScore 分',
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            color: colors.ink,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    _StatusBadge(
+                                      label: currentScore >= 90
+                                          ? '信用极好'
+                                          : currentScore >= 70
+                                          ? '信用良好'
+                                          : '需注意履约',
+                                      foreground: scoreColor,
+                                      background: scoreBg,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: LinearProgressIndicator(
+                                    value: (currentScore / 100).clamp(0.0, 1.0),
+                                    minHeight: 6,
+                                    backgroundColor: colors.border.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      scoreColor,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '生效违约 $activeCount 条 · 共 ${records.length} 条记录',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -1453,20 +1538,24 @@ class _SportsCreditRecordRow extends StatelessWidget {
 class _SportsHistorySection extends StatelessWidget {
   const _SportsHistorySection({
     required this.selectedYear,
+    required this.pageNum,
     required this.yearOptions,
     required this.historyAsync,
     required this.expanded,
     required this.onToggleExpanded,
     required this.onSelectYear,
+    required this.onChangePage,
     required this.onRefresh,
   });
 
   final String selectedYear;
+  final int pageNum;
   final List<String> yearOptions;
   final AsyncValue<runtime_api.SportsVenueHistoryResultDto?> historyAsync;
   final bool expanded;
   final VoidCallback onToggleExpanded;
   final ValueChanged<String> onSelectYear;
+  final ValueChanged<int> onChangePage;
   final VoidCallback onRefresh;
 
   @override
@@ -1623,12 +1712,52 @@ class _SportsHistorySection extends StatelessWidget {
                     ),
                   );
                 }
+                final hasNextPage = result.records.length >= result.pageSize;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var i = 0; i < result.records.length; i++) ...[
                       if (i > 0) const SizedBox(height: 8),
                       _SportsHistoryRecordCard(record: result.records[i]),
+                    ],
+                    if (pageNum > 1 || hasNextPage) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          _foruiButton(
+                            context,
+                            key: const ValueKey('sports-history-prev-page'),
+                            variant: FButtonVariant.outline,
+                            onPress: pageNum > 1
+                                ? () => onChangePage(pageNum - 1)
+                                : null,
+                            prefix: const Icon(
+                              Icons.chevron_left_rounded,
+                              size: 16,
+                            ),
+                            child: const Text('上一页'),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '第 $pageNum 页',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          _foruiButton(
+                            context,
+                            key: const ValueKey('sports-history-next-page'),
+                            variant: FButtonVariant.outline,
+                            onPress: hasNextPage
+                                ? () => onChangePage(pageNum + 1)
+                                : null,
+                            child: const Text('下一页'),
+                          ),
+                        ],
+                      ),
                     ],
                   ],
                 );
@@ -1733,16 +1862,89 @@ class _SportsHistoryRecordCard extends StatelessWidget {
 }
 
 
+class _SportsPeriodCatalogEntry {
+  const _SportsPeriodCatalogEntry({
+    required this.venueName,
+    required this.itemName,
+    required this.sceneUuid,
+    required this.siteUuid,
+  });
+
+  final String venueName;
+  final String itemName;
+  final String sceneUuid;
+  final String siteUuid;
+}
+
+const List<_SportsPeriodCatalogEntry> _kSportsPeriodCatalog = [
+  _SportsPeriodCatalogEntry(
+    venueName: '气膜馆',
+    itemName: '羽毛球',
+    sceneUuid: 'qimo-hall',
+    siteUuid: 'qimo-badminton',
+  ),
+  _SportsPeriodCatalogEntry(
+    venueName: '综合体育馆',
+    itemName: '羽毛球',
+    sceneUuid: 'zongti-hall',
+    siteUuid: 'zongti-badminton',
+  ),
+  _SportsPeriodCatalogEntry(
+    venueName: '综合体育馆',
+    itemName: '乒乓球',
+    sceneUuid: 'zongti-hall',
+    siteUuid: 'zongti-tabletennis',
+  ),
+  _SportsPeriodCatalogEntry(
+    venueName: '西体育馆',
+    itemName: '羽毛球',
+    sceneUuid: 'xiti-hall',
+    siteUuid: 'xiti-badminton',
+  ),
+  _SportsPeriodCatalogEntry(
+    venueName: '西体育馆',
+    itemName: '篮球',
+    sceneUuid: 'xiti-hall',
+    siteUuid: 'xiti-basketball',
+  ),
+  _SportsPeriodCatalogEntry(
+    venueName: '北体育馆',
+    itemName: '羽毛球',
+    sceneUuid: 'beiti-hall',
+    siteUuid: 'beiti-badminton',
+  ),
+];
+
+const List<({String code, String label})> _kSportsSiteTypeOptions = [
+  (code: '1', label: '个人散客'),
+  (code: '2', label: '团体包场'),
+  (code: '3', label: '教学/活动'),
+];
+
+List<String> _buildHalfHourTimeOptions() {
+  final options = <String>[];
+  for (var hour = 6; hour <= 22; hour++) {
+    final hh = hour.toString().padLeft(2, '0');
+    options.add('$hh:00');
+    if (hour < 22) {
+      options.add('$hh:30');
+    }
+  }
+  return options;
+}
+
+final List<String> _kHalfHourTimeOptions = _buildHalfHourTimeOptions();
+
 class _SportsPeriodAvailabilityDialog extends ConsumerStatefulWidget {
   const _SportsPeriodAvailabilityDialog({
     required this.initialDate,
-    required this.initialSceneUuid,
-    required this.initialSiteUuid,
+    this.initialVenueName,
+    this.initialItemName,
   });
 
   final DateTime initialDate;
-  final String initialSceneUuid;
-  final String initialSiteUuid;
+  final String? initialVenueName;
+  final String? initialItemName;
 
   @override
   ConsumerState<_SportsPeriodAvailabilityDialog> createState() =>
@@ -1751,61 +1953,144 @@ class _SportsPeriodAvailabilityDialog extends ConsumerStatefulWidget {
 
 class _SportsPeriodAvailabilityDialogState
     extends ConsumerState<_SportsPeriodAvailabilityDialog> {
-  late final TextEditingController _sceneUuidController;
-  late final TextEditingController _siteUuidController;
-  late final TextEditingController _siteTypeController;
-  late final TextEditingController _startDateController;
-  late final TextEditingController _endDateController;
-  late final TextEditingController _startTimeController;
-  late final TextEditingController _endTimeController;
+  late String _selectedVenueName;
+  late String _selectedItemName;
+  String _siteType = '1';
+  late DateTime _startDate;
+  late DateTime _endDate;
+  String _startTime = '08:00';
+  String _endTime = '22:00';
+
+  bool _showAdvancedUuid = false;
+  late final TextEditingController _customSceneUuidController;
+  late final TextEditingController _customSiteUuidController;
 
   bool _loading = false;
   String? _errorMessage;
   runtime_api.SportsVenuePeriodAvailabilityResultDto? _result;
 
+  List<String> get _venueNames {
+    final seen = <String>{};
+    return [
+      for (final entry in _kSportsPeriodCatalog)
+        if (seen.add(entry.venueName)) entry.venueName,
+    ];
+  }
+
+  List<_SportsPeriodCatalogEntry> _itemsForVenue(String venueName) {
+    return _kSportsPeriodCatalog
+        .where((e) => e.venueName == venueName)
+        .toList(growable: false);
+  }
+
+  _SportsPeriodCatalogEntry get _selectedEntry {
+    return _kSportsPeriodCatalog.firstWhere(
+      (e) =>
+          e.venueName == _selectedVenueName && e.itemName == _selectedItemName,
+      orElse: () => _kSportsPeriodCatalog.first,
+    );
+  }
+
+  DateTime get _anchorDay => DateTime(
+    widget.initialDate.year,
+    widget.initialDate.month,
+    widget.initialDate.day,
+  );
+
   @override
   void initState() {
     super.initState();
-    final dateText = formatSportsDate(widget.initialDate);
-    _sceneUuidController = TextEditingController(text: widget.initialSceneUuid);
-    _siteUuidController = TextEditingController(text: widget.initialSiteUuid);
-    _siteTypeController = TextEditingController(text: '1');
-    _startDateController = TextEditingController(text: dateText);
-    _endDateController = TextEditingController(text: dateText);
-    _startTimeController = TextEditingController(text: '08:00');
-    _endTimeController = TextEditingController(text: '22:00');
+    final initialEntry = _kSportsPeriodCatalog.firstWhere(
+      (e) =>
+          e.venueName == widget.initialVenueName &&
+          (widget.initialItemName == null ||
+              e.itemName == widget.initialItemName),
+      orElse: () => _kSportsPeriodCatalog.firstWhere(
+        (e) => e.venueName == widget.initialVenueName,
+        orElse: () => _kSportsPeriodCatalog.first,
+      ),
+    );
+    _selectedVenueName = initialEntry.venueName;
+    _selectedItemName = initialEntry.itemName;
+    _startDate = _anchorDay;
+    _endDate = _anchorDay;
+    _customSceneUuidController = TextEditingController();
+    _customSiteUuidController = TextEditingController();
   }
 
   @override
   void dispose() {
-    _sceneUuidController.dispose();
-    _siteUuidController.dispose();
-    _siteTypeController.dispose();
-    _startDateController.dispose();
-    _endDateController.dispose();
-    _startTimeController.dispose();
-    _endTimeController.dispose();
+    _customSceneUuidController.dispose();
+    _customSiteUuidController.dispose();
     super.dispose();
+  }
+
+  void _selectVenue(String venueName) {
+    final items = _itemsForVenue(venueName);
+    setState(() {
+      _selectedVenueName = venueName;
+      if (items.isNotEmpty &&
+          !items.any((e) => e.itemName == _selectedItemName)) {
+        _selectedItemName = items.first.itemName;
+      }
+    });
+  }
+
+  void _applyQuickDate(int offsetDays, {int spanDays = 1}) {
+    final start = _anchorDay.add(Duration(days: offsetDays));
+    final end = start.add(Duration(days: spanDays - 1));
+    setState(() {
+      _startDate = start;
+      _endDate = end;
+    });
+  }
+
+  Future<void> _pickStartDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: _anchorDay.subtract(const Duration(days: 7)),
+      lastDate: _anchorDay.add(const Duration(days: 30)),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _startDate = DateTime(picked.year, picked.month, picked.day);
+      if (_endDate.isBefore(_startDate)) {
+        _endDate = _startDate;
+      }
+    });
+  }
+
+  Future<void> _pickEndDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _endDate.isBefore(_startDate) ? _startDate : _endDate,
+      firstDate: _startDate,
+      lastDate: _anchorDay.add(const Duration(days: 30)),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _endDate = DateTime(picked.year, picked.month, picked.day);
+    });
   }
 
   Future<void> _runQuery() async {
     if (_loading) return;
-    final sceneUuid = _sceneUuidController.text.trim();
-    final siteUuid = _siteUuidController.text.trim();
-    final siteType = _siteTypeController.text.trim();
-    final startDate = _startDateController.text.trim();
-    final endDate = _endDateController.text.trim();
-    final startTime = _startTimeController.text.trim();
-    final endTime = _endTimeController.text.trim();
+    final entry = _selectedEntry;
+    final customScene = _customSceneUuidController.text.trim();
+    final customSite = _customSiteUuidController.text.trim();
+    final sceneUuid =
+        (_showAdvancedUuid && customScene.isNotEmpty)
+        ? customScene
+        : entry.sceneUuid;
+    final siteUuid =
+        (_showAdvancedUuid && customSite.isNotEmpty)
+        ? customSite
+        : entry.siteUuid;
 
-    if (sceneUuid.isEmpty ||
-        siteUuid.isEmpty ||
-        startDate.isEmpty ||
-        endDate.isEmpty ||
-        startTime.isEmpty ||
-        endTime.isEmpty) {
+    if (_startTime.compareTo(_endTime) >= 0) {
       setState(() {
-        _errorMessage = '请填写完整的场馆编号、场地编号、日期与起止时间';
+        _errorMessage = '结束时间必须晚于开始时间';
       });
       return;
     }
@@ -1828,11 +2113,11 @@ class _SportsPeriodAvailabilityDialogState
       final result = await gateway.loadSportsVenuePeriodAvailability(
         sceneUuid: sceneUuid,
         siteUuid: siteUuid,
-        siteType: siteType.isEmpty ? '1' : siteType,
-        startDate: startDate,
-        endDate: endDate,
-        startTime: startTime,
-        endTime: endTime,
+        siteType: _siteType,
+        startDate: formatSportsDate(_startDate),
+        endDate: formatSportsDate(_endDate),
+        startTime: _startTime,
+        endTime: _endTime,
       );
       if (!mounted) return;
       setState(() {
@@ -1859,6 +2144,24 @@ class _SportsPeriodAvailabilityDialogState
     final result = _result;
     final availableDays =
         result?.slots.where((slot) => slot.available).length ?? 0;
+    final venueItems = _itemsForVenue(_selectedVenueName);
+    final startDateText = formatSportsDate(_startDate);
+    final endDateText = formatSportsDate(_endDate);
+    final todayText = formatSportsDate(_anchorDay);
+    final tomorrowText = formatSportsDate(
+      _anchorDay.add(const Duration(days: 1)),
+    );
+    final dayAfterText = formatSportsDate(
+      _anchorDay.add(const Duration(days: 2)),
+    );
+
+    final useCustomLabel =
+        _showAdvancedUuid &&
+        (_customSceneUuidController.text.trim().isNotEmpty ||
+            _customSiteUuidController.text.trim().isNotEmpty);
+    final resultHeaderLabel = useCustomLabel
+        ? '自定义场地 · 可预约 $availableDays / 共 ${result?.slots.length ?? 0} 天'
+        : '$_selectedVenueName · $_selectedItemName · 可预约 $availableDays / 共 ${result?.slots.length ?? 0} 天';
 
     return ThudoDialog(
       title: const Text('分时段精细查询'),
@@ -1870,85 +2173,205 @@ class _SportsPeriodAvailabilityDialogState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '按新体育场馆系统接口查询指定日期与时间区间内的开放时段详情。',
+                '选择场馆、项目及日期时段，快速查询新体育场馆系统的开放余量。',
                 style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
               ),
               const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
-                    child: ThudoTextField(
-                      key: const ValueKey('sports-period-scene-field'),
-                      controller: _sceneUuidController,
-                      enabled: !_loading,
-                      label: const Text('场馆编号 (sceneUuid)'),
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('sports-period-venue-dropdown'),
+                      initialValue: _selectedVenueName,
+                      decoration: const InputDecoration(
+                        labelText: '场馆',
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final name in _venueNames)
+                          DropdownMenuItem(value: name, child: Text(name)),
+                      ],
+                      onChanged: _loading
+                          ? null
+                          : (value) {
+                              if (value != null) _selectVenue(value);
+                            },
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: ThudoTextField(
-                      key: const ValueKey('sports-period-site-field'),
-                      controller: _siteUuidController,
-                      enabled: !_loading,
-                      label: const Text('场地编号 (siteUuid)'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 88,
-                    child: ThudoTextField(
-                      key: const ValueKey('sports-period-type-field'),
-                      controller: _siteTypeController,
-                      enabled: !_loading,
-                      label: const Text('场地类型'),
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('sports-period-item-dropdown'),
+                      initialValue: _selectedItemName,
+                      decoration: const InputDecoration(
+                        labelText: '运动项目',
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final item in venueItems)
+                          DropdownMenuItem(
+                            value: item.itemName,
+                            child: Text(item.itemName),
+                          ),
+                      ],
+                      onChanged: _loading
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() => _selectedItemName = value);
+                              }
+                            },
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              Text(
+                '场地类型',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.muted,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final option in _kSportsSiteTypeOptions)
+                    ThudoFilterPill(
+                      key: ValueKey('sports-period-site-type-${option.code}'),
+                      label: option.label,
+                      selected: _siteType == option.code,
+                      onPressed: _loading
+                          ? null
+                          : () => setState(() => _siteType = option.code),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(
-                    child: ThudoTextField(
-                      key: const ValueKey('sports-period-start-date-field'),
-                      controller: _startDateController,
-                      enabled: !_loading,
-                      label: const Text('开始日期'),
-                      hint: 'YYYY-MM-DD',
+                  Text(
+                    '日期范围',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.muted,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: ThudoTextField(
-                      key: const ValueKey('sports-period-end-date-field'),
-                      controller: _endDateController,
-                      enabled: !_loading,
-                      label: const Text('结束日期'),
-                      hint: 'YYYY-MM-DD',
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ThudoFilterPill(
+                          label: '今天',
+                          selected:
+                              startDateText == todayText &&
+                              endDateText == todayText,
+                          onPressed: _loading ? null : () => _applyQuickDate(0),
+                        ),
+                        ThudoFilterPill(
+                          label: '明天',
+                          selected:
+                              startDateText == tomorrowText &&
+                              endDateText == tomorrowText,
+                          onPressed: _loading ? null : () => _applyQuickDate(1),
+                        ),
+                        ThudoFilterPill(
+                          label: '后天',
+                          selected:
+                              startDateText == dayAfterText &&
+                              endDateText == dayAfterText,
+                          onPressed: _loading ? null : () => _applyQuickDate(2),
+                        ),
+                        ThudoFilterPill(
+                          label: '近 3 天',
+                          selected:
+                              startDateText == todayText &&
+                              endDateText == dayAfterText,
+                          onPressed: _loading
+                              ? null
+                              : () => _applyQuickDate(0, spanDays: 3),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
-                    child: ThudoTextField(
-                      key: const ValueKey('sports-period-start-time-field'),
-                      controller: _startTimeController,
-                      enabled: !_loading,
-                      label: const Text('开始时间'),
-                      hint: '08:00',
+                    child: _foruiButton(
+                      context,
+                      key: const ValueKey('sports-period-start-date-picker'),
+                      variant: FButtonVariant.outline,
+                      onPress: _loading ? null : _pickStartDate,
+                      prefix: const Icon(Icons.calendar_today_outlined, size: 14),
+                      child: Text('起 $startDateText'),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    child: Text('至'),
+                  ),
+                  Expanded(
+                    child: _foruiButton(
+                      context,
+                      key: const ValueKey('sports-period-end-date-picker'),
+                      variant: FButtonVariant.outline,
+                      onPress: _loading ? null : _pickEndDate,
+                      prefix: const Icon(Icons.event_outlined, size: 14),
+                      child: Text('止 $endDateText'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('sports-period-start-time-dropdown'),
+                      initialValue: _startTime,
+                      decoration: const InputDecoration(
+                        labelText: '开始时间',
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final t in _kHalfHourTimeOptions)
+                          DropdownMenuItem(value: t, child: Text(t)),
+                      ],
+                      onChanged: _loading
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() => _startTime = value);
+                              }
+                            },
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: ThudoTextField(
-                      key: const ValueKey('sports-period-end-time-field'),
-                      controller: _endTimeController,
-                      enabled: !_loading,
-                      label: const Text('结束时间'),
-                      hint: '22:00',
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('sports-period-end-time-dropdown'),
+                      initialValue: _endTime,
+                      decoration: const InputDecoration(
+                        labelText: '结束时间',
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final t in _kHalfHourTimeOptions)
+                          DropdownMenuItem(value: t, child: Text(t)),
+                      ],
+                      onChanged: _loading
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() => _endTime = value);
+                              }
+                            },
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1964,6 +2387,50 @@ class _SportsPeriodAvailabilityDialogState
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _foruiButton(
+                  context,
+                  key: const ValueKey('sports-period-advanced-toggle'),
+                  variant: FButtonVariant.ghost,
+                  onPress: () =>
+                      setState(() => _showAdvancedUuid = !_showAdvancedUuid),
+                  prefix: Icon(
+                    _showAdvancedUuid
+                        ? Icons.expand_less_rounded
+                        : Icons.tune_rounded,
+                    size: 15,
+                  ),
+                  child: Text(
+                    _showAdvancedUuid ? '收起高级 UUID 设置' : '高级：手动指定场馆/场地 UUID',
+                  ),
+                ),
+              ),
+              if (_showAdvancedUuid) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ThudoTextField(
+                        key: const ValueKey('sports-period-scene-field'),
+                        controller: _customSceneUuidController,
+                        enabled: !_loading,
+                        label: const Text('自定义 sceneUuid（留空使用目录）'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ThudoTextField(
+                        key: const ValueKey('sports-period-site-field'),
+                        controller: _customSiteUuidController,
+                        enabled: !_loading,
+                        label: const Text('自定义 siteUuid（留空使用目录）'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (_errorMessage != null) ...[
                 const SizedBox(height: 12),
                 ThudoSurface(
@@ -2004,7 +2471,7 @@ class _SportsPeriodAvailabilityDialogState
                     children: [
                       Expanded(
                         child: Text(
-                          '场馆 ${result.sceneUuid} · 场地 ${result.siteUuid} · 可预约 $availableDays / 共 ${result.slots.length} 天',
+                          resultHeaderLabel,
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: colors.ink,
                           ),

@@ -457,12 +457,40 @@ class _LaundryBuildingsDialog extends ConsumerStatefulWidget {
 
 class _LaundryBuildingsDialogState
     extends ConsumerState<_LaundryBuildingsDialog> {
+  static const List<String> _zonePresets = [
+    '全部',
+    '紫荆',
+    '南区',
+    '西区',
+    '东区',
+    '双清',
+  ];
+
   late List<LaundryBuildingPreference> _favorites;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String _selectedZone = '全部';
 
   @override
   void initState() {
     super.initState();
     _favorites = [...widget.initialFavorites];
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesFilter(LaundryBuildingPreference item) {
+    final name = item.buildingName.toLowerCase();
+    if (_selectedZone != '全部' && !name.contains(_selectedZone.toLowerCase())) {
+      return false;
+    }
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return name.contains(q);
   }
 
   bool _isFavorite(LaundryBuildingPreference building) {
@@ -555,28 +583,70 @@ class _LaundryBuildingsDialogState
             if (sorted.isEmpty) {
               return const Center(child: Text('暂无可选洗衣楼宇'));
             }
-            return ListView.builder(
-              itemCount: sorted.length,
-              itemBuilder: (context, index) {
-                final item = sorted[index];
-                final fav = _isFavorite(item);
-                return ThudoTile(
-                  title: Text(item.buildingName),
-                  selected: activeKey == _laundryBuildingKey(item),
-                  suffix: ThudoIconButton(
-                    tooltip: fav ? '取消收藏' : '收藏并置顶',
-                    onPressed: () => _toggle(item),
-                    icon: Icon(
-                      fav ? Icons.star_rounded : Icons.star_border_rounded,
-                      color: fav ? colors.amber : colors.muted,
-                    ),
+            final filtered = sorted
+                .where(_matchesFilter)
+                .toList(growable: false);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ThudoTextField(
+                  key: const ValueKey('laundry-buildings-search'),
+                  controller: _searchController,
+                  hint: '搜索楼宇名称（如 紫荆 1 号楼 / 南区）…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final zone in _zonePresets) ...[
+                        ThudoFilterPill(
+                          key: ValueKey('laundry-zone-chip-$zone'),
+                          label: zone,
+                          selected: _selectedZone == zone,
+                          onPressed: () =>
+                              setState(() => _selectedZone = zone),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                    ],
                   ),
-                  onTap: () async {
-                    await widget.onSelectBuilding(item);
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
-                );
-              },
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(child: Text('未找到匹配的洗衣楼宇'))
+                      : ListView.builder(
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            final item = filtered[index];
+                            final fav = _isFavorite(item);
+                            return ThudoTile(
+                              title: Text(item.buildingName),
+                              selected: activeKey == _laundryBuildingKey(item),
+                              suffix: ThudoIconButton(
+                                tooltip: fav ? '取消收藏' : '收藏并置顶',
+                                onPressed: () => _toggle(item),
+                                icon: Icon(
+                                  fav
+                                      ? Icons.star_rounded
+                                      : Icons.star_border_rounded,
+                                  color: fav ? colors.amber : colors.muted,
+                                ),
+                              ),
+                              onTap: () async {
+                                await widget.onSelectBuilding(item);
+                                if (context.mounted) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
             );
           },
         ),
@@ -804,6 +874,7 @@ class _LaundryReportView extends StatefulWidget {
 
 class _LaundryReportViewState extends State<_LaundryReportView> {
   String? _selectedFloorKey;
+  _WasherApplianceKind? _selectedKind;
 
   @override
   Widget build(BuildContext context) {
@@ -816,6 +887,17 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
     final working = machines
         .where((machine) => machine.status == sdk.LaundryStatus.working)
         .length;
+    final washerCount = machines
+        .where((m) => _resolveApplianceKind(m) == _WasherApplianceKind.washer)
+        .length;
+    final dryerCount = machines
+        .where((m) => _resolveApplianceKind(m) == _WasherApplianceKind.dryer)
+        .length;
+    final shoeWasherCount = machines
+        .where(
+          (m) => _resolveApplianceKind(m) == _WasherApplianceKind.shoeWasher,
+        )
+        .length;
     final activeFloorKey =
         _selectedFloorKey != null &&
             allGroups.any((g) => g.floor.key == _selectedFloorKey)
@@ -827,11 +909,18 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
       if (activeFloorKey != null && group.floor.key != activeFloorKey) {
         continue;
       }
-      final floorMachines = widget.onlyIdle
-          ? group.machines
-                .where((m) => m.status == sdk.LaundryStatus.idle)
-                .toList(growable: false)
-          : group.machines;
+      final floorMachines = group.machines
+          .where((m) {
+            if (widget.onlyIdle && m.status != sdk.LaundryStatus.idle) {
+              return false;
+            }
+            if (_selectedKind != null &&
+                _resolveApplianceKind(m) != _selectedKind) {
+              return false;
+            }
+            return true;
+          })
+          .toList(growable: false);
       if (floorMachines.isNotEmpty) {
         filteredGroups.add(
           _LaundryFloorGroup(
@@ -866,6 +955,49 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
           tokens: tokens,
           colors: colors,
         ),
+        if (machines.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ThudoFilterPill(
+                  key: const ValueKey('laundry-kind-all'),
+                  label: '全部 (${machines.length})',
+                  selected: _selectedKind == null,
+                  onPressed: () => setState(() => _selectedKind = null),
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  key: const ValueKey('laundry-kind-washer'),
+                  label: '洗衣机 ($washerCount)',
+                  selected: _selectedKind == _WasherApplianceKind.washer,
+                  onPressed: () => setState(
+                    () => _selectedKind = _WasherApplianceKind.washer,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  key: const ValueKey('laundry-kind-dryer'),
+                  label: '烘干机 ($dryerCount)',
+                  selected: _selectedKind == _WasherApplianceKind.dryer,
+                  onPressed: () => setState(
+                    () => _selectedKind = _WasherApplianceKind.dryer,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  key: const ValueKey('laundry-kind-shoe'),
+                  label: '洗鞋机 ($shoeWasherCount)',
+                  selected: _selectedKind == _WasherApplianceKind.shoeWasher,
+                  onPressed: () => setState(
+                    () => _selectedKind = _WasherApplianceKind.shoeWasher,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
         if (report.failedCategories.isNotEmpty) const _PartialLaundryNotice(),
         if (machines.isEmpty)
@@ -885,29 +1017,36 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  activeFloorKey != null
-                      ? '该楼层暂无符合条件的设备'
+                  activeFloorKey != null || _selectedKind != null
+                      ? '当前筛选条件下暂无符合的设备'
                       : '当前楼宇暂无空闲设备',
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
                   children: [
-                    if (activeFloorKey != null) ...[
+                    if (activeFloorKey != null)
                       ThudoButton(
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
                         onPress: () => setState(() => _selectedFloorKey = null),
                         child: const Text('查看全部楼层'),
                       ),
-                      const SizedBox(width: 8),
-                    ],
+                    if (_selectedKind != null)
+                      ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => setState(() => _selectedKind = null),
+                        child: const Text('查看全部设备类型'),
+                      ),
                     if (widget.onlyIdle)
                       ThudoButton(
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
                         onPress: () => widget.onToggleOnlyIdle(false),
-                        child: const Text('查看全部设备'),
+                        child: const Text('查看全部状态'),
                       ),
                   ],
                 ),

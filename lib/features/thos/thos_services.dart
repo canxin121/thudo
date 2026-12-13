@@ -18,6 +18,7 @@ class ThosServicesPage extends ConsumerStatefulWidget {
 class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
   final _search = TextEditingController();
   String _query = '';
+  bool _onlyOpen = false;
 
   @override
   void dispose() {
@@ -58,7 +59,8 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
     if (value.hasError) {
       return Center(
         child: Column(
-                    children: [
+          mainAxisSize: MainAxisSize.min,
+          children: [
             Text(
               thosErrorMessage(value.error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -68,7 +70,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
               context,
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-                            onPress: () =>
+              onPress: () =>
                   ref.read(thosServicesProvider.notifier).refresh(),
               prefix: const Icon(Icons.refresh, size: 16),
               child: const Text('重试'),
@@ -79,8 +81,12 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
     }
     final result = value.requireValue;
     final query = _query.trim().toLowerCase();
+    final openCount = result.items
+        .where((item) => item.inOpenPeriod == true)
+        .length;
     final items = result.items
         .where((item) {
+          if (_onlyOpen && item.inOpenPeriod != true) return false;
           if (query.isEmpty) return true;
           return item.name.toLowerCase().contains(query) ||
               item.department.toLowerCase().contains(query);
@@ -98,11 +104,24 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
           prefixIcon: const Icon(Icons.search),
           label: const Text('搜索服务名称或部门'),
         ),
-        const SizedBox(height: 12),
-        Text(
-          '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项服务 · '
-          '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
-          style: Theme.of(context).textTheme.bodySmall,
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项服务 · '
+                '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            const SizedBox(width: 8),
+            ThudoFilterPill(
+              key: const ValueKey('thos-services-only-open-toggle'),
+              label: '仅看当前开放办理 ($openCount)',
+              selected: _onlyOpen,
+              onPressed: () => setState(() => _onlyOpen = !_onlyOpen),
+            ),
+          ],
         ),
         if (result.error != null) ...[
           const SizedBox(height: 8),

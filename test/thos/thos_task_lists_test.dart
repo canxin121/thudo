@@ -190,7 +190,8 @@ void main() {
       await tester.tap(find.text('合成阶段事项'));
       await tester.pumpAndSettle();
       expect(gateway.phaseCalls, ['fixture-phases:false']);
-      expect(find.text('1. 合成阶段步骤 · 正在办理'), findsOneWidget);
+      expect(find.text('1. 合成阶段步骤'), findsOneWidget);
+      expect(find.text('正在办理'), findsWidgets);
       expect(find.text('合成子事项 · 未开始'), findsOneWidget);
       await tester.tap(find.text('刷新步骤'));
       await tester.pumpAndSettle();
