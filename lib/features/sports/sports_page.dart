@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,6 +81,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   late String _gymId;
   late String _itemId;
   bool _showCustomIds = false;
+  bool _matrixView = false;
   bool _recordsExpanded = true;
   bool _creditExpanded = true;
   bool _historyExpanded = true;
@@ -366,23 +368,32 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                             _VenueSummaryCard(
                               resources: resources,
                               bookableCount: bookableCount,
+                              matrixView: _matrixView,
+                              onToggleView: (isMatrix) =>
+                                  setState(() => _matrixView = isMatrix),
                             ),
                             const SizedBox(height: 12),
-                            ThudoCardGrid(
-                              minCardWidth: 280,
-                              maxColumns: 3,
-                              gap: 10,
-                              equalHeights: true,
-                              children: [
-                                for (final slot in resources.data)
-                                  _SlotCard(
-                                    slot: slot,
-                                    onBook: slot.bookable == null
-                                        ? null
-                                        : () => _openBookingDialog(slot),
-                                  ),
-                              ],
-                            ),
+                            if (_matrixView)
+                              _VenueHeatmapMatrix(
+                                slots: resources.data,
+                                onBook: _openBookingDialog,
+                              )
+                            else
+                              ThudoCardGrid(
+                                minCardWidth: 280,
+                                maxColumns: 3,
+                                gap: 10,
+                                equalHeights: true,
+                                children: [
+                                  for (final slot in resources.data)
+                                    _SlotCard(
+                                      slot: slot,
+                                      onBook: slot.bookable == null
+                                          ? null
+                                          : () => _openBookingDialog(slot),
+                                    ),
+                                ],
+                              ),
                           ],
                         );
                       },
@@ -585,15 +596,18 @@ class _VenueSummaryCard extends StatelessWidget {
   const _VenueSummaryCard({
     required this.resources,
     required this.bookableCount,
+    required this.matrixView,
+    required this.onToggleView,
   });
 
   final sdk.SportsResources resources;
   final int bookableCount;
+  final bool matrixView;
+  final ValueChanged<bool> onToggleView;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
     final colors = ThudoColors.of(context);
     final total = resources.data.length;
@@ -603,17 +617,69 @@ class _VenueSummaryCard extends StatelessWidget {
         : ratio < 0.3
         ? tokens.warning
         : tokens.success;
+    final pct = (ratio * 100).round();
+
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
       padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          SizedBox(
+            width: 78,
+            height: 48,
+            child: Stack(
+              alignment: Alignment.topCenter,
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  top: 2,
+                  child: ThudoArcGauge(
+                    value: ratio,
+                    size: 74,
+                    strokeWidth: 7,
+                    startAngle: math.pi,
+                    sweepAngle: math.pi,
+                    activeColor: barColor,
+                  ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$pct%',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: barColor,
+                          fontWeight: FontWeight.w800,
+                          height: 1.0,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        '余量',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.muted,
+                          fontSize: 9,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       '可预约 $bookableCount / 共 $total 个时段',
@@ -622,44 +688,416 @@ class _VenueSummaryCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '场馆限额 ${resources.count}（初始 ${resources.init}）',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.muted,
+                    if (resources.phone != null && resources.phone!.isNotEmpty)
+                      ThudoStatusPill(
+                        label: '已绑定联系电话',
+                        tone: ThudoStatusTone.primary,
+                        compact: true,
                       ),
-                    ),
                   ],
                 ),
-              ),
-              if (resources.phone != null && resources.phone!.isNotEmpty)
-                _StatusBadge(
-                  label: '已绑定联系电话',
-                  foreground: colors.primary,
-                  background: colors.primarySoft,
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: SizedBox(
-              height: 6,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(color: scheme.surfaceContainerHighest),
-                  FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: ratio,
-                    child: ColoredBox(color: barColor),
+                const SizedBox(height: 3),
+                Text(
+                  '场馆限额 ${resources.count}（初始 ${resources.init}）',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
                   ),
-                ],
-              ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: colors.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ViewModeChip(
+                  key: const ValueKey('sports-view-matrix'),
+                  icon: Icons.grid_view_rounded,
+                  label: '矩阵',
+                  selected: matrixView,
+                  onTap: () => onToggleView(true),
+                ),
+                const SizedBox(width: 2),
+                _ViewModeChip(
+                  key: const ValueKey('sports-view-list'),
+                  icon: Icons.view_list_rounded,
+                  label: '列表',
+                  selected: !matrixView,
+                  onTap: () => onToggleView(false),
+                ),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ViewModeChip extends StatelessWidget {
+  const _ViewModeChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? colors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: selected ? Colors.white : colors.muted,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: selected ? Colors.white : colors.muted,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VenueHeatmapMatrix extends StatelessWidget {
+  const _VenueHeatmapMatrix({
+    required this.slots,
+    required this.onBook,
+  });
+
+  final List<sdk.SportsResource> slots;
+  final ValueChanged<sdk.SportsResource> onBook;
+
+  String _compactPrice(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return '可约';
+    final numMatch = RegExp(r'\d+(?:\.\d+)?').firstMatch(trimmed);
+    if (numMatch != null) {
+      final n = numMatch.group(0)!;
+      final clean = n.endsWith('.00')
+          ? n.substring(0, n.length - 3)
+          : (n.endsWith('.0') ? n.substring(0, n.length - 2) : n);
+      return '¥$clean';
+    }
+    return trimmed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+
+    final fields = <String>[];
+    final fieldSet = <String>{};
+    final timeSlots = <String>[];
+    final timeSet = <String>{};
+    final grid = <String, Map<String, sdk.SportsResource>>{};
+
+    for (final slot in slots) {
+      final f = slot.fieldName.trim().isEmpty ? '场地' : slot.fieldName.trim();
+      final t = slot.timeSession.trim().isEmpty ? '时段' : slot.timeSession.trim();
+      if (fieldSet.add(f)) fields.add(f);
+      if (timeSet.add(t)) timeSlots.add(t);
+      grid.putIfAbsent(f, () => <String, sdk.SportsResource>{})[t] = slot;
+    }
+
+    const fieldColWidth = 92.0;
+    const cellWidth = 76.0;
+    const cellHeight = 40.0;
+    const cellGap = 6.0;
+
+    return ThudoSurface(
+      key: const ValueKey('sports-heatmap-matrix'),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '场地 × 时段余量矩阵',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.ink,
+                ),
+              ),
+              _MatrixLegendItem(color: tokens.success, label: '可预约（点击预约）'),
+              _MatrixLegendItem(color: colors.violet, label: '已预约'),
+              _MatrixLegendItem(
+                color: colors.muted.withValues(alpha: 0.35),
+                label: '已满/不可约',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: fieldColWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: 30,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          '场地',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.muted,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (final field in fields) ...[
+                      const SizedBox(height: cellGap),
+                      SizedBox(
+                        height: cellHeight,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Text(
+                              field,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.ink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          for (var c = 0; c < timeSlots.length; c++) ...[
+                            if (c > 0) const SizedBox(width: cellGap),
+                            SizedBox(
+                              width: cellWidth,
+                              height: 30,
+                              child: Center(
+                                child: Text(
+                                  timeSlots[c],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.muted,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      for (final field in fields) ...[
+                        const SizedBox(height: cellGap),
+                        Row(
+                          children: [
+                            for (var c = 0; c < timeSlots.length; c++) ...[
+                              if (c > 0) const SizedBox(width: cellGap),
+                              _buildMatrixCell(
+                                context,
+                                slot: grid[field]?[timeSlots[c]],
+                                width: cellWidth,
+                                height: cellHeight,
+                                colors: colors,
+                                tokens: tokens,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMatrixCell(
+    BuildContext context, {
+    required sdk.SportsResource? slot,
+    required double width,
+    required double height,
+    required OverviewColors colors,
+    required ThudoThemeExtension tokens,
+  }) {
+    final theme = Theme.of(context);
+    if (slot == null) {
+      return Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: colors.surfaceSubtle.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '—',
+          style: theme.textTheme.labelSmall?.copyWith(color: colors.faint),
+        ),
+      );
+    }
+
+    final isBookable = slot.bookable != null;
+    final isBooked = !isBookable && slot.bookId != null && slot.bookId!.isNotEmpty;
+    final isLocked = !isBookable && !isBooked && slot.locked == true;
+
+    final Color bg;
+    final Color border;
+    final Color fg;
+    final String label;
+
+    if (isBookable) {
+      bg = tokens.success.withValues(alpha: 0.14);
+      border = tokens.success.withValues(alpha: 0.42);
+      fg = tokens.success;
+      label = _compactPrice(slot.cost);
+    } else if (isBooked) {
+      bg = colors.violetSoft;
+      border = colors.violet.withValues(alpha: 0.35);
+      fg = colors.violet;
+      label = '已约';
+    } else if (isLocked) {
+      bg = colors.amberSoft;
+      border = colors.amber.withValues(alpha: 0.35);
+      fg = colors.amber;
+      label = '锁定';
+    } else {
+      bg = colors.surfaceSubtle;
+      border = colors.border.withValues(alpha: 0.7);
+      fg = colors.muted;
+      label = '已满';
+    }
+
+    final radius = BorderRadius.circular(8);
+    final box = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: radius,
+        border: Border.all(color: border, width: 0.9),
+      ),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: fg,
+          fontWeight: isBookable ? FontWeight.w700 : FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+
+    if (!isBookable) return box;
+
+    return Tooltip(
+      message: '${slot.fieldName} · ${slot.timeSession} · 点击预约',
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onBook(slot),
+          borderRadius: radius,
+          child: box,
+        ),
+      ),
+    );
+  }
+}
+
+class _MatrixLegendItem extends StatelessWidget {
+  const _MatrixLegendItem({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.25),
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: color, width: 1),
+          ),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: colors.muted),
+        ),
+      ],
     );
   }
 }
@@ -1242,19 +1680,16 @@ class _SportsCreditSection extends StatelessWidget {
       ),
       data: (result) {
         if (result == null) return const SizedBox.shrink();
+        final tokens = ThudoThemeExtension.of(context);
         final records = result.records;
         final currentScore = _computeCreditScore(records);
         final activeCount = records.where((r) => r.active).length;
         final scoreColor = currentScore >= 90
-            ? colors.primary
+            ? tokens.success
             : currentScore >= 70
-            ? colors.amber
-            : colors.danger;
-        final scoreBg = currentScore >= 90
-            ? colors.primarySoft
-            : currentScore >= 70
-            ? colors.amberSoft
-            : colors.danger.withValues(alpha: 0.12);
+            ? tokens.warning
+            : tokens.danger;
+        final scoreBg = scoreColor.withValues(alpha: 0.12);
 
         return Padding(
           padding: const EdgeInsets.only(top: 14),
@@ -1317,47 +1752,34 @@ class _SportsCreditSection extends StatelessWidget {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          SizedBox(
-                            width: 68,
-                            height: 68,
-                            child: Stack(
-                              alignment: Alignment.center,
+                          ThudoProgressRing(
+                            value: (currentScore / 100).clamp(0.0, 1.0),
+                            size: 64,
+                            strokeWidth: 6,
+                            activeColor: scoreColor,
+                            center: Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                SizedBox(
-                                  width: 64,
-                                  height: 64,
-                                  child: CircularProgressIndicator(
-                                    value: (currentScore / 100).clamp(0.0, 1.0),
-                                    strokeWidth: 6,
-                                    backgroundColor: colors.border.withValues(
-                                      alpha: 0.4,
-                                    ),
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      scoreColor,
-                                    ),
+                                Text(
+                                  '$currentScore',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: scoreColor,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.0,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      '$currentScore',
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            color: scoreColor,
-                                            fontWeight: FontWeight.w800,
-                                            height: 1.0,
-                                          ),
-                                    ),
-                                    Text(
-                                      '/100',
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: colors.muted,
-                                            fontSize: 10,
-                                          ),
-                                    ),
-                                  ],
+                                Text(
+                                  '/100',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.muted,
+                                    fontSize: 10,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -1380,30 +1802,20 @@ class _SportsCreditSection extends StatelessWidget {
                                             fontWeight: FontWeight.w700,
                                           ),
                                     ),
-                                    _StatusBadge(
+                                    ThudoStatusPill(
                                       label: currentScore >= 90
                                           ? '信用极好'
                                           : currentScore >= 70
                                           ? '信用良好'
                                           : '需注意履约',
-                                      foreground: scoreColor,
-                                      background: scoreBg,
+                                      tone: currentScore >= 90
+                                          ? ThudoStatusTone.success
+                                          : currentScore >= 70
+                                          ? ThudoStatusTone.warning
+                                          : ThudoStatusTone.danger,
+                                      compact: true,
                                     ),
                                   ],
-                                ),
-                                const SizedBox(height: 6),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: LinearProgressIndicator(
-                                    value: (currentScore / 100).clamp(0.0, 1.0),
-                                    minHeight: 6,
-                                    backgroundColor: colors.border.withValues(
-                                      alpha: 0.35,
-                                    ),
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      scoreColor,
-                                    ),
-                                  ),
                                 ),
                                 const SizedBox(height: 6),
                                 Text(

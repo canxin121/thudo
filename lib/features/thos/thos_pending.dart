@@ -9,6 +9,7 @@ import '../../data/campus_runtime.dart';
 import '../../state/thos_controller.dart';
 import '../../state/service_action_state.dart';
 import '../../state/campus_auth_controller.dart';
+import '../overview/widgets/overview_components.dart' as overview;
 import 'thos_services.dart';
 import 'thos_task_lists.dart';
 
@@ -90,23 +91,14 @@ class _ThosContents extends StatelessWidget {
     }
     if (value.hasError) {
       final needsLogin = isServiceSessionProblem(value.error.toString());
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            needsLogin ? '登录后查看待办' : thosErrorMessage(value.error!),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-          const SizedBox(height: 8),
-          _foruiButton(
-            context,
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-                        onPress: needsLogin && onLogin != null ? onLogin : onRefresh,
-            prefix: Icon(needsLogin ? Icons.login : Icons.refresh, size: 16),
-            child: Text(needsLogin && onLogin != null ? '登录' : '重试'),
-          ),
-        ],
+      return ThudoErrorStateCard(
+        icon: needsLogin
+            ? Icons.lock_outline_rounded
+            : Icons.error_outline_rounded,
+        title: needsLogin ? '登录后查看待办' : thosErrorMessage(value.error!),
+        subtitle: needsLogin ? '登录清华账号后即可同步网上服务大厅待办流程。' : null,
+        actionLabel: needsLogin && onLogin != null ? '登录' : '重试',
+        onAction: needsLogin && onLogin != null ? onLogin : onRefresh,
       );
     }
     final data = value.requireValue;
@@ -140,19 +132,25 @@ class _ThosContents extends StatelessWidget {
           ],
         ),
         if (data.items.isEmpty && !data.complete)
-          Text(
-            data.error ?? '待办暂时无法加载',
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: ThudoErrorStateCard(
+              title: data.error ?? '待办暂时无法加载',
+              actionLabel: '重试',
+              onAction: onRefresh,
+            ),
           ),
         if (data.items.isEmpty && data.complete)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 28),
+            padding: const EdgeInsets.symmetric(vertical: 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.task_alt, size: 32),
-                const SizedBox(height: 8),
-                const Text('暂无待我处理的事项'),
+                const ThudoEmptyStateCard(
+                  icon: Icons.task_alt_rounded,
+                  title: '暂无待我处理的事项',
+                  subtitle: '目前没有需要你审批或办理的线上流程。',
+                ),
                 const SizedBox(height: 14),
                 _foruiButton(
                   context,
@@ -192,10 +190,14 @@ class _TaskTile extends StatelessWidget {
       task.status,
       if (task.node.isNotEmpty) task.node,
     ].join(' · ');
+    final progress = task.progress;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: ThudoSurface(
+      child: overview.ThudoSurface(
         padding: EdgeInsets.zero,
+        radius: 16,
+        leadingAccentColor: accent,
+        leadingAccentWidth: 3.5,
         child: Theme(
           data: theme.copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
@@ -232,23 +234,58 @@ class _TaskTile extends StatelessWidget {
                 ),
               ),
             ),
-            childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            trailing: progress != null
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ThudoProgressRing(
+                        value: (progress / 100).clamp(0.0, 1.0),
+                        size: 36,
+                        strokeWidth: 3.5,
+                        activeColor: accent,
+                        centerText: '$progress%',
+                        centerTextStyle: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: accent,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 20,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  )
+                : null,
+            childrenPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('当前节点：${task.node.isEmpty ? '未提供' : task.node}'),
-              const SizedBox(height: 8),
-              Text('时间：${task.date.isEmpty ? '未提供' : task.date}'),
-              if (task.progress != null) ...[
+              _TaskMiniTimeline(
+                submittedAt: task.date.isEmpty ? '未提供' : task.date,
+                currentNode: task.node.isEmpty ? '未提供' : task.node,
+                accent: accent,
+              ),
+              if (progress != null) ...[
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Text('办理进度：${task.progress}%'),
+                    Text(
+                      '办理进度：$progress%',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                     const Spacer(),
                     Text(
-                      '${task.progress}%',
+                      '$progress%',
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: accent,
                         fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -257,8 +294,8 @@ class _TaskTile extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: LinearProgressIndicator(
-                    value: (task.progress! / 100).clamp(0.0, 1.0),
-                    minHeight: 7,
+                    value: (progress / 100).clamp(0.0, 1.0),
+                    minHeight: 6,
                     color: accent,
                   ),
                 ),
@@ -284,6 +321,140 @@ class _TaskTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TaskMiniTimeline extends StatelessWidget {
+  const _TaskMiniTimeline({
+    required this.submittedAt,
+    required this.currentNode,
+    required this.accent,
+  });
+
+  final String submittedAt;
+  final String currentNode;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: tokens.surfaceSubtle,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.65)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: scheme.onSurfaceVariant,
+                          width: 1.8,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '提交时间',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 14),
+                  child: Text(
+                    '时间：$submittedAt',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, left: 8, right: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 18,
+                  height: 1.5,
+                  color: accent.withValues(alpha: 0.45),
+                ),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: accent,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '当前节点',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 14),
+                  child: Text(
+                    currentNode,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

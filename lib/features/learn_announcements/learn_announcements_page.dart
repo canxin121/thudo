@@ -10,6 +10,7 @@ import '../../core/core.dart';
 import '../../data/campus_runtime.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show openSavedLearnFileOnDesktop;
+import '../overview/widgets/overview_components.dart' as overview;
 import '../services/widgets/service_action_views.dart';
 import '../services/widgets/service_feature_frame.dart';
 
@@ -887,145 +888,246 @@ class _LearnAnnouncementCard extends StatelessWidget {
   final bool enabled;
   final VoidCallback onTap;
 
+  ({IconData icon, Color color}) _attachmentStyle(
+    BuildContext context,
+    String filename,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.pdf')) {
+      return (icon: Icons.picture_as_pdf_outlined, color: tokens.danger);
+    }
+    if (lower.endsWith('.doc') || lower.endsWith('.docx')) {
+      return (icon: Icons.description_outlined, color: tokens.info);
+    }
+    if (lower.endsWith('.xls') || lower.endsWith('.xlsx') || lower.endsWith('.csv')) {
+      return (icon: Icons.table_chart_outlined, color: tokens.success);
+    }
+    if (lower.endsWith('.ppt') || lower.endsWith('.pptx')) {
+      return (icon: Icons.slideshow_outlined, color: tokens.warning);
+    }
+    if (lower.endsWith('.zip') ||
+        lower.endsWith('.rar') ||
+        lower.endsWith('.7z') ||
+        lower.endsWith('.tar') ||
+        lower.endsWith('.gz')) {
+      return (icon: Icons.folder_zip_outlined, color: scheme.primary);
+    }
+    return (icon: Icons.insert_drive_file_outlined, color: scheme.primary);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final unread = announcement.read == false;
+    final important = announcement.important == true;
     final favorited = announcement.favorited == true;
     final rawAttachment = announcement.attachmentName;
     final hasAttachment = rawAttachment != null && rawAttachment.isNotEmpty;
     final attachmentLabel = _trimmed(rawAttachment).isNotEmpty
         ? _trimmed(rawAttachment)
         : '附件';
-    final accent = announcement.important == true
-        ? scheme.error
+    final leadingAccent = important
+        ? tokens.danger
         : unread
         ? scheme.primary
-        : scheme.onSurfaceVariant;
+        : null;
+    final accent = important
+        ? tokens.danger
+        : unread
+        ? scheme.primary
+        : scheme.onSurfaceVariant.withValues(alpha: 0.72);
     final starColor = _favoriteStarColor(context);
+    final publisher = _trimmed(announcement.publisher);
+    final dateText = _formatDate(announcement.publishedAt);
+    final metaLine = [
+      if (publisher.isNotEmpty) publisher,
+      if (dateText.isNotEmpty) dateText,
+    ].join(' · ');
+    final attachmentStyle = _attachmentStyle(context, attachmentLabel);
 
     return Opacity(
       opacity: enabled ? 1 : 0.6,
-      child: ThudoSurface(
+      child: overview.ThudoSurface(
         onTap: enabled ? onTap : null,
-        padding: const EdgeInsets.fromLTRB(15, 14, 14, 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        radius: 16,
+        leadingAccentColor: leadingAccent,
+        leadingAccentWidth: 3.5,
+        padding: const EdgeInsets.fromLTRB(15, 13, 14, 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.13),
-                borderRadius: ThudoRadius.medium,
-              ),
-              child: SizedBox.square(
-                dimension: 42,
-                child: Icon(
-                  announcement.important == true
-                      ? Icons.priority_high_rounded
-                      : unread
-                      ? Icons.markunread_outlined
-                      : Icons.notifications_none_outlined,
-                  color: accent,
-                  size: 21,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: unread || important ? 0.13 : 0.08),
+                    borderRadius: ThudoRadius.medium,
+                  ),
+                  child: SizedBox.square(
+                    dimension: 40,
+                    child: Icon(
+                      important
+                          ? Icons.priority_high_rounded
+                          : unread
+                          ? Icons.markunread_outlined
+                          : Icons.notifications_none_outlined,
+                      color: accent,
+                      size: 20,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (unread)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6, right: 6),
-                          child: DecoratedBox(
-                            key: ValueKey<String>(
-                              'learn-announcement-unread-${announcement.announcementId}',
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (unread)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6, right: 6),
+                              child: DecoratedBox(
+                                key: ValueKey<String>(
+                                  'learn-announcement-unread-${announcement.announcementId}',
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const SizedBox.square(dimension: 8),
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const SizedBox.square(dimension: 8),
-                          ),
-                        ),
-                      Expanded(
-                        child: Text(
-                          announcement.title,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(
+                          Expanded(
+                            child: Text(
+                              announcement.title,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: unread
                                     ? FontWeight.w700
-                                    : FontWeight.w600,
+                                    : FontWeight.w500,
+                                color: unread || important
+                                    ? scheme.onSurface
+                                    : scheme.onSurface.withValues(alpha: 0.78),
                               ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 9),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: [
-                      if (_trimmed(announcement.publisher).isNotEmpty)
-                        _LearnAnnouncementPill(
-                          label: _trimmed(announcement.publisher),
-                          icon: Icons.person_outline,
-                        ),
-                      _LearnAnnouncementPill(
-                        label: _formatDate(announcement.publishedAt),
-                        icon: Icons.schedule_outlined,
-                      ),
-                      if (hasAttachment)
-                        _LearnAnnouncementPill(
-                          key: ValueKey<String>(
-                            'learn-announcement-attachment-${announcement.announcementId}',
+                            ),
                           ),
-                          label: attachmentLabel,
-                          icon: Icons.attach_file_rounded,
-                          color: scheme.primary,
-                        ),
-                      if (announcement.important == true)
-                        _LearnAnnouncementPill(
-                          label: '重要',
-                          color: scheme.error,
-                          icon: Icons.priority_high_rounded,
-                        ),
-                      if (announcement.expired)
-                        _LearnAnnouncementPill(
-                          label: '已过期',
-                          color: scheme.onSurfaceVariant,
-                          icon: Icons.history_outlined,
-                        ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          if (metaLine.isNotEmpty)
+                            Expanded(
+                              child: Text(
+                                metaLine,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (important) ...[
+                            const SizedBox(width: 6),
+                            const ThudoStatusPill(
+                              label: '重要',
+                              icon: Icons.priority_high_rounded,
+                              tone: ThudoStatusTone.danger,
+                              compact: true,
+                            ),
+                          ],
+                          if (announcement.expired) ...[
+                            const SizedBox(width: 6),
+                            const ThudoStatusPill(
+                              label: '已过期',
+                              icon: Icons.history_outlined,
+                              tone: ThudoStatusTone.neutral,
+                              compact: true,
+                            ),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.arrow_outward_rounded, size: 18, color: accent),
-                if (favorited) ...[
-                  const SizedBox(height: 6),
-                  Icon(
-                    Icons.star_rounded,
-                    key: ValueKey<String>(
-                      'learn-announcement-favorite-${announcement.announcementId}',
-                    ),
-                    size: 18,
-                    color: starColor,
-                    semanticLabel: '已收藏',
-                  ),
-                ],
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.arrow_outward_rounded, size: 17, color: accent),
+                    if (favorited) ...[
+                      const SizedBox(height: 6),
+                      Icon(
+                        Icons.star_rounded,
+                        key: ValueKey<String>(
+                          'learn-announcement-favorite-${announcement.announcementId}',
+                        ),
+                        size: 18,
+                        color: starColor,
+                        semanticLabel: '已收藏',
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
+            if (hasAttachment) ...[
+              const SizedBox(height: 10),
+              Container(
+                key: ValueKey<String>(
+                  'learn-announcement-attachment-${announcement.announcementId}',
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: tokens.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.65),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      attachmentStyle.icon,
+                      size: 16,
+                      color: attachmentStyle.color,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        attachmentLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.attach_file_rounded,
+                      size: 14,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1035,7 +1137,6 @@ class _LearnAnnouncementCard extends StatelessWidget {
 
 class _LearnAnnouncementPill extends StatelessWidget {
   const _LearnAnnouncementPill({
-    super.key,
     required this.label,
     required this.icon,
     this.color,

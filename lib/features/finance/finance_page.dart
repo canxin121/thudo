@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:forui/forui.dart';
@@ -386,6 +387,7 @@ class _GraduateIncomeBody extends StatelessWidget {
       }
     }
     final countLabel = (page.total ?? BigInt.from(page.length)).toString();
+    final monthlyPoints = _aggregateGraduateIncomeByMonth(page.records);
 
     return _FinanceScrollFrame(
       children: [
@@ -414,6 +416,13 @@ class _GraduateIncomeBody extends StatelessWidget {
             ),
           ],
         ),
+        if (monthlyPoints.length >= 2) ...[
+          const SizedBox(height: 12),
+          _MonthlyStackedBarChart(
+            title: '月度补助发放趋势',
+            points: monthlyPoints,
+          ),
+        ],
         const SizedBox(height: 16),
         ...page.records.map(
           (record) => Padding(
@@ -435,6 +444,7 @@ class _GraduateIncomeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final subtitleParts = <String>[
       if (record.department.isNotEmpty) record.department,
       if (record.date.isNotEmpty)
@@ -445,6 +455,12 @@ class _GraduateIncomeCard extends StatelessWidget {
     final amountText = formatFinanceCents(
       record.afterTaxCents ?? record.beforeTaxCents,
     );
+    final netVal = (record.afterTaxCents ?? record.beforeTaxCents)?.toDouble() ?? 0.0;
+    final taxVal = (record.taxCents?.toDouble() ?? 0.0).abs();
+    final grossVal = netVal > 0 ? netVal + taxVal : 0.0;
+    final takeHomePct = grossVal > 0
+        ? ((netVal / grossVal) * 100).round().clamp(0, 100)
+        : null;
 
     return ThudoSurface(
       padding: EdgeInsets.zero,
@@ -541,6 +557,41 @@ class _GraduateIncomeCard extends StatelessWidget {
                               label: '实发',
                               value: formatFinanceCents(record.afterTaxCents),
                             ),
+                        ],
+                      ),
+                    ],
+                    if (grossVal > 0) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ThudoSegmentedBar(
+                              height: 6,
+                              gap: 2,
+                              borderRadius: 3,
+                              segments: [
+                                ThudoSegment(
+                                  value: netVal,
+                                  color: colors.primary,
+                                ),
+                                if (taxVal > 0)
+                                  ThudoSegment(
+                                    value: taxVal,
+                                    color: tokens.warning,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (takeHomePct != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              '实发 $takeHomePct%',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
+                                fontFeatures: _tabularFigures,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -651,6 +702,8 @@ class _BankLedgerBody extends StatelessWidget {
       }
     }
 
+    final monthlyPoints = _aggregateBankLedgerByMonth(ledger);
+
     return _FinanceScrollFrame(
       children: [
         switcher,
@@ -678,6 +731,13 @@ class _BankLedgerBody extends StatelessWidget {
             ),
           ],
         ),
+        if (monthlyPoints.length >= 2) ...[
+          const SizedBox(height: 12),
+          _MonthlyStackedBarChart(
+            title: '月度代发流水趋势',
+            points: monthlyPoints,
+          ),
+        ],
         const SizedBox(height: 16),
         for (final section in ledger.months) ...[
           Padding(
@@ -723,6 +783,7 @@ class _BankReceiptCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final title = receipt.usage.isNotEmpty
         ? receipt.usage
         : (receipt.project.isNotEmpty ? receipt.project : '银行代发');
@@ -734,6 +795,12 @@ class _BankReceiptCard extends StatelessWidget {
     final amountText = formatFinanceCents(
       receipt.actualCents ?? receipt.totalCents,
     );
+    final netVal = (receipt.actualCents ?? receipt.totalCents)?.toDouble() ?? 0.0;
+    final taxVal = (receipt.deductionCents?.toDouble() ?? 0.0).abs();
+    final grossVal = netVal > 0 ? netVal + taxVal : 0.0;
+    final takeHomePct = grossVal > 0
+        ? ((netVal / grossVal) * 100).round().clamp(0, 100)
+        : null;
 
     return ThudoSurface(
       padding: EdgeInsets.zero,
@@ -850,6 +917,41 @@ class _BankReceiptCard extends StatelessWidget {
                               label: '现金',
                               value: formatFinanceCents(receipt.cashCents),
                             ),
+                        ],
+                      ),
+                    ],
+                    if (grossVal > 0) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ThudoSegmentedBar(
+                              height: 6,
+                              gap: 2,
+                              borderRadius: 3,
+                              segments: [
+                                ThudoSegment(
+                                  value: netVal,
+                                  color: colors.primary,
+                                ),
+                                if (taxVal > 0)
+                                  ThudoSegment(
+                                    value: taxVal,
+                                    color: tokens.warning,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (takeHomePct != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              '实发 $takeHomePct%',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.muted,
+                                fontFeatures: _tabularFigures,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -1320,7 +1422,7 @@ class _InvoiceRecordCard extends StatelessWidget {
                     Text(
                       title,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (metaParts.isNotEmpty) ...[
@@ -1337,16 +1439,36 @@ class _InvoiceRecordCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Text(
-                formatFinanceCents(record.invoiceAmountCents),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: record.redLetter ? colors.danger : colors.primary,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: _tabularFigures,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    formatFinanceCents(record.invoiceAmountCents),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: record.redLetter ? colors.danger : colors.primary,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: _tabularFigures,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  ThudoStatusPill(
+                    label: record.redLetter
+                        ? '红字票据'
+                        : (record.reimbursable ? '可报销' : '已开具'),
+                    tone: record.redLetter
+                        ? ThudoStatusTone.danger
+                        : (record.reimbursable
+                              ? ThudoStatusTone.success
+                              : ThudoStatusTone.primary),
+                    variant: ThudoPillVariant.outlined,
+                    compact: true,
+                  ),
+                ],
               ),
             ],
           ),
+          const SizedBox(height: 11),
+          _DashedReceiptDivider(color: colors.border),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -1354,22 +1476,22 @@ class _InvoiceRecordCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (record.kind.isNotEmpty)
-                _StatusBadge(
+                ThudoStatusPill(
                   label: record.kind,
-                  background: colors.surfaceSubtle,
-                  foreground: colors.ink,
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
                 ),
-              if (record.reimbursable)
-                _StatusBadge(
+              if (record.reimbursable && !record.redLetter)
+                const ThudoStatusPill(
                   label: '可报销',
-                  background: colors.primarySoft,
-                  foreground: colors.primary,
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
                 ),
               if (record.redLetter)
-                _StatusBadge(
+                const ThudoStatusPill(
                   label: '红字票据',
-                  background: colors.danger.withValues(alpha: 0.12),
-                  foreground: colors.danger,
+                  tone: ThudoStatusTone.danger,
+                  compact: true,
                 ),
               if (record.invoiceNo.isNotEmpty)
                 Text(
@@ -1800,6 +1922,392 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
         ),
       ],
     );
+  }
+}
+
+class _MonthlyFinancePoint {
+  const _MonthlyFinancePoint({
+    required this.sortKey,
+    required this.label,
+    required this.netYuan,
+    required this.taxYuan,
+  });
+
+  final String sortKey;
+  final String label;
+  final double netYuan;
+  final double taxYuan;
+
+  double get totalYuan => netYuan + taxYuan;
+}
+
+String? _normalizeMonthKey(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final dashMatch = RegExp(r'^(\d{4})[-/.](\d{1,2})').firstMatch(trimmed);
+  if (dashMatch != null) {
+    final y = dashMatch.group(1)!;
+    final m = dashMatch.group(2)!.padLeft(2, '0');
+    return '$y-$m';
+  }
+  final compactMatch = RegExp(r'^(\d{4})(\d{2})').firstMatch(trimmed);
+  if (compactMatch != null) {
+    return '${compactMatch.group(1)!}-${compactMatch.group(2)!}';
+  }
+  return null;
+}
+
+String _shortMonthLabel(String yyyyMm) {
+  final parts = yyyyMm.split('-');
+  if (parts.length == 2) {
+    final m = int.tryParse(parts[1]);
+    if (m != null) return '$m月';
+  }
+  return yyyyMm;
+}
+
+List<_MonthlyFinancePoint> _aggregateGraduateIncomeByMonth(
+  List<bank_sdk.GraduateIncomeRecord> records,
+) {
+  final buckets = <String, ({double net, double tax})>{};
+  for (final record in records) {
+    final key =
+        _normalizeMonthKey(record.yearMonth) ?? _normalizeMonthKey(record.date);
+    if (key == null) continue;
+    final net =
+        ((record.afterTaxCents ?? record.beforeTaxCents)?.toDouble() ?? 0.0) /
+        100.0;
+    final tax = ((record.taxCents?.toDouble() ?? 0.0).abs()) / 100.0;
+    final prev = buckets[key] ?? (net: 0.0, tax: 0.0);
+    buckets[key] = (
+      net: prev.net + math.max(0.0, net),
+      tax: prev.tax + tax,
+    );
+  }
+  final sortedKeys = buckets.keys.toList()..sort();
+  final tailKeys = sortedKeys.length > 10
+      ? sortedKeys.sublist(sortedKeys.length - 10)
+      : sortedKeys;
+  return [
+    for (final k in tailKeys)
+      _MonthlyFinancePoint(
+        sortKey: k,
+        label: _shortMonthLabel(k),
+        netYuan: buckets[k]!.net,
+        taxYuan: buckets[k]!.tax,
+      ),
+  ];
+}
+
+List<_MonthlyFinancePoint> _aggregateBankLedgerByMonth(
+  bank_sdk.BankPaymentLedger ledger,
+) {
+  final buckets = <String, ({double net, double tax})>{};
+  for (final section in ledger.months) {
+    final key = _normalizeMonthKey(section.month) ?? section.month.trim();
+    if (key.isEmpty) continue;
+    var netSum = 0.0;
+    var taxSum = 0.0;
+    for (final receipt in section.receipts) {
+      final net =
+          ((receipt.actualCents ?? receipt.totalCents)?.toDouble() ?? 0.0) /
+          100.0;
+      final tax = ((receipt.deductionCents?.toDouble() ?? 0.0).abs()) / 100.0;
+      netSum += math.max(0.0, net);
+      taxSum += tax;
+    }
+    final prev = buckets[key] ?? (net: 0.0, tax: 0.0);
+    buckets[key] = (net: prev.net + netSum, tax: prev.tax + taxSum);
+  }
+  final sortedKeys = buckets.keys.toList()..sort();
+  final tailKeys = sortedKeys.length > 10
+      ? sortedKeys.sublist(sortedKeys.length - 10)
+      : sortedKeys;
+  return [
+    for (final k in tailKeys)
+      _MonthlyFinancePoint(
+        sortKey: k,
+        label: _shortMonthLabel(k),
+        netYuan: buckets[k]!.net,
+        taxYuan: buckets[k]!.tax,
+      ),
+  ];
+}
+
+class _MonthlyStackedBarChart extends StatelessWidget {
+  const _MonthlyStackedBarChart({
+    required this.title,
+    required this.points,
+  });
+
+  final String title;
+  final List<_MonthlyFinancePoint> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+    final hasTax = points.any((p) => p.taxYuan > 0);
+
+    return ThudoSurface(
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.ink,
+                  ),
+                ),
+              ),
+              _ChartLegendDot(color: colors.primary, label: '实发'),
+              if (hasTax) ...[
+                const SizedBox(width: 10),
+                _ChartLegendDot(color: tokens.warning, label: '扣税/扣除'),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 148,
+            child: CustomPaint(
+              painter: _MonthlyStackedBarPainter(
+                points: points,
+                netColor: colors.primary,
+                taxColor: tokens.warning,
+                gridColor: colors.border.withValues(alpha: 0.65),
+                labelColor: colors.muted,
+                valueColor: colors.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChartLegendDot extends StatelessWidget {
+  const _ChartLegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2.5),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: colors.muted),
+        ),
+      ],
+    );
+  }
+}
+
+class _MonthlyStackedBarPainter extends CustomPainter {
+  const _MonthlyStackedBarPainter({
+    required this.points,
+    required this.netColor,
+    required this.taxColor,
+    required this.gridColor,
+    required this.labelColor,
+    required this.valueColor,
+  });
+
+  final List<_MonthlyFinancePoint> points;
+  final Color netColor;
+  final Color taxColor;
+  final Color gridColor;
+  final Color labelColor;
+  final Color valueColor;
+
+  String _compactYuan(double v) {
+    if (v >= 10000) {
+      return '${(v / 10000).toStringAsFixed(1)}w';
+    }
+    if (v >= 1000) {
+      return '${(v / 1000).toStringAsFixed(1)}k';
+    }
+    return v.round().toString();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty || size.width <= 0 || size.height <= 0) return;
+
+    const topPad = 20.0;
+    const bottomPad = 22.0;
+    const horizontalPad = 8.0;
+    final chartHeight = math.max(1.0, size.height - topPad - bottomPad);
+    final chartWidth = math.max(1.0, size.width - horizontalPad * 2);
+    final baselineY = topPad + chartHeight;
+
+    var maxTotal = 0.0;
+    for (final p in points) {
+      if (p.totalYuan > maxTotal) maxTotal = p.totalYuan;
+    }
+    if (maxTotal <= 0) maxTotal = 1.0;
+
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 0.75;
+    for (var i = 0; i <= 2; i++) {
+      final y = topPad + chartHeight * (i / 2);
+      canvas.drawLine(
+        Offset(horizontalPad, y),
+        Offset(size.width - horizontalPad, y),
+        gridPaint,
+      );
+    }
+
+    final slotWidth = chartWidth / points.length;
+    final barWidth = math.min(30.0, slotWidth * 0.56);
+    final netPaint = Paint()..color = netColor;
+    final taxPaint = Paint()..color = taxColor;
+
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      final cx = horizontalPad + slotWidth * (i + 0.5);
+      final left = cx - barWidth / 2;
+
+      final totalH = (p.totalYuan / maxTotal).clamp(0.0, 1.0) * chartHeight;
+      final netH = (p.netYuan / maxTotal).clamp(0.0, 1.0) * chartHeight;
+      final taxH = math.max(0.0, totalH - netH);
+
+      if (netH > 0) {
+        final netTop = baselineY - netH;
+        final hasTopTax = taxH > 1.0;
+        final netRect = RRect.fromRectAndCorners(
+          Rect.fromLTWH(left, netTop, barWidth, netH),
+          topLeft: hasTopTax ? Radius.zero : const Radius.circular(4),
+          topRight: hasTopTax ? Radius.zero : const Radius.circular(4),
+          bottomLeft: const Radius.circular(3),
+          bottomRight: const Radius.circular(3),
+        );
+        canvas.drawRRect(netRect, netPaint);
+      }
+
+      if (taxH > 0.5) {
+        final taxTop = baselineY - totalH;
+        final taxRect = RRect.fromRectAndCorners(
+          Rect.fromLTWH(left, taxTop, barWidth, math.max(2.0, taxH)),
+          topLeft: const Radius.circular(4),
+          topRight: const Radius.circular(4),
+          bottomLeft: netH > 0 ? Radius.zero : const Radius.circular(3),
+          bottomRight: netH > 0 ? Radius.zero : const Radius.circular(3),
+        );
+        canvas.drawRRect(taxRect, taxPaint);
+      }
+
+      if (p.totalYuan > 0) {
+        final valTp = TextPainter(
+          text: TextSpan(
+            text: _compactYuan(p.totalYuan),
+            style: TextStyle(
+              color: valueColor.withValues(alpha: 0.78),
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              fontFeatures: _tabularFigures,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout(maxWidth: slotWidth + 6);
+        valTp.paint(
+          canvas,
+          Offset(cx - valTp.width / 2, math.max(0, baselineY - totalH - 14)),
+        );
+      }
+
+      final lblTp = TextPainter(
+        text: TextSpan(
+          text: p.label,
+          style: TextStyle(
+            color: labelColor,
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            fontFeatures: _tabularFigures,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: slotWidth + 4);
+      lblTp.paint(canvas, Offset(cx - lblTp.width / 2, baselineY + 5));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MonthlyStackedBarPainter oldDelegate) {
+    return oldDelegate.points != points ||
+        oldDelegate.netColor != netColor ||
+        oldDelegate.taxColor != taxColor ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.labelColor != labelColor ||
+        oldDelegate.valueColor != valueColor;
+  }
+}
+
+class _DashedReceiptDivider extends StatelessWidget {
+  const _DashedReceiptDivider({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 1,
+      width: double.infinity,
+      child: CustomPaint(painter: _DashedLinePainter(color: color)),
+    );
+  }
+}
+
+class _DashedLinePainter extends CustomPainter {
+  const _DashedLinePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.0
+      ..strokeCap = StrokeCap.round;
+    const dashWidth = 4.5;
+    const dashGap = 4.0;
+    var x = 0.0;
+    final y = size.height / 2;
+    while (x < size.width) {
+      final endX = math.min(x + dashWidth, size.width);
+      canvas.drawLine(Offset(x, y), Offset(endX, y), paint);
+      x += dashWidth + dashGap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
 
