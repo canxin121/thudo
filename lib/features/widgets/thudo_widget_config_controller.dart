@@ -1,9 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
+import '../../data/thudo_settings_store.dart';
 
 import 'widget_snapshot.dart';
 
@@ -14,43 +13,27 @@ abstract interface class ThudoWidgetConfigStore {
   Future<void> save(ThudoWidgetConfig config);
 }
 
-/// Persists [ThudoWidgetConfig] as JSON at
-/// `<ApplicationSupportDirectory>/thudo_widget_config.json`, falling back
-/// safely to defaults when `path_provider` is unavailable (e.g. unit tests).
+/// Persists [ThudoWidgetConfig] inside the `'widget'` section of
+/// `<ApplicationSupportDirectory>/thudo-settings-v1.json`, falling back safely
+/// to defaults when `path_provider` is unavailable (e.g. unit tests).
 class FileThudoWidgetConfigStore implements ThudoWidgetConfigStore {
   const FileThudoWidgetConfigStore({this.supportDirectoryProvider});
 
   final Future<Directory> Function()? supportDirectoryProvider;
 
-  static const String fileName = 'thudo_widget_config.json';
+  static const String fileName = ThudoSettingsFileStore.fileName;
+  static const String sectionKey = 'widget';
 
-  Future<File?> _resolveFile() async {
-    try {
-      final dir =
-          await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
-      return File('${dir.path}${Platform.pathSeparator}$fileName');
-    } on Object {
-      // Non-fatal in unit/widget tests without path_provider registered.
-      return null;
-    }
-  }
+  ThudoSettingsFileStore get _store => ThudoSettingsFileStore(
+    supportDirectoryProvider: supportDirectoryProvider,
+  );
 
   @override
   Future<ThudoWidgetConfig> load() async {
-    final file = await _resolveFile();
-    if (file == null || !await file.exists()) {
-      return const ThudoWidgetConfig();
-    }
     try {
-      final raw = await file.readAsString();
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) {
-        final map = Map<String, dynamic>.from(decoded);
-        final payload = map['data'];
-        if (payload is Map) {
-          return ThudoWidgetConfig.fromJson(Map<String, dynamic>.from(payload));
-        }
-        return ThudoWidgetConfig.fromJson(map);
+      final section = await _store.readSection(sectionKey);
+      if (section != null) {
+        return ThudoWidgetConfig.fromJson(section);
       }
     } on Object {
       // Corrupt or unreadable config file falls back safely to defaults.
@@ -60,16 +43,8 @@ class FileThudoWidgetConfigStore implements ThudoWidgetConfigStore {
 
   @override
   Future<void> save(ThudoWidgetConfig config) async {
-    final file = await _resolveFile();
-    if (file == null) return;
     try {
-      await file.parent.create(recursive: true);
-      final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(jsonEncode(config.toJson()), flush: true);
-      if (await file.exists()) {
-        await file.delete();
-      }
-      await tmp.rename(file.path);
+      await _store.writeSection(sectionKey, config.toJson());
     } on Object {
       // Keep in-memory config responsive even if disk write fails.
     }

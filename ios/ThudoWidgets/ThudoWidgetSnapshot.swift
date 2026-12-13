@@ -7,7 +7,7 @@ import AppIntents
 import widgets_kit
 #endif
 
-// MARK: - Shared Configuration Contract & Customization Model (v2)
+// MARK: - Shared Configuration Contract & Customization Model
 
 struct ThudoWidgetConfig: Decodable, Equatable {
     // MARK: App Group & Deep Link Constants
@@ -238,7 +238,7 @@ struct ThudoRefreshWidgetIntent: AppIntent {
 }
 #endif
 
-// MARK: - Snapshot Data Model (v1 & v2 compatible)
+// MARK: - Snapshot Data Model (v1)
 
 enum ThudoAuthState: String, Codable, Equatable {
     case authenticated
@@ -322,7 +322,7 @@ struct ThudoWidgetSnapshot: Decodable {
     }
 
     init(
-        version: Int = 2,
+        version: Int = 1,
         generatedAtMs: Int64? = nil,
         authState: ThudoAuthState = .signedOut,
         accountLabel: String? = nil,
@@ -661,7 +661,7 @@ struct TodoItem: Decodable, Identifiable {
     }
 }
 
-// MARK: - Campus Status Section (v2 extended)
+// MARK: - Campus Status Section
 
 struct CampusStatusSection: Decodable {
     let fetchedAtMs: Int64?
@@ -819,7 +819,7 @@ struct LibraryBooking: Decodable {
     }
 }
 
-// MARK: - New v2 Sections: Laundry, TUNet, Learn Updates
+// MARK: - Laundry, TUNet, Learn Updates Sections
 
 struct LaundrySection: Decodable {
     let fetchedAtMs: Int64?
@@ -1211,7 +1211,7 @@ enum ThudoSnapshotStore {
         return try? JSONDecoder().decode(ThudoWidgetSnapshot.self, from: data)
     }
 
-    /// Rich v2 preview snapshot for Widget Gallery and Xcode Previews.
+    /// Rich preview snapshot for Widget Gallery and Xcode Previews.
     static func previewSnapshot(reference now: Date = Date()) -> ThudoWidgetSnapshot {
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         let minMs: Int64 = 60_000
@@ -1340,7 +1340,7 @@ enum ThudoSnapshotStore {
         ]
 
         return ThudoWidgetSnapshot(
-            version: 2,
+            version: 1,
             generatedAtMs: nowMs,
             authState: .authenticated,
             accountLabel: "清华学生",
@@ -1460,7 +1460,7 @@ extension ScheduleSection {
     }
 }
 
-// MARK: - Smart Time-Evolution Timeline Builder (v2)
+// MARK: - Smart Time-Evolution Timeline Builder
 
 struct ThudoWidgetEntry: TimelineEntry {
     let date: Date

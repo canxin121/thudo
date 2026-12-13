@@ -4,7 +4,7 @@ import WidgetKit
 import AppIntents
 #endif
 
-// MARK: - THUdo Brand Palette & Config-Driven Theme (v2)
+// MARK: - THUdo Brand Palette & Config-Driven Theme
 
 struct ThudoTheme {
     let colorScheme: ColorScheme

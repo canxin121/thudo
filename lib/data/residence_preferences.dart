@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'residence_catalog.dart';
+import 'thudo_settings_store.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -220,9 +221,10 @@ class FileResidencePreferencesStore
     final accountData = account?.trim().isNotEmpty == true
         ? await _readEnvelope(await _accountFileFor(account!.trim()))
         : null;
-    final laundryData = await _readEnvelope(await _laundryFile());
-    final rawLaundry = laundryData?.containsKey('laundryBuilding') == true
-        ? laundryData!['laundryBuilding']
+    final laundrySection = await _settingsStore.readSection('laundry');
+    final rawLaundry =
+        laundrySection != null && laundrySection.containsKey('defaultBuilding')
+        ? laundrySection['defaultBuilding']
         : accountData?['laundryBuilding'];
     return _normalizePreferences(
       ResidencePreferences.fromJson({
@@ -258,14 +260,15 @@ class FileResidencePreferencesStore
         });
       }
     }
-    final laundryFile = await _laundryFile();
-    if (normalized.laundryBuilding == null) {
-      await _writeEnvelope(laundryFile, {'laundryBuilding': null});
-    } else {
-      await _writeEnvelope(laundryFile, {
-        'laundryBuilding': normalized.laundryBuilding!.toJson(),
-      });
-    }
+    await _settingsStore.updateSection('laundry', (current) {
+      final next = <String, dynamic>{...?current};
+      if (normalized.laundryBuilding == null) {
+        next['defaultBuilding'] = null;
+      } else {
+        next['defaultBuilding'] = normalized.laundryBuilding!.toJson();
+      }
+      return next;
+    });
     return normalized;
   }
 
@@ -325,19 +328,15 @@ class FileResidencePreferencesStore
     await temporary.rename(file.path);
   }
 
+  ThudoSettingsFileStore get _settingsStore => ThudoSettingsFileStore(
+    supportDirectoryProvider: supportDirectoryProvider,
+  );
+
   Future<File> _accountFileFor(String account) async {
     final directory =
         await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
     return File(
-      '${directory.path}${Platform.pathSeparator}residence-profile-v1-${_accountKey(account)}.json',
-    );
-  }
-
-  Future<File> _laundryFile() async {
-    final directory =
-        await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
-    return File(
-      '${directory.path}${Platform.pathSeparator}laundry-default-v1.json',
+      '${directory.path}${Platform.pathSeparator}accounts${Platform.pathSeparator}residence-${_accountKey(account)}.json',
     );
   }
 }

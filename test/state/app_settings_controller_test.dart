@@ -59,7 +59,7 @@ void main() {
     });
 
     test('falls back to defaults when settings JSON is corrupted', () async {
-      final file = File('${tempDir.path}${Platform.pathSeparator}app-settings-v1.json');
+      final file = File('${tempDir.path}${Platform.pathSeparator}thudo-settings-v1.json');
       await file.writeAsString('{corrupt-json');
 
       final store = FileAppSettingsStore(

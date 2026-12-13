@@ -1,19 +1,17 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart' hide ThudoColors;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:thukit/laundry.dart' as sdk;
 
 import '../../data/campus_clock.dart';
 import '../../data/laundry_read.dart';
 import '../../data/residence_preferences.dart';
+import '../../data/thudo_settings_store.dart';
 import '../../state/residence_preferences_controller.dart';
 import '../../state/thukit_laundry_controller.dart';
 import '../overview/overview_theme.dart';
@@ -26,31 +24,16 @@ class LaundryFavoriteBuildingsStore {
 
   final Future<Directory> Function()? directoryProvider;
 
-  static const String fileName = 'laundry_favorite_buildings.json';
+  static const String fileName = ThudoSettingsFileStore.fileName;
 
-  Future<File?> _resolveFile() async {
-    if (kIsWeb) return null;
-    try {
-      final dir = directoryProvider != null
-          ? await directoryProvider!()
-          : await getApplicationSupportDirectory();
-      return File('${dir.path}${Platform.pathSeparator}$fileName');
-    } on Object {
-      return null;
-    }
-  }
+  ThudoSettingsFileStore get _store => ThudoSettingsFileStore(
+    supportDirectoryProvider: directoryProvider,
+  );
 
   Future<List<LaundryBuildingPreference>> load() async {
     try {
-      final file = await _resolveFile();
-      if (file == null || !await file.exists()) return const [];
-      final raw = await file.readAsString();
-      final decoded = jsonDecode(raw);
-      final list = decoded is Map
-          ? decoded['favorites']
-          : decoded is List
-          ? decoded
-          : null;
+      final section = await _store.readSection('laundry');
+      final list = section?['favorites'];
       if (list is! List) return const [];
       final result = <LaundryBuildingPreference>[];
       final seen = <String>{};
@@ -71,13 +54,11 @@ class LaundryFavoriteBuildingsStore {
 
   Future<void> save(List<LaundryBuildingPreference> favorites) async {
     try {
-      final file = await _resolveFile();
-      if (file == null) return;
-      await file.parent.create(recursive: true);
-      final payload = jsonEncode({
-        'favorites': [for (final item in favorites) item.toJson()],
+      await _store.updateSection('laundry', (current) {
+        final next = <String, dynamic>{...?current};
+        next['favorites'] = [for (final item in favorites) item.toJson()];
+        return next;
       });
-      await file.writeAsString(payload);
     } on Object {
       // Non-fatal persistence failure (e.g., sandboxed test environment).
     }

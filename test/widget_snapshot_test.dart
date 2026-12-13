@@ -351,8 +351,8 @@ ThudoWidgetSnapshot _sampleSnapshot(
 }
 
 void main() {
-  group('ThudoWidgetSnapshot v2 JSON & contract', () {
-    test('roundtrips full v2 JSON schema with exact wire keys', () {
+  group('ThudoWidgetSnapshot v1 JSON & contract', () {
+    test('roundtrips full v1 JSON schema with exact wire keys', () {
       final now = DateTime.utc(2026, 12, 13, 2, 0); // 10:00 Beijing time
       final customConfig = const ThudoWidgetConfig(
         themeStyle: 'tsinghua_purple',
@@ -371,7 +371,7 @@ void main() {
       final encoded = snapshot.encode();
       final decodedMap = jsonDecode(encoded) as Map<String, dynamic>;
 
-      expect(decodedMap['version'], 2);
+      expect(decodedMap['version'], 1);
       expect(decodedMap['generatedAtMs'], now.millisecondsSinceEpoch);
       expect(decodedMap['authState'], 'authenticated');
       expect(decodedMap['accountLabel'], '2024010001');
@@ -450,7 +450,7 @@ void main() {
 
       final decoded = ThudoWidgetSnapshot.tryDecode(v1Json);
       expect(decoded, isNotNull);
-      expect(decoded!.version, 2);
+      expect(decoded!.version, 1);
       expect(decoded.config, const ThudoWidgetConfig());
       expect(decoded.campusStatus.campusCardBalanceNum, 66.5);
       expect(decoded.campusStatus.electricityRemainNum, 40.0);
@@ -462,6 +462,7 @@ void main() {
       expect(ThudoWidgetSnapshot.tryDecode(''), isNull);
       expect(ThudoWidgetSnapshot.tryDecode('{bad json'), isNull);
       expect(ThudoWidgetSnapshot.tryDecode('[]'), isNull);
+      expect(ThudoWidgetSnapshot.tryDecode('{"version": 2}'), isNull);
       expect(ThudoWidgetSnapshot.tryDecode('{"version": 99}'), isNull);
     });
 
@@ -625,7 +626,7 @@ void main() {
   });
 
   group('ThudoWidgetConfigController', () {
-    test('persists config to thudo_widget_config.json and enforces constraints', () async {
+    test('persists config to thudo-settings-v1.json and enforces constraints', () async {
       final tempDir = await Directory.systemTemp.createTemp('thudo_widget_cfg_');
       addTearDown(() async {
         if (await tempDir.exists()) {
@@ -676,7 +677,7 @@ void main() {
   });
 
   group('ThudoWidgetSyncService', () {
-    test('pushes v2 snapshot, updates all 10 widgets, and schedules on Android', () async {
+    test('pushes v1 snapshot, updates all 10 widgets, and schedules on Android', () async {
       final adapter = _FakeWidgetsKitAdapter()..pinSupported = true;
       final now = DateTime.utc(2026, 12, 13, 2, 0);
       final service = ThudoWidgetSyncService(
@@ -732,7 +733,7 @@ void main() {
   });
 
   group('ThudoWidgetCoordinator', () {
-    test('syncs all v2 sources, reacts to config/THOS/residence, and preserves config on sign-out', () async {
+    test('syncs all snapshot sources, reacts to config/THOS/residence, and preserves config on sign-out', () async {
       final adapter = _FakeWidgetsKitAdapter();
       final configStore = _MemoryWidgetConfigStore();
       final appSettingsStore = _MemoryAppSettingsStore();
@@ -787,7 +788,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       adapter.updatedWidgets.clear();
 
-      // Record all v2 data sources.
+      // Record all snapshot data sources.
       notifier.recordCampusCard(balance: 88.4, updatedAt: now);
       notifier.recordElectricity(remain: 25.0, updatedAt: now);
       notifier.recordLaundry(

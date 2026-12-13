@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../data/campus_runtime.dart';
+import '../data/thudo_settings_store.dart';
 import '../data/thukit_extra_services.dart';
 import '../src/rust/protocol.dart' as protocol_api;
 import 'campus_auth_controller.dart';
@@ -147,34 +147,18 @@ class FileAppSettingsStore implements AppSettingsStore {
 
   final Future<Directory> Function()? supportDirectoryProvider;
 
-  static const _fileName = 'app-settings-v1.json';
+  static const String sectionKey = 'app';
 
-  Future<File?> _resolveFile() async {
-    try {
-      final dir =
-          await (supportDirectoryProvider ?? getApplicationSupportDirectory)();
-      return File('${dir.path}${Platform.pathSeparator}$_fileName');
-    } on Object {
-      // Non-fatal in unit/widget tests without path_provider registered.
-      return null;
-    }
-  }
+  ThudoSettingsFileStore get _store => ThudoSettingsFileStore(
+    supportDirectoryProvider: supportDirectoryProvider,
+  );
 
   @override
   Future<AppSettingsState> load() async {
-    final file = await _resolveFile();
-    if (file == null || !await file.exists()) {
-      return const AppSettingsState();
-    }
     try {
-      final raw = await file.readAsString();
-      final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic>) {
-        final payload = decoded['data'];
-        if (payload is Map<String, dynamic>) {
-          return AppSettingsState.fromJson(payload.cast<String, Object?>());
-        }
-        return AppSettingsState.fromJson(decoded.cast<String, Object?>());
+      final section = await _store.readSection(sectionKey);
+      if (section != null) {
+        return AppSettingsState.fromJson(section.cast<String, Object?>());
       }
     } on Object {
       // Corrupt or unreadable settings file falls back safely to defaults.
@@ -184,19 +168,11 @@ class FileAppSettingsStore implements AppSettingsStore {
 
   @override
   Future<void> save(AppSettingsState settings) async {
-    final file = await _resolveFile();
-    if (file == null) return;
     try {
-      await file.parent.create(recursive: true);
-      final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(
-        jsonEncode(<String, Object?>{'version': 1, 'data': settings.toJson()}),
-        flush: true,
+      await _store.writeSection(
+        sectionKey,
+        settings.toJson().cast<String, dynamic>(),
       );
-      if (await file.exists()) {
-        await file.delete();
-      }
-      await tmp.rename(file.path);
     } on Object {
       // Keep in-memory settings responsive even if disk write fails.
     }
@@ -403,12 +379,12 @@ Future<void> clearLocalCampusCaches(WidgetRef ref) async {
 
   final supportDir = await ref.read(appSupportDirectoryProvider)();
   if (supportDir != null) {
-    final extraCacheDir = Directory(
-      '${supportDir.path}${Platform.pathSeparator}ThuKit${Platform.pathSeparator}extra_service_cache',
+    final cacheDir = Directory(
+      '${supportDir.path}${Platform.pathSeparator}ThuKit${Platform.pathSeparator}cache',
     );
     try {
-      if (await extraCacheDir.exists()) {
-        await for (final entity in extraCacheDir.list(followLinks: false)) {
+      if (await cacheDir.exists()) {
+        await for (final entity in cacheDir.list(followLinks: false)) {
           await entity.delete(recursive: true);
         }
       }

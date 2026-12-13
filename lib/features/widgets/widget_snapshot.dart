@@ -12,7 +12,7 @@ const String kThudoWidgetAppGroupId = 'group.io.github.canxin121.thudo';
 const String kThudoWidgetSnapshotKey = 'thudo_widget_snapshot_v1';
 
 /// Wire schema version for [ThudoWidgetSnapshot].
-const int kThudoWidgetSnapshotVersion = 2;
+const int kThudoWidgetSnapshotVersion = 1;
 
 /// Default staleness windows (in seconds) matching the cross-platform contract.
 const int kThudoScheduleStaleAfterSec = 604800; // 7 days
@@ -1654,8 +1654,7 @@ class ThudoWidgetSnapshot {
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
       final version = _asNullableInt(map['version']);
-      if (version == null ||
-          (version != 1 && version != kThudoWidgetSnapshotVersion)) {
+      if (version != kThudoWidgetSnapshotVersion) {
         return null;
       }
       return ThudoWidgetSnapshot.fromJson(map);
