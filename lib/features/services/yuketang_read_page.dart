@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
+import 'package:thudo/features/overview/widgets/overview_components.dart'
+    show ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/campus_runtime.dart';
@@ -336,7 +338,9 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
     return ThudoSurface(
       key: const ValueKey<String>('yuketang-user-info-banner'),
       tone: ThudoSurfaceTone.subtle,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      radius: 14,
+      leadingAccentColor: theme.colorScheme.primary,
+      padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
       child: Row(
         children: [
           CircleAvatar(
@@ -366,6 +370,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                     tag,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
               ],
@@ -378,6 +383,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
 
   Widget _buildCoursePane(ThemeData theme) {
     return ThudoSurface(
+      radius: 16,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -387,9 +393,10 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
               Text('我的课程', style: theme.textTheme.titleMedium),
               const Spacer(),
               if (_courses.isNotEmpty)
-                Text(
-                  '${_courses.length} 门',
-                  style: theme.textTheme.bodySmall,
+                ThudoStatusPill(
+                  label: '${_courses.length} 门',
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
                 ),
             ],
           ),
@@ -405,7 +412,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         Text(_coursesError!, textAlign: TextAlign.center),
                         const SizedBox(height: 12),
                         _foruiButton(
-          context,
+                          context,
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
                           onPress: () => unawaited(_loadCourses()),
@@ -429,82 +436,80 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                           course.classroomName.trim(),
                         if ((course.teacherName ?? '').trim().isNotEmpty)
                           course.teacherName!.trim(),
-                        if ((course.term ?? '').trim().isNotEmpty)
-                          course.term!.trim(),
                       ];
-                      return DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? theme.colorScheme.primaryContainer.withValues(
-                                  alpha: 0.45,
-                                )
-                              : theme.colorScheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: selected
-                                ? theme.colorScheme.primary.withValues(alpha: 0.55)
-                                : theme.colorScheme.outlineVariant.withValues(
-                                    alpha: 0.65,
-                                  ),
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(11),
-                          child: ThudoTappable(
-                            onTap: () => unawaited(_selectCourse(course)),
-                            child: IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Container(
-                                    width: 4,
-                                    color: selected
-                                        ? theme.colorScheme.primary
-                                        : theme.colorScheme.primary.withValues(
-                                            alpha: 0.25,
-                                          ),
-                                  ),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        12,
-                                        11,
-                                        12,
-                                        11,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            course.courseName.isNotEmpty
-                                                ? course.courseName
-                                                : course.classroomName,
-                                            style: theme.textTheme.titleSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                          if (metaParts.isNotEmpty) ...[
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              metaParts.join(' · '),
-                                              style: theme.textTheme.bodySmall
-                                                  ?.copyWith(
-                                                    color: theme
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                                  ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
+                      final term = (course.term ?? '').trim();
+                      final accentColor = theme.colorScheme.primary;
+                      return ThudoSurface(
+                        radius: 12,
+                        tone: selected
+                            ? ThudoSurfaceTone.subtle
+                            : ThudoSurfaceTone.raised,
+                        borderColor: selected
+                            ? accentColor.withValues(alpha: 0.55)
+                            : null,
+                        leadingAccentColor: selected
+                            ? accentColor
+                            : accentColor.withValues(alpha: 0.30),
+                        leadingAccentWidth: selected ? 4.0 : 3.0,
+                        padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+                        onTap: () => unawaited(_selectCourse(course)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    course.courseName.isNotEmpty
+                                        ? course.courseName
+                                        : course.classroomName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
+                                ),
+                                if (selected) ...[
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 18,
+                                    color: accentColor,
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (metaParts.isNotEmpty || term.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (metaParts.isNotEmpty)
+                                    Text(
+                                      metaParts.join(' · '),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                  if (term.isNotEmpty)
+                                    ThudoStatusPill(
+                                      label: term,
+                                      tone: selected
+                                          ? ThudoStatusTone.primary
+                                          : ThudoStatusTone.neutral,
+                                      compact: true,
+                                    ),
                                 ],
                               ),
-                            ),
-                          ),
+                            ],
+                          ],
                         ),
                       );
                     },
@@ -517,7 +522,33 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
 
   Widget _buildActivityPane(ThemeData theme, {required bool showBack}) {
     final selected = _selectedCourse;
+    final tokens = ThudoThemeExtension.of(context);
+    final scheme = theme.colorScheme;
+
+    var presentationCount = 0;
+    var replayCount = 0;
+    var problemCount = 0;
+    var announcementCount = 0;
+    var otherCount = 0;
+    for (final activity in _activities) {
+      final kind = activity.kind.toLowerCase();
+      if (kind == 'presentation' || kind == 'card') {
+        presentationCount++;
+      } else if (kind == 'replay' || kind == 'lesson') {
+        replayCount++;
+      } else if (kind == 'homework' ||
+          kind == 'quiz' ||
+          (activity.problemCount != null && activity.problemCount! > 0)) {
+        problemCount++;
+      } else if (kind == 'announcement') {
+        announcementCount++;
+      } else {
+        otherCount++;
+      }
+    }
+
     return ThudoSurface(
+      radius: 16,
       padding: const EdgeInsets.all(16),
       child: selected == null
           ? const Center(child: Text('点击左侧课程查看课堂活动、课件与回放'))
@@ -546,6 +577,8 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                             selected.courseName.isNotEmpty
                                 ? selected.courseName
                                 : selected.classroomName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium,
                           ),
                           if (selected.classroomName.trim().isNotEmpty ||
@@ -559,16 +592,23 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                     .isNotEmpty)
                                   selected.teacherName!.trim(),
                               ].join(' · '),
-                              style: theme.textTheme.bodySmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
                         ],
                       ),
                     ),
-                    if (_totalActivities > BigInt.zero)
-                      Text(
-                        '共 $_totalActivities 项',
-                        style: theme.textTheme.bodySmall,
+                    if (_totalActivities > BigInt.zero) ...[
+                      const SizedBox(width: 8),
+                      ThudoStatusPill(
+                        label: '共 $_totalActivities 项',
+                        tone: ThudoStatusTone.neutral,
+                        compact: true,
                       ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -603,6 +643,57 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                     ],
                   ),
                 ),
+                if (_activities.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  ThudoSegmentedBar(
+                    height: 6,
+                    showLegend: true,
+                    segments: [
+                      if (presentationCount > 0)
+                        ThudoSegment(
+                          value: presentationCount.toDouble(),
+                          color: scheme.primary,
+                          label: '课件 $presentationCount',
+                          onTap: () => setState(
+                            () => _activityKindFilter = 'presentation',
+                          ),
+                        ),
+                      if (replayCount > 0)
+                        ThudoSegment(
+                          value: replayCount.toDouble(),
+                          color: tokens.info,
+                          label: '回放 $replayCount',
+                          onTap: () =>
+                              setState(() => _activityKindFilter = 'replay'),
+                        ),
+                      if (problemCount > 0)
+                        ThudoSegment(
+                          value: problemCount.toDouble(),
+                          color: tokens.warning,
+                          label: '习题 $problemCount',
+                          onTap: () =>
+                              setState(() => _activityKindFilter = 'problem'),
+                        ),
+                      if (announcementCount > 0)
+                        ThudoSegment(
+                          value: announcementCount.toDouble(),
+                          color: tokens.success,
+                          label: '公告 $announcementCount',
+                          onTap: () => setState(
+                            () => _activityKindFilter = 'announcement',
+                          ),
+                        ),
+                      if (otherCount > 0)
+                        ThudoSegment(
+                          value: otherCount.toDouble(),
+                          color: scheme.onSurfaceVariant,
+                          label: '其他 $otherCount',
+                          onTap: () =>
+                              setState(() => _activityKindFilter = 'all'),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Expanded(
                   child: _loadingActivities
@@ -673,66 +764,194 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                   );
                                 }
                                 final activity = visibleActivities[index];
-                                final meta = <String>[
-                                  _activityKindLabel(activity.kind),
-                                  if ((activity.status ?? '').trim().isNotEmpty)
-                                    activity.status!.trim(),
-                                  if (activity.problemCount != null &&
-                                      activity.problemCount! > 0)
-                                    '${activity.problemCount} 题',
-                                  if ((activity.createdAt ?? '')
-                                      .trim()
-                                      .isNotEmpty)
-                                    activity.createdAt!.trim(),
-                                  if ((activity.deadline ?? '')
-                                      .trim()
-                                      .isNotEmpty)
-                                    '截止 ${activity.deadline!.trim()}',
-                                ];
-                                return Material(
-                                  color: theme.colorScheme.surfaceContainerLow,
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: ThudoTappable(
-                                    onTap: () => unawaited(
-                                      _openActivityDetail(activity),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(12),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            _activityKindIcon(activity.kind),
-                                            size: 20,
-                                            color: theme.colorScheme.primary,
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
+                                final (kindAccent, kindTone) =
+                                    _activityKindVisual(context, activity.kind);
+                                final statusText =
+                                    (activity.status ?? '').trim();
+                                final (statusAccent, statusTone, isLive) =
+                                    _activityStatusVisual(context, statusText);
+                                final createdAt =
+                                    (activity.createdAt ?? '').trim();
+                                final deadline =
+                                    (activity.deadline ?? '').trim();
+                                final problems = activity.problemCount;
+
+                                return ThudoSurface(
+                                  radius: 12,
+                                  tone: ThudoSurfaceTone.subtle,
+                                  leadingAccentColor: isLive
+                                      ? statusAccent
+                                      : kindAccent,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    15,
+                                    11,
+                                    12,
+                                    11,
+                                  ),
+                                  onTap: () => unawaited(
+                                    _openActivityDetail(activity),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
                                               crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
+                                                  CrossAxisAlignment.center,
                                               children: [
-                                                Text(
-                                                  activity.title,
-                                                  style: theme
-                                                      .textTheme
-                                                      .titleSmall,
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  meta.join(' · '),
-                                                  style:
-                                                      theme.textTheme.bodySmall,
+                                                if (isLive) ...[
+                                                  ThudoPulseDot(
+                                                    color: statusAccent,
+                                                    size: 6.5,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                ],
+                                                Expanded(
+                                                  child: Text(
+                                                    activity.title,
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: theme
+                                                        .textTheme
+                                                        .titleSmall
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                  ),
                                                 ),
                                               ],
                                             ),
-                                          ),
-                                          const Icon(
-                                            Icons.chevron_right_outlined,
-                                            size: 18,
-                                          ),
-                                        ],
+                                            const SizedBox(height: 6),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 5,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                ThudoStatusPill(
+                                                  icon: _activityKindIcon(
+                                                    activity.kind,
+                                                  ),
+                                                  label: _activityKindLabel(
+                                                    activity.kind,
+                                                  ),
+                                                  tone: kindTone,
+                                                  compact: true,
+                                                ),
+                                                if (statusText.isNotEmpty)
+                                                  ThudoStatusPill(
+                                                    label: statusText,
+                                                    tone: statusTone,
+                                                    variant: isLive
+                                                        ? ThudoPillVariant.solid
+                                                        : ThudoPillVariant
+                                                              .tonal,
+                                                    compact: true,
+                                                  ),
+                                                if (problems != null &&
+                                                    problems > 0)
+                                                  ThudoStatusPill(
+                                                    icon: Icons.quiz_outlined,
+                                                    label: '$problems 题',
+                                                    tone:
+                                                        ThudoStatusTone.primary,
+                                                    variant: ThudoPillVariant
+                                                        .outlined,
+                                                    compact: true,
+                                                  ),
+                                              ],
+                                            ),
+                                            if (createdAt.isNotEmpty ||
+                                                deadline.isNotEmpty) ...[
+                                              const SizedBox(height: 6),
+                                              Wrap(
+                                                spacing: 12,
+                                                runSpacing: 4,
+                                                children: [
+                                                  if (createdAt.isNotEmpty)
+                                                    Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          Icons
+                                                              .schedule_rounded,
+                                                          size: 13,
+                                                          color: scheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 4,
+                                                        ),
+                                                        Text(
+                                                          createdAt,
+                                                          style: theme
+                                                              .textTheme
+                                                              .labelSmall
+                                                              ?.copyWith(
+                                                                color: scheme
+                                                                    .onSurfaceVariant,
+                                                                fontFeatures:
+                                                                    const [
+                                                                      FontFeature.tabularFigures(),
+                                                                    ],
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  if (deadline.isNotEmpty)
+                                                    Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          Icons
+                                                              .event_busy_outlined,
+                                                          size: 13,
+                                                          color: tokens.warning,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 4,
+                                                        ),
+                                                        Text(
+                                                          '截止 $deadline',
+                                                          style: theme
+                                                              .textTheme
+                                                              .labelSmall
+                                                              ?.copyWith(
+                                                                color: tokens
+                                                                    .warning,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                fontFeatures:
+                                                                    const [
+                                                                      FontFeature.tabularFigures(),
+                                                                    ],
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
+                                      const SizedBox(width: 8),
+                                      Icon(
+                                        Icons.chevron_right_outlined,
+                                        size: 18,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ],
                                   ),
                                 );
                               },
@@ -933,9 +1152,30 @@ class _YuketangActivityDetailDialogState
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '类型：${_activityKindLabel(widget.activity.kind)}',
-                      style: theme.textTheme.bodySmall,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ThudoStatusPill(
+                          icon: _activityKindIcon(widget.activity.kind),
+                          label: '类型：${_activityKindLabel(widget.activity.kind)}',
+                          tone: _activityKindVisual(
+                            context,
+                            widget.activity.kind,
+                          ).$2,
+                          compact: true,
+                        ),
+                        if ((widget.activity.status ?? '').trim().isNotEmpty)
+                          ThudoStatusPill(
+                            label: widget.activity.status!.trim(),
+                            tone: _activityStatusVisual(
+                              context,
+                              widget.activity.status!.trim(),
+                            ).$2,
+                            compact: true,
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     if (_replay != null) ..._buildReplayContent(theme, _replay!),
@@ -977,13 +1217,19 @@ class _YuketangActivityDetailDialogState
     runtime_api.YuketangReplayInfoDto replay,
   ) {
     final trimmedUrl = (replay.videoUrl ?? '').trim();
+    final tabularStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return [
       Text(replay.title, style: theme.textTheme.titleSmall),
       const SizedBox(height: 8),
       if (replay.durationSeconds != null)
-        Text('时长：${_formatDuration(replay.durationSeconds!)}'),
+        Text(
+          '时长：${_formatDuration(replay.durationSeconds!)}',
+          style: tabularStyle,
+        ),
       if ((replay.createdAt ?? '').trim().isNotEmpty)
-        Text('录制时间：${replay.createdAt!.trim()}'),
+        Text('录制时间：${replay.createdAt!.trim()}', style: tabularStyle),
       if (trimmedUrl.isNotEmpty) ...[
         const SizedBox(height: 10),
         Wrap(
@@ -1021,7 +1267,9 @@ class _YuketangActivityDetailDialogState
     return ThudoSurface(
       key: const ValueKey<String>('yuketang-lesson-presentation-section'),
       tone: ThudoSurfaceTone.subtle,
-      padding: const EdgeInsets.all(12),
+      radius: 12,
+      leadingAccentColor: theme.colorScheme.primary,
+      padding: const EdgeInsets.fromLTRB(15, 12, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1047,7 +1295,7 @@ class _YuketangActivityDetailDialogState
             if (linkedId != null) ...[
               const SizedBox(height: 6),
               _foruiButton(
-          context,
+                context,
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
                 onPress: () => unawaited(
@@ -1073,7 +1321,12 @@ class _YuketangActivityDetailDialogState
     return [
       Text(presentation.title, style: theme.textTheme.titleSmall),
       const SizedBox(height: 8),
-      Text('共 ${presentation.slides.length} 页课件'),
+      Text(
+        '共 ${presentation.slides.length} 页课件',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
       const SizedBox(height: 8),
       ..._buildSlidesList(presentation.slides),
     ];
@@ -1086,7 +1339,12 @@ class _YuketangActivityDetailDialogState
     return [
       Text(card.title, style: theme.textTheme.titleSmall),
       const SizedBox(height: 8),
-      Text('共 ${card.slideCount} 页内容'),
+      Text(
+        '共 ${card.slideCount} 页内容',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
       const SizedBox(height: 8),
       ..._buildSlidesList(card.slides),
     ];
@@ -1099,12 +1357,17 @@ class _YuketangActivityDetailDialogState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final problemSlides = slides.where((s) => s.hasProblem).toList();
+    final normalSlideCount = slides.length - problemSlides.length;
     final activityStatus = (widget.activity.status ?? '').trim();
 
     return [
       ThudoSurface(
         tone: ThudoSurfaceTone.subtle,
-        padding: const EdgeInsets.all(12),
+        radius: 12,
+        leadingAccentColor: problemSlides.isNotEmpty
+            ? scheme.primary
+            : scheme.outlineVariant,
+        padding: const EdgeInsets.fromLTRB(15, 12, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1128,6 +1391,9 @@ class _YuketangActivityDetailDialogState
                             '总页数：${slides.length} 页',
                             style: theme.textTheme.labelMedium?.copyWith(
                               fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -1150,6 +1416,9 @@ class _YuketangActivityDetailDialogState
                                   ? scheme.primary
                                   : scheme.onSurfaceVariant,
                               fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -1167,6 +1436,23 @@ class _YuketangActivityDetailDialogState
                 ),
               ],
             ),
+            if (problemSlides.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ThudoSegmentedBar(
+                height: 6,
+                segments: [
+                  ThudoSegment(
+                    value: problemSlides.length.toDouble(),
+                    color: scheme.primary,
+                  ),
+                  if (normalSlideCount > 0)
+                    ThudoSegment(
+                      value: normalSlideCount.toDouble(),
+                      color: scheme.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                ],
+              ),
+            ],
             if (problemSlides.isEmpty) ...[
               const SizedBox(height: 8),
               Text(
@@ -1180,17 +1466,12 @@ class _YuketangActivityDetailDialogState
               for (final slide in problemSlides)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: scheme.outlineVariant),
-                    ),
+                  child: ThudoSurface(
+                    radius: 10,
+                    tone: ThudoSurfaceTone.raised,
+                    leadingAccentColor: scheme.primary,
+                    leadingAccentWidth: 3,
+                    padding: const EdgeInsets.fromLTRB(13, 8, 10, 8),
                     child: Row(
                       children: [
                         Icon(
@@ -1207,6 +1488,9 @@ class _YuketangActivityDetailDialogState
                                 '第 ${slide.index + 1} 页 · 含随堂习题',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                               const SizedBox(height: 2),
@@ -1238,6 +1522,64 @@ String? _normalizeError(String? error) {
   return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
 }
 
+(Color, ThudoStatusTone) _activityKindVisual(
+  BuildContext context,
+  String kind,
+) {
+  final scheme = Theme.of(context).colorScheme;
+  final tokens = ThudoThemeExtension.of(context);
+  return switch (kind.toLowerCase()) {
+    'replay' || 'lesson' => (tokens.info, ThudoStatusTone.info),
+    'presentation' || 'card' => (scheme.primary, ThudoStatusTone.primary),
+    'homework' || 'quiz' => (tokens.warning, ThudoStatusTone.warning),
+    'announcement' => (tokens.success, ThudoStatusTone.success),
+    'checkin' || 'sign' || 'attendance' => (
+      tokens.success,
+      ThudoStatusTone.success,
+    ),
+    _ => (scheme.primary, ThudoStatusTone.neutral),
+  };
+}
+
+(Color, ThudoStatusTone, bool) _activityStatusVisual(
+  BuildContext context,
+  String status,
+) {
+  final scheme = Theme.of(context).colorScheme;
+  final tokens = ThudoThemeExtension.of(context);
+  final lower = status.trim().toLowerCase();
+  if (lower.isEmpty) {
+    return (scheme.onSurfaceVariant, ThudoStatusTone.neutral, false);
+  }
+  if (lower.contains('进行中') ||
+      lower.contains('上课中') ||
+      lower.contains('签到中') ||
+      lower.contains('live') ||
+      lower.contains('ongoing') ||
+      lower.contains('in_progress')) {
+    return (tokens.danger, ThudoStatusTone.danger, true);
+  }
+  if (lower.contains('未读') ||
+      lower.contains('未完成') ||
+      lower.contains('待提交') ||
+      lower.contains('未提交') ||
+      lower.contains('unread') ||
+      lower.contains('active') ||
+      lower.contains('open')) {
+    return (tokens.warning, ThudoStatusTone.warning, true);
+  }
+  if (lower.contains('已完成') ||
+      lower.contains('已提交') ||
+      lower.contains('已签到') ||
+      lower.contains('已读') ||
+      lower.contains('done') ||
+      lower.contains('submitted') ||
+      lower.contains('completed')) {
+    return (tokens.success, ThudoStatusTone.success, false);
+  }
+  return (scheme.onSurfaceVariant, ThudoStatusTone.neutral, false);
+}
+
 String _activityKindLabel(String kind) => switch (kind.toLowerCase()) {
   'replay' || 'lesson' => '课堂回放',
   'presentation' => '教学课件',
@@ -1245,6 +1587,7 @@ String _activityKindLabel(String kind) => switch (kind.toLowerCase()) {
   'quiz' => '随堂测验',
   'announcement' => '课程公告',
   'card' => '教学卡片',
+  'checkin' || 'sign' || 'attendance' => '课堂签到',
   _ => '课堂活动',
 };
 
@@ -1254,6 +1597,7 @@ IconData _activityKindIcon(String kind) => switch (kind.toLowerCase()) {
   'homework' => Icons.assignment_outlined,
   'quiz' => Icons.quiz_outlined,
   'announcement' => Icons.campaign_outlined,
+  'checkin' || 'sign' || 'attendance' => Icons.how_to_reg_outlined,
   _ => Icons.article_outlined,
 };
 
