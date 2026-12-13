@@ -11,11 +11,13 @@ import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
 import 'package:thukit/water.dart' as water;
 
-import '../../core/core.dart' hide ThudoColors;
+import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
 import '../../data/campus_runtime.dart';
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
 import '../overview/overview_theme.dart';
+import '../overview/widgets/overview_components.dart'
+    show ThudoSurface, ThudoSurfaceTone;
 
 /// Best-effort local persistence for campus life conveniences (e.g. last used
 /// library room applicant accNo and dorm water delivery number).
@@ -361,11 +363,28 @@ class _ReservesTab extends ConsumerWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10, left: 4),
-                      child: Text(
-                        '共 ${result.total} 条结果 · 第 ${result.page}/${result.pageCount} 页',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const ThudoStatusPill(
+                            icon: Icons.library_books_outlined,
+                            label: '馆藏教参',
+                            tone: ThudoStatusTone.primary,
+                            compact: true,
+                          ),
+                          Text(
+                            '共 ${result.total} 条结果 · 第 ${result.page}/${result.pageCount} 页',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: colors.muted,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                          ),
+                        ],
                       ),
                     ),
                     for (final book in result.books) ...[
@@ -422,24 +441,37 @@ class _ReserveBookCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final hasCatalog = onTap != null;
+    final coverColor = hasCatalog ? colors.primary : colors.muted;
+    final metadataItems = <({IconData icon, String text, bool tabular})>[
+      if (book.author.isNotEmpty)
+        (icon: Icons.person_outline_rounded, text: '作者：${book.author}', tabular: false),
+      if (book.publisher.isNotEmpty)
+        (icon: Icons.apartment_outlined, text: '出版社：${book.publisher}', tabular: false),
+      if (book.isbn.isNotEmpty)
+        (icon: Icons.tag_rounded, text: 'ISBN：${book.isbn}', tabular: true),
+    ];
+
     return ThudoSurface(
       onTap: onTap,
-      padding: const EdgeInsets.all(16),
+      leadingAccentColor: hasCatalog ? colors.primary : colors.borderStrong,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Skeuomorphic textbook cover with spine bevel
           Container(
             width: 44,
-            height: 56,
+            height: 58,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  colors.primary,
-                  colors.primary.withValues(alpha: 0.72),
+                  coverColor,
+                  coverColor.withValues(alpha: 0.72),
                 ],
               ),
               borderRadius: const BorderRadius.only(
@@ -450,7 +482,7 @@ class _ReserveBookCard extends StatelessWidget {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: colors.primary.withValues(alpha: 0.22),
+                  color: coverColor.withValues(alpha: 0.22),
                   blurRadius: 6,
                   offset: const Offset(0, 2),
                 ),
@@ -485,45 +517,111 @@ class _ReserveBookCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(book.title, style: textTheme.titleMedium),
-                if (book.author.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '作者：${book.author}',
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                Text(
+                  book.title,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
-                if (book.publisher.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    '出版社：${book.publisher}',
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                  ),
-                ],
-                if (book.isbn.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'ISBN：${book.isbn}',
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (hasCatalog)
+                      const ThudoStatusPill(
+                        icon: Icons.menu_book_rounded,
+                        label: '查看章节',
+                        tone: ThudoStatusTone.primary,
+                        compact: true,
+                      )
+                    else
+                      const ThudoStatusPill(
+                        icon: Icons.block_outlined,
+                        label: '暂无目录',
+                        tone: ThudoStatusTone.neutral,
+                        compact: true,
+                      ),
+                    ThudoStatusPill(
+                      icon: hasCatalog
+                          ? Icons.auto_stories_outlined
+                          : Icons.inventory_2_outlined,
+                      label: hasCatalog ? '电子目录' : '馆藏教参',
+                      tone: hasCatalog
+                          ? ThudoStatusTone.success
+                          : ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                  ],
+                ),
+                if (metadataItems.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: colors.border.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < metadataItems.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 4),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Icon(
+                                  metadataItems[i].icon,
+                                  size: 13,
+                                  color: colors.muted,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  metadataItems[i].text,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                    fontFeatures: metadataItems[i].tabular
+                                        ? const [FontFeature.tabularFigures()]
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (onTap != null)
-            thudoEnsureForuiTheme(
-              context,
-              FBadge(
-                variant: FBadgeVariant.secondary,
-                child: const Text('查看章节'),
+          if (hasCatalog) ...[
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: colors.muted,
               ),
-            )
-          else
-            Text(
-              '暂无目录',
-              style: textTheme.bodySmall?.copyWith(color: colors.muted),
             ),
+          ],
         ],
       ),
     );
@@ -625,43 +723,41 @@ class _ReserveBookDetailSheetState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
+                    spacing: 8,
+                    runSpacing: 6,
                     children: [
                       if (detail.author.isNotEmpty)
-                        Text(
-                          '作者：${detail.author}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.muted,
-                          ),
+                        ThudoStatusPill(
+                          icon: Icons.person_outline_rounded,
+                          label: '作者：${detail.author}',
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                       if (detail.publisher.isNotEmpty)
-                        Text(
-                          '出版社：${detail.publisher}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.muted,
-                          ),
+                        ThudoStatusPill(
+                          icon: Icons.apartment_outlined,
+                          label: '出版社：${detail.publisher}',
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                       if (detail.version.isNotEmpty)
-                        Text(
-                          '版次：${detail.version}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.muted,
-                          ),
+                        ThudoStatusPill(
+                          label: '版次：${detail.version}',
+                          tone: ThudoStatusTone.info,
+                          compact: true,
                         ),
                       if (detail.volume.isNotEmpty)
-                        Text(
-                          '卷册：${detail.volume}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.muted,
-                          ),
+                        ThudoStatusPill(
+                          label: '卷册：${detail.volume}',
+                          tone: ThudoStatusTone.primary,
+                          compact: true,
                         ),
                       if (detail.isbn.isNotEmpty)
-                        Text(
-                          'ISBN：${detail.isbn}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colors.muted,
-                          ),
+                        ThudoStatusPill(
+                          icon: Icons.tag_rounded,
+                          label: 'ISBN：${detail.isbn}',
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                     ],
                   ),
@@ -672,7 +768,9 @@ class _ReserveBookDetailSheetState
                         normalizedQuery.isEmpty
                             ? '章节目录（${detail.chapters.length}）'
                             : '章节目录（${filteredChapters.length} / ${detail.chapters.length}）',
-                        style: textTheme.titleMedium,
+                        style: textTheme.titleMedium?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ],
                   ),
@@ -711,9 +809,14 @@ class _ReserveBookDetailSheetState
                                   detail.chapters.indexOf(chapter) + 1;
                               return ThudoSurface(
                                 tone: ThudoSurfaceTone.subtle,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
+                                leadingAccentColor: colors.primary.withValues(
+                                  alpha: 0.55,
+                                ),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  14,
+                                  12,
                                 ),
                                 child: Row(
                                   children: [
@@ -721,6 +824,10 @@ class _ReserveBookDetailSheetState
                                       '$originalIndex.',
                                       style: textTheme.labelMedium?.copyWith(
                                         color: colors.primary,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                     const SizedBox(width: 10),
@@ -753,7 +860,6 @@ class _LibraryRoomTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final recordsAsync = ref.watch(libraryRoomRecordsProvider);
     final catalogAsync = ref.watch(libraryRoomCatalogProvider);
-    final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
 
     return Center(
@@ -809,12 +915,15 @@ class _LibraryRoomTab extends ConsumerWidget {
               const SizedBox(height: 18),
               Row(
                 children: [
-                  Text('可预约研讨间目录', style: textTheme.titleMedium),
-                  const Spacer(),
+                  Expanded(
+                    child: Text('可预约研讨间目录', style: textTheme.titleMedium),
+                  ),
                   if (catalogAsync.value != null)
-                    Text(
-                      '共 ${catalogAsync.value!.roomCount} 间',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                    ThudoStatusPill(
+                      icon: Icons.meeting_room_outlined,
+                      label: '共 ${catalogAsync.value!.roomCount} 间',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
                     ),
                 ],
               ),
@@ -837,10 +946,14 @@ class _LibraryRoomTab extends ConsumerWidget {
                       subtitle: '下拉可刷新开放情况。',
                     );
                   }
+                  final activeRecords = recordsAsync.value ?? const [];
                   return Column(
                     children: [
                       for (final kind in catalog.kinds) ...[
-                        _LibraryRoomKindCard(kind: kind),
+                        _LibraryRoomKindCard(
+                          kind: kind,
+                          records: activeRecords,
+                        ),
                         const SizedBox(height: 12),
                       ],
                     ],
@@ -853,6 +966,22 @@ class _LibraryRoomTab extends ConsumerWidget {
       ),
     );
   }
+}
+
+int? _parseHhMmToMinutes(String raw) {
+  final parts = raw.trim().split(':');
+  if (parts.length < 2) return null;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null || minute == null) return null;
+  return hour * 60 + minute;
+}
+
+String? _extractFloorTag(String roomName, String kindName) {
+  final match = RegExp(
+    r'(B?\d+\s*[层楼F]|[一二三四五六七八九十]+层|地下\d*层)',
+  ).firstMatch('$roomName $kindName');
+  return match?.group(1)?.replaceAll(RegExp(r'\s+'), '');
 }
 
 class _LibraryRoomRecordCard extends ConsumerWidget {
@@ -876,6 +1005,7 @@ class _LibraryRoomRecordCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final textTheme = Theme.of(context).textTheme;
     final memberNames = record.members
         .map((m) => m.name)
@@ -883,27 +1013,72 @@ class _LibraryRoomRecordCard extends ConsumerWidget {
         .join('、');
 
     return ThudoSurface(
-      padding: const EdgeInsets.all(16),
+      leadingAccentColor: tokens.success,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(Icons.meeting_room_rounded, color: colors.primary, size: 20),
+              Icon(Icons.meeting_room_rounded, color: tokens.success, size: 20),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(record.deviceName, style: textTheme.titleMedium),
+                child: Text(
+                  record.deviceName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-              Text(
-                record.kindName,
-                style: textTheme.bodySmall?.copyWith(color: colors.muted),
+              const SizedBox(width: 8),
+              const ThudoStatusPill(
+                icon: Icons.check_circle_outline_rounded,
+                label: '已预约',
+                tone: ThudoStatusTone.success,
+                compact: true,
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            '${record.date}  ${record.beginTime} - ${record.endTime}',
-            style: textTheme.bodyMedium?.copyWith(color: colors.ink),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (record.kindName.isNotEmpty)
+                ThudoStatusPill(
+                  icon: Icons.layers_outlined,
+                  label: record.kindName,
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
+                ),
+              if (record.members.isNotEmpty)
+                ThudoStatusPill(
+                  icon: Icons.group_outlined,
+                  label: '${record.members.length} 人',
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(Icons.schedule_rounded, size: 15, color: colors.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${record.date}  ${record.beginTime} - ${record.endTime}',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colors.ink,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
           ),
           if (record.name.isNotEmpty) ...[
             const SizedBox(height: 4),
@@ -930,7 +1105,7 @@ class _LibraryRoomRecordCard extends ConsumerWidget {
                 ),
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                                onPress: () => _confirmCancel(context, ref),
+                onPress: () => _confirmCancel(context, ref),
                 prefix: const Icon(Icons.cancel_outlined, size: 16),
                 child: const Text('取消预约'),
               ),
@@ -943,9 +1118,13 @@ class _LibraryRoomRecordCard extends ConsumerWidget {
 }
 
 class _LibraryRoomKindCard extends ConsumerWidget {
-  const _LibraryRoomKindCard({required this.kind});
+  const _LibraryRoomKindCard({
+    required this.kind,
+    this.records = const [],
+  });
 
   final library_room.LibraryRoomKind kind;
+  final List<library_room.LibraryRoomRecord> records;
 
   Future<void> _openNativeReserve(
     BuildContext context,
@@ -971,12 +1150,44 @@ class _LibraryRoomKindCard extends ConsumerWidget {
     }
   }
 
+  List<bool> _roomSlotAvailability(library_room.LibraryRoom room) {
+    // 7 two-hour blocks spanning 08:00 - 22:00.
+    const slotCount = 7;
+    const startHour = 8;
+    const blockMinutes = 120;
+    final matchingRecords = records.where(
+      (r) => r.deviceName.trim() == room.name.trim(),
+    );
+    return List<bool>.generate(slotCount, (index) {
+      final slotStart = startHour * 60 + index * blockMinutes;
+      final slotEnd = slotStart + blockMinutes;
+      for (final record in matchingRecords) {
+        final begin = _parseHhMmToMinutes(record.beginTime);
+        final end = _parseHhMmToMinutes(record.endTime);
+        if (begin != null && end != null && begin < slotEnd && end > slotStart) {
+          return false;
+        }
+      }
+      return true;
+    }, growable: false);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final textTheme = theme.textTheme;
+    final mutedSlotColor = scheme.outlineVariant.withValues(
+      alpha: isDark ? 0.45 : 0.65,
+    );
+    final kindFloor = _extractFloorTag('', kind.kindName);
+
     return ThudoSurface(
-      padding: const EdgeInsets.all(16),
+      leadingAccentColor: tokens.success,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -984,16 +1195,32 @@ class _LibraryRoomKindCard extends ConsumerWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 8,
             children: [
-              Row(
-                                children: [
-                  Text(kind.kindName, style: textTheme.titleMedium),
-                  const SizedBox(width: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
                   Text(
-                    '${kind.rooms.length} 间',
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                    kind.kindName,
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
+                  ThudoStatusPill(
+                    icon: Icons.meeting_room_outlined,
+                    label: '${kind.rooms.length} 间',
+                    tone: ThudoStatusTone.primary,
+                    compact: true,
+                  ),
+                  if (kindFloor != null)
+                    ThudoStatusPill(
+                      icon: Icons.layers_outlined,
+                      label: kindFloor,
+                      tone: ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
                 ],
               ),
               Wrap(
@@ -1006,7 +1233,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                     key: ValueKey('library-room-native-reserve-${kind.kindId}'),
                     variant: FButtonVariant.secondary,
                     size: FButtonSizeVariant.sm,
-                                        onPress: kind.rooms.isEmpty
+                    onPress: kind.rooms.isEmpty
                         ? null
                         : () => _openNativeReserve(context, ref),
                     prefix: const Icon(Icons.event_available_outlined, size: 16),
@@ -1017,7 +1244,7 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                     key: ValueKey('library-room-web-reserve-${kind.kindId}'),
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
-                                        onPress: () => openAuthenticatedWebView(
+                    onPress: () => openAuthenticatedWebView(
                       context,
                       title: '研讨间预约 · ${kind.kindName}',
                       url: CampusWebViewRegistry.seminarRoomBookingUrl,
@@ -1034,81 +1261,157 @@ class _LibraryRoomKindCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final room in kind.rooms)
-                ThudoTappable(
-                  onTap: () =>
-                      _openNativeReserve(context, ref, initialRoom: room),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 10.0;
+              final maxWidth = constraints.maxWidth;
+              final columns = maxWidth >= 780
+                  ? 3
+                  : maxWidth >= 460
+                  ? 2
+                  : 1;
+              final cardWidth = (maxWidth - spacing * (columns - 1)) / columns;
+
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: [
+                  for (final room in kind.rooms)
+                    Builder(
+                      builder: (context) {
+                        final slots = _roomSlotAvailability(room);
+                        final availableCount = slots.where((ok) => ok).length;
+                        final hasAvailable = availableCount > 0;
+                        final roomFloor = _extractFloorTag(room.name, '');
+
+                        return SizedBox(
+                          width: cardWidth,
+                          child: ThudoSurface(
+                            tone: ThudoSurfaceTone.subtle,
+                            radius: 14,
+                            leadingAccentColor: hasAvailable
+                                ? tokens.success
+                                : mutedSlotColor,
+                            leadingAccentWidth: 3,
+                            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                            onTap: () => _openNativeReserve(
+                              context,
+                              ref,
+                              initialRoom: room,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        room.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: colors.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    ThudoStatusPill(
+                                      icon: hasAvailable
+                                          ? Icons.check_circle_rounded
+                                          : Icons.event_busy_outlined,
+                                      label: hasAvailable ? '可预约' : '已约满',
+                                      tone: hasAvailable
+                                          ? ThudoStatusTone.success
+                                          : ThudoStatusTone.neutral,
+                                      compact: true,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                ThudoSegmentedBar(
+                                  height: 6,
+                                  gap: 2,
+                                  borderRadius: 3,
+                                  segments: [
+                                    for (final available in slots)
+                                      ThudoSegment(
+                                        value: 1,
+                                        color: available
+                                            ? tokens.success
+                                            : mutedSlotColor,
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      '08:00',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: colors.muted,
+                                        fontSize: 10,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      '08:00–22:00',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: colors.muted,
+                                        fontSize: 10,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      '22:00',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: colors.muted,
+                                        fontSize: 10,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (roomFloor != null)
+                                      ThudoStatusPill(
+                                        icon: Icons.layers_outlined,
+                                        label: roomFloor,
+                                        tone: ThudoStatusTone.neutral,
+                                        compact: true,
+                                      ),
+                                    ThudoStatusPill(
+                                      icon: Icons.timelapse_rounded,
+                                      label:
+                                          '最短预约 ${room.minReserveMinutes} 分钟',
+                                      tone: ThudoStatusTone.neutral,
+                                      compact: true,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: ThudoThemeExtension.of(context).success,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(room.name, style: textTheme.bodyMedium),
-                            const SizedBox(width: 6),
-                            Text(
-                              '可预约',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: ThudoThemeExtension.of(context).success,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '08:00–22:00',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: colors.muted,
-                              ),
-                            ),
-                            Text(
-                              ' · ',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: colors.muted,
-                              ),
-                            ),
-                            Text(
-                              '最短预约 ${room.minReserveMinutes} 分钟',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: colors.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -1163,7 +1466,11 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
     final brandsAsync = ref.watch(waterBrandsProvider);
     final controller = ref.read(waterUserLookupProvider.notifier);
     final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final textTheme = Theme.of(context).textTheme;
+    final activeDeliveryId = widget.deliveryController.text.trim().isNotEmpty
+        ? widget.deliveryController.text.trim()
+        : (_rememberedDeliveryNo ?? '');
 
     return Center(
       child: ConstrainedBox(
@@ -1171,17 +1478,20 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('配送号查询', style: textTheme.titleMedium),
                 if (_rememberedDeliveryNo != null &&
-                    _rememberedDeliveryNo!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    '已记住最近配送号',
-                    style: textTheme.labelSmall?.copyWith(color: colors.primary),
+                    _rememberedDeliveryNo!.isNotEmpty)
+                  const ThudoStatusPill(
+                    icon: Icons.bookmark_added_outlined,
+                    label: '已记住最近配送号',
+                    tone: ThudoStatusTone.primary,
+                    compact: true,
                   ),
-                ],
               ],
             ),
             const SizedBox(height: 10),
@@ -1232,7 +1542,8 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                   );
                 }
                 return ThudoSurface(
-                  padding: const EdgeInsets.all(16),
+                  leadingAccentColor: tokens.info,
+                  padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1240,27 +1551,152 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                         children: [
                           Icon(
                             Icons.verified_user_outlined,
-                            color: colors.primary,
+                            color: tokens.info,
                             size: 20,
                           ),
                           const SizedBox(width: 8),
-                          Text('配送登记信息', style: textTheme.titleMedium),
+                          Expanded(
+                            child: Text(
+                              '配送登记信息',
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const ThudoStatusPill(
+                            icon: Icons.check_circle_outline_rounded,
+                            label: '已登记',
+                            tone: ThudoStatusTone.success,
+                            compact: true,
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Text('户名：${user.name}', style: textTheme.bodyMedium),
-                      const SizedBox(height: 4),
-                      Text('配送地址：${user.address}', style: textTheme.bodyMedium),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: colors.border.withValues(alpha: 0.8),
+                          ),
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 8,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  activeDeliveryId.isNotEmpty ? '配送号' : '登记户名',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: colors.muted,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  activeDeliveryId.isNotEmpty
+                                      ? activeDeliveryId
+                                      : user.name,
+                                  style: textTheme.headlineSmall?.copyWith(
+                                    color: colors.ink,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const ThudoStatusPill(
+                              icon: Icons.water_drop_outlined,
+                              label: '水站档案',
+                              tone: ThudoStatusTone.info,
+                              compact: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.badge_outlined,
+                              size: 16,
+                              color: colors.muted,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '户名：${user.name}',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.ink,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.location_on_outlined,
+                              size: 16,
+                              color: colors.muted,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '配送地址：${user.address}',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.ink,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 );
               },
             ),
             const SizedBox(height: 20),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text('可选水品', style: textTheme.titleMedium),
-                const SizedBox(width: 8),
+                if (brandsAsync.value != null && brandsAsync.value!.isNotEmpty)
+                  ThudoStatusPill(
+                    icon: Icons.water_drop_outlined,
+                    label: '${brandsAsync.value!.length} 种可选',
+                    tone: ThudoStatusTone.info,
+                    compact: true,
+                  ),
                 Text(
                   '点击选择常用品牌',
                   style: textTheme.bodySmall?.copyWith(color: colors.muted),
@@ -1341,16 +1777,35 @@ class _WaterOrderingGuideCard extends StatelessWidget {
     final hasCopyableInfo = deliveryId.isNotEmpty || user != null;
     return ThudoSurface(
       key: const ValueKey('dorm-water-guide-card'),
-      padding: const EdgeInsets.all(16),
+      leadingAccentColor: colors.primary,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Icon(Icons.info_outline_rounded, color: colors.primary, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('订水指引', style: textTheme.titleMedium),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    color: colors.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Text('订水指引', style: textTheme.titleMedium),
+                  const SizedBox(width: 8),
+                  const ThudoStatusPill(
+                    icon: Icons.local_shipping_outlined,
+                    label: '配送说明',
+                    tone: ThudoStatusTone.info,
+                    compact: true,
+                  ),
+                ],
               ),
               if (hasCopyableInfo)
                 _foruiButton(
@@ -1358,20 +1813,21 @@ class _WaterOrderingGuideCard extends StatelessWidget {
                   key: const ValueKey('dorm-water-copy-info'),
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
-                                    onPress: () => _copyInfo(context),
+                  onPress: () => _copyInfo(context),
                   prefix: const Icon(Icons.copy_rounded, size: 16),
                   child: const Text('复制配送信息'),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             '1. 在上方输入宿舍水站配送号，核对登记户名与配送地址。\n'
             '2. 参考上方可选水品列表确认所需桶装水品牌。\n'
             '3. 当前水站下单需通过校内紫荆水站官方小程序或联系所属宿舍楼水站提交配送单（本页提供只读信息核对与一键复制）。',
             style: textTheme.bodySmall?.copyWith(
               color: colors.muted,
-              height: 1.5,
+              height: 1.55,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -1395,21 +1851,17 @@ class _WaterBrandCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
-    return ThudoTappable(
-      key: ValueKey('water-brand-card-${brand.key}'),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: 176,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? colors.primarySoft : colors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? colors.primary : colors.border,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
+    return SizedBox(
+      width: 196,
+      child: ThudoSurface(
+        key: ValueKey('water-brand-card-${brand.key}'),
+        onTap: onTap,
+        radius: 14,
+        tone: selected ? ThudoSurfaceTone.subtle : ThudoSurfaceTone.raised,
+        borderColor: selected ? colors.primary : colors.border,
+        leadingAccentColor: selected ? colors.primary : colors.borderStrong,
+        leadingAccentWidth: 3,
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
         child: Row(
           children: [
             Container(
@@ -1442,22 +1894,25 @@ class _WaterBrandCard extends StatelessWidget {
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    selected ? '已选常用水品' : '点击选择',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: selected ? colors.primary : colors.muted,
-                    ),
+                  const SizedBox(height: 4),
+                  ThudoStatusPill(
+                    label: selected ? '已选常用水品' : '点击选择',
+                    tone: selected
+                        ? ThudoStatusTone.primary
+                        : ThudoStatusTone.neutral,
+                    compact: true,
                   ),
                 ],
               ),
             ),
-            if (selected)
+            if (selected) ...[
+              const SizedBox(width: 4),
               Icon(
                 Icons.check_circle_rounded,
                 size: 16,
                 color: colors.primary,
               ),
+            ],
           ],
         ),
       ),
