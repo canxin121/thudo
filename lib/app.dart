@@ -79,6 +79,7 @@ ServiceGlanceData _publicExtraGlance({
   required String headline,
   required String detail,
   required SwrMetadata metadata,
+  GlanceVisualSpec? visualSpec,
 }) {
   final source = metadata.source == SwrDataSource.live ? 'live' : 'cache';
   final status = metadata.isStale ? 'stale' : 'ready';
@@ -90,6 +91,75 @@ ServiceGlanceData _publicExtraGlance({
     source: source,
     status: status,
     generatedAt: generatedAt,
+    visualSpec: visualSpec,
+  );
+}
+
+bool _isBusOperatingNow(String weekdayHours, String weekendHours) {
+  final now = campusWallTime(DateTime.now());
+  final isWeekend =
+      now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
+  final raw = isWeekend
+      ? (weekendHours.trim().isNotEmpty ? weekendHours : weekdayHours)
+      : (weekdayHours.trim().isNotEmpty ? weekdayHours : weekendHours);
+  final matches = RegExp(r'(\d{1,2}):(\d{2})').allMatches(raw).toList();
+  if (matches.length < 2) {
+    return now.hour >= 7 && now.hour < 22;
+  }
+  final startMin =
+      int.parse(matches.first.group(1)!) * 60 +
+      int.parse(matches.first.group(2)!);
+  final endMin =
+      int.parse(matches[1].group(1)!) * 60 + int.parse(matches[1].group(2)!);
+  final nowMin = now.hour * 60 + now.minute;
+  return nowMin >= startMin && nowMin <= endMin;
+}
+
+({String topLabel, String mainLabel}) _parseHallShowDate(String showTime) {
+  final iso = RegExp(r'(\d{1,2})[-/.](\d{1,2})').firstMatch(showTime);
+  if (iso != null) {
+    final m = int.tryParse(iso.group(1)!) ?? 0;
+    final d = int.tryParse(iso.group(2)!) ?? 0;
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return (topLabel: '$m月', mainLabel: '$d');
+    }
+  }
+  final cn = RegExp(r'(\d{1,2})\s*月\s*(\d{1,2})\s*日?').firstMatch(showTime);
+  if (cn != null) {
+    final m = int.tryParse(cn.group(1)!) ?? 0;
+    final d = int.tryParse(cn.group(2)!) ?? 0;
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return (topLabel: '$m月', mainLabel: '$d');
+    }
+  }
+  return (topLabel: '演出', mainLabel: '近期');
+}
+
+GlanceDotMatrixSpec? _buildLaundryDotMatrixSpec(dynamic report) {
+  final rooms = laundryRoomsForSelection(report);
+  final machines = rooms.expand((room) => room.machines).toList();
+  if (machines.isEmpty) return null;
+  int rank(String state) => switch (state) {
+    'idle' => 0,
+    'working' => 1,
+    'error' => 2,
+    _ => 3,
+  };
+  final states = machines
+      .map((m) {
+        final name = m.status.name;
+        if (name == 'idle' || name == 'working' || name == 'error') {
+          return name;
+        }
+        return 'offline';
+      })
+      .toList(growable: false)
+    ..sort((a, b) => rank(a).compareTo(rank(b)));
+  final idleCount = states.where((s) => s == 'idle').length;
+  final workingCount = states.where((s) => s == 'working').length;
+  return GlanceDotMatrixSpec(
+    states: states,
+    legendText: '$idleCount空 · $workingCount忙',
   );
 }
 
@@ -103,10 +173,22 @@ Future<ServiceGlanceData?> _loadPublicExtraGlance(
           .fetchLibraryTrafficWithPolicy(policy: policy);
       if (payload == null) return null;
       final d = payload.data;
+      final ratio = d.totalSeats > 0
+          ? (d.usedSeats / d.totalSeats).clamp(0.0, 1.0)
+          : 0.0;
+      final pct = (ratio * 100).round();
+      final tone = ratio < 0.6
+          ? 'success'
+          : (ratio < 0.85 ? 'warning' : 'danger');
       return _publicExtraGlance(
         headline: '当前在馆 ${d.inLibraryCount} 人',
         detail: '剩余座位 ${d.availableSeats} / ${d.totalSeats}',
         metadata: payload.metadata,
+        visualSpec: GlanceDonutSpec(
+          ratio: ratio,
+          centerLabel: '$pct%',
+          tone: tone,
+        ),
       );
     case 'extra_cloud':
       final payload = await _extraServicesRepository
@@ -119,6 +201,7 @@ Future<ServiceGlanceData?> _loadPublicExtraGlance(
             ? '清华云盘服务正常'
             : '${d.features.length} 项服务特性',
         metadata: payload.metadata,
+        visualSpec: const GlancePulseSpec(online: true, statusLabel: '运行正常'),
       );
     case 'extra_hall':
       final payload = await _extraServicesRepository.fetchHallEventsWithPolicy(
@@ -126,10 +209,24 @@ Future<ServiceGlanceData?> _loadPublicExtraGlance(
       );
       if (payload == null) return null;
       final items = payload.data;
+      GlanceVisualSpec? hallSpec;
+      if (items.isNotEmpty) {
+        final first = items.first;
+        final parsed = _parseHallShowDate(first.showTime);
+        final chip = first.category.trim().isNotEmpty
+            ? first.category.trim()
+            : (first.venue.trim().isNotEmpty ? first.venue.trim() : null);
+        hallSpec = GlanceEventBadgeSpec(
+          topLabel: parsed.topLabel,
+          mainLabel: parsed.mainLabel,
+          chipLabel: chip,
+        );
+      }
       return _publicExtraGlance(
         headline: '${items.length} 场近期演出',
         detail: items.isEmpty ? '近期暂无演出安排' : items.first.title,
         metadata: payload.metadata,
+        visualSpec: hallSpec,
       );
     case 'extra_career':
       final now = campusWallTime(DateTime.now());
@@ -143,22 +240,45 @@ Future<ServiceGlanceData?> _loadPublicExtraGlance(
       );
       if (payload == null) return null;
       final items = payload.data;
+      final careerSpec = items.isEmpty
+          ? const GlanceEventBadgeSpec(
+              topLabel: '今日',
+              mainLabel: '0场',
+              chipLabel: '暂无宣讲',
+              highlight: false,
+            )
+          : GlanceEventBadgeSpec(
+              topLabel: '今日',
+              mainLabel: items.first.time.trim().isNotEmpty
+                  ? items.first.time.trim()
+                  : '${items.length}场',
+              chipLabel: items.first.location.trim().isNotEmpty
+                  ? items.first.location.trim()
+                  : null,
+              highlight: true,
+            );
       return _publicExtraGlance(
         headline: '今日 ${items.length} 场宣讲会',
         detail: items.isEmpty ? '今日暂无宣讲安排' : items.first.title,
         metadata: payload.metadata,
+        visualSpec: careerSpec,
       );
     case 'extra_bus':
       final payload = await _extraServicesRepository
           .fetchCampusBusInfoWithPolicy(policy: policy);
       if (payload == null) return null;
       final d = payload.data;
+      final isOperating = _isBusOperatingNow(d.weekdayHours, d.weekendHours);
       return _publicExtraGlance(
         headline: '${d.routes.length} 条班车线路',
         detail: d.weekdayHours.isNotEmpty
             ? '工作日 ${d.weekdayHours}'
             : '校内班车时刻表',
         metadata: payload.metadata,
+        visualSpec: GlancePulseSpec(
+          online: isOperating,
+          statusLabel: isOperating ? '运营中' : '已停运',
+        ),
       );
     default:
       return null;
@@ -919,6 +1039,7 @@ class ThudoApp extends ConsumerWidget {
               source: 'live',
               status: report.failedCategories.isEmpty ? 'complete' : 'partial',
               generatedAt: report.fetchedAt?.toIso8601String() ?? '',
+              visualSpec: _buildLaundryDotMatrixSpec(report),
             );
           }
           if (_isPublicExtraGlanceId(serviceId)) {
@@ -964,6 +1085,7 @@ class ThudoApp extends ConsumerWidget {
               source: 'live',
               status: report.failedCategories.isEmpty ? 'complete' : 'partial',
               generatedAt: report.fetchedAt?.toIso8601String() ?? '',
+              visualSpec: _buildLaundryDotMatrixSpec(report),
             );
           }
           if (_isPublicExtraGlanceId(serviceId)) {

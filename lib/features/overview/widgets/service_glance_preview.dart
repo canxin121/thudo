@@ -1,14 +1,22 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/core.dart'
     show
         ThudoActivityIndicator,
+        ThudoArcGauge,
         ThudoCardHeaderIconButton,
-        ThudoCardHeaderInfoIcon,
-        ThudoCardHeaderStatusPill,
-        ThudoCardHeaderTools;
+        ThudoDotMatrix,
+        ThudoMiniSparkline,
+        ThudoProgressRing,
+        ThudoPulseDot,
+        ThudoStatusPill,
+        ThudoStatusTone,
+        ThudoTearOffDateBadge,
+        ThudoThemeExtension,
+        courseAccentColor;
 import 'package:intl/intl.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import '../../../data/campus_clock.dart';
@@ -420,26 +428,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     super.dispose();
   }
 
-  String _compactStatusText(
-    ServiceGlanceData? value,
-    DateTime? date, {
-    required bool compactClockOnly,
-  }) {
+  String _compactStatusText(ServiceGlanceData? value, DateTime? date) {
     if (_loading) return '同步中';
-    if (_failed) return compactClockOnly ? '失败' : '更新失败';
+    if (_failed) return '更新失败';
     if (value == null) return '';
     final clock = date == null
         ? ''
         : DateFormat('HH:mm').format(campusWallTime(date));
-    if (compactClockOnly) {
-      return clock.isNotEmpty
-          ? clock
-          : switch (value.source) {
-              'live' => '在线',
-              'cache' => '缓存',
-              _ => '',
-            };
-    }
     final shortSource = switch (value.source) {
       'live' => '在线',
       'cache' => '缓存',
@@ -452,91 +447,93 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     return clock;
   }
 
-  Widget _buildHeaderTools({
+  Widget? _buildRefreshButton(BuildContext context, ServiceGlanceData? value) {
+    if (!widget.enabled || (value == null && !_loading && !_failed)) {
+      return null;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return ThudoCardHeaderIconButton(
+      dimension: 24,
+      tooltip: _failed && value == null ? '重试' : '刷新概况',
+      loading: _loading,
+      loadingLabel: '正在刷新概况',
+      onPressed: !_visible || _loading
+          ? null
+          : () => _load(interactive: true, forceRefresh: true),
+      icon: Icon(
+        Icons.refresh_rounded,
+        size: 14.5,
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+  }
+
+  Widget? _buildProvenanceFooter({
     required BuildContext context,
     required ServiceGlanceData? value,
     required DateTime? date,
     required Color accent,
-    required bool isLowBalance,
     required String metadata,
-    required double maxWidth,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    final veryNarrow = maxWidth < 165;
-    final compactClockOnly = maxWidth < 225;
-    final statusText = veryNarrow
-        ? ''
-        : _compactStatusText(value, date, compactClockOnly: compactClockOnly);
-    final statusTextColor = _failed
-        ? scheme.error.withValues(alpha: 0.9)
-        : _loading
-        ? accent
-        : value?.source == 'live'
-        ? scheme.onSurfaceVariant
-        : scheme.onSurfaceVariant.withValues(alpha: 0.8);
-    final statusDotColor = _failed
+    final statusText = _compactStatusText(value, date);
+    if (statusText.isEmpty) return null;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final dotColor = _failed
         ? scheme.error
         : _loading
         ? accent
         : value?.source == 'live'
+        ? tokens.success
+        : scheme.onSurfaceVariant.withValues(alpha: 0.45);
+    final textColor = _failed
+        ? scheme.error.withValues(alpha: 0.9)
+        : _loading
         ? accent
-        : scheme.onSurfaceVariant.withValues(alpha: 0.5);
-    final iconDimension = veryNarrow ? 24.0 : 26.0;
-
-    final infoTooltip = metadata.isNotEmpty
+        : scheme.onSurfaceVariant.withValues(alpha: 0.78);
+    final tooltipMessage = metadata.isNotEmpty
         ? metadata
-        : (_failed && value == null ? (_errorMessage ?? '概况读取失败') : '');
+        : (_failed && value == null ? (_errorMessage ?? '概况读取失败') : statusText);
 
-    final infoWidget = infoTooltip.isEmpty
-        ? null
-        : ThudoCardHeaderInfoIcon(
-            dimension: iconDimension,
-            message: infoTooltip,
-            icon: Icon(
-              _failed || value?.status == 'partial'
-                  ? Icons.error_outline
-                  : value?.source == 'cache'
-                  ? Icons.history
-                  : Icons.info_outline,
-              size: 14.5,
-              color: _failed
-                  ? scheme.error
-                  : isLowBalance
-                  ? scheme.error
-                  : accent,
+    return Tooltip(
+      message: tooltipMessage,
+      waitDuration: const Duration(milliseconds: 300),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5.5,
+            height: 5.5,
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              statusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10.5,
+                height: 1.15,
+                color: textColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          );
-
-    final refreshWidget = widget.enabled && (value != null || _loading || _failed)
-        ? ThudoCardHeaderIconButton(
-            dimension: iconDimension,
-            tooltip: _failed && value == null ? '重试' : '刷新概况',
-            loading: _loading,
-            loadingLabel: '正在刷新概况',
-            onPressed: !_visible || _loading
-                ? null
-                : () => _load(interactive: true, forceRefresh: true),
-            icon: Icon(
-              Icons.refresh_rounded,
-              size: 15,
-              color: scheme.onSurfaceVariant,
-            ),
-          )
-        : null;
-
-    final statusWidget = statusText.isEmpty
-        ? null
-        : ThudoCardHeaderStatusPill(
-            label: statusText,
-            dotColor: statusDotColor,
-            textColor: statusTextColor,
-          );
-
-    return ThudoCardHeaderTools(
-      status: statusWidget,
-      info: infoWidget,
-      refresh: refreshWidget,
+          ),
+        ],
+      ),
     );
+  }
+
+  void _syncCardWarning(ServiceCardHeaderContext? header, bool isWarning) {
+    final notifier = header?.warningNotifier;
+    if (notifier == null || notifier.value == isWarning) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && notifier.value != isWarning) {
+        notifier.value = isWarning;
+      }
+    });
   }
 
   @override
@@ -567,12 +564,18 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         '${DateFormat('M/d HH:mm').format(campusWallTime(date))} 更新',
       if (_failed) '更新失败${value == null ? '' : '，当前显示上次结果'}',
     ].join(' · ');
+
+    final spec = value?.visualSpec;
     final isLowBalance =
         value != null &&
         (value.headline.contains('余额偏低') ||
             value.headline.contains('电费偏低') ||
             value.detail.contains('余额偏低') ||
-            value.detail.contains('电费偏低'));
+            value.detail.contains('电费偏低') ||
+            (spec is GlanceThresholdBarSpec && spec.isWarning) ||
+            (spec is GlanceSparklineSpec && spec.isWarning));
+
+    _syncCardWarning(cardHeader, isLowBalance);
 
     Widget buildBody() {
       if (value == null && !_loading && !_failed) {
@@ -601,198 +604,778 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           style: theme.textTheme.bodySmall,
         );
       }
-      final isBalanceService = const {
-        'campus_card',
-        'electricity',
-        'usereg',
-      }.contains(widget.serviceId);
-      final isMetricCountService = const {
-        'laundry',
-        'library',
-        'extra_library_traffic',
-        'classroom',
-        'learn',
-        'thos',
-        'tunet',
-        'registrar',
-      }.contains(widget.serviceId);
-      final microBar = _resolveGlanceMicroBar(
+
+      final detailText =
+          widget.serviceId == 'thos' && value!.detail.trim() == '办事大厅'
+          ? '网上服务大厅'
+          : value!.detail.trim();
+
+      return _GlanceVisualBody(
         serviceId: widget.serviceId,
-        headline: value!.headline,
-        detail: value.detail,
-        isLowBalance: isLowBalance,
+        headline: value.headline,
+        detail: detailText,
+        visualSpec: spec,
+        isWarning: isLowBalance,
         accent: accent,
-        scheme: scheme,
       );
-      final headlineStyle = isBalanceService
-          ? theme.textTheme.titleLarge?.copyWith(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              height: 1.18,
-              color: isLowBalance ? scheme.error : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            )
-          : isMetricCountService
-          ? theme.textTheme.titleMedium?.copyWith(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              height: 1.22,
-              color: isLowBalance ? scheme.error : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            )
-          : theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              height: 1.25,
-              color: isLowBalance ? scheme.error : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            );
+    }
+
+    final refreshButton = _buildRefreshButton(context, value);
+    final footer = _buildProvenanceFooter(
+      context: context,
+      value: value,
+      date: date,
+      accent: accent,
+      metadata: metadata,
+    );
+
+    if (cardHeader != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(
-                child: Text(
-                  value.headline,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: headlineStyle,
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: cardHeader.accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  cardHeader.icon,
+                  color: cardHeader.accent,
+                  size: 16,
                 ),
               ),
-              if (isLowBalance) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.error.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: scheme.error.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Text(
-                    '预警',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.error,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 10,
-                    ),
-                  ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  cardHeader.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: cardHeader.compact
+                      ? theme.textTheme.titleSmall
+                      : theme.textTheme.titleMedium,
                 ),
+              ),
+              if (refreshButton != null) ...[
+                const SizedBox(width: 4),
+                refreshButton,
               ],
             ],
           ),
-          if (microBar != null) ...[
-            const SizedBox(height: 6),
-            _GlanceMicroBar(
-              ratio: microBar.ratio,
-              color: microBar.color,
-              trackColor: scheme.surfaceContainerHighest.withValues(
-                alpha: 0.75,
-              ),
-            ),
-          ],
-          if (value.detail.trim().isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              widget.serviceId == 'thos' && value.detail.trim() == '办事大厅'
-                  ? '网上服务大厅'
-                  : value.detail,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: isLowBalance
-                    ? scheme.error.withValues(alpha: 0.85)
-                    : scheme.onSurfaceVariant,
-              ),
-            ),
+          const SizedBox(height: 10),
+          buildBody(),
+          if (footer != null) ...[
+            const SizedBox(height: 8),
+            footer,
           ],
         ],
       );
     }
 
-    if (cardHeader != null) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final tools = _buildHeaderTools(
-            context: context,
-            value: value,
-            date: date,
-            accent: accent,
-            isLowBalance: isLowBalance,
-            metadata: metadata,
-            maxWidth: constraints.maxWidth,
-          );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (refreshButton != null) ...[
+            Align(alignment: Alignment.centerRight, child: refreshButton),
+            const SizedBox(height: 4),
+          ],
+          buildBody(),
+          if (footer != null) ...[
+            const SizedBox(height: 8),
+            footer,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GlanceVisualBody extends StatelessWidget {
+  const _GlanceVisualBody({
+    required this.serviceId,
+    required this.headline,
+    required this.detail,
+    required this.visualSpec,
+    required this.isWarning,
+    required this.accent,
+  });
+
+  final String serviceId;
+  final String headline;
+  final String detail;
+  final GlanceVisualSpec? visualSpec;
+  final bool isWarning;
+  final Color accent;
+
+  TextStyle _headlineStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isBalanceService = const {
+      'campus_card',
+      'electricity',
+      'usereg',
+    }.contains(serviceId);
+    final isMetricCountService = const {
+      'laundry',
+      'library',
+      'extra_library_traffic',
+      'classroom',
+      'learn',
+      'thos',
+      'tunet',
+      'registrar',
+    }.contains(serviceId);
+    if (isBalanceService) {
+      return (theme.textTheme.titleLarge ?? const TextStyle()).copyWith(
+        fontSize: 19,
+        fontWeight: FontWeight.w800,
+        height: 1.18,
+        color: isWarning ? scheme.error : null,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+    }
+    if (isMetricCountService) {
+      return (theme.textTheme.titleMedium ?? const TextStyle()).copyWith(
+        fontSize: 16.5,
+        fontWeight: FontWeight.w700,
+        height: 1.22,
+        color: isWarning ? scheme.error : null,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+    }
+    return (theme.textTheme.titleMedium ?? const TextStyle()).copyWith(
+      fontWeight: FontWeight.w700,
+      height: 1.25,
+      color: isWarning ? scheme.error : null,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+  }
+
+  Widget _buildHeadlineRow(BuildContext context, {Widget? trailing}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            headline,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: _headlineStyle(context),
+          ),
+        ),
+        if (isWarning) ...[
+          const SizedBox(width: 6),
+          const ThudoStatusPill(
+            label: '预警',
+            tone: ThudoStatusTone.danger,
+            compact: true,
+          ),
+        ] else if (trailing != null) ...[
+          const SizedBox(width: 6),
+          trailing,
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDetailText(BuildContext context, {int maxLines = 2}) {
+    if (detail.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Text(
+      detail,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: isWarning
+            ? scheme.error.withValues(alpha: 0.85)
+            : scheme.onSurfaceVariant,
+      ),
+    );
+  }
+
+  Color _toneColor(BuildContext context, String? tone) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    return switch (tone) {
+      'success' => tokens.success,
+      'warning' => tokens.warning,
+      'danger' => tokens.danger,
+      'info' => tokens.info,
+      'primary' => scheme.primary,
+      'neutral' => scheme.onSurfaceVariant,
+      _ => accent,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+
+    switch (visualSpec) {
+      case final GlanceSparklineSpec spec:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeadlineRow(context),
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: ThudoMiniSparkline(
+                values: spec.points,
+                lineColor: spec.isWarning ? scheme.error : accent,
+                width: double.infinity,
+                height: 28,
+                thresholdValue: spec.warningThreshold,
+                thresholdColor: scheme.error.withValues(alpha: 0.55),
+              ),
+            ),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _buildDetailText(context, maxLines: 1),
+            ],
+          ],
+        );
+
+      case final GlanceThresholdBarSpec spec:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeadlineRow(context),
+            const SizedBox(height: 7),
+            _GlanceThresholdGauge(spec: spec, accent: accent),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              _buildDetailText(context, maxLines: 1),
+            ],
+          ],
+        );
+
+      case final GlanceDonutSpec spec:
+        final ringColor = _toneColor(context, spec.tone);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            ThudoProgressRing(
+              value: spec.ratio,
+              size: 46,
+              strokeWidth: 4.5,
+              activeColor: ringColor,
+              centerText: spec.centerLabel,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Icon(
-                          cardHeader.icon,
-                          color: cardHeader.accent,
-                          size: 19,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            cardHeader.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: cardHeader.compact
-                                ? theme.textTheme.titleSmall
-                                : theme.textTheme.titleMedium,
-                          ),
-                        ),
-                      ],
-                    ),
+                  Text(
+                    headline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _headlineStyle(context),
                   ),
-                  const SizedBox(width: 4),
-                  tools,
+                  if (detail.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    _buildDetailText(context, maxLines: 2),
+                  ],
                 ],
               ),
-              const SizedBox(height: 10),
-              buildBody(),
+            ),
+          ],
+        );
+
+      case final GlanceMultiBarSpec spec:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeadlineRow(
+              context,
+              trailing: spec.badgeText != null && spec.badgeText!.isNotEmpty
+                  ? ThudoStatusPill(
+                      label: spec.badgeText!,
+                      tone: ThudoStatusTone.info,
+                      compact: true,
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 7),
+            for (var i = 0; i < spec.items.length; i++) ...[
+              if (i > 0) const SizedBox(height: 4),
+              _GlanceMultiBarRow(item: spec.items[i], accent: accent),
             ],
-          );
-        },
-      );
+          ],
+        );
+
+      case final GlanceDotMatrixSpec spec:
+        final colors = spec.states
+            .map(
+              (s) => switch (s) {
+                'idle' => tokens.success,
+                'working' => tokens.warning,
+                'error' => tokens.danger,
+                _ => scheme.outlineVariant,
+              },
+            )
+            .toList(growable: false);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeadlineRow(
+              context,
+              trailing: spec.legendText != null && spec.legendText!.isNotEmpty
+                  ? ThudoStatusPill(
+                      label: spec.legendText!,
+                      tone: ThudoStatusTone.neutral,
+                      compact: true,
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 7),
+            ThudoDotMatrix(
+              dotColors: colors,
+              dotSize: 7.5,
+              spacing: 3.5,
+              maxPerRow: 12,
+            ),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              _buildDetailText(context, maxLines: 1),
+            ],
+          ],
+        );
+
+      case final GlanceArcGaugeSpec spec:
+        final ratio = spec.maxValue > 0
+            ? (spec.value / spec.maxValue).clamp(0.0, 1.0)
+            : 0.0;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 54,
+              height: 36,
+              child: ClipRect(
+                child: OverflowBox(
+                  maxHeight: 54,
+                  alignment: Alignment.topCenter,
+                  child: ThudoArcGauge(
+                    value: ratio,
+                    size: 54,
+                    strokeWidth: 5,
+                    startAngle: math.pi,
+                    sweepAngle: math.pi,
+                    activeColor: accent,
+                    center: Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        spec.centerText,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    headline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _headlineStyle(context),
+                  ),
+                  const SizedBox(height: 3),
+                  if (spec.chipText != null && spec.chipText!.isNotEmpty)
+                    ThudoStatusPill(
+                      label: spec.chipText!,
+                      tone: spec.chipWarning
+                          ? ThudoStatusTone.warning
+                          : ThudoStatusTone.info,
+                      compact: true,
+                    )
+                  else
+                    _buildDetailText(context, maxLines: 1),
+                ],
+              ),
+            ),
+          ],
+        );
+
+      case final GlanceCourseDotsSpec spec:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeadlineRow(context),
+            const SizedBox(height: 7),
+            Row(
+              children: [
+                for (var i = 0; i < spec.courseKeys.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 5),
+                  Container(
+                    width: 8.5,
+                    height: 8.5,
+                    decoration: BoxDecoration(
+                      color: courseAccentColor(
+                        title: spec.courseKeys[i],
+                        brightness: theme.brightness,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+                if (spec.extraCount > 0) ...[
+                  const SizedBox(width: 5),
+                  Text(
+                    '+${spec.extraCount}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10.5,
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              _buildDetailText(context, maxLines: 1),
+            ],
+          ],
+        );
+
+      case final GlancePulseSpec spec:
+        final pulseColor = spec.online ? tokens.success : scheme.error;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ThudoPulseDot(
+                  color: pulseColor,
+                  size: 8,
+                  animate: spec.online,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    headline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _headlineStyle(context),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                ThudoStatusPill(
+                  label: spec.statusLabel,
+                  tone: spec.online
+                      ? ThudoStatusTone.success
+                      : ThudoStatusTone.danger,
+                  compact: true,
+                ),
+              ],
+            ),
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              _buildDetailText(context, maxLines: 2),
+            ],
+          ],
+        );
+
+      case final GlanceEventBadgeSpec spec:
+        final isCleared = spec.chipLabel == '全部已清';
+        final isThosWarn = serviceId == 'thos' && !isCleared && !spec.highlight;
+        final badgeAccent = isCleared
+            ? tokens.success
+            : spec.highlight
+            ? (serviceId == 'thos' ? tokens.danger : accent)
+            : isThosWarn
+            ? tokens.warning
+            : accent;
+        final chipTone = isCleared
+            ? ThudoStatusTone.success
+            : spec.highlight
+            ? (serviceId == 'thos'
+                  ? ThudoStatusTone.danger
+                  : ThudoStatusTone.primary)
+            : isThosWarn
+            ? ThudoStatusTone.warning
+            : ThudoStatusTone.neutral;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ThudoTearOffDateBadge(
+              topLabel: spec.topLabel,
+              dayText: spec.mainLabel,
+              accentColor: badgeAccent,
+              width: 46,
+              compact: true,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    headline,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: _headlineStyle(context),
+                  ),
+                  if (spec.chipLabel != null && spec.chipLabel!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    ThudoStatusPill(
+                      label: spec.chipLabel!,
+                      tone: chipTone,
+                      compact: true,
+                    ),
+                  ] else if (detail.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    _buildDetailText(context, maxLines: 1),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+
+      case final GlanceChipsSpec spec:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeadlineRow(
+              context,
+              trailing: spec.headerChip != null && spec.headerChip!.isNotEmpty
+                  ? ThudoStatusPill(
+                      label: spec.headerChip!,
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    )
+                  : null,
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 5,
+              runSpacing: 4,
+              children: [
+                for (final chip in spec.chips)
+                  ThudoStatusPill(
+                    label: chip,
+                    tone: ThudoStatusTone.neutral,
+                    compact: true,
+                  ),
+              ],
+            ),
+          ],
+        );
+
+      case null:
+        final microBar = _resolveGlanceMicroBar(
+          serviceId: serviceId,
+          headline: headline,
+          detail: detail,
+          isLowBalance: isWarning,
+          accent: accent,
+          scheme: scheme,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeadlineRow(context),
+            if (microBar != null) ...[
+              const SizedBox(height: 6),
+              _GlanceMicroBar(
+                ratio: microBar.ratio,
+                color: microBar.color,
+                trackColor: scheme.surfaceContainerHighest.withValues(
+                  alpha: 0.75,
+                ),
+              ),
+            ],
+            if (detail.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _buildDetailText(context),
+            ],
+          ],
+        );
+    }
+  }
+}
+
+class _GlanceThresholdGauge extends StatelessWidget {
+  const _GlanceThresholdGauge({required this.spec, required this.accent});
+
+  final GlanceThresholdBarSpec spec;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final maxVal = spec.maxValue <= 0 ? 100.0 : spec.maxValue;
+    final ratio = (spec.value / maxVal).clamp(0.04, 1.0);
+    final tickRatio = (spec.warningThreshold / maxVal).clamp(0.05, 0.95);
+    final Color fillColor;
+    if (spec.isWarning || spec.value < spec.warningThreshold) {
+      fillColor = tokens.danger;
+    } else if (spec.cautionThreshold != null &&
+        spec.value < spec.cautionThreshold!) {
+      fillColor = tokens.warning;
+    } else {
+      fillColor = tokens.success;
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final tools = _buildHeaderTools(
-          context: context,
-          value: value,
-          date: date,
-          accent: accent,
-          isLowBalance: isLowBalance,
-          metadata: metadata,
-          maxWidth: constraints.maxWidth,
-        );
-        return Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        final w = constraints.maxWidth.isFinite ? constraints.maxWidth : 120.0;
+        final tickX = (w * tickRatio).clamp(2.0, w - 2.0);
+        return SizedBox(
+          height: 8,
+          width: double.infinity,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.centerLeft,
             children: [
-              if (value != null || _loading || _failed) ...[
-                Align(alignment: Alignment.centerRight, child: tools),
-                const SizedBox(height: 4),
-              ],
-              buildBody(),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: SizedBox(
+                  height: 5,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: 0.85,
+                        ),
+                      ),
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: ratio,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: fillColor,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: tickX - 0.75,
+                top: 0,
+                bottom: 0,
+                child: Container(
+                  width: 1.5,
+                  decoration: BoxDecoration(
+                    color: scheme.error.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(1),
+                  ),
+                ),
+              ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _GlanceMultiBarRow extends StatelessWidget {
+  const _GlanceMultiBarRow({required this.item, required this.accent});
+
+  final GlanceBarItem item;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final barColor = item.ratio <= 0.1
+        ? tokens.danger
+        : item.ratio < 0.3
+        ? tokens.warning
+        : accent;
+    return Row(
+      children: [
+        SizedBox(
+          width: 56,
+          child: Text(
+            item.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10.5,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 4,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.85,
+                    ),
+                  ),
+                  if (item.ratio > 0)
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: item.ratio.clamp(0.05, 1.0),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: barColor,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          item.valueLabel,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 }

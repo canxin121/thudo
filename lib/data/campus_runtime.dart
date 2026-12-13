@@ -2401,12 +2401,44 @@ class FrbCampusRuntimeGateway
           coalesceKey: 'network-glance:$serviceId:${policy.name}',
           priority: priority,
         );
+        final GlanceVisualSpec? netSpec;
+        if (serviceId == 'usereg') {
+          final numMatch = RegExp(
+            r'(\d+(?:\.\d+)?)',
+          ).firstMatch(value.headline);
+          final bal = numMatch == null
+              ? null
+              : double.tryParse(numMatch.group(1)!);
+          final isWarn =
+              (bal != null && bal < 10.0) ||
+              value.headline.contains('余额偏低') ||
+              value.detail.contains('余额偏低');
+          netSpec = bal != null
+              ? GlanceThresholdBarSpec(
+                  value: bal,
+                  maxValue: 50.0,
+                  warningThreshold: 10.0,
+                  isWarning: isWarn,
+                )
+              : null;
+        } else {
+          final offline =
+              value.headline.contains('未连接') ||
+              value.headline.contains('离线') ||
+              value.headline.contains('断开') ||
+              value.headline.contains('无法');
+          netSpec = GlancePulseSpec(
+            online: !offline,
+            statusLabel: offline ? '未连接' : '已在线',
+          );
+        }
         return ServiceGlanceData(
           headline: value.headline,
           detail: value.detail,
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
+          visualSpec: netSpec,
         );
       case 'thos':
         if (policy == RuntimeReadPolicy.cacheOnly) {
@@ -2420,14 +2452,21 @@ class FrbCampusRuntimeGateway
           coalesceKey: 'thos-pending:${policy.name}',
           priority: priority,
         );
+        final thosCount = pending.items.length;
         return ServiceGlanceData(
-          headline: pending.items.isEmpty
-              ? '暂无待办'
-              : '${pending.items.length} 项待办',
-          detail: pending.items.isEmpty ? '办事大厅' : pending.items.first.title,
+          headline: thosCount == 0 ? '暂无待办' : '$thosCount 项待办',
+          detail: thosCount == 0 ? '办事大厅' : pending.items.first.title,
           source: pending.source,
           status: pending.status,
           generatedAt: pending.generatedAt,
+          visualSpec: GlanceEventBadgeSpec(
+            topLabel: '待办',
+            mainLabel: '$thosCount',
+            chipLabel: thosCount == 0
+                ? '全部已清'
+                : (thosCount <= 3 ? '待处理' : '待办较多'),
+            highlight: thosCount > 3,
+          ),
         );
       case 'library':
         final raw = policy == RuntimeReadPolicy.cacheOnly
@@ -2452,6 +2491,39 @@ class FrbCampusRuntimeGateway
         } catch (_) {
           // Non-fatal 0ms cache peek for real-time library traffic.
         }
+        ({int available, int total}) areaCounts(library_api.LibraryAreaDto a) {
+          final t = a.totalCount?.toInt() ?? 0;
+          if (t > 0) {
+            return (available: a.availableCount?.toInt() ?? 0, total: t);
+          }
+          var sumAvail = 0;
+          var sumTotal = 0;
+          for (final child in a.childAreas) {
+            final c = areaCounts(child);
+            sumAvail += c.available;
+            sumTotal += c.total;
+          }
+          return (available: sumAvail, total: sumTotal);
+        }
+        final withCounts = value.areas
+            .map((a) => (area: a, counts: areaCounts(a)))
+            .toList(growable: false);
+        final preferredAreas = withCounts.where((e) => e.counts.total > 0);
+        final topAreas = (preferredAreas.isNotEmpty
+                ? preferredAreas
+                : withCounts)
+            .take(3)
+            .map((e) {
+              final avail = e.counts.available;
+              final tot = e.counts.total;
+              final ratio = tot > 0 ? (avail / tot).clamp(0.0, 1.0) : 0.0;
+              return GlanceBarItem(
+                label: e.area.name,
+                ratio: ratio,
+                valueLabel: tot > 0 ? '$avail/$tot' : '—',
+              );
+            })
+            .toList(growable: false);
         return ServiceGlanceData(
           headline: totalIn != null
               ? '在馆 $totalIn 人 · ${value.areas.length} 个场馆'
@@ -2462,6 +2534,12 @@ class FrbCampusRuntimeGateway
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
+          visualSpec: topAreas.isEmpty
+              ? null
+              : GlanceMultiBarSpec(
+                  items: topAreas,
+                  badgeText: totalIn != null ? '在馆 $totalIn' : null,
+                ),
         );
       case 'classroom':
         final raw = policy == RuntimeReadPolicy.cacheOnly
@@ -2476,6 +2554,14 @@ class FrbCampusRuntimeGateway
               );
         if (raw == null) return null;
         final value = validateClassroomBuildingsResult(raw);
+        final buildingChips = <String>[
+          for (final b in value.buildings.take(3)) b.name,
+          if (value.buildings.length > 3) '+${value.buildings.length - 3}',
+        ];
+        final weekNumber = value.buildings.isNotEmpty &&
+                value.buildings.first.weekNumber > 0
+            ? value.buildings.first.weekNumber
+            : null;
         return ServiceGlanceData(
           headline: '${value.buildings.length} 栋教学楼',
           detail: value.buildings.isEmpty
@@ -2484,6 +2570,12 @@ class FrbCampusRuntimeGateway
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
+          visualSpec: buildingChips.isEmpty
+              ? null
+              : GlanceChipsSpec(
+                  chips: buildingChips,
+                  headerChip: weekNumber != null ? '第$weekNumber周' : null,
+                ),
         );
       case 'info':
         final raw = policy == RuntimeReadPolicy.cacheOnly
@@ -2505,12 +2597,37 @@ class FrbCampusRuntimeGateway
             value.generatedAt == null) {
           throw StateError('校园资讯来源未确认');
         }
+        GlanceVisualSpec? infoSpec;
+        if (value.items.isNotEmpty) {
+          final first = value.items.first;
+          final dateMatch = RegExp(
+            r'(\d{2})-(\d{2})',
+          ).firstMatch(first.publishedAt);
+          final mmDd = dateMatch != null
+              ? '${dateMatch.group(1)}-${dateMatch.group(2)}'
+              : '最新';
+          final mainLabel = first.channel.trim().isNotEmpty
+              ? first.channel.trim()
+              : (first.source.trim().isNotEmpty ? first.source.trim() : '资讯');
+          final chipLabel =
+              first.source.trim().isNotEmpty &&
+                  first.source.trim() != mainLabel
+              ? first.source.trim()
+              : null;
+          infoSpec = GlanceEventBadgeSpec(
+            topLabel: first.topped ? '置顶' : mmDd,
+            mainLabel: mainLabel,
+            chipLabel: chipLabel,
+            highlight: first.topped,
+          );
+        }
         return ServiceGlanceData(
           headline: value.items.isEmpty ? '暂无新资讯' : value.items.first.title,
           detail: value.items.length > 1 ? value.items[1].title : '校园资讯',
           source: value.source!,
           status: value.status!,
           generatedAt: value.generatedAt!,
+          visualSpec: infoSpec,
         );
       case 'registrar':
         final raw = policy == RuntimeReadPolicy.cacheOnly
@@ -2537,11 +2654,13 @@ class FrbCampusRuntimeGateway
                       .map((course) => course.gradePoint!)
                       .reduce((left, right) => left + right) /
                   graded.length;
+        var examCount = 0;
         var examSuffix = '';
         try {
           final examReport = await runtime_api.peekExamsFast();
           if (examReport != null && examReport.exams.isNotEmpty) {
-            examSuffix = ' · ${examReport.exams.length} 场考试';
+            examCount = examReport.exams.length;
+            examSuffix = ' · $examCount 场考试';
           }
         } catch (_) {
           // Non-fatal 0ms cache peek for upcoming exams.
@@ -2557,6 +2676,15 @@ class FrbCampusRuntimeGateway
           source: value.source!,
           status: value.status!,
           generatedAt: value.generatedAt!,
+          visualSpec: averageGradePoint != null
+              ? GlanceArcGaugeSpec(
+                  value: averageGradePoint,
+                  maxValue: 4.0,
+                  centerText: averageGradePoint.toStringAsFixed(2),
+                  chipText: examCount > 0 ? '$examCount 场待考' : null,
+                  chipWarning: examCount > 0,
+                )
+              : null,
         );
       case 'campus_card':
         final raw = policy == RuntimeReadPolicy.cacheOnly
@@ -2571,14 +2699,51 @@ class FrbCampusRuntimeGateway
               );
         if (raw == null) return null;
         final value = validateCampusCardAccountResult(raw);
+        final balanceYuan = value.account.balanceCents.toDouble() / 100.0;
+        final isLowCard = value.account.balanceCents < 2000;
+        GlanceVisualSpec cardSpec = GlanceThresholdBarSpec(
+          value: balanceYuan,
+          maxValue: 100.0,
+          warningThreshold: 20.0,
+          cautionThreshold: 50.0,
+          isWarning: isLowCard,
+        );
+        try {
+          final now = DateTime.now();
+          final start = now.subtract(const Duration(days: 30));
+          String fmtDate(DateTime d) =>
+              '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+          final txRes = await _runtime
+              .loadCampusCardTransactionsResultWithPolicy(
+                startDate: fmtDate(start),
+                endDate: fmtDate(now),
+                transactionType: 'any',
+                policy: RuntimeReadPolicy.cacheOnly,
+              );
+          final points = txRes.transactions
+              .map((t) => t.postBalanceCents.toDouble() / 100.0)
+              .toList(growable: false);
+          if (points.length >= 2) {
+            cardSpec = GlanceSparklineSpec(
+              points: points
+                  .take(12)
+                  .toList(growable: false)
+                  .reversed
+                  .toList(growable: false),
+              warningThreshold: 20.0,
+              isWarning: isLowCard,
+            );
+          }
+        } catch (_) {
+          // Non-fatal 0ms cache-only peek for transaction sparkline.
+        }
         return ServiceGlanceData(
           headline: formatCents(value.account.balanceCents),
-          detail: value.account.balanceCents < 2000
-              ? '余额偏低 · 校园卡'
-              : '校园卡余额',
+          detail: isLowCard ? '余额偏低 · 校园卡' : '校园卡余额',
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
+          visualSpec: cardSpec,
         );
       case 'electricity':
         final raw = policy == RuntimeReadPolicy.cacheOnly
@@ -2593,14 +2758,22 @@ class FrbCampusRuntimeGateway
               );
         if (raw == null) return null;
         final value = validateElectricityRemainderResult(raw);
+        final isLowElec = value.remainder < 20;
         return ServiceGlanceData(
           headline: formatYuanAmount(value.remainder),
-          detail: value.remainder < 20
+          detail: isLowElec
               ? '电费偏低 · ${value.updateTime}'
               : '宿舍电费 · ${value.updateTime}',
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
+          visualSpec: GlanceThresholdBarSpec(
+            value: value.remainder,
+            maxValue: 100.0,
+            warningThreshold: 20.0,
+            cautionThreshold: 50.0,
+            isWarning: isLowElec,
+          ),
         );
       case 'learn':
         final value = validateLearnCourseList(
@@ -2611,6 +2784,13 @@ class FrbCampusRuntimeGateway
             priority: priority,
           ),
         );
+        final courseKeys = value.courses
+            .take(8)
+            .map((c) => c.title)
+            .toList(growable: false);
+        final extraCourses = value.courses.length > 8
+            ? value.courses.length - 8
+            : 0;
         return ServiceGlanceData(
           headline: '${value.courses.length} 门在修课程',
           detail: value.courses.isEmpty
@@ -2619,6 +2799,13 @@ class FrbCampusRuntimeGateway
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
+          visualSpec: courseKeys.isEmpty
+              ? null
+              : GlanceCourseDotsSpec(
+                  courseKeys: courseKeys,
+                  extraCount: extraCourses,
+                  badgeText: '${value.courses.length} 门',
+                ),
         );
       default:
         throw StateError('此服务没有已验证的首页摘要');

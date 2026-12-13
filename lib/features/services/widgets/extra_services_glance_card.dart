@@ -35,9 +35,11 @@ class ExtraServicesGlanceCard extends StatefulWidget {
 
 class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   int? _libraryInCount;
+  double? _libraryOccupancyRatio;
   int? _hallEventCount;
   int? _careerTalkCount;
   int? _busRouteCount;
+  bool? _busOperating;
   DateTime? _lastObservedAt;
   bool _fromCache = true;
   bool _refreshing = false;
@@ -193,6 +195,9 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         if (mounted && generation == _generation) {
           setState(() {
             _libraryInCount = res.data.inLibraryCount;
+            _libraryOccupancyRatio = res.data.totalSeats > 0
+                ? (res.data.usedSeats / res.data.totalSeats).clamp(0.0, 1.0)
+                : null;
             _recordObserved(res.metadata.observedAt, policy);
           });
         }
@@ -283,6 +288,10 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
         if (mounted && generation == _generation) {
           setState(() {
             _busRouteCount = res.data.routes.length;
+            _busOperating = _isBusOperating(
+              res.data.weekdayHours,
+              res.data.weekendHours,
+            );
             _recordObserved(res.metadata.observedAt, policy);
           });
         }
@@ -295,6 +304,26 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       // Preserve existing cached metric on error.
     }
     return null;
+  }
+
+  bool _isBusOperating(String weekdayHours, String weekendHours) {
+    final now = campusWallTime(DateTime.now());
+    final isWeekend =
+        now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
+    final raw = isWeekend
+        ? (weekendHours.trim().isNotEmpty ? weekendHours : weekdayHours)
+        : (weekdayHours.trim().isNotEmpty ? weekdayHours : weekendHours);
+    final matches = RegExp(r'(\d{1,2}):(\d{2})').allMatches(raw).toList();
+    if (matches.length < 2) {
+      return now.hour >= 7 && now.hour < 22;
+    }
+    final startMin =
+        int.parse(matches.first.group(1)!) * 60 +
+        int.parse(matches.first.group(2)!);
+    final endMin =
+        int.parse(matches[1].group(1)!) * 60 + int.parse(matches[1].group(2)!);
+    final nowMin = now.hour * 60 + now.minute;
+    return nowMin >= startMin && nowMin <= endMin;
   }
 
   void _handleTap() {
@@ -391,34 +420,9 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             if (_hasAnyMetric)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (_libraryInCount != null)
-                    _MetricPill(
-                      icon: Icons.local_library_outlined,
-                      label: '在馆 $_libraryInCount 人',
-                    ),
-                  if (_hallEventCount != null)
-                    _MetricPill(
-                      icon: Icons.theater_comedy_outlined,
-                      label: '演出 $_hallEventCount 场',
-                    ),
-                  if (_careerTalkCount != null)
-                    _MetricPill(
-                      icon: Icons.work_outline_rounded,
-                      label: '就业 $_careerTalkCount 条',
-                    ),
-                  if (_busRouteCount != null)
-                    _MetricPill(
-                      icon: Icons.directions_bus_outlined,
-                      label: '校车 $_busRouteCount 条',
-                    ),
-                ],
-              )
+              _buildBentoKpiGrid(context)
             else
               Text(
                 '新清华学堂 · 宣讲会 · 图书馆馆情 · 水木搜索 · 校园班车 · 云盘',
@@ -431,36 +435,227 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       ),
     );
   }
+
+  Widget _buildBentoKpiGrid(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final tiles = <Widget>[
+      if (_libraryInCount != null)
+        _BentoMicroKpiTile(
+          icon: Icons.local_library_outlined,
+          accent: scheme.tertiary,
+          label: '图书馆在馆',
+          value: '$_libraryInCount 人',
+          cue: _libraryOccupancyRatio != null
+              ? _MiniOccupancyBar(
+                  ratio: _libraryOccupancyRatio!,
+                  color: _libraryOccupancyRatio! < 0.6
+                      ? tokens.success
+                      : (_libraryOccupancyRatio! < 0.85
+                            ? tokens.warning
+                            : tokens.danger),
+                )
+              : null,
+        ),
+      if (_hallEventCount != null)
+        _BentoMicroKpiTile(
+          icon: Icons.theater_comedy_outlined,
+          accent: scheme.primary,
+          label: '新清华学堂',
+          value: '$_hallEventCount 场',
+          cue: const ThudoStatusPill(
+            label: '近期演出',
+            tone: ThudoStatusTone.primary,
+            compact: true,
+          ),
+        ),
+      if (_careerTalkCount != null)
+        _BentoMicroKpiTile(
+          icon: Icons.work_outline_rounded,
+          accent: tokens.info,
+          label: '就业宣讲',
+          value: '$_careerTalkCount 场',
+          cue: ThudoStatusPill(
+            label: _careerTalkCount! > 0 ? '今日' : '暂无',
+            tone: _careerTalkCount! > 0
+                ? ThudoStatusTone.info
+                : ThudoStatusTone.neutral,
+            compact: true,
+          ),
+        ),
+      if (_busRouteCount != null)
+        _BentoMicroKpiTile(
+          icon: Icons.directions_bus_outlined,
+          accent: tokens.success,
+          label: '校园班车',
+          value: '$_busRouteCount 条',
+          cue: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThudoPulseDot(
+                color: (_busOperating ?? true) ? tokens.success : scheme.error,
+                size: 6.5,
+                animate: _busOperating ?? true,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                (_busOperating ?? true) ? '运营中' : '已停运',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: (_busOperating ?? true)
+                      ? tokens.success
+                      : scheme.error,
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+
+    final rows = <Widget>[];
+    for (var i = 0; i < tiles.length; i += 2) {
+      if (i > 0) rows.add(const SizedBox(height: 8));
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: tiles[i]),
+              const SizedBox(width: 8),
+              if (i + 1 < tiles.length)
+                Expanded(child: tiles[i + 1])
+              else
+                const Spacer(),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
 }
 
-class _MetricPill extends StatelessWidget {
-  const _MetricPill({required this.icon, required this.label});
+class _BentoMicroKpiTile extends StatelessWidget {
+  const _BentoMicroKpiTile({
+    required this.icon,
+    required this.accent,
+    required this.label,
+    required this.value,
+    this.cue,
+  });
 
   final IconData icon;
+  final Color accent;
   final String label;
+  final String value;
+  final Widget? cue;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    final scheme = theme.colorScheme;
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      borderRadius: ThudoRadius.medium,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Icon(icon, size: 14, color: colors.primary),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: colors.onSurface,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 13.5, color: accent),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (cue != null) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Align(alignment: Alignment.centerRight, child: cue!),
+                ),
+              ],
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MiniOccupancyBar extends StatelessWidget {
+  const _MiniOccupancyBar({required this.ratio, required this.color});
+
+  final double ratio;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 46),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: SizedBox(
+          height: 4,
+          width: double.infinity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(
+                color: scheme.outlineVariant.withValues(alpha: 0.35),
+              ),
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: ratio.clamp(0.06, 1.0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
