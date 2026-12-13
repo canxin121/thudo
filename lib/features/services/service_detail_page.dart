@@ -53,6 +53,7 @@ class ServiceDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return ThudoPageScaffold(
       title: Text(title),
+      maxWidth: ThudoBreakpoints.maxContentWidth,
       showBackButton: false,
       leading: onBack == null
           ? null
@@ -67,6 +68,8 @@ class ServiceDetailPage extends StatelessWidget {
         top: false,
         child: SingleChildScrollView(
           child: ThudoContent(
+            maxWidth: ThudoBreakpoints.maxContentWidth,
+            padding: const EdgeInsets.all(16),
             child: _DetailStateContent(
               state: state,
               onRetry: onRetry,

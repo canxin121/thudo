@@ -396,34 +396,77 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         if ((course.term ?? '').trim().isNotEmpty)
                           course.term!.trim(),
                       ];
-                      return Material(
-                        color: selected
-                            ? theme.colorScheme.primaryContainer.withValues(
-                                alpha: 0.45,
-                              )
-                            : theme.colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(12),
-                        child: ThudoTappable(
-                          onTap: () => unawaited(_selectCourse(course)),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  course.courseName.isNotEmpty
-                                      ? course.courseName
-                                      : course.classroomName,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                if (metaParts.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    metaParts.join(' · '),
-                                    style: theme.textTheme.bodySmall,
+                      return DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? theme.colorScheme.primaryContainer.withValues(
+                                  alpha: 0.45,
+                                )
+                              : theme.colorScheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: selected
+                                ? theme.colorScheme.primary.withValues(alpha: 0.55)
+                                : theme.colorScheme.outlineVariant.withValues(
+                                    alpha: 0.65,
+                                  ),
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(11),
+                          child: ThudoTappable(
+                            onTap: () => unawaited(_selectCourse(course)),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Container(
+                                    width: 4,
+                                    color: selected
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.primary.withValues(
+                                            alpha: 0.25,
+                                          ),
+                                  ),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        11,
+                                        12,
+                                        11,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            course.courseName.isNotEmpty
+                                                ? course.courseName
+                                                : course.classroomName,
+                                            style: theme.textTheme.titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          if (metaParts.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              metaParts.join(' · '),
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),

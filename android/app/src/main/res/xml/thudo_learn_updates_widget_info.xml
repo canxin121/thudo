@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_learn_updates_description"
     android:initialLayout="@layout/widget_thudo_learn_updates"
+    android:previewLayout="@layout/widget_thudo_learn_updates"
     android:minHeight="110dp"
     android:minResizeHeight="100dp"
     android:minResizeWidth="180dp"

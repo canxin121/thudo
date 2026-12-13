@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -451,15 +452,10 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
           ],
         ),
         const SizedBox(height: 12),
-        _RegistrarMetricStrip(
-          items: [
-            _RegistrarMetric(label: '课程数', value: '${visibleCourses.length}'),
-            _RegistrarMetric(label: '学分', value: _formatNumber(credits)),
-            _RegistrarMetric(
-              label: '平均绩点',
-              value: gpa == null ? '—' : gpa.toStringAsFixed(2),
-            ),
-          ],
+        _RegistrarGpaDashboard(
+          courses: visibleCourses,
+          credits: credits,
+          gpa: gpa,
         ),
         const SizedBox(height: 14),
         Expanded(
@@ -474,7 +470,7 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
                       ),
                       const SizedBox(height: 8),
                       _foruiButton(
-        context,
+                        context,
                         variant: FButtonVariant.ghost,
                         size: FButtonSizeVariant.sm,
                         onPress: () {
@@ -490,66 +486,17 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
                     ],
                   ),
                 )
-              : ListView.separated(
-                  itemCount: visibleCourses.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
-                  itemBuilder: (_, index) {
-                    final grade = visibleCourses[index];
-                    final point = grade.gradePoint == null
-                        ? ''
-                        : ' · 绩点 ${grade.gradePoint!.toStringAsFixed(2)}';
-                    final color = _registrarGradeColor(context, grade.grade);
-                    return ThudoSurface(
-                      padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
-                      child: Row(
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.13),
-                              borderRadius: ThudoRadius.medium,
-                            ),
-                            child: SizedBox(
-                              width: 56,
-                              height: 54,
-                              child: Center(
-                                child: Icon(
-                                  Icons.workspace_premium_outlined,
-                                  color: color,
-                                  size: 26,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 13),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  grade.courseName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  '${grade.semester} · ${_formatNumber(grade.credit)} 学分$point',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _RegistrarPill(label: grade.grade, color: color),
-                        ],
-                      ),
-                    );
-                  },
+              : SingleChildScrollView(
+                  child: ThudoCardGrid(
+                    minCardWidth: 260,
+                    maxColumns: 2,
+                    gap: 10,
+                    equalHeights: true,
+                    children: [
+                      for (final grade in visibleCourses)
+                        _RegistrarGradeCard(grade: grade),
+                    ],
+                  ),
                 ),
         ),
       ],
@@ -828,32 +775,36 @@ class _RegistrarQuickActionsBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final action in actions)
-          _foruiButton(
-        context,
-            key: ValueKey<String>(action.keyName),
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            onPress: () => openAuthenticatedWebView(
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < actions.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            _foruiButton(
               context,
-              title: action.label,
-              url: action.url,
-              subtitle: '教务服务 · 免登录直达',
+              key: ValueKey<String>(actions[i].keyName),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: () => openAuthenticatedWebView(
+                context,
+                title: actions[i].label,
+                url: actions[i].url,
+                subtitle: '教务服务 · 免登录直达',
+              ),
+              prefix: Icon(actions[i].icon, size: 16),
+              child: Text(actions[i].label),
             ),
-            prefix: Icon(action.icon, size: 16),
-            child: Text(action.label),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 }
 
 /// Reusable exam item card shared between the standalone dialog view and the
-/// consolidated Registrar workspace page.
+/// consolidated Registrar workspace page. Styled as a skeuomorphic tear-off
+/// calendar leaf with a countdown badge.
 class RegistrarExamCard extends StatelessWidget {
   const RegistrarExamCard({super.key, required this.exam});
 
@@ -861,8 +812,31 @@ class RegistrarExamCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date =
-        '${exam.examMonth.toString().padLeft(2, '0')}.${exam.examDay.toString().padLeft(2, '0')}';
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final monthStr = exam.examMonth.toString().padLeft(2, '0');
+    final dayStr = exam.examDay.toString().padLeft(2, '0');
+    final date = '$monthStr.$dayStr';
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    var examDate = DateTime(now.year, exam.examMonth.clamp(1, 12), exam.examDay.clamp(1, 31));
+    if (examDate.isBefore(today.subtract(const Duration(days: 150)))) {
+      examDate = DateTime(now.year + 1, exam.examMonth.clamp(1, 12), exam.examDay.clamp(1, 31));
+    }
+    final daysDiff = examDate.difference(today).inDays;
+    final (countdownLabel, countdownColor) = daysDiff < 0
+        ? ('已结束', scheme.onSurfaceVariant)
+        : daysDiff == 0
+        ? ('今天考试', tokens.danger)
+        : daysDiff <= 3
+        ? ('倒计时 $daysDiff 天', tokens.danger)
+        : daysDiff <= 10
+        ? ('倒计时 $daysDiff 天', tokens.warning)
+        : ('还有 $daysDiff 天', scheme.primary);
+
     final details = <String>[
       exam.examWeekday,
       exam.examSession,
@@ -875,27 +849,70 @@ class RegistrarExamCard extends StatelessWidget {
     final scheduleTail = rawSchedule.startsWith(date)
         ? rawSchedule.substring(date.length).trim()
         : rawSchedule;
+
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DecoratedBox(
+          // Skeuomorphic tear-off calendar leaf
+          Container(
+            width: 62,
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primaryContainer,
-              borderRadius: ThudoRadius.medium,
+              color: isDark
+                  ? scheme.surfaceContainerHigh
+                  : scheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: countdownColor.withValues(alpha: 0.35),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
-            child: SizedBox(
-              width: 60,
-              height: 58,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    date,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    color: countdownColor,
+                    child: Text(
+                      '${exam.examMonth}月',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 5, 4, 6),
+                    child: Column(
+                      children: [
+                        Text(
+                          dayStr,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            height: 1.05,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          date,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -907,32 +924,402 @@ class RegistrarExamCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  exam.courseName,
-                  style: Theme.of(context).textTheme.titleSmall,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        exam.courseName,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: countdownColor.withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: countdownColor.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Text(
+                        countdownLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: countdownColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
                   scheduleTail.isEmpty ? details : '$details\n$scheduleTail',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
+                if (exam.courseCode.isNotEmpty ||
+                    exam.courseSequence.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    [
+                      exam.courseCode,
+                      exam.courseSequence,
+                    ].where((value) => value.isNotEmpty).join('-'),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-          if (exam.courseCode.isNotEmpty || exam.courseSequence.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Text(
-              [
-                exam.courseCode,
-                exam.courseSequence,
-              ].where((value) => value.isNotEmpty).join('-'),
-              style: Theme.of(context).textTheme.labelMedium,
-              textAlign: TextAlign.end,
+        ],
+      ),
+    );
+  }
+}
+
+class _RegistrarGpaDashboard extends StatelessWidget {
+  const _RegistrarGpaDashboard({
+    required this.courses,
+    required this.credits,
+    required this.gpa,
+  });
+
+  final List<RegistrarGrade> courses;
+  final double credits;
+  final double? gpa;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+
+    var tierA = 0;
+    var tierB = 0;
+    var tierPass = 0;
+    var tierOther = 0;
+    for (final c in courses) {
+      final g = c.grade.trim().toUpperCase();
+      if (g.startsWith('A')) {
+        tierA++;
+      } else if (g.startsWith('B')) {
+        tierB++;
+      } else if (g == 'P' || g == 'EX') {
+        tierPass++;
+      } else {
+        tierOther++;
+      }
+    }
+    final total = courses.length;
+
+    return ThudoSurface(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 82,
+                height: 62,
+                child: CustomPaint(
+                  painter: _RegistrarGpaArcPainter(
+                    progress: gpa == null ? 0.0 : (gpa! / 4.0).clamp(0.0, 1.0),
+                    accent: scheme.primary,
+                    secondary: tokens.success,
+                    trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                  child: Align(
+                    alignment: const Alignment(0, 0.72),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          gpa == null ? '—' : gpa!.toStringAsFixed(2),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: scheme.primary,
+                            height: 1.0,
+                          ),
+                        ),
+                        Text(
+                          'GPA',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 9.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _RegistrarMetricStrip(
+                  items: [
+                    _RegistrarMetric(label: '课程数', value: '${courses.length}'),
+                    _RegistrarMetric(
+                      label: '学分',
+                      value: _formatNumber(credits),
+                    ),
+                    _RegistrarMetric(
+                      label: '平均绩点',
+                      value: gpa == null ? '—' : gpa!.toStringAsFixed(2),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (total > 0) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: SizedBox(
+                height: 7,
+                child: Row(
+                  children: [
+                    if (tierA > 0)
+                      Expanded(
+                        flex: tierA,
+                        child: ColoredBox(color: scheme.primary),
+                      ),
+                    if (tierB > 0)
+                      Expanded(
+                        flex: tierB,
+                        child: ColoredBox(color: tokens.info),
+                      ),
+                    if (tierPass > 0)
+                      Expanded(
+                        flex: tierPass,
+                        child: ColoredBox(color: tokens.success),
+                      ),
+                    if (tierOther > 0)
+                      Expanded(
+                        flex: tierOther,
+                        child: ColoredBox(color: tokens.warning),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                if (tierA > 0)
+                  _GradeLegendDot(
+                    label: 'A档 $tierA',
+                    color: scheme.primary,
+                  ),
+                if (tierB > 0)
+                  _GradeLegendDot(
+                    label: 'B档 $tierB',
+                    color: tokens.info,
+                  ),
+                if (tierPass > 0)
+                  _GradeLegendDot(
+                    label: 'P/EX $tierPass',
+                    color: tokens.success,
+                  ),
+                if (tierOther > 0)
+                  _GradeLegendDot(
+                    label: '其他 $tierOther',
+                    color: tokens.warning,
+                  ),
+              ],
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _GradeLegendDot extends StatelessWidget {
+  const _GradeLegendDot({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RegistrarGpaArcPainter extends CustomPainter {
+  const _RegistrarGpaArcPainter({
+    required this.progress,
+    required this.accent,
+    required this.secondary,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color accent;
+  final Color secondary;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = math.min(size.width / 2 - 5, size.height - 6);
+    final center = Offset(size.width / 2, size.height - 4);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    canvas.drawArc(
+      rect,
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    if (progress > 0) {
+      canvas.drawArc(
+        rect,
+        math.pi,
+        math.pi * progress,
+        false,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [accent, secondary],
+          ).createShader(rect)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6.5
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RegistrarGpaArcPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.accent != accent ||
+      oldDelegate.secondary != secondary ||
+      oldDelegate.trackColor != trackColor;
+}
+
+class _RegistrarGradeCard extends StatelessWidget {
+  const _RegistrarGradeCard({required this.grade});
+
+  final RegistrarGrade grade;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = _registrarGradeColor(context, grade.grade);
+    final point = grade.gradePoint == null
+        ? ''
+        : ' · 绩点 ${grade.gradePoint!.toStringAsFixed(2)}';
+
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: color.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        grade.grade,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            grade.courseName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${grade.semester} · ${_formatNumber(grade.credit)} 学分$point',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -989,31 +1376,6 @@ class _RegistrarMetricStrip extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _RegistrarPill extends StatelessWidget {
-  const _RegistrarPill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: ThudoRadius.pillRadius,
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
     );
   }
 }

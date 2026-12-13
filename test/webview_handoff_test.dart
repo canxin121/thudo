@@ -71,12 +71,20 @@ void main() {
         'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=56B13DDF68BB3DEA13D98E1E3E776D3E',
       );
       expect(
+        CampusWebViewRegistry.learnHomeUrl,
+        'https://learn.tsinghua.edu.cn/f/wlxt/index/course/student/',
+      );
+      expect(
         CampusWebViewRegistry.learnHomeworkUrl('2026-CS101', 'hw-42'),
         'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/viewCj?wlkcid=2026-CS101&zyid=hw-42',
       );
       expect(
         CampusWebViewRegistry.learnCourseHomeworkListUrl('2026-CS101'),
-        'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/index?wlkcid=2026-CS101',
+        'https://learn.tsinghua.edu.cn/f/wlxt/kczy/zy/student/beforePageList?wlkcid=2026-CS101',
+      );
+      expect(
+        CampusWebViewRegistry.learnCourseFilesUrl('2026-CS101'),
+        'https://learn.tsinghua.edu.cn/f/wlxt/kj/wlkc_kjxxb/student/beforePageList?wlkcid=2026-CS101&sfgk=0',
       );
       expect(
         CampusWebViewRegistry.thosServiceUrl('srv-99'),

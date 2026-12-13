@@ -169,13 +169,15 @@ class _CourseTile extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text(
-                      '${course.startTime}–${course.endTime}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        '${course.startTime}–${course.endTime}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: accent,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     if (course.isExam) ...[
@@ -855,6 +857,7 @@ class _ServicesSectionHeader extends StatelessWidget {
                   key: const ValueKey('done-edit-services-button'),
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: onToggleEdit,
                   child: const Text('完成'),
                 )
@@ -870,6 +873,7 @@ class _ServicesSectionHeader extends StatelessWidget {
                   key: const ValueKey('edit-services-button'),
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: onToggleEdit,
                   prefix: const Icon(Icons.edit_outlined, size: 15),
                   child: const Text('编辑'),
@@ -891,6 +895,7 @@ class _ServicesSectionHeader extends StatelessWidget {
                 FButton(
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: onViewAll,
                   child: const Text('全部服务'),
                 ),

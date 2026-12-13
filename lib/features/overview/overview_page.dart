@@ -1082,6 +1082,7 @@ class _OverviewContent extends StatelessWidget {
                         child: FButton(
                           variant: FButtonVariant.ghost,
                           size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
                           onPress: onLogin,
                           prefix: const Icon(Icons.login, size: 16),
                           child: const Text('登录'),
@@ -1208,6 +1209,7 @@ class _OverviewHeader extends StatelessWidget {
                         FButton(
                           variant: FButtonVariant.ghost,
                           size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
                           onPress: () => Navigator.of(context).pop(),
                           child: const Text('关闭'),
                         ),
@@ -1243,6 +1245,7 @@ class _OverviewHeader extends StatelessWidget {
                     key: const ValueKey('edit-overview-button'),
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: onCustomize,
                     prefix: const Icon(
                       Icons.dashboard_customize_outlined,

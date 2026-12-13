@@ -28,6 +28,7 @@ class _WorkspaceMetricStrip extends StatelessWidget {
     return ThudoCardGrid(
       minCardWidth: 210,
       gap: 12,
+      equalHeights: true,
       children: [
         for (final item in items)
           DecoratedBox(
@@ -202,6 +203,7 @@ class _WorkspaceRecordCard extends StatelessWidget {
     required this.subtitle,
     required this.trailing,
     this.trailingColor,
+    this.iconColor,
     this.badge,
     this.trailingWidget,
   });
@@ -211,12 +213,14 @@ class _WorkspaceRecordCard extends StatelessWidget {
   final String subtitle;
   final String trailing;
   final Color? trailingColor;
+  final Color? iconColor;
   final Widget? badge;
   final Widget? trailingWidget;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final badgeAccent = iconColor ?? scheme.primary;
     return ThudoSurface(
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
       child: Row(
@@ -224,12 +228,21 @@ class _WorkspaceRecordCard extends StatelessWidget {
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
-              color: scheme.primaryContainer,
+              color: iconColor != null
+                  ? badgeAccent.withValues(alpha: 0.13)
+                  : scheme.primaryContainer,
               borderRadius: ThudoRadius.medium,
+              border: iconColor != null
+                  ? Border.all(color: badgeAccent.withValues(alpha: 0.24))
+                  : null,
             ),
             child: SizedBox.square(
               dimension: 40,
-              child: Icon(icon, size: 20, color: scheme.onPrimaryContainer),
+              child: Icon(
+                icon,
+                size: 20,
+                color: iconColor ?? scheme.onPrimaryContainer,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -270,6 +283,57 @@ class _WorkspaceRecordCard extends StatelessWidget {
       ),
     );
   }
+}
+
+(IconData, Color) _campusCardCategoryVisual(
+  BuildContext context, {
+  required String title,
+  required String details,
+  required bool isIncome,
+}) {
+  final tokens = ThudoThemeExtension.of(context);
+  final scheme = Theme.of(context).colorScheme;
+  final text = '$title $details'.toLowerCase();
+  if (isIncome || text.contains('充值') || text.contains('补助') || text.contains('圈存')) {
+    return (Icons.add_card_rounded, tokens.success);
+  }
+  if (text.contains('食堂') ||
+      text.contains('餐') ||
+      text.contains('桃李') ||
+      text.contains('紫荆') ||
+      text.contains('清芬') ||
+      text.contains('观畴') ||
+      text.contains('听涛') ||
+      text.contains('丁香') ||
+      text.contains('芝兰') ||
+      text.contains('玉树') ||
+      text.contains('咖啡') ||
+      text.contains('茶')) {
+    return (Icons.restaurant_outlined, tokens.warning);
+  }
+  if (text.contains('超市') ||
+      text.contains('商店') ||
+      text.contains('便利') ||
+      text.contains('书店')) {
+    return (Icons.shopping_bag_outlined, tokens.info);
+  }
+  if (text.contains('洗浴') ||
+      text.contains('淋浴') ||
+      text.contains('水') ||
+      text.contains('澡') ||
+      text.contains('洗衣')) {
+    return (Icons.water_drop_outlined, tokens.info);
+  }
+  if (text.contains('打印') || text.contains('复印') || text.contains('文印')) {
+    return (Icons.print_outlined, scheme.secondary);
+  }
+  if (text.contains('校车') || text.contains('巴士') || text.contains('车')) {
+    return (Icons.directions_bus_outlined, scheme.primary);
+  }
+  if (text.contains('医院') || text.contains('药') || text.contains('诊')) {
+    return (Icons.local_hospital_outlined, tokens.danger);
+  }
+  return (Icons.credit_card_outlined, scheme.primary);
 }
 
 class _WorkspaceTransactionReport extends StatelessWidget {
@@ -371,11 +435,19 @@ class _WorkspaceTransactionReport extends StatelessWidget {
           if (address.isNotEmpty) address,
         ].join(' · ');
         final amount = BigInt.tryParse(item.amountCents.toString());
+        final isIncome = amount != null && !amount.isNegative;
         final color = amount != null && amount.isNegative
             ? Theme.of(context).colorScheme.error
             : ThudoThemeExtension.of(context).success;
+        final (categoryIcon, categoryColor) = _campusCardCategoryVisual(
+          context,
+          title: title,
+          details: details,
+          isIncome: isIncome,
+        );
         return _WorkspaceRecordCard(
-          icon: Icons.credit_card_outlined,
+          icon: categoryIcon,
+          iconColor: categoryColor,
           title: title,
           subtitle: details,
           trailing: _formatCents(item.amountCents),
@@ -540,12 +612,17 @@ class _WorkspaceElectricityRemainder extends StatelessWidget {
             error: error,
           ),
         Expanded(
-          child: _WorkspaceFacts(
-            headline: formatYuanAmount(remainder.remainder),
-            caption: '剩余电费',
-            statusLabel: updateTime.isEmpty ? null : '已更新',
-            supportingLabel: updateTime.isEmpty ? null : '数据时间 $updateTime',
-            facts: {'更新时间': remainder.updateTime},
+          child: SingleChildScrollView(
+            child: ElectricityMeterGauge(
+              headline: formatYuanAmount(remainder.remainder),
+              caption: '剩余电费',
+              amountValue: remainder.remainder,
+              statusLabel: updateTime.isEmpty ? null : '已更新',
+              supportingLabel: updateTime.isEmpty ? null : '数据时间 $updateTime',
+              footer: updateTime.isEmpty
+                  ? null
+                  : _CompactFactItem(label: '更新时间', value: remainder.updateTime),
+            ),
           ),
         ),
       ],
@@ -671,77 +748,129 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
 }
 
 class _WorkspaceNewsCard extends StatelessWidget {
-  const _WorkspaceNewsCard({required this.item, required this.onTap});
+  const _WorkspaceNewsCard({
+    required this.item,
+    required this.onTap,
+    this.trailingAction,
+  });
 
   final InfoNewsItem item;
   final VoidCallback onTap;
+  final Widget? trailingAction;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final source = _trimmedText(item.source);
     final channel = _trimmedText(item.channel);
     final date = _trimmedText(item.publishedAt);
+    final stripeColor = item.topped
+        ? tokens.warning
+        : item.favorited
+        ? tokens.success
+        : scheme.primary;
+
     return ThudoSurface(
       onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(16, 15, 15, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  item.title.trim(),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: stripeColor,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
                 ),
               ),
-              const SizedBox(width: 10),
-              Icon(
-                Icons.arrow_outward_rounded,
-                size: 18,
-                color: scheme.onSurfaceVariant,
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title.trim(),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              height: 1.32,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        if (trailingAction != null) ...[
+                          trailingAction!,
+                          const SizedBox(width: 4),
+                        ],
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(5),
+                            child: Icon(
+                              Icons.arrow_outward_rounded,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 11),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (item.topped)
+                          _WorkspaceStatusPill(
+                            label: '置顶',
+                            warning: true,
+                            icon: Icons.push_pin_outlined,
+                          ),
+                        if (source.isNotEmpty)
+                          _WorkspaceStatusPill(
+                            label: source,
+                            icon: Icons.account_balance_outlined,
+                          ),
+                        if (channel.isNotEmpty)
+                          _WorkspaceStatusPill(
+                            label: channel,
+                            icon: Icons.tag_outlined,
+                          ),
+                        if (date.isNotEmpty)
+                          _WorkspaceStatusPill(
+                            label: _shortDate(date),
+                            icon: Icons.schedule_outlined,
+                          ),
+                        if (item.favorited)
+                          _WorkspaceStatusPill(
+                            label: '已收藏',
+                            positive: true,
+                            icon: Icons.star_outline_rounded,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 7,
-            runSpacing: 7,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (source.isNotEmpty)
-                _WorkspaceStatusPill(
-                  label: source,
-                  icon: Icons.account_balance_outlined,
-                ),
-              if (channel.isNotEmpty)
-                _WorkspaceStatusPill(label: channel, icon: Icons.tag_outlined),
-              if (date.isNotEmpty)
-                _WorkspaceStatusPill(
-                  label: _shortDate(date),
-                  icon: Icons.schedule_outlined,
-                ),
-              if (item.topped)
-                _WorkspaceStatusPill(
-                  label: '置顶',
-                  warning: true,
-                  icon: Icons.push_pin_outlined,
-                ),
-              if (item.favorited)
-                _WorkspaceStatusPill(
-                  label: '已收藏',
-                  positive: true,
-                  icon: Icons.star_outline_rounded,
-                ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1000,6 +1129,14 @@ class _WorkspaceSectionErrorCard extends StatelessWidget {
   }
 }
 
+const double _kVisualPi = 3.1415926535897932;
+
+double? _extractNumericAmount(String raw) {
+  final match = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(raw.replaceAll(',', ''));
+  if (match == null) return null;
+  return double.tryParse(match.group(0)!);
+}
+
 class _WorkspaceHeroCard extends StatelessWidget {
   const _WorkspaceHeroCard({
     required this.caption,
@@ -1017,6 +1154,25 @@ class _WorkspaceHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (caption.contains('校园卡')) {
+      return CampusCardVisual(
+        caption: caption,
+        headline: headline,
+        statusLabel: statusLabel,
+        supportingLabel: supportingLabel,
+        footer: footer,
+      );
+    }
+    if (caption.contains('电费')) {
+      return ElectricityMeterGauge(
+        caption: caption,
+        headline: headline,
+        amountValue: _extractNumericAmount(headline),
+        statusLabel: statusLabel,
+        supportingLabel: supportingLabel,
+        footer: footer,
+      );
+    }
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return ThudoSurface(
@@ -1072,6 +1228,615 @@ class _WorkspaceHeroCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Skeuomorphic Tsinghua University physical campus card surface with
+/// Tsinghua Purple metallic gradient, EMV IC chip artwork, watermark lines,
+/// prominent balance readout, and status badge.
+class CampusCardVisual extends StatelessWidget {
+  const CampusCardVisual({
+    super.key,
+    required this.caption,
+    required this.headline,
+    this.statusLabel,
+    this.supportingLabel,
+    this.footer,
+  });
+
+  final String caption;
+  final String headline;
+  final String? statusLabel;
+  final String? supportingLabel;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final positive =
+        statusLabel != null && _isPositiveStatus(statusLabel!.trim());
+    final displayStatus = statusLabel?.trim().isNotEmpty == true
+        ? _displayWireStatus(statusLabel!.trim())
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF7B248E),
+                Color(0xFF5A156B),
+                Color(0xFF330C42),
+              ],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF4B1158).withValues(
+                  alpha: isDark ? 0.45 : 0.28,
+                ),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _CampusCardPatternPainter(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.24),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.account_balance_rounded,
+                                  size: 13,
+                                  color: Colors.white.withValues(alpha: 0.92),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '清华大学 · TSINGHUA CARD',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.92),
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          if (displayStatus != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (positive
+                                        ? const Color(0xFF62D9A3)
+                                        : const Color(0xFFF4BA68))
+                                    .withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: (positive
+                                          ? const Color(0xFF62D9A3)
+                                          : const Color(0xFFF4BA68))
+                                      .withValues(alpha: 0.55),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: positive
+                                          ? const Color(0xFF62D9A3)
+                                          : const Color(0xFFF4BA68),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    displayStatus,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 44,
+                            height: 32,
+                            child: CustomPaint(
+                              painter: _EmvChipPainter(),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  caption,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.78),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                SelectableText(
+                                  headline,
+                                  style: theme.textTheme.displaySmall?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.contactless_outlined,
+                            size: 24,
+                            color: Colors.white.withValues(alpha: 0.52),
+                          ),
+                        ],
+                      ),
+                      if (supportingLabel?.trim().isNotEmpty == true) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          supportingLabel!.trim(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.78),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (footer != null) ...[
+          const SizedBox(height: 10),
+          ThudoSurface(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: footer!,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CampusCardPatternPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ringPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.06)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final center = Offset(size.width * 0.88, size.height * 0.25);
+    for (final r in const [36.0, 62.0, 92.0, 124.0]) {
+      canvas.drawCircle(center, r, ringPaint);
+    }
+
+    final sheen = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.14),
+          Colors.white.withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width * 0.65, size.height));
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width * 0.56, 0)
+      ..lineTo(size.width * 0.28, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path, sheen);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _EmvChipPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(6),
+    );
+    final bg = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFF6DF9C), Color(0xFFD6A84E), Color(0xFFAF7E2A)],
+      ).createShader(Offset.zero & size);
+    canvas.drawRRect(rect, bg);
+
+    final line = Paint()
+      ..color = const Color(0xFF6B4B12).withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    canvas.drawRRect(rect, line);
+    canvas.drawLine(
+      Offset(size.width * 0.34, 0),
+      Offset(size.width * 0.34, size.height),
+      line,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.66, 0),
+      Offset(size.width * 0.66, size.height),
+      line,
+    );
+    canvas.drawLine(
+      Offset(0, size.height * 0.5),
+      Offset(size.width * 0.34, size.height * 0.5),
+      line,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.66, size.height * 0.5),
+      Offset(size.width, size.height * 0.5),
+      line,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          size.width * 0.34,
+          size.height * 0.24,
+          size.width * 0.32,
+          size.height * 0.52,
+        ),
+        const Radius.circular(3),
+      ),
+      line,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Skeuomorphic smart dormitory electricity meter with circular/arc dial,
+/// low-balance warning gradient, and LCD-inspired readout.
+class ElectricityMeterGauge extends StatelessWidget {
+  const ElectricityMeterGauge({
+    super.key,
+    required this.caption,
+    required this.headline,
+    this.amountValue,
+    this.statusLabel,
+    this.supportingLabel,
+    this.footer,
+  });
+
+  final String caption;
+  final String headline;
+  final double? amountValue;
+  final String? statusLabel;
+  final String? supportingLabel;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final amount = amountValue ?? _extractNumericAmount(headline) ?? 0.0;
+    final progress = (amount / 120.0).clamp(0.06, 1.0);
+    final (levelLabel, accent) = amount < 20
+        ? ('电量偏低 · 建议缴费', tokens.danger)
+        : amount < 50
+        ? ('余量适中', tokens.warning)
+        : ('电量充足', tokens.success);
+
+    return ThudoSurface(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 84,
+                height: 84,
+                child: CustomPaint(
+                  painter: _ElectricityMeterArcPainter(
+                    progress: progress,
+                    accent: accent,
+                    trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.bolt_rounded, size: 22, color: accent),
+                        Text(
+                          '${(progress * 100).round()}%',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            caption,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (statusLabel?.trim().isNotEmpty == true)
+                          _WorkspaceStatusPill(
+                            label: _displayWireStatus(statusLabel!.trim()),
+                            positive: _isPositiveStatus(statusLabel!),
+                            warning: !_isPositiveStatus(statusLabel!),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      headline,
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Text(
+                            levelLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (supportingLabel?.trim().isNotEmpty == true)
+                          Text(
+                            supportingLabel!.trim(),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (footer != null) ...[
+            const SizedBox(height: 12),
+            const ThudoDivider(),
+            const SizedBox(height: 10),
+            footer!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ElectricityMeterArcPainter extends CustomPainter {
+  const _ElectricityMeterArcPainter({
+    required this.progress,
+    required this.accent,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color accent;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width < size.height ? size.width : size.height) / 2 - 5;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const startAngle = _kVisualPi * 0.75;
+    const sweepTotal = _kVisualPi * 1.5;
+
+    canvas.drawArc(
+      rect,
+      startAngle,
+      sweepTotal,
+      false,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round,
+    );
+
+    canvas.drawArc(
+      rect,
+      startAngle,
+      sweepTotal * progress.clamp(0.0, 1.0),
+      false,
+      Paint()
+        ..color = accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ElectricityMeterArcPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.accent != accent ||
+      oldDelegate.trackColor != trackColor;
+}
+
+/// Reusable occupancy ring gauge for library traffic or venue capacity displays.
+class OccupancyRingGauge extends StatelessWidget {
+  const OccupancyRingGauge({
+    super.key,
+    required this.ratio,
+    required this.centerText,
+    this.size = 60,
+  });
+
+  final double ratio;
+  final String centerText;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ThudoThemeExtension.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final clamped = ratio.clamp(0.0, 1.0);
+    final color = clamped >= 0.8
+        ? tokens.danger
+        : clamped >= 0.55
+        ? tokens.warning
+        : tokens.success;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _ElectricityMeterArcPainter(
+          progress: clamped,
+          accent: color,
+          trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+        child: Center(
+          child: Text(
+            centerText,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable 6-session classroom occupancy matrix (green = free, muted = busy).
+class ClassroomSlotMatrix extends StatelessWidget {
+  const ClassroomSlotMatrix({
+    super.key,
+    required this.freeSlots,
+    this.totalSlots = 6,
+  });
+
+  final Set<int> freeSlots;
+  final int totalSlots;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    return Row(
+      children: [
+        for (var slot = 1; slot <= totalSlots; slot++) ...[
+          if (slot > 1) const SizedBox(width: 4),
+          Expanded(
+            child: Container(
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: freeSlots.contains(slot)
+                    ? tokens.success.withValues(alpha: 0.16)
+                    : scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: freeSlots.contains(slot)
+                      ? tokens.success.withValues(alpha: 0.45)
+                      : scheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Text(
+                '$slot',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: freeSlots.contains(slot)
+                      ? tokens.success
+                      : scheme.onSurfaceVariant.withValues(alpha: 0.65),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1186,11 +1951,19 @@ List<Widget> _buildCampusCardTransactionWidgets(
               if (address.isNotEmpty) address,
             ].join(' · ');
             final amount = BigInt.tryParse(item.amountCents.toString());
+            final isIncome = amount != null && !amount.isNegative;
             final color = amount != null && amount.isNegative
                 ? Theme.of(context).colorScheme.error
                 : ThudoThemeExtension.of(context).success;
+            final (categoryIcon, categoryColor) = _campusCardCategoryVisual(
+              context,
+              title: title,
+              details: details,
+              isIncome: isIncome,
+            );
             return _WorkspaceRecordCard(
-              icon: Icons.credit_card_outlined,
+              icon: categoryIcon,
+              iconColor: categoryColor,
               title: title,
               subtitle: details,
               trailing: _formatCents(item.amountCents),

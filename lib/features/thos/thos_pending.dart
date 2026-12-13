@@ -52,7 +52,7 @@ class ThosPendingPage extends ConsumerWidget {
         padding: const EdgeInsets.all(24),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
+            constraints: const BoxConstraints(maxWidth: 1120),
             child: _ThosContents(
               value: ref.watch(thosPendingProvider),
               onRefresh: () => ref.read(thosPendingProvider.notifier).refresh(),
@@ -168,6 +168,11 @@ class _TaskTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isReturned = task.status == '退回修改';
+    final accent = isReturned ? tokens.danger : scheme.primary;
     final subtitle = [
       task.status,
       if (task.node.isNotEmpty) task.node,
@@ -176,47 +181,93 @@ class _TaskTile extends StatelessWidget {
       padding: const EdgeInsets.only(top: 12),
       child: ThudoSurface(
         padding: EdgeInsets.zero,
-        child: ExpansionTile(
-          key: ValueKey(task.id),
-          leading: Icon(
-            task.status == '退回修改'
-                ? Icons.assignment_return_outlined
-                : Icons.pending_actions_outlined,
-            semanticLabel: '服务大厅',
-          ),
-          title: Text(task.title),
-          subtitle: Text(subtitle),
-          childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('当前节点：${task.node.isEmpty ? '未提供' : task.node}'),
-            const SizedBox(height: 8),
-            Text('时间：${task.date.isEmpty ? '未提供' : task.date}'),
-            if (task.progress != null) ...[
-              const SizedBox(height: 12),
-              Text('办理进度：${task.progress}%'),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(value: task.progress! / 100),
-            ],
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _foruiButton(
-                context,
-                variant: FButtonVariant.secondary,
-                size: FButtonSizeVariant.sm,
-                                onPress: () => openAuthenticatedWebView(
-                  context,
-                  title: task.title,
-                  url: CampusWebViewRegistry.thosTaskUrl(task.id),
-                  subtitle: '在线服务系统 · 待办办理',
-                  onClosed: onRefresh,
-                ),
-                prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                child: const Text('在免登录网页中办理'),
+        child: Theme(
+          data: theme.copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            key: ValueKey(task.id),
+            leading: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: accent.withValues(alpha: 0.25)),
+              ),
+              child: Icon(
+                isReturned
+                    ? Icons.assignment_return_outlined
+                    : Icons.pending_actions_outlined,
+                color: accent,
+                size: 20,
+                semanticLabel: '服务大厅',
               ),
             ),
-          ],
+            title: Text(
+              task.title,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                subtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('当前节点：${task.node.isEmpty ? '未提供' : task.node}'),
+              const SizedBox(height: 8),
+              Text('时间：${task.date.isEmpty ? '未提供' : task.date}'),
+              if (task.progress != null) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Text('办理进度：${task.progress}%'),
+                    const Spacer(),
+                    Text(
+                      '${task.progress}%',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: (task.progress! / 100).clamp(0.0, 1.0),
+                    minHeight: 7,
+                    color: accent,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _foruiButton(
+                  context,
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => openAuthenticatedWebView(
+                    context,
+                    title: task.title,
+                    url: CampusWebViewRegistry.thosTaskUrl(task.id),
+                    subtitle: '在线服务系统 · 待办办理',
+                    onClosed: onRefresh,
+                  ),
+                  prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+                  child: const Text('在免登录网页中办理'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -155,6 +155,7 @@ class _ServicePageHostState extends State<ServicePageHost> {
               metadata.isNotEmpty && constraints.maxWidth >= 640;
           return ThudoPageScaffold(
             showBackButton: widget.showBack,
+            maxWidth: ThudoBreakpoints.maxContentWidth,
             title: DefaultTextStyle.merge(
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -417,14 +418,18 @@ class ServiceFeatureFrame extends StatelessWidget {
       actions: footer,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final inset = constraints.maxWidth < 600 ? 12.0 : 20.0;
+          final horizontalInset = constraints.maxWidth < 600 ? 12.0 : 16.0;
+          final verticalInset = constraints.maxWidth < 600 ? 12.0 : 16.0;
           // Lists and forms own their scrolling, either in body or through
           // scrollable below. A taller panel inside another scroll view would
           // let an inner list reach its end below the visible page boundary.
           return SizedBox(
             height: constraints.maxHeight,
             child: Padding(
-              padding: EdgeInsets.all(inset),
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalInset,
+                vertical: verticalInset,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

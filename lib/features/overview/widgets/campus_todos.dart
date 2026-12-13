@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoDivider, ThudoIconButton, ThudoMenuItem, ThudoPageScaffold, ThudoPopoverMenu, ThudoTappable, ThudoTextField, hasForuiTheme, showThudoDialog;
+import '../../../core/core.dart' show ThudoBreakpoints, ThudoCheckbox, ThudoDialog, ThudoDivider, ThudoIconButton, ThudoMenuItem, ThudoPageScaffold, ThudoPopoverMenu, ThudoTappable, ThudoTextField, hasForuiTheme, showThudoDialog;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -429,6 +429,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
                       key: CampusTodoCard.customTodoDueDateButtonKey,
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
                       onPress: _pickDueDate,
                       prefix: const Icon(Icons.event_outlined, size: 16),
                       child: Text(dueLabel),
@@ -463,6 +464,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
             onPress: () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
@@ -473,6 +475,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
             key: CampusTodoCard.customTodoSubmitButtonKey,
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
             onPress: _submit,
             child: const Text('保存'),
           ),
@@ -1585,6 +1588,7 @@ class _TodoSourceMessage extends StatelessWidget {
               FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
                 onPress: onAction,
                 prefix: Icon(needsLogin ? Icons.login : Icons.refresh, size: 16),
                 child: Text(actionLabel),
@@ -1623,6 +1627,7 @@ class CampusTodosPage extends ConsumerWidget {
     );
     return ThudoPageScaffold(
       title: const Text('待办事项'),
+      maxWidth: ThudoBreakpoints.maxContentWidth,
       actions: [
         if (data != null && data.source != OverviewSource.unknown)
           Center(
@@ -1642,6 +1647,7 @@ class CampusTodosPage extends ConsumerWidget {
             key: pageAddCustomTodoButtonKey,
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
             onPress: () => showCreateCustomTodoDialog(context, ref, now: now),
             prefix: const Icon(Icons.add_rounded, size: 16),
             child: const Text('新建待办'),
@@ -1652,6 +1658,7 @@ class CampusTodosPage extends ConsumerWidget {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
             onPress: openHall,
             child: const Text('服务大厅'),
           ),
@@ -1675,18 +1682,13 @@ class CampusTodosPage extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 900),
-              child: CampusTodoCard(
-                preview: false,
-                title: null,
-                onLogin: onLogin,
-                onHomeworkTap: onHomeworkTap,
-                onHallTap: openHall,
-                now: now,
-              ),
-            ),
+          CampusTodoCard(
+            preview: false,
+            title: null,
+            onLogin: onLogin,
+            onHomeworkTap: onHomeworkTap,
+            onHallTap: openHall,
+            now: now,
           ),
         ],
       ),

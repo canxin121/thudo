@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
@@ -312,23 +314,12 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
               if (filtersOpen)
                 Padding(
                   padding: const EdgeInsets.only(top: 6, bottom: 12),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns = constraints.maxWidth >= 800 ? 3 : 2;
-                      return Wrap(
-                        spacing: 10,
-                        runSpacing: 12,
-                        children: [
-                          for (final filter in widget.filters)
-                            SizedBox(
-                              width:
-                                  (constraints.maxWidth - 10 * (columns - 1)) /
-                                  columns,
-                              child: filter,
-                            ),
-                        ],
-                      );
-                    },
+                  child: ThudoCardGrid(
+                    minCardWidth: 220,
+                    maxColumns: 3,
+                    gap: 10,
+                    equalHeights: true,
+                    children: widget.filters,
                   ),
                 ),
               if (widget.loading) const LinearProgressIndicator(minHeight: 2),
@@ -349,45 +340,24 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                   ),
                 ),
               if (hasResult) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '${all.where((seat) => seat.isValid).length} / ${all.length} 座可用',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      ThudoFilterPill(
-                        label: '只看可用',
-                        selected: _onlyAvailable,
-                        onPressed: () =>
-                            setState(() => _onlyAvailable = !_onlyAvailable),
-                      ),
-                      if (hasSocketReports)
-                        ThudoFilterPill(
-                          icon: Icons.power_outlined,
-                          label: '插座可用',
-                          selected: _onlyWithSocket,
-                          onPressed: () => setState(
-                            () => _onlyWithSocket = !_onlyWithSocket,
-                          ),
-                        ),
-                      if (widget.result?.socketError != null)
-                        Tooltip(
-                          message: '插座信息暂未加载，可刷新重试',
-                          child: Icon(
-                            Icons.power_off_outlined,
-                            size: 18,
-                            color: scheme.onSurfaceVariant,
-                            semanticLabel: '插座信息暂未加载，可刷新重试',
-                          ),
-                        ),
-                    ],
-                  ),
+                _LibraryOccupancyGaugeCard(
+                  totalCount: all.length,
+                  availableCount: all.where((seat) => seat.isValid).length,
+                  socketAvailableCount: all
+                      .where(
+                        (seat) => seat.socket == LibrarySocketState.available,
+                      )
+                      .length,
+                  hasSocketReports: hasSocketReports,
+                  hasSocketError: widget.result?.socketError != null,
+                  onlyAvailable: _onlyAvailable,
+                  onlyWithSocket: _onlyWithSocket,
+                  onToggleAvailable: () =>
+                      setState(() => _onlyAvailable = !_onlyAvailable),
+                  onToggleSocket: () =>
+                      setState(() => _onlyWithSocket = !_onlyWithSocket),
                 ),
+                const SizedBox(height: 10),
                 ThudoTextField(
                   hint: '搜索座位号',
                   prefixIcon: const Icon(Icons.search),
@@ -408,16 +378,18 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
         ),
         SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 160,
-            mainAxisExtent: hasSocketReports ? 92 : 72,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
+            maxCrossAxisExtent: 168,
+            mainAxisExtent: hasSocketReports ? 104 : 84,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
           ),
           itemCount: seats.length,
           itemBuilder: (context, index) {
             final seat = seats[index];
+            final tokens = ThudoThemeExtension.of(context);
+            final isDark = Theme.of(context).brightness == Brightness.dark;
             final color = seat.isValid
-                ? scheme.primary
+                ? tokens.success
                 : scheme.onSurfaceVariant;
             final socketLabel = switch (seat.socket) {
               LibrarySocketState.available => '插座可用',
@@ -427,77 +399,156 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
             final canInteract =
                 (seat.isValid && widget.onBookSeat != null) ||
                 widget.onReportSocket != null;
-            final tileContent = Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    seat.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.w600,
+            final tileContent = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Desk top bevel indicator bar
+                Container(
+                  height: 5,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: seat.isValid
+                          ? [color, color.withValues(alpha: 0.55)]
+                          : [
+                              scheme.outlineVariant,
+                              scheme.outlineVariant.withValues(alpha: 0.5),
+                            ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    seat.isValid ? '座位可用' : '座位不可用',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelSmall?.copyWith(color: color),
-                  ),
-                  if (socketLabel != null) ...[
-                    const SizedBox(height: 4),
-                    Row(
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(9, 7, 9, 8),
+                    child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          seat.socket == LibrarySocketState.available
-                              ? Icons.power_outlined
-                              : Icons.power_off_outlined,
-                          size: 13,
-                          color: scheme.onSurfaceVariant,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: seat.isValid
+                                    ? color
+                                    : scheme.outline.withValues(alpha: 0.5),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                seat.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(
+                                      color: seat.isValid
+                                          ? scheme.onSurface
+                                          : scheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 3),
-                        Flexible(
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: seat.isValid
+                                ? color.withValues(alpha: 0.13)
+                                : scheme.surfaceContainerHighest.withValues(
+                                    alpha: 0.65,
+                                  ),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                           child: Text(
-                            socketLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            seat.isValid ? '座位可用' : '座位不可用',
                             style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
+                                ?.copyWith(
+                                  color: color,
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                         ),
+                        if (socketLabel != null) ...[
+                          const SizedBox(height: 5),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                seat.socket == LibrarySocketState.available
+                                    ? Icons.power_outlined
+                                    : Icons.power_off_outlined,
+                                size: 13,
+                                color:
+                                    seat.socket == LibrarySocketState.available
+                                    ? tokens.warning
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  socketLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color:
+                                            seat.socket ==
+                                                LibrarySocketState.available
+                                            ? tokens.warning
+                                            : scheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
-                  ],
-                ],
-              ),
+                  ),
+                ),
+              ],
             );
             return Semantics(
               label:
                   '${seat.name}，座位${seat.isValid ? '可用' : '不可用'}'
                   '${socketLabel == null ? '' : '，$socketLabel'}',
               button: canInteract,
-              child: Material(
-                color: seat.isValid
-                    ? scheme.primaryContainer.withValues(alpha: .35)
-                    : scheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(10),
-                clipBehavior: Clip.antiAlias,
-                child: canInteract
-                    ? ThudoTappable(
-                        onTap: () => _openSeatActionDialog(
-                          seatId: seat.id,
-                          seatName: seat.name,
-                          isValid: seat.isValid,
-                          socket: seat.socket,
-                        ),
-                        child: tileContent,
-                      )
-                    : tileContent,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: seat.isValid
+                      ? (isDark
+                            ? scheme.surfaceContainerHigh
+                            : scheme.surfaceContainerLowest)
+                      : scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: seat.isValid
+                        ? color.withValues(alpha: 0.35)
+                        : scheme.outlineVariant.withValues(alpha: 0.65),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: canInteract
+                      ? ThudoTappable(
+                          onTap: () => _openSeatActionDialog(
+                            seatId: seat.id,
+                            seatName: seat.name,
+                            isValid: seat.isValid,
+                            socket: seat.socket,
+                          ),
+                          child: tileContent,
+                        )
+                      : tileContent,
+                ),
               ),
             );
           },
@@ -513,4 +564,246 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
       child: scrollView,
     );
   }
+}
+
+class _LibraryOccupancyGaugeCard extends StatelessWidget {
+  const _LibraryOccupancyGaugeCard({
+    required this.totalCount,
+    required this.availableCount,
+    required this.socketAvailableCount,
+    required this.hasSocketReports,
+    required this.hasSocketError,
+    required this.onlyAvailable,
+    required this.onlyWithSocket,
+    required this.onToggleAvailable,
+    required this.onToggleSocket,
+  });
+
+  final int totalCount;
+  final int availableCount;
+  final int socketAvailableCount;
+  final bool hasSocketReports;
+  final bool hasSocketError;
+  final bool onlyAvailable;
+  final bool onlyWithSocket;
+  final VoidCallback onToggleAvailable;
+  final VoidCallback onToggleSocket;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final occupiedCount = (totalCount - availableCount).clamp(0, totalCount);
+    final occupancyRate = totalCount == 0
+        ? 0.0
+        : (occupiedCount / totalCount).clamp(0.0, 1.0);
+    final percent = (occupancyRate * 100).round();
+
+    final (statusText, statusColor) = occupancyRate >= 0.80
+        ? ('繁忙', tokens.danger)
+        : occupancyRate >= 0.55
+        ? ('适中', tokens.warning)
+        : ('畅通', tokens.success);
+
+    return ThudoSurface(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 72,
+                height: 48,
+                child: CustomPaint(
+                  painter: _LibrarySemiGaugePainter(
+                    progress: occupancyRate,
+                    color: statusColor,
+                    trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                  child: Align(
+                    alignment: const Alignment(0, 0.78),
+                    child: Text(
+                      '$percent%',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$availableCount / $totalCount 座可用',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: statusColor.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Text(
+                            '拥挤度 · $statusText',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: statusColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: SizedBox(
+                        height: 7,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(
+                              color: scheme.surfaceContainerHighest,
+                            ),
+                            FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: occupancyRate,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      tokens.success,
+                                      occupancyRate >= 0.55
+                                          ? tokens.warning
+                                          : tokens.success.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                      if (occupancyRate >= 0.80) tokens.danger,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ThudoFilterPill(
+                  label: '只看可用',
+                  selected: onlyAvailable,
+                  onPressed: onToggleAvailable,
+                ),
+                if (hasSocketReports) ...[
+                  const SizedBox(width: 8),
+                  ThudoFilterPill(
+                    icon: Icons.power_outlined,
+                    label: '插座可用',
+                    selected: onlyWithSocket,
+                    onPressed: onToggleSocket,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '有插座 $socketAvailableCount 座',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (hasSocketError) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: '插座信息暂未加载，可刷新重试',
+                    child: Icon(
+                      Icons.power_off_outlined,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                      semanticLabel: '插座信息暂未加载，可刷新重试',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LibrarySemiGaugePainter extends CustomPainter {
+  const _LibrarySemiGaugePainter({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = math.min(size.width / 2 - 5, size.height - 6);
+    final center = Offset(size.width / 2, size.height - 4);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    canvas.drawArc(
+      rect,
+      math.pi,
+      math.pi,
+      false,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round,
+    );
+
+    if (progress > 0) {
+      canvas.drawArc(
+        rect,
+        math.pi,
+        math.pi * progress.clamp(0.0, 1.0),
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LibrarySemiGaugePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.trackColor != trackColor;
 }

@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../design_system/thudo_spacing.dart';
+import 'thudo_activity_indicator.dart';
 
 bool hasForuiTheme(BuildContext context) =>
     context.findAncestorWidgetOfExactType<FTheme>() != null;
@@ -83,6 +84,7 @@ class ThudoFilterPill extends StatelessWidget {
       return FButton(
         variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
         size: FButtonSizeVariant.sm,
+        mainAxisSize: MainAxisSize.min,
         prefix: prefix,
         onPress: onPressed,
         child: Text(label),
@@ -110,6 +112,7 @@ class ThudoPageScaffold extends StatelessWidget {
     this.footer,
     this.showBackButton = true,
     this.childPad = false,
+    this.maxWidth,
   });
 
   final Widget title;
@@ -119,10 +122,20 @@ class ThudoPageScaffold extends StatelessWidget {
   final Widget? footer;
   final bool showBackButton;
   final bool childPad;
+  final double? maxWidth;
 
   @override
   Widget build(BuildContext context) {
     final canPop = showBackButton && Navigator.of(context).canPop();
+    final alignedChild = maxWidth == null
+        ? child
+        : Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth!),
+              child: SizedBox(width: double.infinity, child: child),
+            ),
+          );
     if (hasForuiTheme(context)) {
       final colors = FTheme.of(context).colors;
       final prefixes = <Widget>[
@@ -131,6 +144,12 @@ class ThudoPageScaffold extends StatelessWidget {
         else if (canPop)
           FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
       ];
+      final headerBar = FHeader.nested(
+        title: title,
+        titleAlignment: Alignment.centerLeft,
+        prefixes: prefixes,
+        suffixes: actions,
+      );
       return FScaffold(
         childPad: childPad,
         header: DecoratedBox(
@@ -138,15 +157,19 @@ class ThudoPageScaffold extends StatelessWidget {
             color: colors.background,
             border: Border(bottom: BorderSide(color: colors.border)),
           ),
-          child: FHeader.nested(
-            title: title,
-            titleAlignment: Alignment.centerLeft,
-            prefixes: prefixes,
-            suffixes: actions,
-          ),
+          child: maxWidth == null
+              ? headerBar
+              : Align(
+                  alignment: Alignment.center,
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth!),
+                    child: headerBar,
+                  ),
+                ),
         ),
         footer: footer,
-        child: Material(type: MaterialType.transparency, child: child),
+        child: Material(type: MaterialType.transparency, child: alignedChild),
       );
     }
     return Scaffold(
@@ -156,7 +179,7 @@ class ThudoPageScaffold extends StatelessWidget {
         title: title,
         actions: actions,
       ),
-      body: child,
+      body: alignedChild,
       bottomNavigationBar: footer,
     );
   }
@@ -965,6 +988,193 @@ class ThudoTextFormField extends StatelessWidget {
         prefixBuilder: prefixBuilder,
         suffixBuilder: suffixBuilder,
       ),
+    );
+  }
+}
+
+/// Compact single-line status/timestamp pill designed for card top-right tool
+/// clusters (e.g. `● 缓存 19:47`, `● 19:54`, `● 同步中`).
+class ThudoCardHeaderStatusPill extends StatelessWidget {
+  const ThudoCardHeaderStatusPill({
+    super.key,
+    required this.label,
+    required this.dotColor,
+    this.textColor,
+    this.backgroundColor,
+    this.showDot = true,
+  });
+
+  final String label;
+  final Color dotColor;
+  final Color? textColor;
+  final Color? backgroundColor;
+  final bool showDot;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final resolvedText = textColor ?? scheme.onSurfaceVariant;
+    final resolvedBg =
+        backgroundColor ??
+        scheme.surfaceContainerHighest.withValues(alpha: 0.52);
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: resolvedBg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (showDot) ...[
+            Container(
+              width: 5.5,
+              height: 5.5,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: dotColor,
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10.5,
+              height: 1.0,
+              fontWeight: FontWeight.w500,
+              color: resolvedText,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fixed-dimension compact icon button for card headers (info/help, refresh)
+/// ensuring identical 26x26 hit area, visual center, and zero layout jitter
+/// when transitioning to a loading spinner.
+class ThudoCardHeaderIconButton extends StatelessWidget {
+  const ThudoCardHeaderIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.loading = false,
+    this.loadingLabel,
+    this.dimension = 26,
+  });
+
+  final Widget icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final bool loading;
+  final String? loadingLabel;
+  final double dimension;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: dimension,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: loading ? null : onPressed,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        constraints: BoxConstraints.tightFor(width: dimension, height: dimension),
+        splashRadius: dimension / 2,
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+          minimumSize: Size.square(dimension),
+          maximumSize: Size.square(dimension),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(7),
+          ),
+        ),
+        icon: loading
+            ? ThudoActivityIndicator(
+                size: 13,
+                label: loadingLabel ?? tooltip ?? '正在刷新',
+              )
+            : icon,
+      ),
+    );
+  }
+}
+
+/// Fixed-dimension tap-to-reveal tooltip icon button aligned to the exact same
+/// 26x26 box and vertical baseline as [ThudoCardHeaderIconButton].
+class ThudoCardHeaderInfoIcon extends StatelessWidget {
+  const ThudoCardHeaderInfoIcon({
+    super.key,
+    required this.message,
+    required this.icon,
+    this.dimension = 26,
+  });
+
+  final String message;
+  final Widget icon;
+  final double dimension;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: message,
+      triggerMode: TooltipTriggerMode.tap,
+      child: SizedBox.square(
+        dimension: dimension,
+        child: Center(child: icon),
+      ),
+    );
+  }
+}
+
+/// Unified top-right card header tool cluster:
+/// `[Status/Time Pill] [Info/Help Icon] [Refresh Button] [Optional Trailing]`
+/// all strictly vertically centered on the same baseline.
+class ThudoCardHeaderTools extends StatelessWidget {
+  const ThudoCardHeaderTools({
+    super.key,
+    this.status,
+    this.info,
+    this.refresh,
+    this.trailing,
+    this.gap = 2,
+  });
+
+  final Widget? status;
+  final Widget? info;
+  final Widget? refresh;
+  final Widget? trailing;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Widget>[
+      ?status,
+      ?info,
+      ?refresh,
+      ?trailing,
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) SizedBox(width: i == 1 && status != null ? 4 : gap),
+          items[i],
+        ],
+      ],
     );
   }
 }

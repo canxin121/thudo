@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thukit/assessment.dart' hide ReadResult, ThuKitClient;
+import 'package:thukit/info_portal.dart';
 import 'package:thukit/physical_exam.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/program.dart' hide ReadResult, ThuKitClient;
 
@@ -9,8 +12,12 @@ import '../../core/core.dart' hide ThudoColors;
 import '../../data/campus_runtime.dart';
 import '../../src/rust/api/runtime.dart' as runtime_api;
 import '../../src/rust/program_read.dart' as rust_program;
+import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
+
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_academic_extra_controller.dart';
+import '../../state/thukit_info_portal_controller.dart';
+import '../../state/thukit_registrar_controller.dart';
 import '../overview/overview_theme.dart';
 
 class ProgramCompletionPage extends ConsumerWidget {
@@ -68,14 +75,21 @@ class AssessmentPage extends ConsumerWidget {
   }
 }
 
-class CourseScoreLookupPage extends StatelessWidget {
+class CourseScoreLookupPage extends ConsumerWidget {
   const CourseScoreLookupPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const _AcademicStandaloneScaffold(
-      title: '单科成绩速查',
-      child: _CourseScoreTab(),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isLoading = ref.watch(
+      thuKitGradesProvider.select((state) => state.isLoading),
+    );
+    return _AcademicStandaloneScaffold(
+      title: '我的成绩',
+      showRefresh: true,
+      onRefresh: isLoading
+          ? null
+          : () => ref.read(thuKitGradesProvider.notifier).refresh(),
+      child: const _CourseScoreTab(),
     );
   }
 }
@@ -109,7 +123,7 @@ class _AcademicStandaloneScaffold extends StatelessWidget {
       child: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 920),
+            constraints: const BoxConstraints(maxWidth: 1120),
             child: child,
           ),
         ),
@@ -145,7 +159,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '培养方案',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 920),
+                        constraints: const BoxConstraints(maxWidth: 1120),
                         child: const _ProgramCompletionTab(),
                       ),
                     ),
@@ -154,7 +168,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '体测成绩',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 920),
+                        constraints: const BoxConstraints(maxWidth: 1120),
                         child: const _PhysicalExamTab(),
                       ),
                     ),
@@ -163,7 +177,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '课程评教',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 920),
+                        constraints: const BoxConstraints(maxWidth: 1120),
                         child: const _AssessmentTab(),
                       ),
                     ),
@@ -172,7 +186,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '课程成绩',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 920),
+                        constraints: const BoxConstraints(maxWidth: 1120),
                         child: const _CourseScoreTab(),
                       ),
                     ),
@@ -270,10 +284,40 @@ class _ProgramCompletionView extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
+              const SizedBox(height: 14),
+              if (completion.completedCredit > 0) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: SizedBox(
+                    height: 8,
+                    child: Row(
+                      children: [
+                        if (completion.compulsoryCredit > 0)
+                          Expanded(
+                            flex: (completion.compulsoryCredit * 10).round().clamp(1, 10000),
+                            child: ColoredBox(color: colors.primary),
+                          ),
+                        if (completion.restrictedCredit > 0)
+                          Expanded(
+                            flex: (completion.restrictedCredit * 10).round().clamp(1, 10000),
+                            child: ColoredBox(color: colors.violet),
+                          ),
+                        if (completion.electiveCredit > 0)
+                          Expanded(
+                            flex: (completion.electiveCredit * 10).round().clamp(1, 10000),
+                            child: ColoredBox(color: colors.amber),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              ThudoCardGrid(
+                minCardWidth: 120,
+                maxColumns: 4,
+                gap: 10,
+                equalHeights: true,
                 children: [
                   _MetricChip(
                     label: '必修',
@@ -568,12 +612,12 @@ class _PhysicalExamView extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  _IconBadge(
-                    icon: Icons.fitness_center_outlined,
-                    backgroundColor: colors.primarySoft,
-                    foregroundColor: colors.primary,
+                  _PhysicalScoreRing(
+                    scoreText: report.total?.isNotEmpty == true
+                        ? report.total!
+                        : '—',
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -583,7 +627,7 @@ class _PhysicalExamView extends StatelessWidget {
                         Text(
                           report.total?.isNotEmpty == true ? report.total! : '—',
                           style: textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                             color: colors.primary,
                           ),
                         ),
@@ -600,9 +644,11 @@ class _PhysicalExamView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
+              ThudoCardGrid(
+                minCardWidth: 110,
+                maxColumns: 3,
+                gap: 10,
+                equalHeights: true,
                 children: [
                   if (report.standardScore != null &&
                       report.standardScore!.isNotEmpty)
@@ -883,6 +929,8 @@ class _CourseScoreTab extends ConsumerStatefulWidget {
 
 class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
   final TextEditingController _courseIdController = TextEditingController();
+  int _modeIndex = 0; // 0 = 我的成绩 (默认首屏), 1 = 课程给分查询
+  String? _selectedSemester;
 
   @override
   void dispose() {
@@ -896,6 +944,212 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          child: Row(
+            children: [
+              ThudoFilterPill(
+                label: '我的成绩',
+                selected: _modeIndex == 0,
+                onPressed: () => setState(() => _modeIndex = 0),
+              ),
+              const SizedBox(width: 8),
+              ThudoFilterPill(
+                label: '课程给分查询',
+                selected: _modeIndex == 1,
+                onPressed: () => setState(() => _modeIndex = 1),
+              ),
+              const Spacer(),
+              if (_modeIndex == 0)
+                Text(
+                  '自动加载本人成绩单',
+                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _modeIndex == 0
+              ? _buildMyGradesView(context)
+              : _buildCourseLookupView(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMyGradesView(BuildContext context) {
+    final asyncGrades = ref.watch(thuKitGradesProvider);
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return RefreshIndicator(
+      onRefresh: () => ref.read(thuKitGradesProvider.notifier).refresh(),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
+        children: [
+          asyncGrades.when(
+            loading: () => const _LoadingCard(label: '正在加载我的成绩单…'),
+            error: (error, _) => _ErrorCard(
+              message: registrarFailureMessage(error),
+              onRetry: () => ref.read(thuKitGradesProvider.notifier).refresh(),
+            ),
+            data: (result) {
+              final allCourses = result.data.courses;
+              if (allCourses.isEmpty) {
+                return const _EmptyCard(
+                  icon: Icons.school_outlined,
+                  title: '暂无已发布成绩',
+                  subtitle: '当前教务系统尚未查询到已发布的课程成绩记录。',
+                );
+              }
+              final semesters = allCourses
+                  .map((c) => c.semester.trim())
+                  .where((s) => s.isNotEmpty)
+                  .toSet()
+                  .toList()
+                ..sort((a, b) => b.compareTo(a));
+              final activeSemester =
+                  _selectedSemester != null &&
+                      semesters.contains(_selectedSemester)
+                  ? _selectedSemester
+                  : null;
+              final visibleCourses = activeSemester == null
+                  ? allCourses
+                  : allCourses
+                        .where((c) => c.semester.trim() == activeSemester)
+                        .toList(growable: false);
+
+              double totalCredits = 0;
+              double gpaCredits = 0;
+              double gpaWeighted = 0;
+              for (final c in visibleCourses) {
+                totalCredits += c.credit;
+                if (c.gradePoint != null && c.credit > 0) {
+                  gpaCredits += c.credit;
+                  gpaWeighted += c.gradePoint! * c.credit;
+                }
+              }
+              final weightedGpa =
+                  gpaCredits > 0 ? gpaWeighted / gpaCredits : null;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ThudoSurface(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            _PhysicalScoreRing(
+                              scoreText: weightedGpa != null
+                                  ? weightedGpa.toStringAsFixed(2)
+                                  : '—',
+                              maxScore: 4.0,
+                            ),
+                            const SizedBox(width: 18),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '个人成绩总览',
+                                    style: textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    activeSemester == null
+                                        ? '共 ${visibleCourses.length} 门课程 · 全部学期'
+                                        : '共 ${visibleCourses.length} 门课程 · $activeSemester',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colors.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        ThudoCardGrid(
+                          minCardWidth: 160,
+                          maxColumns: 3,
+                          gap: 10,
+                          equalHeights: true,
+                          children: [
+                            _MetricChip(
+                              label: '已修课程',
+                              value: '${visibleCourses.length} 门',
+                            ),
+                            _MetricChip(
+                              label: '累计学分',
+                              value: '${_formatCredit(totalCredits)} 学分',
+                            ),
+                            _MetricChip(
+                              label: '加权绩点',
+                              value: weightedGpa != null
+                                  ? weightedGpa.toStringAsFixed(2)
+                                  : '—',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (semesters.length > 1) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ThudoFilterPill(
+                          label: '全部学期',
+                          selected: activeSemester == null,
+                          onPressed: () =>
+                              setState(() => _selectedSemester = null),
+                        ),
+                        for (final sem in semesters)
+                          ThudoFilterPill(
+                            label: sem,
+                            selected: activeSemester == sem,
+                            onPressed: () =>
+                                setState(() => _selectedSemester = sem),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  ThudoCardGrid(
+                    minCardWidth: 320,
+                    maxColumns: 2,
+                    gap: 10,
+                    equalHeights: true,
+                    children: [
+                      for (final course in visibleCourses)
+                        _MyGradeCourseCard(course: course),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCourseLookupView(BuildContext context) {
     final asyncScore = ref.watch(thosCourseScoreProvider);
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
@@ -906,7 +1160,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
         children: [
           ThudoSurface(
             padding: const EdgeInsets.all(18),
@@ -921,6 +1175,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                 ),
                 const SizedBox(height: 10),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: ThudoTextField(
@@ -932,7 +1187,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                     ),
                     const SizedBox(width: 10),
                     _foruiButton(
-        context,
+                      context,
                       variant: FButtonVariant.primary,
                       size: FButtonSizeVariant.sm,
                       onPress: _submitLookup,
@@ -955,7 +1210,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                 return const _EmptyCard(
                   icon: Icons.search_rounded,
                   title: '输入课程号开始查询',
-                  subtitle: '实时查询该课程的成绩与学分信息。',
+                  subtitle: '实时查询指定课程号的成绩与学分信息。',
                 );
               }
               if (score.empty) {
@@ -989,9 +1244,11 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
+                    ThudoCardGrid(
+                      minCardWidth: 160,
+                      maxColumns: 2,
+                      gap: 10,
+                      equalHeights: true,
                       children: [
                         _MetricChip(
                           label: '成绩',
@@ -1011,6 +1268,111 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MyGradeCourseCard extends StatelessWidget {
+  const _MyGradeCourseCard({required this.course});
+
+  final registrar_sdk.CourseGrade course;
+
+  Color _gradeAccent(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final g = course.grade.trim().toUpperCase();
+    if (g.startsWith('A')) return tokens.success;
+    if (g.startsWith('B')) return scheme.primary;
+    if (g == 'P' || g == 'EX' || g == '通过' || g == '免修') {
+      return tokens.info;
+    }
+    if (g.startsWith('C') || g.startsWith('D')) return tokens.warning;
+    if (g == 'F' || g == 'W') return tokens.danger;
+    return scheme.primary;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final accent = _gradeAccent(context);
+    final gradeText = course.grade.trim().isEmpty ? '—' : course.grade.trim();
+    final gpText = course.gradePoint != null
+        ? '绩点 ${course.gradePoint!.toStringAsFixed(1)}'
+        : '无绩点';
+
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Text(
+                        gradeText,
+                        style: textTheme.titleSmall?.copyWith(
+                          color: accent,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            course.courseName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${course.semester} · ${_formatCredit(course.credit)} 学分 · $gpText',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colors.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1083,6 +1445,97 @@ class _MetricChip extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PhysicalScoreRing extends StatelessWidget {
+  const _PhysicalScoreRing({required this.scoreText, this.maxScore = 100.0});
+
+  final String scoreText;
+  final double maxScore;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final match = RegExp(r'\d+(?:\.\d+)?').firstMatch(scoreText);
+    final score = match == null ? null : double.tryParse(match.group(0)!);
+    final progress = score == null
+        ? 0.0
+        : (score / maxScore).clamp(0.0, 1.0);
+    final accent = score == null
+        ? scheme.primary
+        : progress >= 0.9
+        ? tokens.success
+        : progress >= 0.8
+        ? scheme.primary
+        : progress >= 0.6
+        ? tokens.warning
+        : tokens.danger;
+
+    return SizedBox(
+      width: 64,
+      height: 64,
+      child: CustomPaint(
+        painter: _PhysicalScoreRingPainter(
+          progress: progress,
+          accent: accent,
+          trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+        child: Center(
+          child: Icon(
+            Icons.fitness_center_outlined,
+            size: 22,
+            color: accent,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhysicalScoreRingPainter extends CustomPainter {
+  const _PhysicalScoreRingPainter({
+    required this.progress,
+    required this.accent,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color accent;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 4;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.5,
+    );
+    if (progress > 0) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * progress,
+        false,
+        Paint()
+          ..color = accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5.5
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PhysicalScoreRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.accent != accent ||
+      oldDelegate.trackColor != trackColor;
 }
 
 class _StatusPill extends StatelessWidget {
@@ -1282,6 +1735,19 @@ class _ProgramPlanActionsBar extends StatelessWidget {
             ),
             prefix: const Icon(Icons.school_outlined, size: 16),
             child: const Text('查看研究生完整培养计划'),
+          ),
+          _foruiButton(
+            context,
+            key: const ValueKey('program-graduate-progress-print-btn'),
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const GraduateProgressAndSelfPrintPage(),
+              ),
+            ),
+            prefix: const Icon(Icons.fact_check_outlined, size: 16),
+            child: const Text('培养环节与自助打印'),
           ),
         ],
       ),
@@ -1524,4 +1990,326 @@ Widget _foruiButton(
     data: isDark ? FTheme.neutral.dark.touch : FTheme.neutral.light.touch,
     child: button,
   );
+}
+
+// ---------------------------------------------------------------------------
+// 研究生培养环节总览与自助打印记录（只读视图，打印申请在免登录 WebView 中完成）
+// ---------------------------------------------------------------------------
+
+class GraduateProgressAndSelfPrintPage extends ConsumerStatefulWidget {
+  const GraduateProgressAndSelfPrintPage({super.key});
+
+  @override
+  ConsumerState<GraduateProgressAndSelfPrintPage> createState() =>
+      _GraduateProgressAndSelfPrintPageState();
+}
+
+class _GraduateProgressAndSelfPrintPageState
+    extends ConsumerState<GraduateProgressAndSelfPrintPage> {
+  String _selectedPrintKind = 'transcript';
+
+  void _refreshAll() {
+    ref.invalidate(infoGraduateProgressProvider);
+    ref.invalidate(infoSelfPrintApplicationsProvider('transcript'));
+    ref.invalidate(infoSelfPrintApplicationsProvider('enrollment'));
+  }
+
+  Future<void> _onPullRefresh() async {
+    _refreshAll();
+    try {
+      await Future.wait([
+        ref.read(infoGraduateProgressProvider.future),
+        ref.read(infoSelfPrintApplicationsProvider(_selectedPrintKind).future),
+      ]);
+    } on Object {
+      // Error states are rendered by each section watcher.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progressAsync = ref.watch(infoGraduateProgressProvider);
+    final printAsync = ref.watch(
+      infoSelfPrintApplicationsProvider(_selectedPrintKind),
+    );
+    final isLoading = progressAsync.isLoading || printAsync.isLoading;
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return _AcademicStandaloneScaffold(
+      title: '培养环节与自助打印',
+      showRefresh: true,
+      onRefresh: isLoading ? null : _refreshAll,
+      child: RefreshIndicator(
+        onRefresh: _onPullRefresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          children: [
+            ThudoSurface(
+              tone: ThudoSurfaceTone.subtle,
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '本页仅提供培养环节进度与自助打印记录的只读查询，新增打印或盖章申请请前往免登录官方页面办理。',
+                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _foruiButton(
+                    context,
+                    key: const ValueKey('self-print-webview-apply-btn'),
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => openAuthenticatedWebView(
+                      context,
+                      title: '打印成绩单申请',
+                      url: CampusWebViewRegistry.printTranscriptRequestUrl,
+                      subtitle: '免登录自助打印申请',
+                    ),
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+                    child: const Text('前往打印申请'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              '培养环节总览',
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            progressAsync.when(
+              loading: () => const _LoadingCard(label: '正在读取研究生培养环节总览…'),
+              error: (error, _) => _ErrorCard(
+                message: infoPortalFailureMessage(error),
+                onRetry: () => ref.invalidate(infoGraduateProgressProvider),
+              ),
+              data: (overview) => _GraduateProgressSections(overview: overview),
+            ),
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '自助打印记录',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    _foruiButton(
+                      context,
+                      key: const ValueKey('self-print-kind-transcript'),
+                      variant: _selectedPrintKind == 'transcript'
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () =>
+                          setState(() => _selectedPrintKind = 'transcript'),
+                      child: const Text('成绩单记录'),
+                    ),
+                    _foruiButton(
+                      context,
+                      key: const ValueKey('self-print-kind-enrollment'),
+                      variant: _selectedPrintKind == 'enrollment'
+                          ? FButtonVariant.primary
+                          : FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: () =>
+                          setState(() => _selectedPrintKind = 'enrollment'),
+                      child: const Text('在学证明记录'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            printAsync.when(
+              loading: () => const _LoadingCard(label: '正在读取自助打印记录…'),
+              error: (error, _) => _ErrorCard(
+                message: infoPortalFailureMessage(error),
+                onRetry: () => ref.invalidate(
+                  infoSelfPrintApplicationsProvider(_selectedPrintKind),
+                ),
+              ),
+              data: (records) => _SelfPrintRecordsList(
+                kind: _selectedPrintKind,
+                records: records,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GraduateProgressSections extends StatelessWidget {
+  const _GraduateProgressSections({required this.overview});
+
+  final GraduateProgressOverview overview;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    if (overview.sections.isEmpty) {
+      return const _EmptyCard(
+        icon: Icons.fact_check_outlined,
+        title: '暂无培养环节总览记录',
+        subtitle: '如为研究生身份，下拉刷新可重新同步培养环节状态。',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < overview.sections.length; i++) ...[
+          ThudoSurface(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  overview.sections[i].title.isEmpty
+                      ? '培养环节'
+                      : overview.sections[i].title,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (overview.sections[i].rows.isEmpty)
+                  Text(
+                    '暂无明细',
+                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                  )
+                else
+                  for (final row in overview.sections[i].rows)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              row.isNotEmpty ? row.first : '',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.ink,
+                              ),
+                            ),
+                          ),
+                          if (row.length > 1) ...[
+                            const SizedBox(width: 12),
+                            Text(
+                              row.skip(1).join(' · '),
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colors.muted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+              ],
+            ),
+          ),
+          if (i != overview.sections.length - 1) const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+}
+
+class _SelfPrintRecordsList extends StatelessWidget {
+  const _SelfPrintRecordsList({required this.kind, required this.records});
+
+  final String kind;
+  final List<SelfPrintApplication> records;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    if (records.isEmpty) {
+      return _EmptyCard(
+        icon: Icons.print_outlined,
+        title: kind == 'transcript' ? '暂无成绩单打印记录' : '暂无在学证明打印记录',
+        subtitle: '可通过上方“前往打印申请”在官方免登录页面发起新申请。',
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < records.length; i++) ...[
+          ThudoSurface(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                _IconBadge(
+                  icon: Icons.description_outlined,
+                  backgroundColor: colors.primarySoft,
+                  foregroundColor: colors.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        records[i].titleOrType.isEmpty
+                            ? (kind == 'transcript' ? '成绩单申请' : '在学证明申请')
+                            : records[i].titleOrType,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          if (records[i].createdAt.trim().isNotEmpty)
+                            records[i].createdAt.trim(),
+                          if (records[i].copies > 0) '${records[i].copies} 份',
+                        ].join(' · '),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (records[i].status.trim().isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  _StatusPill(
+                    label: records[i].status.trim(),
+                    backgroundColor: colors.primarySoft,
+                    foregroundColor: colors.primary,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (i != records.length - 1) const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
 }

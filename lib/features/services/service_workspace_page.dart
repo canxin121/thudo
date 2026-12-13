@@ -488,13 +488,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: body,
-                  ),
-                ),
+                child: body,
               ),
             ),
           ],

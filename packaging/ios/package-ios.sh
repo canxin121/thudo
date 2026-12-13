@@ -99,10 +99,14 @@ if [[ ! -s "$ABS_OUTPUT" ]]; then
   exit 1
 fi
 
-# Verify archive integrity and expected Payload layout
+# Verify archive integrity and expected Payload layout (including embedded WidgetKit extension)
 unzip -tq "$ABS_OUTPUT" >/dev/null
 if ! unzip -Z1 "$ABS_OUTPUT" | grep -qx "Payload/${APP_NAME}/Info.plist"; then
   echo "Error: generated IPA is missing Payload/${APP_NAME}/Info.plist" >&2
+  exit 1
+fi
+if ! unzip -Z1 "$ABS_OUTPUT" | grep -qx "Payload/${APP_NAME}/PlugIns/ThudoWidgets.appex/Info.plist"; then
+  echo "Error: generated IPA is missing embedded WidgetKit extension Payload/${APP_NAME}/PlugIns/ThudoWidgets.appex/Info.plist" >&2
   exit 1
 fi
 

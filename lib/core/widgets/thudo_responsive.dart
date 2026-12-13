@@ -83,7 +83,9 @@ class ThudoCardGrid extends StatelessWidget {
     this.minColumns = 1,
     this.maxColumns = 4,
     this.gap = 16,
-    this.equalHeights = false,
+    this.runGap,
+    this.equalHeights = true,
+    this.perRowHeights = false,
   });
 
   final List<Widget> children;
@@ -91,12 +93,15 @@ class ThudoCardGrid extends StatelessWidget {
   final int minColumns;
   final int maxColumns;
   final double gap;
+  final double? runGap;
   final bool equalHeights;
+  final bool perRowHeights;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       if (children.isEmpty) return const SizedBox.shrink();
+      final effectiveRunGap = runGap ?? gap;
       final columns = ((constraints.maxWidth + gap) / (minCardWidth + gap))
           .floor()
           .clamp(minColumns, maxColumns)
@@ -105,6 +110,8 @@ class ThudoCardGrid extends StatelessWidget {
         return _UniformCardGrid(
           columns: columns,
           gap: gap,
+          runGap: effectiveRunGap,
+          perRowHeights: perRowHeights,
           textDirection: Directionality.of(context),
           children: children,
         );
@@ -117,7 +124,7 @@ class ThudoCardGrid extends StatelessWidget {
         width: double.infinity,
         child: Wrap(
           spacing: gap,
-          runSpacing: gap,
+          runSpacing: effectiveRunGap,
           children: [
             for (final child in children)
               SizedBox(
@@ -132,29 +139,74 @@ class ThudoCardGrid extends StatelessWidget {
   );
 }
 
-/// Measure real content first, then give every card the tallest measured
-/// height. Children stay under one element when columns change, so resizing
-/// cannot remount a loaded service preview. Normal layout also supports cards
-/// containing LayoutBuilder, which cannot be measured using IntrinsicHeight.
+/// Responsive grid that strictly enforces equal column widths (including on
+/// incomplete trailing rows) and equal row heights without fixed aspect ratios.
+///
+/// By default each row stretches to its own tallest card (`perRowHeights: true`),
+/// avoiding unnecessary blank space on shorter rows while keeping every card in
+/// the same row aligned. Set `perRowHeights: false` to match the single tallest
+/// card across the whole grid.
+class ThudoUniformGrid extends StatelessWidget {
+  const ThudoUniformGrid({
+    super.key,
+    required this.children,
+    this.minCardWidth = 240,
+    this.minColumns = 1,
+    this.maxColumns = 4,
+    this.gap = 16,
+    this.runGap,
+    this.perRowHeights = true,
+  });
+
+  final List<Widget> children;
+  final double minCardWidth;
+  final int minColumns;
+  final int maxColumns;
+  final double gap;
+  final double? runGap;
+  final bool perRowHeights;
+
+  @override
+  Widget build(BuildContext context) => ThudoCardGrid(
+    minCardWidth: minCardWidth,
+    minColumns: minColumns,
+    maxColumns: maxColumns,
+    gap: gap,
+    runGap: runGap,
+    equalHeights: true,
+    perRowHeights: perRowHeights,
+    children: children,
+  );
+}
+
+/// Measure real content first, then give every card in a row (or the whole
+/// grid) the tallest measured height. Children stay under one element when
+/// columns change, so resizing cannot remount a loaded service preview. Normal
+/// layout also supports cards containing LayoutBuilder, which cannot be
+/// measured using IntrinsicHeight.
 class _UniformCardGrid extends MultiChildRenderObjectWidget {
   const _UniformCardGrid({
     required this.columns,
     required this.gap,
+    required this.runGap,
+    required this.perRowHeights,
     required this.textDirection,
     required super.children,
   });
 
   final int columns;
   final double gap;
+  final double runGap;
+  final bool perRowHeights;
   final TextDirection textDirection;
 
   @override
   _RenderUniformCardGrid createRenderObject(BuildContext context) =>
-      _RenderUniformCardGrid(columns, gap, textDirection);
+      _RenderUniformCardGrid(columns, gap, runGap, perRowHeights, textDirection);
 
   @override
   void updateRenderObject(BuildContext context, _RenderUniformCardGrid object) {
-    object.configure(columns, gap, textDirection);
+    object.configure(columns, gap, runGap, perRowHeights, textDirection);
   }
 }
 
@@ -164,18 +216,38 @@ class _RenderUniformCardGrid extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _CardGridParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _CardGridParentData> {
-  _RenderUniformCardGrid(this._columns, this._gap, this._textDirection);
+  _RenderUniformCardGrid(
+    this._columns,
+    this._gap,
+    this._runGap,
+    this._perRowHeights,
+    this._textDirection,
+  );
 
   int _columns;
   double _gap;
+  double _runGap;
+  bool _perRowHeights;
   TextDirection _textDirection;
 
-  void configure(int columns, double gap, TextDirection textDirection) {
-    if (_columns == columns && _gap == gap && _textDirection == textDirection) {
+  void configure(
+    int columns,
+    double gap,
+    double runGap,
+    bool perRowHeights,
+    TextDirection textDirection,
+  ) {
+    if (_columns == columns &&
+        _gap == gap &&
+        _runGap == runGap &&
+        _perRowHeights == perRowHeights &&
+        _textDirection == textDirection) {
       return;
     }
     _columns = columns;
     _gap = gap;
+    _runGap = runGap;
+    _perRowHeights = perRowHeights;
     _textDirection = textDirection;
     markNeedsLayout();
   }
@@ -190,55 +262,93 @@ class _RenderUniformCardGrid extends RenderBox
   double _cardWidth(double width) =>
       math.max(0, (width - _gap * (_columns - 1)) / _columns);
 
-  Size _gridSize(BoxConstraints constraints, double height) {
-    final rows = (childCount / _columns).ceil();
-    return constraints.constrain(
-      Size(
-        constraints.maxWidth,
-        rows == 0 ? 0 : rows * height + (rows - 1) * _gap,
-      ),
-    );
+  Size _gridSizeFromRows(BoxConstraints constraints, List<double> rowHeights) {
+    if (rowHeights.isEmpty) {
+      return constraints.constrain(Size(constraints.maxWidth, 0));
+    }
+    var totalHeight = 0.0;
+    for (final h in rowHeights) {
+      totalHeight += h;
+    }
+    totalHeight += (rowHeights.length - 1) * _runGap;
+    return constraints.constrain(Size(constraints.maxWidth, totalHeight));
   }
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {
+    final rows = (childCount / _columns).ceil();
+    if (rows == 0) {
+      return constraints.constrain(Size(constraints.maxWidth, 0));
+    }
     final childConstraints = BoxConstraints.tightFor(
       width: _cardWidth(constraints.maxWidth),
     );
-    var height = 0.0;
+    final rowHeights = List<double>.filled(rows, 0);
+    var globalMax = 0.0;
+    var index = 0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      height = math.max(height, child.getDryLayout(childConstraints).height);
+      final h = child.getDryLayout(childConstraints).height;
+      final row = index ~/ _columns;
+      if (h > rowHeights[row]) rowHeights[row] = h;
+      if (h > globalMax) globalMax = h;
+      index++;
     }
-    return _gridSize(constraints, height);
+    if (!_perRowHeights) {
+      for (var r = 0; r < rows; r++) {
+        rowHeights[r] = globalMax;
+      }
+    }
+    return _gridSizeFromRows(constraints, rowHeights);
   }
 
   @override
   void performLayout() {
     assert(constraints.hasBoundedWidth);
+    final rows = (childCount / _columns).ceil();
+    if (rows == 0) {
+      size = constraints.constrain(Size(constraints.maxWidth, 0));
+      return;
+    }
     final width = _cardWidth(constraints.maxWidth);
     final natural = BoxConstraints.tightFor(width: width);
-    var height = 0.0;
+    final rowHeights = List<double>.filled(rows, 0);
+    var globalMax = 0.0;
+    var index = 0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
       child.layout(natural, parentUsesSize: true);
-      height = math.max(height, child.size.height);
+      final h = child.size.height;
+      final row = index ~/ _columns;
+      if (h > rowHeights[row]) rowHeights[row] = h;
+      if (h > globalMax) globalMax = h;
+      index++;
     }
-    size = _gridSize(constraints, height);
+    if (!_perRowHeights) {
+      for (var r = 0; r < rows; r++) {
+        rowHeights[r] = globalMax;
+      }
+    }
+    size = _gridSizeFromRows(constraints, rowHeights);
+    final rowOffsets = List<double>.filled(rows, 0);
+    for (var r = 1; r < rows; r++) {
+      rowOffsets[r] = rowOffsets[r - 1] + rowHeights[r - 1] + _runGap;
+    }
     // Keep height unbounded so asynchronously loaded content can invalidate
     // this grid's layout. A tight height would make each card its own relayout
     // boundary and leave it stuck at its previous content height.
-    final uniform = BoxConstraints(
-      minWidth: width,
-      maxWidth: width,
-      minHeight: height,
-    );
-    var index = 0;
+    index = 0;
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      child.layout(uniform, parentUsesSize: true);
+      final row = index ~/ _columns;
       final column = index % _columns;
+      final uniform = BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        minHeight: rowHeights[row],
+      );
+      child.layout(uniform, parentUsesSize: true);
       final left = column * (width + _gap);
       (child.parentData! as _CardGridParentData).offset = Offset(
         _textDirection == TextDirection.ltr ? left : size.width - width - left,
-        (index ~/ _columns) * (height + _gap),
+        rowOffsets[row],
       );
       index++;
     }

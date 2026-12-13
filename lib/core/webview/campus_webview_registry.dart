@@ -47,7 +47,8 @@ abstract final class CampusWebViewRegistry {
   // Learn (网络学堂)
   // ---------------------------------------------------------------------------
 
-  static const String learnHomeUrl = 'https://learn.tsinghua.edu.cn/';
+  static const String learnHomeUrl =
+      'https://learn.tsinghua.edu.cn/f/wlxt/index/course/student/';
 
   /// Exact Learn homework submission / detail page.
   static String learnHomeworkUrl(String courseId, String homeworkId) {
@@ -65,15 +66,17 @@ abstract final class CampusWebViewRegistry {
   static String learnCourseHomeworkListUrl(String courseId) {
     return Uri.https(
       'learn.tsinghua.edu.cn',
-      '/f/wlxt/kczy/zy/student/index',
+      '/f/wlxt/kczy/zy/student/beforePageList',
       <String, String>{'wlkcid': courseId.trim()},
     ).toString();
   }
 
   /// Learn course files page for a specific course.
+  ///
+  /// Must include `sfgk=0`; omitting it causes Learn backend to return HTTP 500.
   static String learnCourseFilesUrl(String courseId) {
     final encodedId = Uri.encodeQueryComponent(courseId.trim());
-    return 'https://learn.tsinghua.edu.cn/f/wlxt/kj/wlkc_kjxxb/student/beforePageList?wlkcid=$encodedId';
+    return 'https://learn.tsinghua.edu.cn/f/wlxt/kj/wlkc_kjxxb/student/beforePageList?wlkcid=$encodedId&sfgk=0';
   }
 
   /// Rain Classroom (荷塘雨课堂) official Tsinghua portal.

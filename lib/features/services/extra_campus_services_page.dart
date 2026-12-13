@@ -432,6 +432,7 @@ class _PublicCampusServicePageState
   Widget build(BuildContext context) {
     return ThudoPageScaffold(
       title: Text(widget.kind.title),
+      maxWidth: ThudoBreakpoints.maxContentWidth,
       actions: [
         _foruiButton(
           context,
@@ -463,16 +464,7 @@ class _PublicCampusServicePageState
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
             children: [
-              Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 960),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: _buildBody(context),
-                  ),
-                ),
-              ),
+              _buildBody(context),
             ],
           ),
         ),

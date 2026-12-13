@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/core.dart'
+    show ThudoCardHeaderInfoIcon, ThudoCardHeaderStatusPill;
 import '../../../data/campus_clock.dart';
 import '../overview_data.dart';
 
@@ -94,44 +96,51 @@ class OverviewFreshnessBadge extends StatelessWidget {
         ? scheme.tertiary
         : scheme.onSurfaceVariant;
     final tag = showTag ? overviewRecencyTag(recency) : null;
-    return Tooltip(
-      message: overviewFreshnessDetail(
-        scope: scope,
-        source: source,
-        freshness: freshness,
-        generatedAt: generatedAt,
-        now: now,
+    final detail = overviewFreshnessDetail(
+      scope: scope,
+      source: source,
+      freshness: freshness,
+      generatedAt: generatedAt,
+      now: now,
+    );
+    final infoIcon = ThudoCardHeaderInfoIcon(
+      message: detail,
+      icon: Icon(
+        stale
+            ? Icons.error_outline
+            : switch (source) {
+                OverviewSource.cache => Icons.history,
+                OverviewSource.live => Icons.info_outline,
+                OverviewSource.unknown => Icons.help_outline,
+              },
+        size: 15,
+        color: accent,
       ),
-      triggerMode: TooltipTriggerMode.tap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (tag != null) ...[
-              Text(
-                tag,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 4),
-            ],
-            Icon(
-              stale
-                  ? Icons.error_outline
-                  : switch (source) {
-                      OverviewSource.cache => Icons.history,
-                      OverviewSource.live => Icons.info_outline,
-                      OverviewSource.unknown => Icons.help_outline,
-                    },
-              size: 15,
-              color: accent,
-            ),
-          ],
+    );
+    if (tag == null) {
+      return infoIcon;
+    }
+    final dotColor = stale || overviewRecencyIsAged(recency)
+        ? scheme.tertiary
+        : source == OverviewSource.live
+        ? scheme.primary
+        : scheme.onSurfaceVariant.withValues(alpha: 0.5);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Tooltip(
+          message: detail,
+          triggerMode: TooltipTriggerMode.tap,
+          child: ThudoCardHeaderStatusPill(
+            label: tag,
+            dotColor: dotColor,
+            textColor: accent,
+          ),
         ),
-      ),
+        const SizedBox(width: 2),
+        infoIcon,
+      ],
     );
   }
 }

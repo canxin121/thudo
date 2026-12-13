@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -207,7 +208,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
         top: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 920),
+            constraints: const BoxConstraints(maxWidth: 1120),
             child: RefreshIndicator(
               onRefresh: () async {
                 ref.invalidate(preferredLaundryRoomsProvider);
@@ -592,7 +593,201 @@ class _LaundryBuildingsDialogState
   }
 }
 
-class _LaundryReportView extends StatelessWidget {
+class _LaundryFloorInfo {
+  const _LaundryFloorInfo({
+    required this.key,
+    required this.badge,
+    required this.label,
+    required this.order,
+  });
+
+  final String key;
+  final String badge;
+  final String label;
+  final int order;
+}
+
+class _LaundryFloorGroup {
+  const _LaundryFloorGroup({
+    required this.floor,
+    required this.roomNames,
+    required this.machines,
+  });
+
+  final _LaundryFloorInfo floor;
+  final List<String> roomNames;
+  final List<sdk.LaundryMachine> machines;
+
+  int get idleCount =>
+      machines.where((m) => m.status == sdk.LaundryStatus.idle).length;
+
+  int get workingCount =>
+      machines.where((m) => m.status == sdk.LaundryStatus.working).length;
+
+  int get faultCount => machines
+      .where(
+        (m) =>
+            m.status == sdk.LaundryStatus.error ||
+            m.status == sdk.LaundryStatus.offline,
+      )
+      .length;
+}
+
+const _publicFloor = _LaundryFloorInfo(
+  key: 'public',
+  badge: '公共区',
+  label: '公共洗衣区',
+  order: 999,
+);
+
+int? _parseChineseFloorNumber(String raw) {
+  const map = <String, int>{
+    '一': 1,
+    '二': 2,
+    '三': 3,
+    '四': 4,
+    '五': 5,
+    '六': 6,
+    '七': 7,
+    '八': 8,
+    '九': 9,
+    '十': 10,
+    '十一': 11,
+    '十二': 12,
+    '十三': 13,
+    '十四': 14,
+    '十五': 15,
+    '十六': 16,
+    '十七': 17,
+    '十八': 18,
+    '十九': 19,
+    '二十': 20,
+    '廿': 20,
+  };
+  return map[raw];
+}
+
+_LaundryFloorInfo _parseLaundryFloorFromTexts(List<String> candidates) {
+  final basementDigit = RegExp(r'(?:^|[^A-Za-z0-9])B([1-9])(?![0-9])', caseSensitive: false);
+  final basementZh = RegExp(r'(?:地下|负)([1-9]|[一二三四五])(?:层|楼|F)?');
+  final fPattern = RegExp(r'(?:^|[^0-9A-Za-z])([1-9]|1[0-9]|2[0-5])\s*[Ff](?![A-Za-z0-9])');
+  final cengPattern = RegExp(r'(?:^|[^0-9])([1-9]|1[0-9]|2[0-5])\s*层');
+  final zhCengPattern = RegExp(r'(二十|十[一二三四五六七八九]|[一二三四五六七八九十])(?:层|楼(?!宇|栋))');
+  final louPattern = RegExp(r'(?:^|[^0-9号])([1-9]|1[0-9]|2[0-5])\s*楼(?!宇|栋)');
+
+  for (final raw in candidates) {
+    final text = raw.trim();
+    if (text.isEmpty) continue;
+
+    final bDigit = basementDigit.firstMatch(text);
+    if (bDigit != null) {
+      final n = int.parse(bDigit.group(1)!);
+      return _LaundryFloorInfo(
+        key: 'B$n',
+        badge: 'B$n',
+        label: '地下 $n 层',
+        order: -n,
+      );
+    }
+
+    final bZh = basementZh.firstMatch(text);
+    if (bZh != null) {
+      final token = bZh.group(1)!;
+      final n = int.tryParse(token) ?? _parseChineseFloorNumber(token) ?? 1;
+      return _LaundryFloorInfo(
+        key: 'B$n',
+        badge: 'B$n',
+        label: '地下 $n 层',
+        order: -n,
+      );
+    }
+
+    final fMatch = fPattern.firstMatch(text);
+    if (fMatch != null) {
+      final n = int.parse(fMatch.group(1)!);
+      return _LaundryFloorInfo(
+        key: '${n}F',
+        badge: '${n}F',
+        label: '$n 层洗衣区',
+        order: n,
+      );
+    }
+
+    final cengMatch = cengPattern.firstMatch(text);
+    if (cengMatch != null) {
+      final n = int.parse(cengMatch.group(1)!);
+      return _LaundryFloorInfo(
+        key: '${n}F',
+        badge: '${n}F',
+        label: '$n 层洗衣区',
+        order: n,
+      );
+    }
+
+    final zhMatch = zhCengPattern.firstMatch(text);
+    if (zhMatch != null) {
+      final n = _parseChineseFloorNumber(zhMatch.group(1)!);
+      if (n != null) {
+        return _LaundryFloorInfo(
+          key: '${n}F',
+          badge: '${n}F',
+          label: '$n 层洗衣区',
+          order: n,
+        );
+      }
+    }
+
+    final louMatch = louPattern.firstMatch(text);
+    if (louMatch != null) {
+      final start = louMatch.start;
+      final prefix = start > 0 ? text.substring(0, start) : '';
+      if (!prefix.endsWith('号') && !prefix.endsWith('区')) {
+        final n = int.parse(louMatch.group(1)!);
+        return _LaundryFloorInfo(
+          key: '${n}F',
+          badge: '${n}F',
+          label: '$n 层洗衣区',
+          order: n,
+        );
+      }
+    }
+  }
+  return _publicFloor;
+}
+
+List<_LaundryFloorGroup> _groupLaundryByFloor(sdk.LaundryRoomsReport report) {
+  final buckets = <String, ({_LaundryFloorInfo floor, Set<String> rooms, List<sdk.LaundryMachine> machines})>{};
+  for (final room in report.rooms) {
+    for (final machine in room.machines) {
+      final floor = _parseLaundryFloorFromTexts([
+        machine.room,
+        room.name,
+        machine.name,
+      ]);
+      final bucket = buckets.putIfAbsent(
+        floor.key,
+        () => (floor: floor, rooms: <String>{}, machines: <sdk.LaundryMachine>[]),
+      );
+      if (room.name.trim().isNotEmpty) {
+        bucket.rooms.add(room.name.trim());
+      }
+      bucket.machines.add(machine);
+    }
+  }
+  final groups = buckets.values
+      .map(
+        (b) => _LaundryFloorGroup(
+          floor: b.floor,
+          roomNames: b.rooms.toList(growable: false),
+          machines: b.machines,
+        ),
+      )
+      .toList(growable: false)
+    ..sort((a, b) => a.floor.order.compareTo(b.floor.order));
+  return groups;
+}
+
+class _LaundryReportView extends StatefulWidget {
   const _LaundryReportView({
     required this.report,
     required this.onlyIdle,
@@ -604,7 +799,16 @@ class _LaundryReportView extends StatelessWidget {
   final ValueChanged<bool> onToggleOnlyIdle;
 
   @override
+  State<_LaundryReportView> createState() => _LaundryReportViewState();
+}
+
+class _LaundryReportViewState extends State<_LaundryReportView> {
+  String? _selectedFloorKey;
+
+  @override
   Widget build(BuildContext context) {
+    final report = widget.report;
+    final allGroups = _groupLaundryByFloor(report);
     final machines = report.rooms.expand((room) => room.machines).toList();
     final idle = machines
         .where((machine) => machine.status == sdk.LaundryStatus.idle)
@@ -612,187 +816,1085 @@ class _LaundryReportView extends StatelessWidget {
     final working = machines
         .where((machine) => machine.status == sdk.LaundryStatus.working)
         .length;
-    final visibleMachines = onlyIdle
-        ? machines
-              .where((machine) => machine.status == sdk.LaundryStatus.idle)
-              .toList(growable: false)
-        : machines;
+    final activeFloorKey =
+        _selectedFloorKey != null &&
+            allGroups.any((g) => g.floor.key == _selectedFloorKey)
+        ? _selectedFloorKey
+        : null;
+
+    final filteredGroups = <_LaundryFloorGroup>[];
+    for (final group in allGroups) {
+      if (activeFloorKey != null && group.floor.key != activeFloorKey) {
+        continue;
+      }
+      final floorMachines = widget.onlyIdle
+          ? group.machines
+                .where((m) => m.status == sdk.LaundryStatus.idle)
+                .toList(growable: false)
+          : group.machines;
+      if (floorMachines.isNotEmpty) {
+        filteredGroups.add(
+          _LaundryFloorGroup(
+            floor: group.floor,
+            roomNames: group.roomNames,
+            machines: floorMachines,
+          ),
+        );
+      }
+    }
+
     final timestamp = report.fetchedAt == null
         ? null
         : DateFormat('M月d日 HH:mm').format(campusWallTime(report.fetchedAt!));
     final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final colors = ThudoColors.of(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            Container(
-              key: const ValueKey('laundry-summary-badge'),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: colors.primarySoft,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '空闲 $idle / 运行中 $working / 总计 ${machines.length}',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            ThudoFilterPill(
-              key: const ValueKey('laundry-only-idle-filter'),
-              label: '仅看空闲',
-              selected: onlyIdle,
-              onPressed: () => onToggleOnlyIdle(!onlyIdle),
-            ),
-          ],
+        _LaundryBuildingOverviewCard(
+          groups: allGroups,
+          selectedFloorKey: activeFloorKey,
+          onSelectFloor: (key) => setState(() => _selectedFloorKey = key),
+          idle: idle,
+          working: working,
+          total: machines.length,
+          onlyIdle: widget.onlyIdle,
+          onToggleOnlyIdle: widget.onToggleOnlyIdle,
+          timestamp: timestamp,
+          tokens: tokens,
+          colors: colors,
         ),
-        const SizedBox(height: 12),
-        ThudoCardGrid(
-          minCardWidth: 80,
-          maxColumns: 3,
-          gap: 10,
-          children: [
-            _LaundryMetric(label: '空闲', value: idle, color: scheme.primary),
-            _LaundryMetric(label: '使用中', value: working, color: scheme.primary),
-            _LaundryMetric(
-              label: '已读取',
-              value: machines.length,
-              color: scheme.onSurface,
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         if (report.failedCategories.isNotEmpty) const _PartialLaundryNotice(),
         if (machines.isEmpty)
           const ThudoSurface(
             padding: EdgeInsets.all(24),
             child: Text('暂未取得设备信息，请稍后刷新。'),
           )
-        else if (visibleMachines.isEmpty)
+        else if (filteredGroups.isEmpty)
           ThudoSurface(
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
-                const Text('当前楼宇暂无空闲设备'),
+                Icon(
+                  Icons.local_laundry_service_outlined,
+                  size: 32,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  activeFloorKey != null
+                      ? '该楼层暂无符合条件的设备'
+                      : '当前楼宇暂无空闲设备',
+                ),
                 const SizedBox(height: 10),
-                ThudoButton(
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => onToggleOnlyIdle(false),
-                  child: const Text('查看全部设备'),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (activeFloorKey != null) ...[
+                      ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => setState(() => _selectedFloorKey = null),
+                        child: const Text('查看全部楼层'),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    if (widget.onlyIdle)
+                      ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => widget.onToggleOnlyIdle(false),
+                        child: const Text('查看全部设备'),
+                      ),
+                  ],
                 ),
               ],
             ),
           )
         else
-          ThudoCardGrid(
-            minCardWidth: 280,
-            maxColumns: 3,
-            gap: 12,
+          for (var i = 0; i < filteredGroups.length; i++) ...[
+            if (i > 0) const SizedBox(height: 16),
+            _LaundryFloorSection(group: filteredGroups[i]),
+          ],
+      ],
+    );
+  }
+}
+
+class _LaundryBuildingOverviewCard extends StatelessWidget {
+  const _LaundryBuildingOverviewCard({
+    required this.groups,
+    required this.selectedFloorKey,
+    required this.onSelectFloor,
+    required this.idle,
+    required this.working,
+    required this.total,
+    required this.onlyIdle,
+    required this.onToggleOnlyIdle,
+    required this.timestamp,
+    required this.tokens,
+    required this.colors,
+  });
+
+  final List<_LaundryFloorGroup> groups;
+  final String? selectedFloorKey;
+  final ValueChanged<String?> onSelectFloor;
+  final int idle;
+  final int working;
+  final int total;
+  final bool onlyIdle;
+  final ValueChanged<bool> onToggleOnlyIdle;
+  final String? timestamp;
+  final ThudoThemeExtension tokens;
+  final OverviewColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final idleRatio = total == 0 ? 0.0 : (idle / total).clamp(0.0, 1.0);
+    final workingRatio = total == 0 ? 0.0 : (working / total).clamp(0.0, 1.0);
+
+    return ThudoSurface(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              for (final machine in visibleMachines)
-                _LaundryMachineCard(machine: machine),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    key: const ValueKey('laundry-summary-badge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.primarySoft,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '空闲 $idle / 运行中 $working / 总计 $total',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (timestamp != null) ...[
+                Text(
+                  timestamp!,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              ThudoFilterPill(
+                key: const ValueKey('laundry-only-idle-filter'),
+                label: '仅看空闲',
+                selected: onlyIdle,
+                onPressed: () => onToggleOnlyIdle(!onlyIdle),
+              ),
             ],
           ),
-        const SizedBox(height: 16),
-        Text(
-          timestamp == null
-              ? '设备状态来自洗衣服务，部分来源未提供更新时间。'
-              : '设备状态 · $timestamp 更新（北京时间）',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          const SizedBox(height: 14),
+          ThudoCardGrid(
+            minCardWidth: 86,
+            maxColumns: 3,
+            gap: 10,
+            equalHeights: true,
+            children: [
+              _LaundryMetricGaugeTile(
+                label: '空闲',
+                value: idle,
+                ratio: idleRatio,
+                color: tokens.success,
+              ),
+              _LaundryMetricGaugeTile(
+                label: '使用中',
+                value: working,
+                ratio: workingRatio,
+                color: tokens.warning,
+              ),
+              _LaundryMetricGaugeTile(
+                label: '已读取',
+                value: total,
+                ratio: total > 0 ? 1.0 : 0.0,
+                color: scheme.primary,
+              ),
+            ],
+          ),
+          if (groups.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _DormitoryFloorElevationStrip(
+              groups: groups,
+              selectedFloorKey: selectedFloorKey,
+              onSelectFloor: onSelectFloor,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LaundryMetricGaugeTile extends StatelessWidget {
+  const _LaundryMetricGaugeTile({
+    required this.label,
+    required this.value,
+    required this.ratio,
+    required this.color,
+  });
+
+  final String label;
+  final int value;
+  final double ratio;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 34,
+              height: 34,
+              child: CustomPaint(
+                painter: _MiniRingGaugePainter(
+                  progress: ratio,
+                  color: color,
+                  trackColor: color.withValues(alpha: 0.16),
+                ),
+                child: Center(
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '$value',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w800,
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DormitoryFloorElevationStrip extends StatelessWidget {
+  const _DormitoryFloorElevationStrip({
+    required this.groups,
+    required this.selectedFloorKey,
+    required this.onSelectFloor,
+  });
+
+  final List<_LaundryFloorGroup> groups;
+  final String? selectedFloorKey;
+  final ValueChanged<String?> onSelectFloor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.apartment_rounded,
+                  size: 16,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '楼层分布视图',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                if (selectedFloorKey != null)
+                  ThudoTappable(
+                    onTap: () => onSelectFloor(null),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        '显示全部楼层',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _FloorElevationChip(
+                    badge: '全部',
+                    subtitle: '${groups.length} 层',
+                    selected: selectedFloorKey == null,
+                    dots: const [],
+                    onTap: () => onSelectFloor(null),
+                  ),
+                  for (final group in groups) ...[
+                    const SizedBox(width: 8),
+                    _FloorElevationChip(
+                      badge: group.floor.badge,
+                      subtitle: '${group.idleCount}/${group.machines.length} 可用',
+                      selected: selectedFloorKey == group.floor.key,
+                      dots: [
+                        for (final m in group.machines.take(8))
+                          switch (m.status) {
+                            sdk.LaundryStatus.idle => tokens.success,
+                            sdk.LaundryStatus.working => tokens.warning,
+                            sdk.LaundryStatus.error ||
+                            sdk.LaundryStatus.offline => tokens.danger,
+                            _ => scheme.outline,
+                          },
+                      ],
+                      onTap: () => onSelectFloor(
+                        selectedFloorKey == group.floor.key
+                            ? null
+                            : group.floor.key,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FloorElevationChip extends StatelessWidget {
+  const _FloorElevationChip({
+    required this.badge,
+    required this.subtitle,
+    required this.selected,
+    required this.dots,
+    required this.onTap,
+  });
+
+  final String badge;
+  final String subtitle;
+  final bool selected;
+  final List<Color> dots;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: selected
+          ? scheme.primaryContainer.withValues(alpha: 0.72)
+          : scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.65)
+                  : scheme.outlineVariant.withValues(alpha: 0.65),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    badge,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: selected
+                          ? scheme.onPrimaryContainer.withValues(alpha: 0.85)
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              if (dots.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < dots.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 3),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: dots[i],
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LaundryFloorSection extends StatelessWidget {
+  const _LaundryFloorSection({required this.group});
+
+  final _LaundryFloorGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final idleCount = group.idleCount;
+    final hasIdle = idleCount > 0;
+    final roomHint = group.roomNames.isEmpty
+        ? group.floor.label
+        : group.roomNames.join(' · ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      scheme.primary,
+                      scheme.primary.withValues(alpha: 0.8),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(9),
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.primary.withValues(alpha: 0.22),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  group.floor.badge,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.onPrimary,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  roomHint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: (hasIdle ? tokens.success : tokens.warning).withValues(
+                    alpha: 0.13,
+                  ),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: (hasIdle ? tokens.success : tokens.warning)
+                        .withValues(alpha: 0.28),
+                  ),
+                ),
+                child: Text(
+                  hasIdle
+                      ? '$idleCount 台可用 / ${group.machines.length}'
+                      : '全忙 · ${group.machines.length} 台',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: hasIdle ? tokens.success : tokens.warning,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ThudoCardGrid(
+          minCardWidth: 196,
+          maxColumns: 3,
+          gap: 12,
+          equalHeights: true,
+          children: [
+            for (final machine in group.machines)
+              _SkeuomorphicWasherTile(machine: machine),
+          ],
         ),
       ],
     );
   }
 }
 
-class _LaundryMetric extends StatelessWidget {
-  const _LaundryMetric({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+enum _WasherApplianceKind { washer, dryer, shoeWasher }
 
-  final String label;
-  final int value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => ThudoSurface(
-    padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$value',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ],
-    ),
-  );
+_WasherApplianceKind _resolveApplianceKind(sdk.LaundryMachine machine) {
+  final text = '${machine.kind} ${machine.name}'.toLowerCase();
+  if (text.contains('烘') || text.contains('dry')) {
+    return _WasherApplianceKind.dryer;
+  }
+  if (text.contains('鞋') || text.contains('shoe')) {
+    return _WasherApplianceKind.shoeWasher;
+  }
+  return _WasherApplianceKind.washer;
 }
 
-class _LaundryMachineCard extends StatelessWidget {
-  const _LaundryMachineCard({required this.machine});
+class _SkeuomorphicWasherTile extends StatelessWidget {
+  const _SkeuomorphicWasherTile({required this.machine});
+
   final sdk.LaundryMachine machine;
 
   @override
-  Widget build(BuildContext context) => ThudoSurface(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Icon(
-              _machineIcon(machine.status),
-              color: _machineColor(context, machine.status),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                machine.name.trim().isEmpty ? machine.kind : machine.name,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-            const SizedBox(width: 8),
-            _LaundryStatusPill(status: machine.status),
-          ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final statusColor = _machineColor(context, machine.status);
+    final kind = _resolveApplianceKind(machine);
+    final title = machine.name.trim().isEmpty ? machine.kind : machine.name;
+    final isWorking = machine.status == sdk.LaundryStatus.working;
+    final eta = machine.etaMinutes;
+    final progress = isWorking
+        ? eta == null
+              ? 0.55
+              : (1.0 - (eta / 60.0)).clamp(0.12, 0.94)
+        : machine.status == sdk.LaundryStatus.idle
+        ? 1.0
+        : 0.0;
+
+    final bodyGradient = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: isDark
+          ? [scheme.surfaceContainerHigh, scheme.surfaceContainer]
+          : [Colors.white, scheme.surfaceContainerLow],
+    );
+
+    final consoleBg = isDark
+        ? scheme.surfaceContainerHighest.withValues(alpha: 0.72)
+        : scheme.surfaceContainer.withValues(alpha: 0.85);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: bodyGradient,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: machine.status == sdk.LaundryStatus.idle
+              ? statusColor.withValues(alpha: 0.35)
+              : scheme.outlineVariant.withValues(alpha: 0.8),
+          width: machine.status == sdk.LaundryStatus.idle ? 1.25 : 1,
         ),
-        const SizedBox(height: 10),
-        Text(
-          [
-            machine.kind,
-            if (machine.room.trim().isNotEmpty) machine.room,
-          ].join(' · '),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        if (machine.status == sdk.LaundryStatus.working &&
-            machine.etaMinutes != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            '约 ${machine.etaMinutes} 分钟结束',
-            style: Theme.of(context).textTheme.bodySmall,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(17),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Appliance top control console
+            Container(
+              color: consoleBg,
+              padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+              child: Row(
+                children: [
+                  // Tactile detergent drawer / LED indicator
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: statusColor,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: statusColor.withValues(alpha: 0.55),
+                          blurRadius: 6,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _LaundryStatusPill(status: machine.status),
+                ],
+              ),
+            ),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: scheme.outlineVariant.withValues(alpha: 0.45),
+            ),
+            // Skeuomorphic circular drum porthole
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 88,
+                    height: 88,
+                    child: CustomPaint(
+                      painter: _WasherDrumPainter(
+                        status: machine.status,
+                        kind: kind,
+                        accent: statusColor,
+                        progress: progress,
+                        isDark: isDark,
+                        surfaceColor: scheme.surfaceContainerLowest,
+                        bezelColor: isDark
+                            ? const Color(0xFF474258)
+                            : const Color(0xFFD6D1E2),
+                      ),
+                      child: Center(
+                        child: isWorking && eta != null
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$eta',
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.0,
+                                        ),
+                                  ),
+                                  Text(
+                                    '分钟',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.88,
+                                      ),
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Icon(
+                                switch (machine.status) {
+                                  sdk.LaundryStatus.idle =>
+                                    kind == _WasherApplianceKind.dryer
+                                        ? Icons.wb_sunny_outlined
+                                        : kind ==
+                                              _WasherApplianceKind.shoeWasher
+                                        ? Icons.cleaning_services_outlined
+                                        : Icons.check_rounded,
+                                  sdk.LaundryStatus.working =>
+                                    Icons.autorenew_rounded,
+                                  sdk.LaundryStatus.error =>
+                                    Icons.warning_amber_rounded,
+                                  sdk.LaundryStatus.offline =>
+                                    Icons.power_off_rounded,
+                                  sdk.LaundryStatus.standby =>
+                                    Icons.power_settings_new_rounded,
+                                  sdk.LaundryStatus.unknown =>
+                                    Icons.help_outline_rounded,
+                                },
+                                size: 24,
+                                color: machine.status == sdk.LaundryStatus.idle
+                                    ? statusColor
+                                    : Colors.white.withValues(alpha: 0.9),
+                              ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    [
+                      machine.kind,
+                      if (machine.room.trim().isNotEmpty) machine.room.trim(),
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (isWorking && eta != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      '约 $eta 分钟结束',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: statusColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WasherDrumPainter extends CustomPainter {
+  const _WasherDrumPainter({
+    required this.status,
+    required this.kind,
+    required this.accent,
+    required this.progress,
+    required this.isDark,
+    required this.surfaceColor,
+    required this.bezelColor,
+  });
+
+  final sdk.LaundryStatus status;
+  final _WasherApplianceKind kind;
+  final Color accent;
+  final double progress;
+  final bool isDark;
+  final Color surfaceColor;
+  final Color bezelColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = math.min(size.width, size.height) / 2 - 2;
+    final innerRadius = outerRadius - 8.5;
+
+    // Outer metallic bezel with subtle gradient
+    final bezelPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          bezelColor.withValues(alpha: isDark ? 0.95 : 1.0),
+          bezelColor.withValues(alpha: isDark ? 0.45 : 0.65),
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: outerRadius));
+    canvas.drawCircle(center, outerRadius, bezelPaint);
+
+    // Status progress ring around bezel
+    final trackPaint = Paint()
+      ..color = accent.withValues(alpha: 0.16)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2;
+    canvas.drawCircle(center, outerRadius - 2.5, trackPaint);
+
+    if (progress > 0) {
+      final arcPaint = Paint()
+        ..color = accent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: outerRadius - 2.5),
+        -math.pi / 2,
+        2 * math.pi * progress,
+        false,
+        arcPaint,
+      );
+    }
+
+    // Recessed glass porthole interior
+    final glassColors = switch (status) {
+      sdk.LaundryStatus.idle => [
+        isDark ? const Color(0xFF1A2825) : const Color(0xFFEAF7F1),
+        isDark ? const Color(0xFF101918) : const Color(0xFFD6EFE4),
       ],
-    ),
-  );
+      sdk.LaundryStatus.working =>
+        kind == _WasherApplianceKind.dryer
+            ? const [Color(0xFFB85D19), Color(0xFF6B2A0E)]
+            : kind == _WasherApplianceKind.shoeWasher
+            ? const [Color(0xFF1B5B7A), Color(0xFF0E344B)]
+            : const [Color(0xFF18688C), Color(0xFF0E3852)],
+      sdk.LaundryStatus.error || sdk.LaundryStatus.offline => const [
+        Color(0xFF4F2326),
+        Color(0xFF2B1416),
+      ],
+      _ => [
+        isDark ? const Color(0xFF252230) : const Color(0xFF3E3A4D),
+        isDark ? const Color(0xFF171520) : const Color(0xFF282534),
+      ],
+    };
+
+    final glassPaint = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.25, -0.3),
+        radius: 0.95,
+        colors: glassColors,
+      ).createShader(Rect.fromCircle(center: center, radius: innerRadius));
+    canvas.drawCircle(center, innerRadius, glassPaint);
+
+    // Clip interior details to porthole circle
+    canvas.save();
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: center, radius: innerRadius)),
+    );
+
+    if (status == sdk.LaundryStatus.working) {
+      // Water / heat wave layers inside drum
+      final waveColor = kind == _WasherApplianceKind.dryer
+          ? const Color(0xFFFFB74D)
+          : const Color(0xFF67D4F5);
+      final wavePath = Path()
+        ..moveTo(center.dx - innerRadius, center.dy + 6)
+        ..quadraticBezierTo(
+          center.dx - innerRadius * 0.4,
+          center.dy - 4,
+          center.dx,
+          center.dy + 5,
+        )
+        ..quadraticBezierTo(
+          center.dx + innerRadius * 0.45,
+          center.dy + 14,
+          center.dx + innerRadius,
+          center.dy + 3,
+        )
+        ..lineTo(center.dx + innerRadius, center.dy + innerRadius)
+        ..lineTo(center.dx - innerRadius, center.dy + innerRadius)
+        ..close();
+      canvas.drawPath(
+        wavePath,
+        Paint()..color = waveColor.withValues(alpha: 0.28),
+      );
+
+      final wavePath2 = Path()
+        ..moveTo(center.dx - innerRadius, center.dy + 13)
+        ..quadraticBezierTo(
+          center.dx - innerRadius * 0.35,
+          center.dy + 20,
+          center.dx + 4,
+          center.dy + 11,
+        )
+        ..quadraticBezierTo(
+          center.dx + innerRadius * 0.5,
+          center.dy + 4,
+          center.dx + innerRadius,
+          center.dy + 14,
+        )
+        ..lineTo(center.dx + innerRadius, center.dy + innerRadius)
+        ..lineTo(center.dx - innerRadius, center.dy + innerRadius)
+        ..close();
+      canvas.drawPath(
+        wavePath2,
+        Paint()..color = waveColor.withValues(alpha: 0.22),
+      );
+    } else if (status == sdk.LaundryStatus.idle) {
+      // Subtle drum perforation dots for realism
+      final dotPaint = Paint()..color = accent.withValues(alpha: 0.18);
+      for (var i = 0; i < 8; i++) {
+        final angle = i * math.pi / 4;
+        final dx = center.dx + math.cos(angle) * (innerRadius * 0.68);
+        final dy = center.dy + math.sin(angle) * (innerRadius * 0.68);
+        canvas.drawCircle(Offset(dx, dy), 1.8, dotPaint);
+      }
+    }
+
+    // Specular glass highlight arc on top-left
+    final highlightPaint = Paint()
+      ..color = Colors.white.withValues(
+        alpha: status == sdk.LaundryStatus.idle && !isDark ? 0.55 : 0.22,
+      )
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: innerRadius - 5),
+      -math.pi * 0.82,
+      math.pi * 0.42,
+      false,
+      highlightPaint,
+    );
+
+    canvas.restore();
+
+    // Inner dark rim seal
+    canvas.drawCircle(
+      center,
+      innerRadius,
+      Paint()
+        ..color = Colors.black.withValues(alpha: isDark ? 0.45 : 0.16)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WasherDrumPainter oldDelegate) =>
+      oldDelegate.status != status ||
+      oldDelegate.kind != kind ||
+      oldDelegate.accent != accent ||
+      oldDelegate.progress != progress ||
+      oldDelegate.isDark != isDark ||
+      oldDelegate.bezelColor != bezelColor;
+}
+
+class _MiniRingGaugePainter extends CustomPainter {
+  const _MiniRingGaugePainter({
+    required this.progress,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final double progress;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 2.5;
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5,
+    );
+    if (progress > 0) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * progress.clamp(0.0, 1.0),
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.5
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniRingGaugePainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.trackColor != trackColor;
 }
 
 class _LaundryStatusPill extends StatelessWidget {
@@ -804,16 +1906,17 @@ class _LaundryStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _machineColor(context, status);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: color.withValues(alpha: 0.13),
         borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Text(
         _machineLabel(status),
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: color,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -948,21 +2051,13 @@ String _machineLabel(sdk.LaundryStatus status) => switch (status) {
   sdk.LaundryStatus.unknown => '状态未知',
 };
 
-IconData _machineIcon(sdk.LaundryStatus status) => switch (status) {
-  sdk.LaundryStatus.idle => Icons.check_circle_outline_rounded,
-  sdk.LaundryStatus.working => Icons.autorenew_rounded,
-  sdk.LaundryStatus.error => Icons.warning_amber_rounded,
-  sdk.LaundryStatus.offline => Icons.power_off_outlined,
-  sdk.LaundryStatus.standby => Icons.power_outlined,
-  sdk.LaundryStatus.unknown => Icons.help_outline_rounded,
-};
-
 Color _machineColor(BuildContext context, sdk.LaundryStatus status) {
   final scheme = Theme.of(context).colorScheme;
+  final tokens = ThudoThemeExtension.of(context);
   return switch (status) {
-    sdk.LaundryStatus.idle => scheme.primary,
-    sdk.LaundryStatus.working => ThudoColors.of(context).amber,
-    sdk.LaundryStatus.error || sdk.LaundryStatus.offline => scheme.error,
+    sdk.LaundryStatus.idle => tokens.success,
+    sdk.LaundryStatus.working => tokens.warning,
+    sdk.LaundryStatus.error || sdk.LaundryStatus.offline => tokens.danger,
     sdk.LaundryStatus.standby => scheme.secondary,
     sdk.LaundryStatus.unknown => scheme.onSurfaceVariant,
   };

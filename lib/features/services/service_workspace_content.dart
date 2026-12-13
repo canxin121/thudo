@@ -3429,6 +3429,7 @@ class _WorkspaceRegistrarOverviewState
       Wrap(
         spacing: 12,
         runSpacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           SizedBox(
             width: 260,
@@ -3443,7 +3444,7 @@ class _WorkspaceRegistrarOverviewState
             width: 240,
             child: ThudoSelect<String>(
               key: ValueKey('grade-semester-${semesters.length}'),
-              label: '学期',
+              hint: '全部学期',
               value: activeSemester ?? '__all__',
               options: [
                 const ThudoSelectOption(value: '__all__', label: '全部学期'),
@@ -3458,9 +3459,11 @@ class _WorkspaceRegistrarOverviewState
         ],
       ),
       const SizedBox(height: 14),
-      Wrap(
-        spacing: 10,
-        runSpacing: 10,
+      ThudoUniformGrid(
+        minCardWidth: 160,
+        maxColumns: 3,
+        gap: 10,
+        runGap: 10,
         children: [
           _GradeMetric(
             label: '已显示课程',
@@ -5429,30 +5432,27 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   Widget _buildNewsItemRow(InfoNewsItem item) {
     final favorited = _isFavorited(item);
     final pending = _pendingFavoriteIds.contains(item.id);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: _WorkspaceNewsCard(
-            item: item,
-            onTap: () => unawaited(_openDetail(item)),
-          ),
-        ),
-        if (_mutationGateway != null) ...[
-          const SizedBox(width: 6),
-          ThudoIconButton(
-            key: ValueKey('info-favorite-toggle-${item.id}'),
-            tooltip: favorited ? '取消收藏' : '收藏',
-            onPressed: pending ? null : () => unawaited(_toggleFavorite(item)),
-            icon: Icon(
-              favorited ? Icons.star_rounded : Icons.star_border_rounded,
-              color: favorited
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.onSurfaceVariant,
+    return _WorkspaceNewsCard(
+      item: item,
+      onTap: () => unawaited(_openDetail(item)),
+      trailingAction: _mutationGateway == null
+          ? null
+          : SizedBox(
+              width: 28,
+              height: 28,
+              child: ThudoIconButton(
+                key: ValueKey('info-favorite-toggle-${item.id}'),
+                tooltip: favorited ? '取消收藏' : '收藏',
+                onPressed: pending ? null : () => unawaited(_toggleFavorite(item)),
+                icon: Icon(
+                  favorited ? Icons.star_rounded : Icons.star_border_rounded,
+                  size: 18,
+                  color: favorited
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ),
-          ),
-        ],
-      ],
     );
   }
 

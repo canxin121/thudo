@@ -1,7 +1,8 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:thudo/core/core.dart' show ThudoIconButton;
+import 'package:thudo/core/core.dart'
+    show ThudoCardHeaderIconButton, ThudoCardHeaderTools;
 import 'package:thudo/core/widgets/thudo_surface.dart' as core_surface;
 
 import '../overview_theme.dart';
@@ -81,38 +82,44 @@ class ThudoSectionHeader extends StatelessWidget {
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 260;
         return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Text(
                 title,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: compact
                     ? Theme.of(context).textTheme.titleSmall
                     : Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            if (statusBuilder != null) statusBuilder!(compact),
-            if (onRefresh != null)
-              ThudoIconButton(
-                tooltip: refreshTooltip,
-                onPressed: refreshing ? null : onRefresh,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-              ),
-            if (actionLabel != null && onAction != null)
-              if (compact)
-                ThudoIconButton(
-                  tooltip: actionLabel,
-                  onPressed: onAction,
-                  icon: const Icon(Icons.chevron_right, size: 18),
-                )
-              else
-                FButton(
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: onAction,
-                  child: Text(actionLabel!),
-                ),
+            const SizedBox(width: 6),
+            ThudoCardHeaderTools(
+              info: statusBuilder?.call(compact),
+              refresh: onRefresh == null
+                  ? null
+                  : ThudoCardHeaderIconButton(
+                      tooltip: refreshTooltip,
+                      onPressed: refreshing ? null : onRefresh,
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                    ),
+              trailing: actionLabel == null || onAction == null
+                  ? null
+                  : compact
+                  ? ThudoCardHeaderIconButton(
+                      tooltip: actionLabel,
+                      onPressed: onAction,
+                      icon: const Icon(Icons.chevron_right, size: 17),
+                    )
+                  : FButton(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: onAction,
+                      child: Text(actionLabel!),
+                    ),
+            ),
           ],
         );
       },

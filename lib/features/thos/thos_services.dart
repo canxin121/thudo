@@ -41,7 +41,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
       ],
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: 1120),
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: _body(context, value),
@@ -152,49 +152,90 @@ class _ServiceRow extends StatelessWidget {
   final ThosService item;
 
   @override
-  Widget build(BuildContext context) => ThudoSurface(
-    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-    child: Row(
-      children: [
-        const Icon(Icons.description_outlined),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(item.name, style: Theme.of(context).textTheme.titleMedium),
-              if (item.department.isNotEmpty)
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isOpen = item.inOpenPeriod;
+    final statusColor = isOpen == true
+        ? tokens.success
+        : isOpen == false
+        ? tokens.warning
+        : scheme.primary;
+
+    return ThudoSurface(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: statusColor.withValues(alpha: 0.25)),
+            ),
+            child: Icon(
+              Icons.description_outlined,
+              size: 20,
+              color: statusColor,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  item.department,
-                  style: Theme.of(context).textTheme.bodySmall,
+                  item.name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-            ],
+                if (item.department.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    item.department,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
-        if (item.inOpenPeriod == false)
-          const Tooltip(message: '当前不在办理时段', child: Icon(Icons.schedule)),
-        if (item.inOpenPeriod == true)
-          const Tooltip(
-            message: '当前可办理',
-            child: Icon(Icons.check_circle_outline),
-          ),
-        const SizedBox(width: 8),
-        _foruiButton(
-          context,
-          variant: FButtonVariant.secondary,
-          size: FButtonSizeVariant.sm,
-                    onPress: () => openAuthenticatedWebView(
+          if (item.inOpenPeriod == false)
+            Tooltip(
+              message: '当前不在办理时段',
+              child: Icon(Icons.schedule, color: tokens.warning, size: 18),
+            ),
+          if (item.inOpenPeriod == true)
+            Tooltip(
+              message: '当前可办理',
+              child: Icon(
+                Icons.check_circle_outline,
+                color: tokens.success,
+                size: 18,
+              ),
+            ),
+          const SizedBox(width: 8),
+          _foruiButton(
             context,
-            title: item.name,
-            url: CampusWebViewRegistry.thosServiceUrl(item.id),
-            subtitle: item.department.isNotEmpty ? item.department : '在线服务系统',
+            variant: FButtonVariant.secondary,
+            size: FButtonSizeVariant.sm,
+            onPress: () => openAuthenticatedWebView(
+              context,
+              title: item.name,
+              url: CampusWebViewRegistry.thosServiceUrl(item.id),
+              subtitle: item.department.isNotEmpty ? item.department : '在线服务系统',
+            ),
+            prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+            child: const Text('办理'),
           ),
-          prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-          child: const Text('办理'),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 

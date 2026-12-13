@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/core.dart' show ThudoActivityIndicator, ThudoIconButton;
+import '../../../core/core.dart'
+    show
+        ThudoActivityIndicator,
+        ThudoCardHeaderIconButton,
+        ThudoCardHeaderInfoIcon,
+        ThudoCardHeaderStatusPill,
+        ThudoCardHeaderTools;
 import 'package:intl/intl.dart';
 import 'package:thudo/core/refresh_policy.dart';
 import '../../../data/campus_clock.dart';
@@ -10,6 +16,8 @@ import '../../../data/experience_preferences.dart';
 import '../../../data/runtime_lifecycle.dart';
 import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
 import '../../services/service_models.dart';
+import '../../services/widgets/service_card.dart'
+    show ServiceCardHeaderConsumer, ServiceCardHeaderContext;
 
 /// A preview uses only the read capability advertised for this service.
 bool serviceSupportsGlance(ServiceItem service) =>
@@ -35,7 +43,8 @@ bool serviceSupportsGlance(ServiceItem service) =>
       }[service.id],
     );
 
-class ServiceGlancePreview extends StatefulWidget {
+class ServiceGlancePreview extends StatefulWidget
+    implements ServiceCardHeaderConsumer {
   const ServiceGlancePreview({
     super.key,
     required this.serviceId,
@@ -411,30 +420,133 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     super.dispose();
   }
 
-  String _inlineStatusText(ServiceGlanceData value, DateTime? date) {
-    if (_loading) return '同步中…';
-    if (_failed) return '更新失败';
+  String _compactStatusText(
+    ServiceGlanceData? value,
+    DateTime? date, {
+    required bool compactClockOnly,
+  }) {
+    if (_loading) return '同步中';
+    if (_failed) return compactClockOnly ? '失败' : '更新失败';
+    if (value == null) return '';
+    final clock = date == null
+        ? ''
+        : DateFormat('HH:mm').format(campusWallTime(date));
+    if (compactClockOnly) {
+      return clock.isNotEmpty
+          ? clock
+          : switch (value.source) {
+              'live' => '在线',
+              'cache' => '缓存',
+              _ => '',
+            };
+    }
     final shortSource = switch (value.source) {
       'live' => '在线',
       'cache' => '缓存',
       _ => '',
     };
-    final clock = date == null
-        ? ''
-        : DateFormat('HH:mm').format(campusWallTime(date));
     if (shortSource.isNotEmpty && clock.isNotEmpty) {
-      return '$shortSource · $clock';
+      return '$shortSource $clock';
     }
     if (shortSource.isNotEmpty) return shortSource;
     return clock;
   }
 
+  Widget _buildHeaderTools({
+    required BuildContext context,
+    required ServiceGlanceData? value,
+    required DateTime? date,
+    required Color accent,
+    required bool isLowBalance,
+    required String metadata,
+    required double maxWidth,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final veryNarrow = maxWidth < 165;
+    final compactClockOnly = maxWidth < 225;
+    final statusText = veryNarrow
+        ? ''
+        : _compactStatusText(value, date, compactClockOnly: compactClockOnly);
+    final statusTextColor = _failed
+        ? scheme.error.withValues(alpha: 0.9)
+        : _loading
+        ? accent
+        : value?.source == 'live'
+        ? scheme.onSurfaceVariant
+        : scheme.onSurfaceVariant.withValues(alpha: 0.8);
+    final statusDotColor = _failed
+        ? scheme.error
+        : _loading
+        ? accent
+        : value?.source == 'live'
+        ? accent
+        : scheme.onSurfaceVariant.withValues(alpha: 0.5);
+    final iconDimension = veryNarrow ? 24.0 : 26.0;
+
+    final infoTooltip = metadata.isNotEmpty
+        ? metadata
+        : (_failed && value == null ? (_errorMessage ?? '概况读取失败') : '');
+
+    final infoWidget = infoTooltip.isEmpty
+        ? null
+        : ThudoCardHeaderInfoIcon(
+            dimension: iconDimension,
+            message: infoTooltip,
+            icon: Icon(
+              _failed || value?.status == 'partial'
+                  ? Icons.error_outline
+                  : value?.source == 'cache'
+                  ? Icons.history
+                  : Icons.info_outline,
+              size: 14.5,
+              color: _failed
+                  ? scheme.error
+                  : isLowBalance
+                  ? scheme.error
+                  : accent,
+            ),
+          );
+
+    final refreshWidget = widget.enabled && (value != null || _loading || _failed)
+        ? ThudoCardHeaderIconButton(
+            dimension: iconDimension,
+            tooltip: _failed && value == null ? '重试' : '刷新概况',
+            loading: _loading,
+            loadingLabel: '正在刷新概况',
+            onPressed: !_visible || _loading
+                ? null
+                : () => _load(interactive: true, forceRefresh: true),
+            icon: Icon(
+              Icons.refresh_rounded,
+              size: 15,
+              color: scheme.onSurfaceVariant,
+            ),
+          )
+        : null;
+
+    final statusWidget = statusText.isEmpty
+        ? null
+        : ThudoCardHeaderStatusPill(
+            label: statusText,
+            dotColor: statusDotColor,
+            textColor: statusTextColor,
+          );
+
+    return ThudoCardHeaderTools(
+      status: statusWidget,
+      info: infoWidget,
+      refresh: refreshWidget,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final cardHeader = ServiceCardHeaderContext.maybeOf(context);
     final value = _value;
     final date = value == null ? null : parseCampusInstant(value.generatedAt);
-    final scheme = Theme.of(context).colorScheme;
-    final accent = widget.accent ?? scheme.primary;
+    final accent = widget.accent ?? cardHeader?.accent ?? scheme.primary;
     final sourceLabel = switch (value?.source) {
       null => null,
       'cache' => '本地缓存',
@@ -455,179 +567,151 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         '${DateFormat('M/d HH:mm').format(campusWallTime(date))} 更新',
       if (_failed) '更新失败${value == null ? '' : '，当前显示上次结果'}',
     ].join(' · ');
-    if (value == null && !_loading && !_failed) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Text(
-          widget.enabled ? '正在读取概况…' : widget.disabledMessage,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      );
-    }
     final isLowBalance =
         value != null &&
         (value.headline.contains('余额偏低') ||
             value.headline.contains('电费偏低') ||
             value.detail.contains('余额偏低') ||
             value.detail.contains('电费偏低'));
-    final inlineStatus = value == null ? '' : _inlineStatusText(value, date);
-    final inlineStatusColor = _failed
-        ? scheme.error.withValues(alpha: 0.85)
-        : _loading
-        ? accent
-        : value?.source == 'live'
-        ? scheme.onSurfaceVariant
-        : scheme.onSurfaceVariant.withValues(alpha: 0.78);
-    final inlineDotColor = _failed
-        ? scheme.error
-        : _loading
-        ? accent
-        : value?.source == 'live'
-        ? accent
-        : scheme.onSurfaceVariant.withValues(alpha: 0.45);
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
+
+    Widget buildBody() {
+      if (value == null && !_loading && !_failed) {
+        return Text(
+          widget.enabled ? '正在读取概况…' : widget.disabledMessage,
+          style: theme.textTheme.bodySmall,
+        );
+      }
+      if (_loading && value == null) {
+        return const Row(
+          children: [
+            ThudoActivityIndicator(size: 14, label: '正在读取概况'),
+            SizedBox(width: 8),
+            Text('读取中…'),
+          ],
+        );
+      }
+      if (_failed && value == null) {
+        return Text(
+          _errorMessage?.contains('登录') == true ||
+                  _errorMessage?.contains('会话') == true
+              ? '登录后查看'
+              : widget.serviceId == 'tunet'
+              ? '无法确认本机网络'
+              : '概况读取失败',
+          style: theme.textTheme.bodySmall,
+        );
+      }
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (value != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    value.headline,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                      color: isLowBalance ? scheme.error : null,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                if (metadata.isNotEmpty)
-                  Tooltip(
-                    message: metadata,
-                    triggerMode: TooltipTriggerMode.tap,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        _failed || value.status == 'partial'
-                            ? Icons.error_outline
-                            : value.source == 'cache'
-                            ? Icons.history
-                            : Icons.info_outline,
-                        size: 14,
-                        color: _failed
-                            ? scheme.error
-                            : isLowBalance
-                            ? scheme.error
-                            : accent,
-                      ),
-                    ),
-                  ),
-                // A per-card refresh for a summary that is already on screen.
-                // It bypasses cache via [widget.refresh] when available while
-                // staying inside the runtime's bounded dispatch.
-                if (widget.enabled)
-                  ThudoIconButton(
-                    tooltip: '刷新概况',
-                    onPressed: !_visible || _loading
-                        ? null
-                        : () => _load(interactive: true, forceRefresh: true),
-                    icon: _loading
-                        ? const ThudoActivityIndicator(
-                            size: 13,
-                            label: '正在刷新概况',
-                          )
-                        : const Icon(Icons.refresh_rounded, size: 15),
-                  ),
-              ],
+          Text(
+            value!.headline,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+              color: isLowBalance ? scheme.error : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-            if (value.detail.trim().isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                value.detail,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: isLowBalance
-                      ? scheme.error.withValues(alpha: 0.85)
-                      : scheme.onSurfaceVariant,
-                ),
+          ),
+          if (value.detail.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              widget.serviceId == 'thos' && value.detail.trim() == '办事大厅'
+                  ? '网上服务大厅'
+                  : value.detail,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: isLowBalance
+                    ? scheme.error.withValues(alpha: 0.85)
+                    : scheme.onSurfaceVariant,
               ),
-            ],
-            if (inlineStatus.isNotEmpty) ...[
-              const SizedBox(height: 4),
+            ),
+          ],
+        ],
+      );
+    }
+
+    if (cardHeader != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final tools = _buildHeaderTools(
+            context: context,
+            value: value,
+            date: date,
+            accent: accent,
+            isLowBalance: isLowBalance,
+            metadata: metadata,
+            maxWidth: constraints.maxWidth,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: inlineDotColor,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
                   Expanded(
-                    child: Text(
-                      inlineStatus,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        fontSize: 11,
-                        height: 1.2,
-                        color: inlineStatusColor,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Icon(
+                          cardHeader.icon,
+                          color: cardHeader.accent,
+                          size: 19,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            cardHeader.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: cardHeader.compact
+                                ? theme.textTheme.titleSmall
+                                : theme.textTheme.titleMedium,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(width: 4),
+                  tools,
                 ],
               ),
+              const SizedBox(height: 10),
+              buildBody(),
             ],
-          ],
-          if (_loading && value == null)
-            const Row(
-              children: [
-                ThudoActivityIndicator(
-                  size: 14,
-                  label: '正在读取概况',
-                ),
-                SizedBox(width: 8),
-                Text('读取中…'),
+          );
+        },
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tools = _buildHeaderTools(
+          context: context,
+          value: value,
+          date: date,
+          accent: accent,
+          isLowBalance: isLowBalance,
+          metadata: metadata,
+          maxWidth: constraints.maxWidth,
+        );
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (value != null || _loading || _failed) ...[
+                Align(alignment: Alignment.centerRight, child: tools),
+                const SizedBox(height: 4),
               ],
-            ),
-          if (_failed && value == null)
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _errorMessage?.contains('登录') == true ||
-                            _errorMessage?.contains('会话') == true
-                        ? '登录后查看'
-                        : widget.serviceId == 'tunet'
-                        ? '无法确认本机网络'
-                        : '概况读取失败',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                Tooltip(
-                  message: _errorMessage ?? '概况读取失败',
-                  child: ThudoIconButton(
-                    tooltip: '重试',
-                    onPressed: !_visible || _loading
-                        ? null
-                        : () => _load(interactive: true, forceRefresh: true),
-                    icon: const Icon(Icons.refresh, size: 18),
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
+              buildBody(),
+            ],
+          ),
+        );
+      },
     );
   }
 }

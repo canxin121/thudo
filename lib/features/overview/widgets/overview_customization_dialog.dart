@@ -15,7 +15,10 @@ const dashboardSectionLabels = {
 };
 
 /// Unified display-label table for all 29 pinnable services (core + peer).
-final Map<String, String> dashboardServiceLabels = allDashboardServiceLabels;
+final Map<String, String> dashboardServiceLabels = Map<String, String>.unmodifiable({
+  for (final entry in allDashboardServiceLabels.entries)
+    entry.key: serviceDisplayTitleById(entry.key, entry.value),
+});
 
 /// Builds the full list of all 29 pinnable campus service options, enriching
 /// titles, categories, icons, and descriptions with any live service items.
@@ -32,7 +35,10 @@ List<DashboardServiceOption> resolveDashboardServiceOptions({
       if (liveById[base.id] case final live?)
         DashboardServiceOption(
           id: base.id,
-          title: live.title.trim().isNotEmpty ? live.title : base.title,
+          title: serviceDisplayTitleById(
+            base.id,
+            live.title.trim().isNotEmpty ? live.title : base.title,
+          ),
           category: live.category,
           summary: (live.summary?.trim().isNotEmpty ?? false)
               ? live.summary!.trim()
@@ -45,7 +51,15 @@ List<DashboardServiceOption> resolveDashboardServiceOptions({
           isPeer: base.isPeer,
         )
       else
-        base,
+        DashboardServiceOption(
+          id: base.id,
+          title: serviceDisplayTitleById(base.id, base.title),
+          category: base.category,
+          summary: base.summary,
+          icon: base.icon,
+          keywords: base.keywords,
+          isPeer: base.isPeer,
+        ),
   ]);
 }
 
@@ -383,6 +397,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
         FButton(
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.min,
           onPress: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
@@ -390,6 +405,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
           key: const ValueKey('confirm-add-services'),
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.min,
           onPress: _selectedIds.isEmpty
               ? null
               : () => Navigator.of(
@@ -582,6 +598,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                         key: const ValueKey('add-service-card-button'),
                         variant: FButtonVariant.secondary,
                         size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
                         onPress: _openAddCardsPicker,
                         prefix: const Icon(Icons.add_rounded, size: 16),
                         child: const Text('添加卡片'),
@@ -749,6 +766,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
             onPress: _saving
                 ? null
                 : () => setState(() => _draft = const DashboardPreferences()),
@@ -757,12 +775,14 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
           FButton(
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
             onPress: _saving ? null : () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
           FButton(
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
             onPress: _saving ? null : _save,
             child: Text(_saving ? '正在保存…' : '保存'),
           ),

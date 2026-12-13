@@ -82,6 +82,7 @@ class SchedulePage extends StatelessWidget {
             FButton(
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
               onPress: () => Navigator.of(dialogContext).pop(),
               child: const Text('取消'),
             ),
@@ -387,6 +388,7 @@ class _ResidencePreferencesCard extends StatelessWidget {
               FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
                 onPress: ready ? onEdit : null,
                 prefix: const Icon(Icons.edit_location_alt_outlined, size: 16),
                 child: Text(ready ? '设置位置' : '正在读取'),
@@ -502,6 +504,7 @@ class _HomePreferencesCard extends StatelessWidget {
               FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
                 onPress: ready ? onCustomize : null,
                 prefix: const Icon(Icons.tune_rounded, size: 16),
                 child: Text(error == null ? '定制首页' : '重新设置'),

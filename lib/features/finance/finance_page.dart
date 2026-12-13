@@ -268,28 +268,31 @@ class _GraduateIncomeBody extends StatelessWidget {
     final lastCalendarBegin = '${now.year - 1}0101';
     final lastCalendarEnd = '${now.year - 1}1231';
 
-    final rangeBar = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        ThudoFilterPill(
-          label: '近一年',
-          selected: currentBegin == lastYearBegin && currentEnd == todayEnd,
-          onPressed: () => onSelectRange(lastYearBegin, todayEnd),
-        ),
-        ThudoFilterPill(
-          label: '${now.year} 年',
-          selected: currentBegin == thisYearBegin && currentEnd == todayEnd,
-          onPressed: () => onSelectRange(thisYearBegin, todayEnd),
-        ),
-        ThudoFilterPill(
-          label: '${now.year - 1} 年',
-          selected:
-              currentBegin == lastCalendarBegin &&
-              currentEnd == lastCalendarEnd,
-          onPressed: () => onSelectRange(lastCalendarBegin, lastCalendarEnd),
-        ),
-      ],
+    final rangeBar = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          ThudoFilterPill(
+            label: '近一年',
+            selected: currentBegin == lastYearBegin && currentEnd == todayEnd,
+            onPressed: () => onSelectRange(lastYearBegin, todayEnd),
+          ),
+          const SizedBox(width: 8),
+          ThudoFilterPill(
+            label: '${now.year} 年',
+            selected: currentBegin == thisYearBegin && currentEnd == todayEnd,
+            onPressed: () => onSelectRange(thisYearBegin, todayEnd),
+          ),
+          const SizedBox(width: 8),
+          ThudoFilterPill(
+            label: '${now.year - 1} 年',
+            selected:
+                currentBegin == lastCalendarBegin &&
+                currentEnd == lastCalendarEnd,
+            onPressed: () => onSelectRange(lastCalendarBegin, lastCalendarEnd),
+          ),
+        ],
+      ),
     );
 
     if (page.isEmpty) {
@@ -331,6 +334,7 @@ class _GraduateIncomeBody extends StatelessWidget {
           minCardWidth: 100,
           maxColumns: 3,
           gap: 10,
+          equalHeights: true,
           children: [
             _FinanceMetricTile(
               label: '实发合计',
@@ -382,72 +386,109 @@ class _GraduateIncomeCard extends StatelessWidget {
     );
 
     return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
+      padding: EdgeInsets.zero,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 4,
+              decoration: BoxDecoration(
+                color: colors.primary,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(14),
+                  bottomLeft: Radius.circular(14),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      record.name.isEmpty ? '研究生补助' : record.name,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (subtitleParts.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitleParts.join(' · '),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.muted,
-                          fontFeatures: _tabularFigures,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.primarySoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: SizedBox.square(
+                            dimension: 36,
+                            child: Icon(
+                              Icons.savings_outlined,
+                              size: 18,
+                              color: colors.primary,
+                            ),
+                          ),
                         ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                record.name.isEmpty ? '研究生补助' : record.name,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (subtitleParts.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  subtitleParts.join(' · '),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.muted,
+                                    fontFeatures: _tabularFigures,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          amountText,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: _tabularFigures,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (record.beforeTaxCents != null || record.taxCents != null) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          if (record.beforeTaxCents != null)
+                            _InlineStat(
+                              label: '应发',
+                              value: formatFinanceCents(record.beforeTaxCents),
+                            ),
+                          if (record.taxCents != null)
+                            _InlineStat(
+                              label: '扣税',
+                              value: formatFinanceCents(record.taxCents),
+                            ),
+                          if (record.afterTaxCents != null)
+                            _InlineStat(
+                              label: '实发',
+                              value: formatFinanceCents(record.afterTaxCents),
+                            ),
+                        ],
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Text(
-                amountText,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: _tabularFigures,
-                ),
-              ),
-            ],
-          ),
-          if (record.beforeTaxCents != null || record.taxCents != null) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              children: [
-                if (record.beforeTaxCents != null)
-                  _InlineStat(
-                    label: '应发',
-                    value: formatFinanceCents(record.beforeTaxCents),
-                  ),
-                if (record.taxCents != null)
-                  _InlineStat(
-                    label: '扣税',
-                    value: formatFinanceCents(record.taxCents),
-                  ),
-                if (record.afterTaxCents != null)
-                  _InlineStat(
-                    label: '实发',
-                    value: formatFinanceCents(record.afterTaxCents),
-                  ),
-              ],
             ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -557,6 +598,7 @@ class _BankLedgerBody extends StatelessWidget {
           minCardWidth: 100,
           maxColumns: 3,
           gap: 10,
+          equalHeights: true,
           children: [
             _FinanceMetricTile(
               label: '实发合计',
@@ -1504,7 +1546,7 @@ class _FinanceScrollFrame extends StatelessWidget {
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 860),
+            constraints: const BoxConstraints(maxWidth: 1120),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children,

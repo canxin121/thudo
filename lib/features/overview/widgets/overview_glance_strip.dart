@@ -82,12 +82,15 @@ class OverviewGlanceStrip extends StatelessWidget {
                   children: [nextCard, const SizedBox(height: 8), todoCard],
                 );
               }
-              return Row(
-                children: [
-                  Expanded(child: nextCard),
-                  const SizedBox(width: 10),
-                  SizedBox(width: 174, child: todoCard),
-                ],
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: nextCard),
+                    const SizedBox(width: 10),
+                    SizedBox(width: 174, child: todoCard),
+                  ],
+                ),
               );
             },
           ),
@@ -137,6 +140,7 @@ class OverviewGlanceStrip extends StatelessWidget {
                   FButton(
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: onLogin,
                     child: const Text('登录更新'),
                   )
@@ -144,6 +148,7 @@ class OverviewGlanceStrip extends StatelessWidget {
                   FButton(
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: data.isRefreshing ? null : onRefresh,
                     child: const Text('更新'),
                   ),

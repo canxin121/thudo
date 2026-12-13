@@ -31,6 +31,22 @@ int serviceGridColumnCount(double width) {
   return 1;
 }
 
+/// Returns the user-facing display title for a service card by ID.
+///
+/// The `thos` card surfaces pending tasks from 网上服务大厅, so naming the card
+/// "办事待办" makes its role immediately clear while the subtitle notes the
+/// source system.
+String serviceDisplayTitleById(String id, String fallbackTitle) {
+  if (id == 'thos' && fallbackTitle.trim() == '网上服务大厅') {
+    return '办事待办';
+  }
+  return fallbackTitle;
+}
+
+/// Returns the user-facing display title for a [ServiceItem] card.
+String serviceCardDisplayTitle(ServiceItem service) =>
+    serviceDisplayTitleById(service.id, service.title);
+
 Color serviceCategoryAccent(BuildContext context, ServiceCategory category) {
   final theme = Theme.of(context);
   final tokens = ThudoThemeExtension.of(context);
@@ -43,6 +59,40 @@ Color serviceCategoryAccent(BuildContext context, ServiceCategory category) {
     ServiceCategory.life => tokens.warning,
     ServiceCategory.other => theme.colorScheme.onSurfaceVariant,
   };
+}
+
+/// Marker interface implemented by preview widgets (such as
+/// [ServiceGlancePreview]) that render the card's unified top header row
+/// (`[Icon + Title]` on the left, aligned `[Status/Time] [Info] [Refresh]`
+/// tools on the right).
+abstract interface class ServiceCardHeaderConsumer {}
+
+/// Inherited header metadata provided by [ServiceCard] to a
+/// [ServiceCardHeaderConsumer] preview widget.
+class ServiceCardHeaderContext extends InheritedWidget {
+  const ServiceCardHeaderContext({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.accent,
+    required this.compact,
+    required super.child,
+  });
+
+  final IconData icon;
+  final String title;
+  final Color accent;
+  final bool compact;
+
+  static ServiceCardHeaderContext? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ServiceCardHeaderContext>();
+
+  @override
+  bool updateShouldNotify(ServiceCardHeaderContext oldWidget) =>
+      icon != oldWidget.icon ||
+      title != oldWidget.title ||
+      accent != oldWidget.accent ||
+      compact != oldWidget.compact;
 }
 
 class ServiceCard extends StatelessWidget {
@@ -71,12 +121,15 @@ class ServiceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final accent = serviceCategoryAccent(context, service.category);
+    final displayTitle = serviceCardDisplayTitle(service);
     final summaryText = service.summary?.trim();
     final hasSummary = summaryText != null && summaryText.isNotEmpty;
+    final previewHandlesHeader =
+        !editMode && preview is ServiceCardHeaderConsumer;
     return Semantics(
       container: true,
       button: !editMode && onTap != null,
-      label: service.title,
+      label: displayTitle,
       child: ThudoSurface(
         onTap: editMode ? null : onTap,
         border: editMode
@@ -89,38 +142,49 @@ class ServiceCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Icon(service.resolvedIcon, color: accent, size: 20),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    service.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: compact
-                        ? theme.textTheme.titleSmall
-                        : theme.textTheme.titleMedium,
-                  ),
-                ),
-                if (editMode)
-                  ThudoIconButton(
-                    tooltip: '移除${service.title}',
-                    onPressed: onRemove,
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: onRemove == null
-                          ? theme.colorScheme.onSurfaceVariant.withValues(
-                              alpha: 0.35,
-                            )
-                          : theme.colorScheme.error,
+            if (!previewHandlesHeader)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(service.resolvedIcon, color: accent, size: 19),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: compact
+                          ? theme.textTheme.titleSmall
+                          : theme.textTheme.titleMedium,
                     ),
                   ),
-              ],
-            ),
+                  if (editMode)
+                    ThudoCardHeaderIconButton(
+                      tooltip: '移除$displayTitle',
+                      onPressed: onRemove,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: onRemove == null
+                            ? theme.colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.35,
+                              )
+                            : theme.colorScheme.error,
+                      ),
+                    ),
+                ],
+              ),
             if (preview != null)
-              preview!
+              if (previewHandlesHeader)
+                ServiceCardHeaderContext(
+                  icon: service.resolvedIcon,
+                  title: displayTitle,
+                  accent: accent,
+                  compact: compact,
+                  child: preview!,
+                )
+              else
+                preview!
             else ...[
               const SizedBox(height: 8),
               if (hasSummary) ...[

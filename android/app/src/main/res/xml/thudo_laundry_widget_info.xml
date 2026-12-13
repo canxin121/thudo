@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_laundry_description"
     android:initialLayout="@layout/widget_thudo_laundry"
+    android:previewLayout="@layout/widget_thudo_laundry"
     android:minHeight="110dp"
     android:minResizeHeight="100dp"
     android:minResizeWidth="110dp"

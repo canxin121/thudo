@@ -299,9 +299,10 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         final resolvedDomain = cookie.domain.trim().isEmpty
             ? targetUri.host
             : cookie.domain.trim();
-        final resolvedPath = cookie.path.trim().isEmpty
+        final rawPath = cookie.path.trim();
+        final resolvedPath = rawPath.isEmpty
             ? '/'
-            : cookie.path.trim();
+            : (rawPath.startsWith('/') ? rawPath : '/$rawPath');
         final normalized = cookie.copyWith(
           domain: resolvedDomain,
           path: resolvedPath,
@@ -405,6 +406,10 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   }
 
   void _handleReload() {
+    if (_loadError != null || !(_session?.authenticated ?? false)) {
+      unawaited(_initializeSessionAndWebView());
+      return;
+    }
     if (_actions != null) {
       unawaited(_actions!.reload());
       return;

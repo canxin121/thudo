@@ -1,6 +1,6 @@
 # THUdo Apple WidgetKit Setup Guide (iOS & macOS — v2)
 
-All SwiftUI WidgetKit sources, `Info.plist`, and `.entitlements` files are self-contained and mirrored 1:1 under `ios/ThudoWidgets/` and `macos/ThudoWidgets/`. Because `project.pbxproj` is intentionally left untouched to avoid brittle UUID edits, attach the Widget Extension targets once in Xcode (~2 minutes per platform).
+All SwiftUI WidgetKit sources, `Info.plist`, and `.entitlements` files are self-contained and mirrored 1:1 under `ios/ThudoWidgets/` and `macos/ThudoWidgets/`. Both `macos/Runner.xcodeproj/project.pbxproj` and `ios/Runner.xcodeproj/project.pbxproj` already have the `ThudoWidgets` App Extension target (`io.github.canxin121.thudo.ThudoWidgets`), `Embed Foundation Extensions` build phase (`Contents/PlugIns/ThudoWidgets.appex` / `PlugIns/ThudoWidgets.appex`), and App Group entitlements wired out of the box.
 
 ## Shared Contract (v2)
 

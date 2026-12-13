@@ -1,0 +1,1143 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thukit/info_portal.dart';
+
+import '../../core/core.dart' hide ThudoColors;
+import '../../state/thukit_info_portal_controller.dart';
+import '../overview/overview_theme.dart';
+
+const String _infoEventsWebUrl =
+    'https://info.tsinghua.edu.cn/f/info/hdrc_fg/student/index';
+
+enum _EventFilterMode {
+  all('全部', null),
+  academic('学术活动', '100'),
+  masterDefense('硕士答辩', '20010'),
+  doctoralDefense('博士答辩', '20020'),
+  extracurricular('课外活动', '800'),
+  favorites('我的收藏', null);
+
+  const _EventFilterMode(this.label, this.categoryCode);
+
+  final String label;
+  final String? categoryCode;
+
+  bool get isFavorites => this == _EventFilterMode.favorites;
+}
+
+/// Campus Events Schedule page backed by INFO Portal (`hdrc_fg`).
+class InfoEventsPage extends ConsumerStatefulWidget {
+  const InfoEventsPage({super.key});
+
+  @override
+  ConsumerState<InfoEventsPage> createState() => _InfoEventsPageState();
+}
+
+class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
+  final TextEditingController _searchController = TextEditingController();
+
+  _EventFilterMode _selectedFilter = _EventFilterMode.all;
+  String _activeKeyword = '';
+  int _currentPage = 1;
+  bool _hasMore = false;
+  int _totalRows = 0;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _errorMessage;
+  int _requestGeneration = 0;
+
+  List<InfoEventDateGroup> _groups = const <InfoEventDateGroup>[];
+  final Map<String, bool> _favoriteOverrides = <String, bool>{};
+  final Set<String> _togglingFavoriteIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadEvents(reset: true));
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _isEventFavorited(InfoEventItem event) =>
+      _favoriteOverrides[event.id] ?? event.isFavorited;
+
+  Future<void> _loadEvents({required bool reset}) async {
+    final targetPage = reset ? 1 : _currentPage + 1;
+    final generation = ++_requestGeneration;
+
+    setState(() {
+      if (reset) {
+        _loading = true;
+        _errorMessage = null;
+      } else {
+        _loadingMore = true;
+      }
+    });
+
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      final InfoEventPage result;
+      if (_activeKeyword.isNotEmpty) {
+        result = await client.searchEvents(
+          _activeKeyword,
+          page: targetPage,
+        );
+      } else if (_selectedFilter.isFavorites) {
+        result = await client.favoriteEvents(page: targetPage);
+      } else {
+        result = await client.events(
+          category: _selectedFilter.categoryCode,
+          page: targetPage,
+        );
+      }
+
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _currentPage = result.page;
+        _hasMore = result.hasMore;
+        _totalRows = result.totalRows;
+        _groups = reset
+            ? result.groups
+            : _mergeDateGroups(_groups, result.groups);
+        _loading = false;
+        _loadingMore = false;
+        _errorMessage = null;
+      });
+    } catch (error) {
+      if (!mounted || generation != _requestGeneration) return;
+      final message = infoPortalFailureMessage(error);
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        if (reset) {
+          _errorMessage = message;
+        }
+      });
+      if (!reset) {
+        showThudoToast(context, message);
+      }
+    }
+  }
+
+  List<InfoEventDateGroup> _mergeDateGroups(
+    List<InfoEventDateGroup> existing,
+    List<InfoEventDateGroup> incoming,
+  ) {
+    final map = <String, List<InfoEventItem>>{};
+    final order = <String>[];
+
+    void addGroup(InfoEventDateGroup group) {
+      final bucket = map.putIfAbsent(group.dateLabel, () {
+        order.add(group.dateLabel);
+        return <InfoEventItem>[];
+      });
+      final existingIds = bucket.map((item) => item.id).toSet();
+      for (final event in group.events) {
+        if (existingIds.add(event.id)) {
+          bucket.add(event);
+        }
+      }
+    }
+
+    for (final group in existing) {
+      addGroup(group);
+    }
+    for (final group in incoming) {
+      addGroup(group);
+    }
+
+    return order
+        .map(
+          (label) => InfoEventDateGroup(
+            dateLabel: label,
+            events: map[label] ?? const <InfoEventItem>[],
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  void _selectFilter(_EventFilterMode mode) {
+    if (_selectedFilter == mode && _activeKeyword.isEmpty) return;
+    _searchController.clear();
+    setState(() {
+      _selectedFilter = mode;
+      _activeKeyword = '';
+    });
+    unawaited(_loadEvents(reset: true));
+  }
+
+  void _submitSearch() {
+    final keyword = _searchController.text.trim();
+    setState(() {
+      _activeKeyword = keyword;
+    });
+    unawaited(_loadEvents(reset: true));
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    if (_activeKeyword.isEmpty) {
+      setState(() {});
+      return;
+    }
+    setState(() {
+      _activeKeyword = '';
+    });
+    unawaited(_loadEvents(reset: true));
+  }
+
+  Future<void> _toggleFavorite(InfoEventItem event) async {
+    if (_togglingFavoriteIds.contains(event.id)) return;
+    final previous = _isEventFavorited(event);
+    final next = !previous;
+
+    setState(() {
+      _togglingFavoriteIds.add(event.id);
+      _favoriteOverrides[event.id] = next;
+    });
+
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      await client.setEventFavorite(event.id, favorited: next);
+      if (!mounted) return;
+      showThudoToast(context, next ? '已收藏活动' : '已取消收藏');
+      if (_selectedFilter.isFavorites && !next) {
+        unawaited(_loadEvents(reset: true));
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _favoriteOverrides[event.id] = previous;
+      });
+      showThudoToast(context, infoPortalFailureMessage(error));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _togglingFavoriteIds.remove(event.id);
+        });
+      }
+    }
+  }
+
+  Future<void> _openEventDetail(InfoEventItem event) async {
+    await showThudoDialog<void>(
+      context: context,
+      builder: (context) => ThudoDialog(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 680),
+        body: SizedBox(
+          width: 580,
+          height: 560,
+          child: _EventDetailDialogBody(
+            event: event,
+            initialFavorited: _isEventFavorited(event),
+            onFavoriteChanged: (favorited) {
+              if (!mounted) return;
+              setState(() {
+                _favoriteOverrides[event.id] = favorited;
+              });
+              if (_selectedFilter.isFavorites && !favorited) {
+                unawaited(_loadEvents(reset: true));
+              }
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openEventsWebView() {
+    unawaited(
+      openAuthenticatedWebView(
+        context,
+        title: '校内活动日程',
+        url: _infoEventsWebUrl,
+        subtitle: '信息门户活动日程网页版',
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+
+    return ThudoPageScaffold(
+      title: const Text('校内活动日程'),
+      actions: [
+        ThudoIconButton(
+          tooltip: '刷新',
+          onPressed: _loading ? null : () => _loadEvents(reset: true),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+        ThudoIconButton(
+          tooltip: '在网页中打开',
+          onPressed: _openEventsWebView,
+          icon: const Icon(Icons.open_in_browser_rounded),
+        ),
+      ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            children: [
+              ThudoSurface(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ThudoTextField(
+                            key: const Key('info_events_search_field'),
+                            controller: _searchController,
+                            hint: '搜索活动标题、主讲人或地点',
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: (_) => _submitSearch(),
+                            onChanged: (_) => setState(() {}),
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                            ),
+                            suffixIcon: _searchController.text.isEmpty
+                                ? null
+                                : ThudoIconButton(
+                                    tooltip: '清空搜索',
+                                    onPressed: _clearSearch,
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        ThudoButton(
+                          key: const Key('info_events_search_button'),
+                          variant: FButtonVariant.primary,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _submitSearch,
+                          prefix: const Icon(Icons.search_rounded, size: 16),
+                          child: const Text('搜索'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final mode in _EventFilterMode.values) ...[
+                            ThudoFilterPill(
+                              label: mode.label,
+                              icon: mode.isFavorites
+                                  ? Icons.star_rounded
+                                  : null,
+                              selected:
+                                  _activeKeyword.isEmpty &&
+                                  _selectedFilter == mode,
+                              onPressed: () => _selectFilter(mode),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (_activeKeyword.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.filter_alt_outlined,
+                            size: 15,
+                            color: colors.muted,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '正在搜索“$_activeKeyword”'
+                              '${_totalRows > 0 ? '（共 $_totalRows 条结果）' : ''}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.muted),
+                            ),
+                          ),
+                          ThudoButton(
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.xs,
+                            onPress: _clearSearch,
+                            child: const Text('清除搜索'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (_loading)
+                const _EventsStatusCard(
+                  icon: Icons.event_note_rounded,
+                  title: '正在加载校内活动…',
+                  loading: true,
+                )
+              else if (_errorMessage != null)
+                _EventsErrorCard(
+                  message: _errorMessage!,
+                  onRetry: () => _loadEvents(reset: true),
+                  onOpenWebView: _openEventsWebView,
+                )
+              else if (_groups.isEmpty)
+                _EventsStatusCard(
+                  icon: _selectedFilter.isFavorites
+                      ? Icons.star_border_rounded
+                      : Icons.event_busy_rounded,
+                  title: _activeKeyword.isNotEmpty
+                      ? '未找到匹配的活动'
+                      : _selectedFilter.isFavorites
+                      ? '暂无收藏的活动'
+                      : '当前分类暂无活动',
+                  subtitle: _activeKeyword.isNotEmpty
+                      ? '尝试换个关键词，或清除搜索后按分类浏览。'
+                      : '可以切换其他活动分类，或点击右上角打开网页版查看。',
+                )
+              else ...[
+                for (final group in _groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 8, left: 4),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          group.dateLabel.isEmpty ? '待定日期' : group.dateLabel,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.ink,
+                              ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${group.events.length} 场',
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: colors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final event in group.events) ...[
+                    _EventItemCard(
+                      event: event,
+                      favorited: _isEventFavorited(event),
+                      togglingFavorite: _togglingFavoriteIds.contains(event.id),
+                      onTap: () => _openEventDetail(event),
+                      onToggleFavorite: () => _toggleFavorite(event),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  const SizedBox(height: 6),
+                ],
+                if (_hasMore)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Center(
+                      child: ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: _loadingMore
+                            ? null
+                            : () => _loadEvents(reset: false),
+                        prefix: _loadingMore
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: ThudoActivityIndicator(size: 14),
+                              )
+                            : const Icon(Icons.expand_more_rounded, size: 16),
+                        child: Text(_loadingMore ? '正在加载更多…' : '加载更多活动'),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EventItemCard extends StatelessWidget {
+  const _EventItemCard({
+    required this.event,
+    required this.favorited,
+    required this.togglingFavorite,
+    required this.onTap,
+    required this.onToggleFavorite,
+  });
+
+  final InfoEventItem event;
+  final bool favorited;
+  final bool togglingFavorite;
+  final VoidCallback onTap;
+  final VoidCallback onToggleFavorite;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final timeText = _formatEventTime(event);
+
+    return ThudoSurface(
+      padding: EdgeInsets.zero,
+      child: ThudoTappable(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (event.categoryName != null &&
+                            event.categoryName!.trim().isNotEmpty) ...[
+                          _EventBadge(
+                            label: event.categoryName!.trim(),
+                            background: colors.primarySoft,
+                            foreground: colors.primary,
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        Text(
+                          event.title,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colors.ink,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ThudoIconButton(
+                    tooltip: favorited ? '取消收藏' : '收藏活动',
+                    onPressed: togglingFavorite ? null : onToggleFavorite,
+                    icon: Icon(
+                      favorited
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      color: favorited ? colors.amber : colors.muted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  if (timeText.isNotEmpty)
+                    _EventMetaRow(
+                      icon: Icons.schedule_rounded,
+                      text: timeText,
+                    ),
+                  if (event.location != null &&
+                      event.location!.trim().isNotEmpty)
+                    _EventMetaRow(
+                      icon: Icons.location_on_outlined,
+                      text: event.location!.trim(),
+                    ),
+                  if (event.speaker != null &&
+                      event.speaker!.trim().isNotEmpty)
+                    _EventMetaRow(
+                      icon: Icons.person_outline_rounded,
+                      text: '主讲：${event.speaker!.trim()}',
+                    ),
+                  if (event.publisherName != null &&
+                      event.publisherName!.trim().isNotEmpty)
+                    _EventMetaRow(
+                      icon: Icons.apartment_rounded,
+                      text: event.publisherName!.trim(),
+                    ),
+                ],
+              ),
+              if (event.tags.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tag in event.tags)
+                      if (tag.trim().isNotEmpty)
+                        _EventBadge(
+                          label: '#${tag.trim()}',
+                          background: colors.surfaceSubtle,
+                          foreground: colors.muted,
+                        ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EventDetailDialogBody extends ConsumerStatefulWidget {
+  const _EventDetailDialogBody({
+    required this.event,
+    required this.initialFavorited,
+    required this.onFavoriteChanged,
+  });
+
+  final InfoEventItem event;
+  final bool initialFavorited;
+  final ValueChanged<bool> onFavoriteChanged;
+
+  @override
+  ConsumerState<_EventDetailDialogBody> createState() =>
+      _EventDetailDialogBodyState();
+}
+
+class _EventDetailDialogBodyState
+    extends ConsumerState<_EventDetailDialogBody> {
+  InfoEventDetail? _detail;
+  bool _loading = true;
+  String? _errorMessage;
+  bool _exportingIcs = false;
+  bool _togglingFavorite = false;
+  late bool _favorited;
+
+  @override
+  void initState() {
+    super.initState();
+    _favorited = widget.initialFavorited;
+    unawaited(_loadDetail());
+  }
+
+  Future<void> _loadDetail() async {
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      final detail = await client.eventDetail(widget.event.id);
+      if (!mounted) return;
+      setState(() {
+        _detail = detail;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorMessage = infoPortalFailureMessage(error);
+      });
+    }
+  }
+
+  Future<void> _exportIcs() async {
+    if (_exportingIcs) return;
+    setState(() => _exportingIcs = true);
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      final icsText = await client.exportEventIcs(
+        _detail?.event ?? widget.event,
+      );
+      await Clipboard.setData(ClipboardData(text: icsText));
+      if (!mounted) return;
+      showThudoToast(context, '已复制 ICS 日历内容到剪贴板');
+    } catch (error) {
+      if (!mounted) return;
+      showThudoToast(context, infoPortalFailureMessage(error));
+    } finally {
+      if (mounted) {
+        setState(() => _exportingIcs = false);
+      }
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    if (_togglingFavorite) return;
+    final previous = _favorited;
+    final next = !previous;
+    setState(() {
+      _togglingFavorite = true;
+      _favorited = next;
+    });
+    try {
+      final client = await ref.read(thuKitInfoPortalProvider.future);
+      await client.setEventFavorite(widget.event.id, favorited: next);
+      if (!mounted) return;
+      widget.onFavoriteChanged(next);
+      showThudoToast(context, next ? '已收藏活动' : '已取消收藏');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _favorited = previous);
+      showThudoToast(context, infoPortalFailureMessage(error));
+    } finally {
+      if (mounted) {
+        setState(() => _togglingFavorite = false);
+      }
+    }
+  }
+
+  void _openExternalLink(String url) {
+    unawaited(
+      openAuthenticatedWebView(
+        context,
+        title: (_detail?.event ?? widget.event).title,
+        url: url,
+        subtitle: '活动报名 / 外部链接',
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    final event = _detail?.event ?? widget.event;
+    final timeText = _formatEventTime(event);
+    final bodyText = (_detail?.bodyText ?? '').trim().isNotEmpty
+        ? _detail!.bodyText.trim()
+        : (event.summaryText ?? '').trim();
+    final externalLinks = _detail?.externalLinks ?? const <String>[];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (event.categoryName != null &&
+                      event.categoryName!.trim().isNotEmpty) ...[
+                    _EventBadge(
+                      label: event.categoryName!.trim(),
+                      background: colors.primarySoft,
+                      foreground: colors.primary,
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  Text(
+                    event.title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ThudoIconButton(
+              tooltip: _favorited ? '取消收藏' : '收藏活动',
+              onPressed: _togglingFavorite ? null : _toggleFavorite,
+              icon: Icon(
+                _favorited ? Icons.star_rounded : Icons.star_border_rounded,
+                color: _favorited ? colors.amber : colors.muted,
+              ),
+            ),
+            ThudoIconButton(
+              tooltip: '关闭',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        const ThudoDivider(),
+        const SizedBox(height: 10),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (timeText.isNotEmpty)
+                        _DetailInfoLine(label: '时间', value: timeText),
+                      if (event.location != null &&
+                          event.location!.trim().isNotEmpty)
+                        _DetailInfoLine(
+                          label: '地点',
+                          value: event.location!.trim(),
+                        ),
+                      if (event.speaker != null &&
+                          event.speaker!.trim().isNotEmpty)
+                        _DetailInfoLine(
+                          label: '主讲人',
+                          value: event.speaker!.trim(),
+                        ),
+                      if (event.organizer != null &&
+                          event.organizer!.trim().isNotEmpty)
+                        _DetailInfoLine(
+                          label: '主办方',
+                          value: event.organizer!.trim(),
+                        ),
+                      if (event.publisherName != null &&
+                          event.publisherName!.trim().isNotEmpty)
+                        _DetailInfoLine(
+                          label: '发布单位',
+                          value: event.publisherName!.trim(),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          ThudoActivityIndicator(size: 24),
+                          SizedBox(height: 8),
+                          Text('正在加载活动详情…'),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (_errorMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _errorMessage!,
+                          style: TextStyle(color: colors.danger),
+                        ),
+                        const SizedBox(height: 8),
+                        ThudoButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _loadDetail,
+                          prefix: const Icon(Icons.refresh_rounded, size: 15),
+                          child: const Text('重试加载详情'),
+                        ),
+                      ],
+                    ),
+                  )
+                else ...[
+                  Text(
+                    '活动详情',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    bodyText.isEmpty ? '暂无详细活动说明。' : bodyText,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      height: 1.55,
+                      color: colors.ink,
+                    ),
+                  ),
+                  if (externalLinks.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      '报名与相关链接',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < externalLinks.length; i++) ...[
+                          ThudoButton(
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            mainAxisSize: MainAxisSize.max,
+                            onPress: () => _openExternalLink(externalLinks[i]),
+                            prefix: const Icon(
+                              Icons.open_in_browser_rounded,
+                              size: 16,
+                            ),
+                            child: Text(
+                              externalLinks.length == 1
+                                  ? '在内置浏览器中打开报名/详情链接'
+                                  : '打开链接 ${i + 1}：${_shortUrlLabel(externalLinks[i])}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                      ],
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        const ThudoDivider(),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            ThudoButton(
+              variant: FButtonVariant.primary,
+              size: FButtonSizeVariant.sm,
+              onPress: _exportingIcs ? null : _exportIcs,
+              prefix: _exportingIcs
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: ThudoActivityIndicator(size: 14),
+                    )
+                  : const Icon(Icons.calendar_today_rounded, size: 15),
+              child: Text(_exportingIcs ? '正在导出…' : '导出 ICS 日历'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DetailInfoLine extends StatelessWidget {
+  const _DetailInfoLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 68,
+            child: Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              value,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventMetaRow extends StatelessWidget {
+  const _EventMetaRow({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: colors.muted),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            text,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.muted),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EventBadge extends StatelessWidget {
+  const _EventBadge({
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: foreground,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _EventsStatusCard extends StatelessWidget {
+  const _EventsStatusCard({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.loading = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ThudoColors.of(context);
+    return ThudoSurface(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          if (loading)
+            const ThudoActivityIndicator(size: 28)
+          else
+            Icon(icon, size: 30, color: colors.muted),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium,
+            textAlign: TextAlign.center,
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              subtitle!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.muted),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _EventsErrorCard extends StatelessWidget {
+  const _EventsErrorCard({
+    required this.message,
+    required this.onRetry,
+    required this.onOpenWebView,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onOpenWebView;
+
+  @override
+  Widget build(BuildContext context) {
+    return ThudoSurface(
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 30),
+          const SizedBox(height: 8),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              ThudoButton(
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: onRetry,
+                prefix: const Icon(Icons.refresh_rounded, size: 16),
+                child: const Text('重试'),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: onOpenWebView,
+                prefix: const Icon(Icons.open_in_browser_rounded, size: 16),
+                child: const Text('网页版查看'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatEventTime(InfoEventItem event) {
+  final parts = <String>[];
+  if (event.date.trim().isNotEmpty) {
+    parts.add(event.date.trim());
+  }
+  final start = event.startTime?.trim() ?? '';
+  final end = event.endTime?.trim() ?? '';
+  if (start.isNotEmpty && end.isNotEmpty) {
+    parts.add('$start - $end');
+  } else if (start.isNotEmpty) {
+    parts.add(start);
+  } else if (end.isNotEmpty) {
+    parts.add(end);
+  }
+  return parts.join(' ');
+}
+
+String _shortUrlLabel(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return url;
+  return uri.host;
+}

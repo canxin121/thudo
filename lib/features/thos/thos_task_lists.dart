@@ -39,7 +39,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
       ],
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: 1120),
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -228,11 +228,18 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
         children: [
           if (widget.task.node.isNotEmpty) Text('当前节点：${widget.task.node}'),
           if (widget.task.date.isNotEmpty) Text('时间：${widget.task.date}'),
-          if (widget.task.progress != null) ...[
-            const SizedBox(height: 8),
-            Text('办理进度：${widget.task.progress}%'),
-            LinearProgressIndicator(value: widget.task.progress! / 100),
-          ],
+        if (widget.task.progress != null) ...[
+          const SizedBox(height: 8),
+          Text('办理进度：${widget.task.progress}%'),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: (widget.task.progress! / 100).clamp(0.0, 1.0),
+              minHeight: 7,
+            ),
+          ),
+        ],
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,

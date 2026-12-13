@@ -72,6 +72,7 @@ class SportsPage extends ConsumerStatefulWidget {
 }
 
 class _SportsPageState extends ConsumerState<SportsPage> {
+  late int _activeTab;
   late DateTime _selectedDate;
   late String _gymId;
   late String _itemId;
@@ -86,6 +87,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   @override
   void initState() {
     super.initState();
+    _activeTab = widget.initialTabIndex.clamp(0, 1);
     final now = widget.initialDate ?? DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
     _historyYear = now.year.toString();
@@ -264,13 +266,135 @@ class _SportsPageState extends ConsumerState<SportsPage> {
       child: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 920),
+            constraints: const BoxConstraints(maxWidth: 1120),
             child: RefreshIndicator(
               onRefresh: _refreshAll,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
                 children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      ThudoFilterPill(
+                        label: '场馆余量',
+                        selected: _activeTab == 0,
+                        onPressed: () => setState(() => _activeTab = 0),
+                      ),
+                      const SizedBox(width: 8),
+                      ThudoFilterPill(
+                        label: '预约记录与信用',
+                        selected: _activeTab == 1,
+                        onPressed: () => setState(() => _activeTab = 1),
+                      ),
+                      const Spacer(),
+                      if (_activeTab == 0)
+                        _foruiButton(
+                          context,
+                          key: const ValueKey(
+                            'sports-period-availability-button',
+                          ),
+                          variant: FButtonVariant.outline,
+                          onPress: _openPeriodAvailabilityDialog,
+                          prefix: const Icon(
+                            Icons.schedule_outlined,
+                            size: 16,
+                          ),
+                          child: const Text('分时段精细查询'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (_activeTab == 0) ...[
+                    _QueryControlsCard(
+                      query: query,
+                      baseDay: _baseDay,
+                      selectedDate: _selectedDate,
+                      showCustomIds: _showCustomIds,
+                      gymIdController: _gymIdController,
+                      itemIdController: _itemIdController,
+                      onSelectPreset: _selectPreset,
+                      onToggleCustomIds: () =>
+                          setState(() => _showCustomIds = !_showCustomIds),
+                      onApplyCustomIds: _applyCustomIds,
+                      onSelectDate: (date) =>
+                          setState(() => _selectedDate = date),
+                      onPickDate: _pickDate,
+                    ),
+                    const SizedBox(height: 12),
+                    resourcesAsync.when(
+                      loading: () => const _StatusCard(
+                        loading: true,
+                        title: '正在查询场馆余量…',
+                        subtitle: '正在从体育场馆预约系统读取实时场地时段。',
+                      ),
+                      error: (error, _) => _StatusCard(
+                        icon: Icons.error_outline_rounded,
+                        title: '场馆余量读取失败',
+                        subtitle: sportsFailureMessage(error),
+                        actionLabel: '重试',
+                        onAction: () =>
+                            ref.invalidate(sportsResourcesProvider(query)),
+                      ),
+                      data: (result) {
+                        final resources = result.data;
+                        if (resources.data.isEmpty) {
+                          return const _StatusCard(
+                            icon: Icons.event_busy_outlined,
+                            title: '当日暂无可显示的场地时段',
+                            subtitle: '可以切换日期或选择其他场馆项目后再试。',
+                          );
+                        }
+                        final bookableCount = resources.data
+                            .where((slot) => slot.bookable != null)
+                            .length;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _VenueSummaryCard(
+                              resources: resources,
+                              bookableCount: bookableCount,
+                            ),
+                            const SizedBox(height: 12),
+                            ThudoCardGrid(
+                              minCardWidth: 280,
+                              maxColumns: 3,
+                              gap: 10,
+                              equalHeights: true,
+                              children: [
+                                for (final slot in resources.data)
+                                  _SlotCard(
+                                    slot: slot,
+                                    onBook: slot.bookable == null
+                                        ? null
+                                        : () => _openBookingDialog(slot),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.history_rounded,
+                          size: 17,
+                          color: colors.muted,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '我的预约与体育信用',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.muted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   _RecordsSection(
                     recordsAsync: recordsAsync,
                     expanded: _recordsExpanded,
@@ -298,99 +422,9 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                       () => _historyExpanded = !_historyExpanded,
                     ),
                     onSelectYear: (year) => setState(() => _historyYear = year),
-                    onRefresh: () =>
-                        ref.invalidate(sportsVenueHistoryProvider(_historyYear)),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.sports_tennis_outlined,
-                        size: 18,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        '场馆余量',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: colors.ink,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      _foruiButton(
-                        context,
-                        key: const ValueKey('sports-period-availability-button'),
-                        variant: FButtonVariant.outline,
-                        onPress: _openPeriodAvailabilityDialog,
-                        prefix: const Icon(Icons.schedule_outlined, size: 16),
-                        child: const Text('分时段精细查询'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  _QueryControlsCard(
-                    query: query,
-                    baseDay: _baseDay,
-                    selectedDate: _selectedDate,
-                    showCustomIds: _showCustomIds,
-                    gymIdController: _gymIdController,
-                    itemIdController: _itemIdController,
-                    onSelectPreset: _selectPreset,
-                    onToggleCustomIds: () =>
-                        setState(() => _showCustomIds = !_showCustomIds),
-                    onApplyCustomIds: _applyCustomIds,
-                    onSelectDate: (date) =>
-                        setState(() => _selectedDate = date),
-                    onPickDate: _pickDate,
-                  ),
-                  const SizedBox(height: 12),
-                  resourcesAsync.when(
-                    loading: () => const _StatusCard(
-                      loading: true,
-                      title: '正在查询场馆余量…',
-                      subtitle: '正在从体育场馆预约系统读取实时场地时段。',
+                    onRefresh: () => ref.invalidate(
+                      sportsVenueHistoryProvider(_historyYear),
                     ),
-                    error: (error, _) => _StatusCard(
-                      icon: Icons.error_outline_rounded,
-                      title: '场馆余量读取失败',
-                      subtitle: sportsFailureMessage(error),
-                      actionLabel: '重试',
-                      onAction: () =>
-                          ref.invalidate(sportsResourcesProvider(query)),
-                    ),
-                    data: (result) {
-                      final resources = result.data;
-                      if (resources.data.isEmpty) {
-                        return const _StatusCard(
-                          icon: Icons.event_busy_outlined,
-                          title: '当日暂无可显示的场地时段',
-                          subtitle: '可以切换日期或选择其他场馆项目后再试。',
-                        );
-                      }
-                      final bookableCount = resources.data
-                          .where((slot) => slot.bookable != null)
-                          .length;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _VenueSummaryCard(
-                            resources: resources,
-                            bookableCount: bookableCount,
-                          ),
-                          const SizedBox(height: 10),
-                          for (final slot in resources.data) ...[
-                            _SlotCard(
-                              slot: slot,
-                              onBook: slot.bookable == null
-                                  ? null
-                                  : () => _openBookingDialog(slot),
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-                        ],
-                      );
-                    },
                   ),
                 ],
               ),
@@ -465,6 +499,7 @@ class _QueryControlsCard extends StatelessWidget {
           Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final preset in defaultSportsVenuePresets)
                 ThudoFilterPill(
@@ -479,6 +514,7 @@ class _QueryControlsCard extends StatelessWidget {
           if (showCustomIds) ...[
             const SizedBox(height: 12),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Expanded(
                   child: ThudoTextField(
@@ -555,38 +591,71 @@ class _VenueSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     final colors = ThudoColors.of(context);
+    final total = resources.data.length;
+    final ratio = total == 0 ? 0.0 : (bookableCount / total).clamp(0.0, 1.0);
+    final barColor = bookableCount == 0
+        ? tokens.danger
+        : ratio < 0.3
+        ? tokens.warning
+        : tokens.success;
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '可预约 $bookableCount / 共 ${resources.data.length} 个时段',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colors.ink,
-                  ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '可预约 $bookableCount / 共 $total 个时段',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: colors.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '场馆限额 ${resources.count}（初始 ${resources.init}）',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.muted,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '场馆限额 ${resources.count}（初始 ${resources.init}）',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.muted,
-                  ),
+              ),
+              if (resources.phone != null && resources.phone!.isNotEmpty)
+                _StatusBadge(
+                  label: '已绑定联系电话',
+                  foreground: colors.primary,
+                  background: colors.primarySoft,
                 ),
-              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: SizedBox(
+              height: 6,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(color: scheme.surfaceContainerHighest),
+                  FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: ratio,
+                    child: ColoredBox(color: barColor),
+                  ),
+                ],
+              ),
             ),
           ),
-          if (resources.phone != null && resources.phone!.isNotEmpty)
-            _StatusBadge(
-              label: '已绑定联系电话',
-              foreground: colors.primary,
-              background: colors.primarySoft,
-            ),
         ],
       ),
     );

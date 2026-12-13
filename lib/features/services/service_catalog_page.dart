@@ -6,6 +6,9 @@ import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 
+import '../info_portal/info_events_page.dart';
+import '../info_portal/info_portal_directory_page.dart';
+import '../info_portal/info_workbench_page.dart';
 import 'peer_service_registry.dart';
 import 'service_models.dart';
 import 'widgets/service_card.dart';
@@ -178,6 +181,12 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     final hasMatchingPortalServices =
         widget.showPortalServices &&
         allInfoPortalServices.any((spec) => spec.matchesQuery(query));
+    final matchingEnhancedEntries = widget.showPortalServices
+        ? _infoPortalEnhancedEntries
+              .where((entry) => entry.matchesQuery(query))
+              .toList(growable: false)
+        : const <_InfoPortalEnhancedEntry>[];
+    final hasMatchingEnhancedPortal = matchingEnhancedEntries.isNotEmpty;
 
     return thudoEnsureForuiTheme(
       context,
@@ -245,7 +254,9 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                     ),
                     const SizedBox(height: ThudoSpacing.md),
                   ],
-                  if (filteredServices.isEmpty && !hasMatchingPortalServices)
+                  if (filteredServices.isEmpty &&
+                      !hasMatchingPortalServices &&
+                      !hasMatchingEnhancedPortal)
                     _StateSurface(
                       child: ServiceEmptyState(
                         title: widget.filteredEmptyTitle,
@@ -261,6 +272,13 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                           _tapHandlerFor(service, peerIds),
                       previewBuilder: widget.previewBuilder,
                     ),
+                ],
+                if (widget.showPortalServices && hasMatchingEnhancedPortal) ...[
+                  const SizedBox(height: ThudoSpacing.xxl),
+                  _InfoPortalEnhancedSection(
+                    key: const ValueKey<String>('info-portal-enhanced-section'),
+                    entries: matchingEnhancedEntries,
+                  ),
                 ],
                 if (widget.showPortalServices &&
                     (query.isEmpty || hasMatchingPortalServices)) ...[
@@ -545,5 +563,201 @@ class _StateSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoSurface(padding: EdgeInsets.zero, child: child);
+  }
+}
+
+class _InfoPortalEnhancedEntry {
+  const _InfoPortalEnhancedEntry({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.keywords,
+    required this.pageBuilder,
+  });
+
+  final String id;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<String> keywords;
+  final WidgetBuilder pageBuilder;
+
+  bool matchesQuery(String normalizedQuery) {
+    if (normalizedQuery.isEmpty) return true;
+    if (title.toLowerCase().contains(normalizedQuery)) return true;
+    if (subtitle.toLowerCase().contains(normalizedQuery)) return true;
+    return keywords.any(
+      (keyword) => keyword.toLowerCase().contains(normalizedQuery),
+    );
+  }
+}
+
+final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
+  _InfoPortalEnhancedEntry(
+    id: 'workbench',
+    title: '工作台与消息',
+    subtitle: '信息门户工作台、跨系统待办与站内消息',
+    icon: Icons.dashboard_customize_outlined,
+    keywords: const ['工作台', '消息', '站内消息', '待办', '倒计时', '信息门户', 'workbench'],
+    pageBuilder: (_) => const InfoWorkbenchPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'events',
+    title: '活动日程',
+    subtitle: '校园活动日程（原生）、讲座与答辩收藏',
+    icon: Icons.event_note_outlined,
+    keywords: const ['活动', '日程', '校园活动', '讲座', '答辩', '收藏', 'events', 'hdrc'],
+    pageBuilder: (_) => const InfoEventsPage(),
+  ),
+  _InfoPortalEnhancedEntry(
+    id: 'directory',
+    title: '应用导航与通讯录',
+    subtitle: '全量 308 项应用导航与院系服务电话查询',
+    icon: Icons.apps_outage_outlined,
+    keywords: const [
+      '应用导航',
+      '应用目录',
+      '通讯录',
+      '电话',
+      '黄页',
+      '院系',
+      '308',
+      'directory',
+      'phone',
+    ],
+    pageBuilder: (_) => const InfoPortalDirectoryPage(),
+  ),
+];
+
+class _InfoPortalEnhancedSection extends StatelessWidget {
+  const _InfoPortalEnhancedSection({super.key, required this.entries});
+
+  final List<_InfoPortalEnhancedEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.auto_awesome_outlined, size: 18, color: colors.primary),
+            const SizedBox(width: ThudoSpacing.xs),
+            Text(
+              '信息门户增强服务',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: ThudoSpacing.xs),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ThudoSpacing.xs,
+                vertical: 2,
+              ),
+              decoration: BoxDecoration(
+                color: colors.primaryContainer.withValues(alpha: 0.7),
+                borderRadius: ThudoRadius.pillRadius,
+              ),
+              child: Text(
+                '原生',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onPrimaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '原生直连信息门户工作台、校园活动日程与全量应用导航通讯录',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: ThudoSpacing.md),
+        ThudoCardGrid(
+          minCardWidth: 260,
+          maxColumns: 3,
+          gap: ThudoSpacing.sm,
+          equalHeights: true,
+          children: [
+            for (final entry in entries)
+              Semantics(
+                container: true,
+                button: true,
+                label: entry.title,
+                child: ThudoSurface(
+                  key: ValueKey<String>('info-portal-enhanced-${entry.id}'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: entry.pageBuilder),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ThudoSpacing.md,
+                    vertical: ThudoSpacing.sm,
+                  ),
+                  borderRadius: ThudoRadius.medium,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: 0.12),
+                          borderRadius: ThudoRadius.small,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          entry.icon,
+                          size: 20,
+                          color: colors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: ThudoSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              entry.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              entry.subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: ThudoSpacing.xs),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }

@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_quick_launch_description"
     android:initialLayout="@layout/widget_thudo_quick_launch"
+    android:previewLayout="@layout/widget_thudo_quick_launch"
     android:minHeight="64dp"
     android:minResizeHeight="56dp"
     android:minResizeWidth="110dp"

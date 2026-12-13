@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:thudo/core/core.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
 
 import '../extra_campus_services_page.dart';
@@ -36,8 +38,20 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   int? _hallEventCount;
   int? _careerTalkCount;
   int? _busRouteCount;
+  DateTime? _lastObservedAt;
+  bool _fromCache = true;
   bool _refreshing = false;
   int _generation = 0;
+
+  void _recordObserved(DateTime? observedAt, ExtraReadPolicy policy) {
+    if (observedAt != null &&
+        (_lastObservedAt == null || observedAt.isAfter(_lastObservedAt!))) {
+      _lastObservedAt = observedAt;
+    }
+    if (policy == ExtraReadPolicy.refresh) {
+      _fromCache = false;
+    }
+  }
 
   bool get _hasAnyMetric =>
       _libraryInCount != null ||
@@ -177,7 +191,10 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
           );
         }
         if (mounted && generation == _generation) {
-          setState(() => _libraryInCount = res.data.inLibraryCount);
+          setState(() {
+            _libraryInCount = res.data.inLibraryCount;
+            _recordObserved(res.metadata.observedAt, policy);
+          });
         }
         return res.metadata.observedAt;
       }
@@ -204,7 +221,10 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
           _coordinator.recordSuccess('hall', at: res.metadata.observedAt);
         }
         if (mounted && generation == _generation) {
-          setState(() => _hallEventCount = res.data.length);
+          setState(() {
+            _hallEventCount = res.data.length;
+            _recordObserved(res.metadata.observedAt, policy);
+          });
         }
         return res.metadata.observedAt;
       }
@@ -232,7 +252,10 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
           _coordinator.recordSuccess('career', at: res.metadata.observedAt);
         }
         if (mounted && generation == _generation) {
-          setState(() => _careerTalkCount = res.data.length);
+          setState(() {
+            _careerTalkCount = res.data.length;
+            _recordObserved(res.metadata.observedAt, policy);
+          });
         }
         return res.metadata.observedAt;
       }
@@ -258,7 +281,10 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
           _coordinator.recordSuccess('campus_bus', at: res.metadata.observedAt);
         }
         if (mounted && generation == _generation) {
-          setState(() => _busRouteCount = res.data.routes.length);
+          setState(() {
+            _busRouteCount = res.data.routes.length;
+            _recordObserved(res.metadata.observedAt, policy);
+          });
         }
         return res.metadata.observedAt;
       }
@@ -300,28 +326,69 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(Icons.explore_outlined, color: accent, size: 20),
-                const SizedBox(width: 7),
                 Expanded(
-                  child: Text(
-                    '扩展校园服务',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(Icons.explore_outlined, color: accent, size: 19),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          '扩展校园服务',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                ThudoIconButton(
-                  tooltip: '刷新扩展服务概况',
-                  onPressed: _refreshing ? null : () => unawaited(_refreshAll(manual: true)),
-                  icon: _refreshing
-                      ? const ThudoActivityIndicator(
-                          size: 16,
-                          label: '正在刷新',
+                const SizedBox(width: 6),
+                ThudoCardHeaderTools(
+                  status: _refreshing
+                      ? ThudoCardHeaderStatusPill(
+                          label: '同步中',
+                          dotColor: accent,
+                          textColor: accent,
                         )
-                      : Icon(Icons.refresh_rounded, size: 18, color: muted),
+                      : _lastObservedAt == null
+                      ? null
+                      : ThudoCardHeaderStatusPill(
+                          label:
+                              '${_fromCache ? '缓存' : '在线'} ${DateFormat('HH:mm').format(campusWallTime(_lastObservedAt!))}',
+                          dotColor: _fromCache
+                              ? muted.withValues(alpha: 0.5)
+                              : accent,
+                          textColor: muted,
+                        ),
+                  info: _lastObservedAt == null
+                      ? null
+                      : ThudoCardHeaderInfoIcon(
+                          message:
+                              '${_fromCache ? '本地缓存' : '在线数据'} · ${DateFormat('M/d HH:mm').format(campusWallTime(_lastObservedAt!))} 更新',
+                          icon: Icon(
+                            _fromCache ? Icons.history : Icons.info_outline,
+                            size: 14.5,
+                            color: accent,
+                          ),
+                        ),
+                  refresh: ThudoCardHeaderIconButton(
+                    tooltip: '刷新扩展服务概况',
+                    loading: _refreshing,
+                    loadingLabel: '正在刷新',
+                    onPressed: _refreshing
+                        ? null
+                        : () => unawaited(_refreshAll(manual: true)),
+                    icon: Icon(Icons.refresh_rounded, size: 15, color: muted),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: muted,
+                  ),
                 ),
-                Icon(Icons.chevron_right_rounded, size: 20, color: muted),
               ],
             ),
             const SizedBox(height: 10),

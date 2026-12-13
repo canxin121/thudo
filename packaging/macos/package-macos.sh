@@ -198,6 +198,55 @@ else
   echo "Final main executable: $(lipo -info "$BIN_PATH")"
 fi
 
+# Verify WidgetKit extension is embedded before signing/packaging
+WIDGET_APPEX="${APP_PATH}/Contents/PlugIns/ThudoWidgets.appex"
+if [ ! -d "$WIDGET_APPEX" ] || [ ! -f "${WIDGET_APPEX}/Contents/Info.plist" ]; then
+  echo "Error: Expected embedded WidgetKit extension not found at: ${WIDGET_APPEX}" >&2
+  exit 1
+fi
+if [ -x /usr/libexec/PlistBuddy ]; then
+  EXT_POINT="$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "${WIDGET_APPEX}/Contents/Info.plist" 2>/dev/null || true)"
+  if [ "$EXT_POINT" != "com.apple.widgetkit-extension" ]; then
+    echo "Error: Unexpected NSExtensionPointIdentifier in ${WIDGET_APPEX}: '${EXT_POINT}'" >&2
+    exit 1
+  fi
+fi
+echo "Verified embedded WidgetKit extension: ${WIDGET_APPEX}"
+
+# Helper for inside-out signing (avoids deprecated `codesign --deep` which can
+# clobber nested .appex entitlements and break macOS WidgetKit registration).
+sign_bundle_inside_out() {
+  local identity="$1"
+  local use_runtime="$2"
+  local extra_flags=()
+  if [ "$use_runtime" = "true" ]; then
+    extra_flags+=(--options runtime --timestamp)
+  fi
+
+  # 1. Sign nested frameworks and dylibs inside Contents/Frameworks
+  if [ -d "${APP_PATH}/Contents/Frameworks" ]; then
+    while IFS= read -r -d '' item; do
+      codesign --force "${extra_flags[@]}" --sign "$identity" "$item"
+    done < <(find "${APP_PATH}/Contents/Frameworks" -maxdepth 2 \( -name "*.dylib" -o -name "*.framework" \) -print0)
+  fi
+
+  # 2. Sign embedded App Extensions (.appex) preserving their sandbox + app-group entitlements
+  if [ -d "${APP_PATH}/Contents/PlugIns" ]; then
+    while IFS= read -r -d '' appex; do
+      codesign --force "${extra_flags[@]}" \
+        --preserve-metadata=entitlements \
+        --sign "$identity" \
+        "$appex"
+    done < <(find "${APP_PATH}/Contents/PlugIns" -maxdepth 1 -name "*.appex" -print0)
+  fi
+
+  # 3. Sign the outer .app bundle preserving its entitlements
+  codesign --force "${extra_flags[@]}" \
+    --preserve-metadata=entitlements \
+    --sign "$identity" \
+    "$APP_PATH"
+}
+
 # Code signing
 HAS_DEV_SIGNING="false"
 if [ -n "${MACOS_CERT_BASE64:-}" ] && [ -n "${MACOS_CERT_PASSWORD:-}" ] && [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
@@ -238,20 +287,16 @@ if [ -n "${MACOS_CERT_BASE64:-}" ] && [ -n "${MACOS_CERT_PASSWORD:-}" ] && [ -n 
 
   security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
 
-  echo "Signing ${APP_PATH} with Developer ID identity..."
-  codesign --deep --force --options runtime --timestamp \
-    --preserve-metadata=entitlements \
-    --sign "$MACOS_SIGNING_IDENTITY" \
-    "$APP_PATH"
+  echo "Signing ${APP_PATH} (inside-out) with Developer ID identity..."
+  sign_bundle_inside_out "$MACOS_SIGNING_IDENTITY" "true"
 
+  codesign --verify --strict --verbose=2 "$WIDGET_APPEX"
   codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 else
-  echo "Developer ID secrets not configured; applying ad-hoc signature..."
-  codesign --force --deep \
-    --preserve-metadata=entitlements \
-    --sign - \
-    "$APP_PATH"
+  echo "Developer ID secrets not configured; applying inside-out ad-hoc signature..."
+  sign_bundle_inside_out "-" "false"
 
+  codesign --verify --strict "$WIDGET_APPEX"
   codesign --verify --deep --strict "$APP_PATH"
 fi
 
