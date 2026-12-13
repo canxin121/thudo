@@ -555,6 +555,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CloudFileDownloadResultDto dco_decode_cloud_file_download_result_dto(
+    dynamic raw,
+  );
+
+  @protected
+  CloudFileUploadResultDto dco_decode_cloud_file_upload_result_dto(dynamic raw);
+
+  @protected
   CloudLibrariesResultDto dco_decode_cloud_libraries_result_dto(dynamic raw);
 
   @protected
@@ -2272,6 +2280,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CloudFileDownloadLinkResultDto sse_decode_cloud_file_download_link_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudFileDownloadResultDto sse_decode_cloud_file_download_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CloudFileUploadResultDto sse_decode_cloud_file_upload_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -4425,6 +4443,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_cloud_file_download_link_result_dto(
     CloudFileDownloadLinkResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cloud_file_download_result_dto(
+    CloudFileDownloadResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cloud_file_upload_result_dto(
+    CloudFileUploadResultDto self,
     SseSerializer serializer,
   );
 

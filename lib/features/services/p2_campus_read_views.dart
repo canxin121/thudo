@@ -1,13 +1,18 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/core.dart';
 import '../../data/campus_runtime.dart';
 import '../../src/rust/api/runtime.dart' as runtime_api;
 import '../../state/campus_auth_controller.dart';
+import '../learn_files/learn_course_files_dialog.dart'
+    show openSavedLearnFileOnDesktop;
 
 String _formatBytes(BigInt bytes) {
   final value = bytes.toDouble();
@@ -197,11 +202,25 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
   }
 }
 
-/// Read-only Tsinghua Cloud libraries, folder browser, cross-library search,
-/// download link fetch, and share links viewer card.
-/// High-risk write actions (delete/share/upload) stay in Authenticated WebView.
+/// Tsinghua Cloud libraries browser with cross-library search, direct file
+/// download, file upload, temporary link preview, and share links viewer.
+/// Destructive actions (delete/share management) stay in Authenticated WebView.
 class CloudLibrariesBrowserCard extends ConsumerStatefulWidget {
-  const CloudLibrariesBrowserCard({super.key});
+  const CloudLibrariesBrowserCard({
+    super.key,
+    this.savePathPicker,
+    this.uploadFilePicker,
+    this.fileOpener,
+  });
+
+  /// Override only for deterministic widget tests; production uses `file_selector`.
+  final Future<String?> Function(String suggestedName)? savePathPicker;
+
+  /// Override only for deterministic widget tests; production uses `file_selector`.
+  final Future<XFile?> Function()? uploadFilePicker;
+
+  /// Override only for deterministic widget tests; production opens via OS handler.
+  final Future<bool> Function(String filePath)? fileOpener;
 
   @override
   ConsumerState<CloudLibrariesBrowserCard> createState() =>
@@ -229,6 +248,10 @@ class _CloudLibrariesBrowserCardState
   List<runtime_api.CloudSearchHitDto> _searchHits = const [];
 
   String? _downloadingKey;
+  String? _linkLoadingKey;
+  bool _uploading = false;
+  String? _lastDownloadedPath;
+  String? _lastDownloadNotice;
 
   @override
   void initState() {
@@ -384,7 +407,40 @@ class _CloudLibrariesBrowserCardState
     });
   }
 
-  Future<void> _requestDownloadLink({
+  Future<String?> _pickSavePath(String suggestedName) async {
+    if (widget.savePathPicker != null) {
+      return widget.savePathPicker!(suggestedName);
+    }
+    try {
+      final location = await getSaveLocation(suggestedName: suggestedName);
+      return location?.path;
+    } on UnimplementedError {
+      // Mobile platforms may not support OS save dialogs; fall back to app downloads/documents dir.
+      final dir =
+          await getDownloadsDirectory() ??
+          await getApplicationDocumentsDirectory();
+      final sanitized = suggestedName
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+          .trim();
+      final baseName = sanitized.isEmpty ? 'cloud-file' : sanitized;
+      var candidate = '${dir.path}${Platform.pathSeparator}$baseName';
+      if (!File(candidate).existsSync()) {
+        return candidate;
+      }
+      final dot = baseName.lastIndexOf('.');
+      final stem = dot > 0 ? baseName.substring(0, dot) : baseName;
+      final ext = dot > 0 ? baseName.substring(dot) : '';
+      for (var i = 1; i <= 999; i++) {
+        candidate = '${dir.path}${Platform.pathSeparator}$stem ($i)$ext';
+        if (!File(candidate).existsSync()) {
+          return candidate;
+        }
+      }
+      return '${dir.path}${Platform.pathSeparator}${DateTime.now().millisecondsSinceEpoch}_$baseName';
+    }
+  }
+
+  Future<void> _downloadFile({
     required String repoId,
     required String path,
     required String fileName,
@@ -392,6 +448,157 @@ class _CloudLibrariesBrowserCardState
     final key = '$repoId::$path';
     if (_downloadingKey != null) return;
     setState(() => _downloadingKey = key);
+    try {
+      final p3 = await _p3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        showThudoToast(context, '当前运行时暂不支持直接下载云盘文件', isError: true);
+        return;
+      }
+      final outputPath = await _pickSavePath(fileName);
+      if (!mounted) return;
+      if (outputPath == null || outputPath.trim().isEmpty) {
+        return;
+      }
+      final res = await p3.downloadCloudFile(
+        repoId: repoId,
+        path: path,
+        outputPath: outputPath,
+      );
+      if (!mounted) return;
+      final err = res.error?.trim();
+      if (err != null && err.isNotEmpty) {
+        showThudoToast(context, '下载失败：$err', isError: true);
+        return;
+      }
+      final notice = '已保存 ${res.fileName}（${_formatBytes(res.bytesWritten)}）';
+      setState(() {
+        _lastDownloadedPath = res.outputPath;
+        _lastDownloadNotice = notice;
+      });
+      showThudoToast(context, notice);
+    } catch (e) {
+      if (!mounted) return;
+      showThudoToast(context, '下载失败：$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingKey = null);
+      }
+    }
+  }
+
+  Future<void> _openSavedFile() async {
+    final savedPath = _lastDownloadedPath;
+    if (savedPath == null || savedPath.isEmpty) return;
+    final opener = widget.fileOpener ?? openSavedLearnFileOnDesktop;
+    final opened = await opener(savedPath);
+    if (!mounted) return;
+    if (!opened) {
+      showThudoToast(context, '无法直接打开文件，请使用「复制路径」手动查看', isError: true);
+    }
+  }
+
+  Future<void> _uploadFile() async {
+    final repo = _selectedRepo;
+    if (repo == null || _uploading) return;
+    if (repo.permission.trim().toLowerCase() == 'r') {
+      showThudoToast(context, '当前资料库为只读权限，无法上传文件', isError: true);
+      return;
+    }
+    try {
+      final picked = widget.uploadFilePicker != null
+          ? await widget.uploadFilePicker!()
+          : await openFile();
+      if (!mounted || picked == null) return;
+      final localPath = picked.path.trim();
+      if (localPath.isEmpty) {
+        showThudoToast(context, '未获取到有效的本地文件路径', isError: true);
+        return;
+      }
+      final pickedName = picked.name.trim().isNotEmpty
+          ? picked.name.trim()
+          : localPath.split(RegExp(r'[/\\]')).last;
+
+      var replace = false;
+      final hasDuplicate = _entries.any(
+        (entry) => entry.entryType != 'dir' && entry.name == pickedName,
+      );
+      if (hasDuplicate) {
+        final choice = await showThudoDialog<String>(
+          context: context,
+          builder: (dialogContext) => ThudoDialog(
+            constraints: const BoxConstraints(minWidth: 320, maxWidth: 460),
+            title: const Text('同名文件已存在'),
+            body: Text('当前目录已存在「$pickedName」，请选择上传方式：'),
+            actions: [
+              ThudoButton(
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () => Navigator.of(dialogContext).pop(),
+                child: const Text('取消'),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: () => Navigator.of(dialogContext).pop('keep'),
+                child: const Text('保留两者'),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                onPress: () => Navigator.of(dialogContext).pop('replace'),
+                child: const Text('覆盖原文件'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || choice == null) return;
+        replace = choice == 'replace';
+      }
+
+      setState(() => _uploading = true);
+      final p3 = await _p3Gateway();
+      if (!mounted) return;
+      if (p3 == null) {
+        showThudoToast(context, '当前运行时暂不支持上传云盘文件', isError: true);
+        return;
+      }
+      final res = await p3.uploadCloudFile(
+        repoId: repo.id,
+        parentDir: _currentPath,
+        localPath: localPath,
+        fileName: pickedName.isNotEmpty ? pickedName : null,
+        replace: replace,
+      );
+      if (!mounted) return;
+      final err = res.error?.trim();
+      if (err != null && err.isNotEmpty) {
+        showThudoToast(context, '上传失败：$err', isError: true);
+        return;
+      }
+      showThudoToast(
+        context,
+        '已上传 ${res.fileName}（${_formatBytes(res.bytesUploaded)}）',
+      );
+      await _openDir(repo, _currentPath);
+    } catch (e) {
+      if (!mounted) return;
+      showThudoToast(context, '上传失败：$e', isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _uploading = false);
+      }
+    }
+  }
+
+  Future<void> _requestDownloadLink({
+    required String repoId,
+    required String path,
+    required String fileName,
+  }) async {
+    final key = '$repoId::$path';
+    if (_linkLoadingKey != null) return;
+    setState(() => _linkLoadingKey = key);
     try {
       final p3 = await _p3Gateway();
       if (!mounted) return;
@@ -415,19 +622,19 @@ class _CloudLibrariesBrowserCardState
         return;
       }
       final url = res.downloadUrl.trim();
-      setState(() => _downloadingKey = null);
+      setState(() => _linkLoadingKey = null);
       await showThudoDialog<void>(
         context: context,
         builder: (dialogContext) => ThudoDialog(
           constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
-          title: Text('下载链接 · $fileName'),
+          title: Text('链接与预览 · $fileName'),
           body: SizedBox(
             width: 520,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('已生成临时文件下载链接，可复制或直接在认证浏览器中打开：'),
+                const Text('已生成临时文件链接，可复制或直接在认证浏览器中打开预览：'),
                 const SizedBox(height: 10),
                 Container(
                   width: double.infinity,
@@ -467,7 +674,7 @@ class _CloudLibrariesBrowserCardState
                   context,
                   title: fileName,
                   url: url,
-                  subtitle: '清华云盘文件下载',
+                  subtitle: '清华云盘文件预览',
                 );
               },
               prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
@@ -487,7 +694,7 @@ class _CloudLibrariesBrowserCardState
       showThudoToast(context, '获取下载链接失败：$e', isError: true);
     } finally {
       if (mounted) {
-        setState(() => _downloadingKey = null);
+        setState(() => _linkLoadingKey = null);
       }
     }
   }
@@ -519,11 +726,28 @@ class _CloudLibrariesBrowserCardState
                   _searchActive
                       ? '云盘搜索结果（共 $_searchTotal 条）'
                       : _selectedRepo == null
-                      ? '我的资料库（只读预览）'
+                      ? '我的资料库'
                       : '${_selectedRepo!.name} · $_currentPath',
                   style: theme.textTheme.titleMedium,
                 ),
               ),
+              if (!_searchActive && _selectedRepo != null) ...[
+                ThudoButton(
+                  key: const ValueKey('cloud-upload-file-button'),
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  onPress:
+                      _uploading ||
+                          _selectedRepo!.permission.trim().toLowerCase() == 'r'
+                      ? null
+                      : () => unawaited(_uploadFile()),
+                  prefix: _uploading
+                      ? const ThudoActivityIndicator(size: 14, label: '正在上传')
+                      : const Icon(Icons.upload_file_outlined, size: 16),
+                  child: Text(_uploading ? '上传中…' : '上传文件'),
+                ),
+                const SizedBox(width: 6),
+              ],
               ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
@@ -598,6 +822,63 @@ class _CloudLibrariesBrowserCardState
               ],
             ],
           ),
+          if (_lastDownloadNotice != null && _lastDownloadedPath != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 16,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _lastDownloadNotice!,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                  ThudoButton(
+                    key: const ValueKey('cloud-open-downloaded-file'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () => unawaited(_openSavedFile()),
+                    child: const Text('打开文件'),
+                  ),
+                  ThudoButton(
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: _lastDownloadedPath!),
+                      );
+                      if (!context.mounted) return;
+                      showThudoToast(context, '已复制保存路径');
+                    },
+                    child: const Text('复制路径'),
+                  ),
+                  ThudoIconButton(
+                    tooltip: '关闭提示',
+                    onPressed: () => setState(() {
+                      _lastDownloadNotice = null;
+                      _lastDownloadedPath = null;
+                    }),
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           if (_searchActive) ...[
             if (_searching)
@@ -653,7 +934,7 @@ class _CloudLibrariesBrowserCardState
               Text(_error!, style: TextStyle(color: scheme.onSurfaceVariant))
             else if (_libraries.isEmpty)
               Text(
-                '暂无可浏览的云盘资料库（如需上传、分享或删除，请使用上方免登录网页）。',
+                '暂无可浏览的云盘资料库（也可使用上方免登录网页管理云盘）。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -743,23 +1024,46 @@ class _CloudLibrariesBrowserCardState
     required String fileName,
   }) {
     final key = '$repoId::$path';
-    final busy = _downloadingKey == key;
-    return ThudoButton(
-      variant: FButtonVariant.ghost,
-      size: FButtonSizeVariant.sm,
-      onPress: _downloadingKey != null
-          ? null
-          : () => unawaited(
-              _requestDownloadLink(
-                repoId: repoId,
-                path: path,
-                fileName: fileName,
-              ),
-            ),
-      prefix: busy
-          ? const ThudoActivityIndicator(size: 14, label: '正在获取下载链接')
-          : const Icon(Icons.download_outlined, size: 16),
-      child: const Text('获取下载链接'),
+    final downloading = _downloadingKey == key;
+    final loadingLink = _linkLoadingKey == key;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ThudoButton(
+          key: ValueKey('cloud-download-$key'),
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _downloadingKey != null
+              ? null
+              : () => unawaited(
+                  _downloadFile(
+                    repoId: repoId,
+                    path: path,
+                    fileName: fileName,
+                  ),
+                ),
+          prefix: downloading
+              ? const ThudoActivityIndicator(size: 14, label: '正在下载')
+              : const Icon(Icons.download_outlined, size: 16),
+          child: Text(downloading ? '下载中…' : '下载'),
+        ),
+        ThudoIconButton(
+          key: ValueKey('cloud-link-$key'),
+          tooltip: '查看下载链接或在浏览器中打开',
+          onPressed: _linkLoadingKey != null
+              ? null
+              : () => unawaited(
+                  _requestDownloadLink(
+                    repoId: repoId,
+                    path: path,
+                    fileName: fileName,
+                  ),
+                ),
+          icon: loadingLink
+              ? const ThudoActivityIndicator(size: 14, label: '正在获取链接')
+              : const Icon(Icons.open_in_new_rounded, size: 16),
+        ),
+      ],
     );
   }
 }

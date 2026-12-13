@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,13 @@ class _FakeWave2RuntimeGateway
   // Cloud tracking
   final List<String> cloudSearchQueries = [];
   final List<(String repoId, String path)> downloadLinkRequests = [];
+  final List<(String repoId, String path, String outputPath)>
+  downloadFileRequests = [];
+  final List<
+    (String repoId, String parentDir, String localPath, String? fileName, bool replace)
+  >
+  uploadFileRequests = [];
+  int listCloudDirCount = 0;
   int loadShareLinksCalls = 0;
 
   // Mail tracking
@@ -100,6 +108,7 @@ class _FakeWave2RuntimeGateway
     required String repoId,
     required String path,
   }) async {
+    listCloudDirCount += 1;
     return runtime_api.CloudDirEntriesResultDto(
       repoId: repoId,
       path: path,
@@ -161,6 +170,51 @@ class _FakeWave2RuntimeGateway
       generatedAt: '2026-12-13T10:00:00+08:00',
       source: 'test',
       status: 'ok',
+    );
+  }
+
+  @override
+  Future<runtime_api.CloudFileDownloadResultDto> downloadCloudFile({
+    required String repoId,
+    required String path,
+    required String outputPath,
+  }) async {
+    downloadFileRequests.add((repoId, path, outputPath));
+    final fileName = path.split('/').where((s) => s.isNotEmpty).last;
+    return runtime_api.CloudFileDownloadResultDto(
+      repoId: repoId,
+      path: path,
+      fileName: fileName,
+      outputPath: outputPath,
+      bytesWritten: BigInt.from(204800),
+      generatedAt: '2026-12-13T10:00:00+08:00',
+      source: 'test',
+      status: 'ready',
+    );
+  }
+
+  @override
+  Future<runtime_api.CloudFileUploadResultDto> uploadCloudFile({
+    required String repoId,
+    required String parentDir,
+    required String localPath,
+    String? fileName,
+    required bool replace,
+  }) async {
+    uploadFileRequests.add((repoId, parentDir, localPath, fileName, replace));
+    final resolvedName = (fileName != null && fileName.isNotEmpty)
+        ? fileName
+        : localPath.split('/').last;
+    return runtime_api.CloudFileUploadResultDto(
+      repoId: repoId,
+      parentDir: parentDir,
+      fileName: resolvedName,
+      fileId: 'uploaded-file-id-1',
+      bytesUploaded: BigInt.from(4096),
+      replaced: replace,
+      generatedAt: '2026-12-13T10:00:00+08:00',
+      source: 'test',
+      status: 'ready',
     );
   }
 
@@ -691,7 +745,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('lecture01.pdf'), findsOneWidget);
 
-      await tester.tap(find.text('获取下载链接'));
+      await tester.tap(
+        find.byKey(const ValueKey('cloud-link-repo-1::/lecture01.pdf')),
+      );
       await tester.pumpAndSettle();
       expect(gw.downloadLinkRequests, [('repo-1', '/lecture01.pdf')]);
       expect(find.textContaining('seafhttp/files/token123'), findsOneWidget);
@@ -712,7 +768,9 @@ void main() {
       expect(gw.cloudSearchQueries, ['os_review']);
       expect(find.text('os_review.pdf'), findsOneWidget);
 
-      await tester.tap(find.text('获取下载链接'));
+      await tester.tap(
+        find.byKey(const ValueKey('cloud-link-repo-1::/notes/os_review.pdf')),
+      );
       await tester.pumpAndSettle();
       expect(gw.downloadLinkRequests.last, ('repo-1', '/notes/os_review.pdf'));
       await tester.tap(find.text('关闭'));
@@ -738,6 +796,68 @@ void main() {
       await tester.tap(find.text('网页管理外链'));
       await tester.pumpAndSettle();
       expect(loadedUrls, [CampusWebViewRegistry.campusCloudDriveUrl]);
+    },
+  );
+
+  testWidgets(
+    'CloudLibrariesBrowserCard supports direct file download, open saved file, and file upload',
+    (tester) async {
+      final gw = _FakeWave2RuntimeGateway();
+      final openedPaths = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [campusRuntimeProvider.overrideWith((ref) async => gw)],
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: CloudLibrariesBrowserCard(
+                  savePathPicker: (suggested) async =>
+                      '/tmp/downloads/$suggested',
+                  uploadFilePicker: () async => XFile(
+                    '/tmp/uploads/homework02.pdf',
+                    name: 'homework02.pdf',
+                  ),
+                  fileOpener: (filePath) async {
+                    openedPaths.add(filePath);
+                    return true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Enter library.
+      await tester.tap(find.text('课程资料库'));
+      await tester.pumpAndSettle();
+      final dirLoadsBefore = gw.listCloudDirCount;
+
+      // Direct download.
+      await tester.tap(
+        find.byKey(const ValueKey('cloud-download-repo-1::/lecture01.pdf')),
+      );
+      await tester.pumpAndSettle();
+      expect(gw.downloadFileRequests, [
+        ('repo-1', '/lecture01.pdf', '/tmp/downloads/lecture01.pdf'),
+      ]);
+      expect(find.textContaining('已保存 lecture01.pdf'), findsWidgets);
+
+      // Open saved file from status banner.
+      await tester.tap(
+        find.byKey(const ValueKey('cloud-open-downloaded-file')),
+      );
+      await tester.pumpAndSettle();
+      expect(openedPaths, ['/tmp/downloads/lecture01.pdf']);
+
+      // Direct upload to current directory.
+      await tester.tap(find.byKey(const ValueKey('cloud-upload-file-button')));
+      await tester.pumpAndSettle();
+      expect(gw.uploadFileRequests, [
+        ('repo-1', '/', '/tmp/uploads/homework02.pdf', 'homework02.pdf', false),
+      ]);
+      expect(gw.listCloudDirCount, greaterThan(dirLoadsBefore));
     },
   );
 

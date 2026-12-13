@@ -1985,6 +1985,20 @@ abstract interface class P3CampusRuntimeGateway {
     required bool reuse,
   });
 
+  Future<runtime_api.CloudFileDownloadResultDto> downloadCloudFile({
+    required String repoId,
+    required String path,
+    required String outputPath,
+  });
+
+  Future<runtime_api.CloudFileUploadResultDto> uploadCloudFile({
+    required String repoId,
+    required String parentDir,
+    required String localPath,
+    String? fileName,
+    required bool replace,
+  });
+
   Future<runtime_api.CloudShareLinksResultDto> loadCloudShareLinks({
     String? repoId,
     String? path,
@@ -4327,6 +4341,38 @@ class FrbCampusRuntimeGateway
   );
 
   @override
+  Future<runtime_api.CloudFileDownloadResultDto> downloadCloudFile({
+    required String repoId,
+    required String path,
+    required String outputPath,
+  }) => _lifecycle.run(
+    () => _runtime.downloadCloudFile(
+      repoId: repoId,
+      path: path,
+      outputPath: outputPath,
+    ),
+    accountBound: true,
+  );
+
+  @override
+  Future<runtime_api.CloudFileUploadResultDto> uploadCloudFile({
+    required String repoId,
+    required String parentDir,
+    required String localPath,
+    String? fileName,
+    required bool replace,
+  }) => _lifecycle.run(
+    () => _runtime.uploadCloudFile(
+      repoId: repoId,
+      parentDir: parentDir,
+      localPath: localPath,
+      fileName: fileName,
+      replace: replace,
+    ),
+    accountBound: true,
+  );
+
+  @override
   Future<runtime_api.CloudShareLinksResultDto> loadCloudShareLinks({
     String? repoId,
     String? path,
@@ -4638,7 +4684,7 @@ Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
   try {
     final supportDir = await getApplicationSupportDirectory();
     await extra_services_api.configureExtraCacheDir(
-      dir: '${supportDir.path}/ThuKit/extra_service_cache',
+      dir: '${supportDir.path}/ThuKit/cache/extra_service',
     );
   } catch (_) {
     // Non-fatal: unit tests without path_provider continue working.
