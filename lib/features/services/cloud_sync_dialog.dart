@@ -56,7 +56,157 @@ String cloudSyncFriendlyLabel(String relativePath) {
     }
   }
   final segments = normalized.split('/').where((s) => s.isNotEmpty).toList();
-  return segments.isEmpty ? normalized : segments.last;
+  final rawName = segments.isEmpty ? normalized : segments.last;
+  return rawName.replaceFirst(RegExp(r'\.json$', caseSensitive: false), '');
+}
+
+/// Human-friendly Chinese description explaining what a sync item stores
+/// without exposing internal JSON file paths.
+String cloudSyncFriendlyDescription(String relativePath) {
+  final normalized = relativePath.replaceAll('\\', '/').trim();
+  switch (normalized) {
+    case 'campus/preferences.json':
+      return '学期选择、洗衣楼栋等校园偏好';
+    case 'campus/todos.json':
+      return '本地创建的自定义待办事项';
+    case 'app/preferences.json':
+      return '主题外观、界面布局与桌面小组件配置';
+  }
+  if (normalized.startsWith('campus/accounts/')) {
+    if (normalized.endsWith('/residence.json')) {
+      return '已绑定的宿舍楼栋、楼层与电费查询配置';
+    }
+    final fileName = normalized.split('/').last;
+    if (fileName.startsWith('schedule_edits_') && fileName.endsWith('.json')) {
+      return '手动添加或调整的个人课程安排';
+    }
+  }
+  return '应用同步配置数据';
+}
+
+enum _DiffKind { added, modified, removed, info }
+
+class _HumanizedDiffEntry {
+  const _HumanizedDiffEntry({
+    required this.kind,
+    required this.fieldLabel,
+    required this.valueText,
+  });
+
+  final _DiffKind kind;
+  final String fieldLabel;
+  final String valueText;
+}
+
+const Map<String, String> _kKnownDiffFieldLabels = <String, String>{
+  'academic.selectedSemester': '当前学期',
+  'selectedSemester': '当前学期',
+  'laundry.defaultBuilding': '默认洗衣楼栋',
+  'defaultBuilding': '默认洗衣楼栋',
+  'laundry.legacyKey': '旧版洗衣设置',
+  'legacyKey': '旧版设置项',
+  'laundryBuilding': '洗衣楼栋',
+  'dormitory': '宿舍信息',
+  'dormitory.building': '宿舍楼栋',
+  'dormitory.buildingId': '宿舍楼栋编号',
+  'dormitory.floor': '宿舍楼层',
+  'dormitory.room': '宿舍房间号',
+  'building': '楼栋',
+  'buildingName': '楼栋名称',
+  'floor': '楼层',
+  'room': '房间号',
+  'themeMode': '外观主题',
+  'app.themeMode': '外观主题',
+  'theme': '主题风格',
+  'locale': '语言设置',
+  'todos': '待办事项',
+  'items': '条目列表',
+  'widgets': '桌面小组件',
+  'scheduleEdits': '课表编辑记录',
+};
+
+String _humanizeDiffFieldKey(String rawKey) {
+  final trimmed = rawKey.trim();
+  if (_kKnownDiffFieldLabels.containsKey(trimmed)) {
+    return _kKnownDiffFieldLabels[trimmed]!;
+  }
+  final parts = trimmed.split('.');
+  if (parts.length > 1) {
+    final tail = parts.last;
+    if (_kKnownDiffFieldLabels.containsKey(tail)) {
+      return _kKnownDiffFieldLabels[tail]!;
+    }
+  }
+  // Convert camelCase or snake_case segments into clean readable labels.
+  final lastSegment = parts.isEmpty ? trimmed : parts.last;
+  final spaced = lastSegment
+      .replaceAll('_', ' ')
+      .replaceAllMapped(
+        RegExp(r'([a-z])([A-Z])'),
+        (m) => '${m.group(1)} ${m.group(2)}',
+      )
+      .trim();
+  if (spaced.isEmpty) return '配置项';
+  return spaced[0].toUpperCase() + spaced.substring(1);
+}
+
+String _humanizeDiffScalar(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return '空';
+  if (trimmed == 'true') return '开启';
+  if (trimmed == 'false') return '关闭';
+  if (trimmed == 'null') return '未设置';
+  if (trimmed.length >= 2 &&
+      ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+          (trimmed.startsWith("'") && trimmed.endsWith("'")))) {
+    return trimmed.substring(1, trimmed.length - 1);
+  }
+  return trimmed;
+}
+
+_HumanizedDiffEntry _humanizeDiffLine(String rawLine) {
+  final trimmed = rawLine.trim();
+  _DiffKind kind = _DiffKind.info;
+  var rest = trimmed;
+  if (rest.startsWith('+')) {
+    kind = _DiffKind.added;
+    rest = rest.substring(1).trim();
+  } else if (rest.startsWith('~')) {
+    kind = _DiffKind.modified;
+    rest = rest.substring(1).trim();
+  } else if (rest.startsWith('-')) {
+    kind = _DiffKind.removed;
+    rest = rest.substring(1).trim();
+  }
+
+  final colonIndex = rest.indexOf(':');
+  if (colonIndex <= 0) {
+    return _HumanizedDiffEntry(
+      kind: kind,
+      fieldLabel: '变更内容',
+      valueText: _humanizeDiffScalar(rest),
+    );
+  }
+
+  final rawKey = rest.substring(0, colonIndex).trim();
+  final rawValue = rest.substring(colonIndex + 1).trim();
+  final fieldLabel = _humanizeDiffFieldKey(rawKey);
+
+  String valueText;
+  if (rawValue.contains('->')) {
+    final arrowIdx = rawValue.indexOf('->');
+    final before = _humanizeDiffScalar(rawValue.substring(0, arrowIdx));
+    final after = _humanizeDiffScalar(rawValue.substring(arrowIdx + 2));
+    valueText = '$before → $after';
+  } else {
+    valueText = _humanizeDiffScalar(rawValue);
+  }
+
+  return _HumanizedDiffEntry(
+    kind: kind,
+    fieldLabel: fieldLabel,
+    valueText: valueText,
+  );
 }
 
 String _formatSyncBytes(BigInt? bytes) {
@@ -408,13 +558,13 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         ],
       ),
       subtitle: _diff == null
-          ? const Text('对比本地同步目录与清华云盘，按需选择上传或拉取配置')
+          ? const Text('对比本地配置与清华云盘，按需选择上传或拉取')
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '${_diff!.repoName.isEmpty ? '默认资料库' : _diff!.repoName} · ${_diff!.remoteRoot}',
+                  '云盘资料库：${_diff!.repoName.isEmpty ? '默认资料库' : _diff!.repoName}',
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -660,20 +810,32 @@ class _CloudSyncFileCard extends StatelessWidget {
   final ValueChanged<bool> onToggleSelected;
   final VoidCallback? onToggleExpanded;
 
-  (String, Color) _statusBadge(ColorScheme scheme) => switch (file.status) {
-    'local_only' => ('仅本地', scheme.primary),
-    'remote_only' => ('仅云盘', const Color(0xFF0284C7)),
-    'modified' => ('有差异', const Color(0xFFD97706)),
-    'same' => ('已同步', const Color(0xFF16A34A)),
-    _ => (file.status, scheme.onSurfaceVariant),
-  };
+  (String, Color, String) _statusMeta(ColorScheme scheme) =>
+      switch (file.status) {
+        'local_only' => ('仅本地', scheme.primary, '仅保存在当前设备，可上传至云盘'),
+        'remote_only' => (
+          '仅云盘',
+          const Color(0xFF0284C7),
+          '仅保存在清华云盘，可拉取到本机',
+        ),
+        'modified' => (
+          '有差异',
+          const Color(0xFFD97706),
+          '本地与云盘存在配置差异，可展开核对变更',
+        ),
+        'same' => ('已同步', const Color(0xFF16A34A), '本地与云盘内容一致'),
+        _ => ('未知状态', scheme.onSurfaceVariant, ''),
+      };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (statusLabel, statusColor) = _statusBadge(scheme);
+    final (statusLabel, statusColor, statusHint) = _statusMeta(scheme);
     final friendly = cloudSyncFriendlyLabel(file.relativePath);
+    final description = cloudSyncFriendlyDescription(file.relativePath);
+    final hasLocal = _existsLocally(file.status);
+    final hasRemote = _existsRemotely(file.status);
 
     return ThudoSurface(
       key: ValueKey<String>('cloud-sync-item-${file.relativePath}'),
@@ -732,29 +894,39 @@ class _CloudSyncFileCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      file.relativePath,
+                      description,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
-                        fontFamily: 'monospace',
                       ),
                     ),
+                    if (statusHint.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        statusHint,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: statusColor.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 12,
                       runSpacing: 4,
                       children: [
-                        Text(
-                          '本地：${_formatSyncBytes(file.localSize)} · ${_formatSyncMtime(file.localMtime)}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                        if (hasLocal)
+                          Text(
+                            '本地：${_formatSyncBytes(file.localSize)} · ${_formatSyncMtime(file.localMtime)}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '云盘：${_formatSyncBytes(file.remoteSize)} · ${_formatSyncMtime(file.remoteMtime)}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                        if (hasRemote)
+                          Text(
+                            '云盘：${_formatSyncBytes(file.remoteSize)} · ${_formatSyncMtime(file.remoteMtime)}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ],
@@ -779,7 +951,11 @@ class _CloudSyncFileCard extends StatelessWidget {
                       : Icons.expand_more_rounded,
                   size: 16,
                 ),
-                child: Text(expanded ? '收起差异' : '查看差异'),
+                child: Text(
+                  expanded
+                      ? '收起差异'
+                      : '查看差异 (${file.diffLines.length} 项变更)',
+                ),
               ),
             ),
             if (expanded) ...[
@@ -803,18 +979,19 @@ class _CloudSyncDiffPreview extends StatelessWidget {
 
   final List<String> lines;
 
-  Color _lineColor(String line, ColorScheme scheme) {
-    final trimmed = line.trimLeft();
-    if (trimmed.startsWith('+')) return const Color(0xFF16A34A);
-    if (trimmed.startsWith('~')) return const Color(0xFFD97706);
-    if (trimmed.startsWith('-')) return scheme.error;
-    return scheme.onSurface;
-  }
+  (String, Color) _kindBadge(_DiffKind kind, ColorScheme scheme) =>
+      switch (kind) {
+        _DiffKind.added => ('新增', const Color(0xFF16A34A)),
+        _DiffKind.modified => ('修改', const Color(0xFFD97706)),
+        _DiffKind.removed => ('移除', scheme.error),
+        _DiffKind.info => ('变更', scheme.onSurfaceVariant),
+      };
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final entries = [for (final line in lines) _humanizeDiffLine(line)];
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(10),
@@ -828,18 +1005,61 @@ class _CloudSyncDiffPreview extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final line in lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 1),
-              child: Text(
-                line,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                  fontSize: 12,
-                  color: _lineColor(line, scheme),
-                ),
-              ),
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Builder(
+              builder: (context) {
+                final entry = entries[i];
+                final (badgeLabel, badgeColor) = _kindBadge(entry.kind, scheme);
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        badgeLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: badgeColor,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: RichText(
+                        text: TextSpan(
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurface,
+                            height: 1.4,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '${entry.fieldLabel}：',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            TextSpan(
+                              text: entry.valueText,
+                              style: TextStyle(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
+          ],
         ],
       ),
     );

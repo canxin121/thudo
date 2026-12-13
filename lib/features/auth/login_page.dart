@@ -48,11 +48,13 @@ class _LoginPageState extends State<LoginPage> {
   bool _openingNetworkLogin = false;
   bool _networkNeedsCampusLogin = false;
   bool _trustDevice = false;
+  bool _obscurePassword = true;
   bool? _inferredGraduate;
   bool? _selectedGraduate;
   bool _stageManuallySelected = false;
   bool _stageInferencePending = false;
   String? _stageInferenceMessage;
+  String? _validationError;
   int _inferenceGeneration = 0;
 
   bool get _busy => widget.isSubmitting || _openingNetworkLogin;
@@ -99,16 +101,35 @@ class _LoginPageState extends State<LoginPage> {
     if (_busy || widget.isConnecting || !widget.isServiceReady) {
       return;
     }
-    if (!(_formKey.currentState?.validate() ?? false)) {
+    final formValid = _formKey.currentState?.validate() ?? false;
+    final username = _usernameController.text.trim();
+    final password = _passwordController.text;
+    if (!formValid || username.isEmpty || password.isEmpty) {
+      final message = username.isEmpty && password.isEmpty
+          ? '请输入用户名和密码'
+          : username.isEmpty
+          ? '请输入用户名'
+          : password.isEmpty
+          ? '请输入密码'
+          : '请检查表单输入后重试';
+      setState(() => _validationError = message);
       return;
     }
     final graduate = _selectedGraduate;
     if (graduate == null) {
+      setState(() {
+        _validationError = _stageInferencePending
+            ? '正在根据学号判断学段，请稍候或手动选择本科生 / 研究生'
+            : '请先选择学段（本科生或研究生）再登录';
+      });
       return;
     }
+    if (_validationError != null) {
+      setState(() => _validationError = null);
+    }
     await widget.onSubmit(
-      _usernameController.text.trim(),
-      _passwordController.text,
+      username,
+      password,
       graduate,
       _stageManuallySelected,
       _trustDevice,
@@ -138,6 +159,9 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _onUsernameChanged(String value) {
+    if (_validationError != null) {
+      setState(() => _validationError = null);
+    }
     _refreshAcademicStage(value);
   }
 
@@ -185,6 +209,7 @@ class _LoginPageState extends State<LoginPage> {
       _selectedGraduate = value;
       _stageManuallySelected = true;
       _stageInferencePending = false;
+      _validationError = null;
       _stageInferenceMessage = _inferredGraduate == null
           ? '已手动选择：${value ? '研究生' : '本科生'}'
           : '自动推断：${_inferredGraduate! ? '研究生' : '本科生'}；当前选择：${value ? '研究生' : '本科生'}';
@@ -294,8 +319,16 @@ class _LoginPageState extends State<LoginPage> {
                               const SizedBox(height: ThudoSpacing.lg),
                               _AuthMessage(message: widget.errorMessage!),
                             ],
+                            if (_validationError case final message?) ...[
+                              const SizedBox(height: ThudoSpacing.md),
+                              _AuthMessage(
+                                key: const ValueKey('login-validation-error'),
+                                message: message,
+                              ),
+                            ],
                             const SizedBox(height: ThudoSpacing.xl),
                             ThudoTextFormField(
+                              key: const ValueKey('login-username-field'),
                               controller: _usernameController,
                               enabled: !_busy,
                               keyboardType: TextInputType.text,
@@ -311,43 +344,62 @@ class _LoginPageState extends State<LoginPage> {
                                   : null,
                             ),
                             const SizedBox(height: ThudoSpacing.md),
-                            if (_usernameController.text.trim().isNotEmpty) ...[
-                              ThudoSelect<bool>(
-                                value: _selectedGraduate,
-                                options: const [
-                                  ThudoSelectOption<bool>(
-                                    value: false,
-                                    label: '本科生',
-                                  ),
-                                  ThudoSelectOption<bool>(
-                                    value: true,
-                                    label: '研究生',
-                                  ),
-                                ],
-                                enabled: !_busy,
-                                onChanged: _busy
-                                    ? null
-                                    : _onAcademicStageChanged,
-                                label: '学段',
-                                hint: _stageInferencePending
-                                    ? '正在判断…'
-                                    : '请选择本科生或研究生',
-                                description:
-                                    _stageInferenceMessage ??
-                                    '输入学号后自动推断，也可以手动修改',
-                              ),
-                              const SizedBox(height: ThudoSpacing.md),
-                            ],
-                            ThudoTextFormField(
-                              controller: _passwordController,
+                            _AcademicStageSegmentedControl(
+                              key: const ValueKey('login-stage-segmented'),
+                              selectedGraduate: _selectedGraduate,
                               enabled: !_busy,
-                              obscureText: true,
+                              pending: _stageInferencePending,
+                              helperText:
+                                  _stageInferenceMessage ??
+                                  '输入学号后自动推断，也可手动切换',
+                              hasError:
+                                  _selectedGraduate == null &&
+                                  _validationError != null,
+                              onSelected: _onAcademicStageChanged,
+                            ),
+                            const SizedBox(height: ThudoSpacing.md),
+                            FTextFormField(
+                              key: const ValueKey('login-password-field'),
+                              control: FTextFieldControl.managed(
+                                controller: _passwordController,
+                                onChange: (_) {
+                                  if (_validationError != null) {
+                                    setState(() => _validationError = null);
+                                  }
+                                },
+                              ),
+                              enabled: !_busy,
+                              obscureText: _obscurePassword,
                               textInputAction: TextInputAction.done,
                               autofillHints: const [AutofillHints.password],
-                              onSubmitted: (_) => _submit(),
-                              label: '密码',
+                              onSubmit: (_) => _submit(),
+                              label: const Text('密码'),
                               hint: '输入统一身份认证密码',
-                              prefixIcon: const Icon(Icons.lock_outline),
+                              prefixBuilder: (_, _, _) => const Padding(
+                                padding: EdgeInsetsDirectional.only(start: 10),
+                                child: Icon(Icons.lock_outline),
+                              ),
+                              suffixBuilder: (_, _, _) => Padding(
+                                padding: const EdgeInsetsDirectional.only(end: 6),
+                                child: ThudoIconButton(
+                                  key: const ValueKey(
+                                    'login-password-visibility-toggle',
+                                  ),
+                                  tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(
+                                          () => _obscurePassword =
+                                              !_obscurePassword,
+                                        ),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
                               validator: (value) =>
                                   value == null || value.isEmpty
                                   ? '请输入密码'
@@ -437,7 +489,7 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 class _AuthMessage extends StatelessWidget {
-  const _AuthMessage({required this.message});
+  const _AuthMessage({super.key, required this.message});
 
   final String message;
 
@@ -460,6 +512,133 @@ class _AuthMessage extends StatelessWidget {
         message,
         style: theme.textTheme.bodyMedium?.copyWith(color: colors.danger),
       ),
+    );
+  }
+}
+
+class _AcademicStageSegmentedControl extends StatelessWidget {
+  const _AcademicStageSegmentedControl({
+    super.key,
+    required this.selectedGraduate,
+    required this.enabled,
+    required this.pending,
+    required this.helperText,
+    required this.hasError,
+    required this.onSelected,
+  });
+
+  final bool? selectedGraduate;
+  final bool enabled;
+  final bool pending;
+  final String helperText;
+  final bool hasError;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final borderColor = hasError
+        ? tokens.danger
+        : scheme.outlineVariant.withValues(alpha: 0.8);
+
+    Widget buildOption({
+      required Key key,
+      required String label,
+      required bool value,
+    }) {
+      final selected = selectedGraduate == value;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          child: ThudoTappable(
+            key: key,
+            semanticsLabel: label,
+            onTap: enabled ? () => onSelected(value) : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ThudoSpacing.sm,
+                vertical: 9,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? scheme.primary : Colors.transparent,
+                borderRadius: ThudoRadius.small,
+              ),
+              child: Center(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: selected
+                        ? scheme.onPrimary
+                        : enabled
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Text(
+              '学段',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: hasError ? tokens.danger : scheme.onSurface,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            if (pending) ...[
+              const SizedBox(width: ThudoSpacing.xs),
+              const ThudoActivityIndicator(size: 12, label: '正在推断学段'),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: tokens.surfaceSunken,
+            borderRadius: ThudoRadius.medium,
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            children: [
+              buildOption(
+                key: const ValueKey('login-stage-undergraduate'),
+                label: '本科生',
+                value: false,
+              ),
+              const SizedBox(width: 4),
+              buildOption(
+                key: const ValueKey('login-stage-graduate'),
+                label: '研究生',
+                value: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          helperText,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: hasError ? tokens.danger : scheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

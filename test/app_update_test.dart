@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:thudo/features/update/app_update_dialog.dart';
 import 'package:thudo/features/update/github_release_client.dart';
 import 'package:thudo/features/update/platform_update_installer.dart';
 import 'package:thudo/features/update/update_controller.dart';
@@ -594,7 +597,33 @@ invalid line without checksum
 
       expect(check, isNotNull);
       expect(check!.installMode, equals(UpdateInstallMode.openReleasePage));
-      expect(check.fallbackReason, equals('Running from read-only DMG volume.'));
+      expect(check.fallbackReason, contains('只读磁盘镜像'));
+    });
+
+    test('openReleasePage falls back to repository Releases homepage when result is null', () async {
+      final client = _FakeGitHubReleaseClient(const <ReleaseInfo>[]);
+      final downloader = _FakeUpdateDownloader();
+      final installer = _FakePlatformUpdateInstaller(
+        runtime: const PlatformRuntimeContext(
+          platform: UpdateTargetPlatform.macos,
+          arch: 'arm64',
+        ),
+      );
+      final container = createContainer(
+        currentVersion: '0.1.0',
+        client: client,
+        downloader: downloader,
+        installer: installer,
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(appUpdateControllerProvider.notifier);
+      await controller.openReleasePage();
+
+      expect(
+        installer.openedUrls,
+        equals(<String>['https://github.com/canxin121/thudo/releases']),
+      );
     });
 
     test('cancelDownload aborts active download and restores available phase', () async {
@@ -654,5 +683,98 @@ invalid line without checksum
       expect(finalState.downloadedBytes, equals(0));
       expect(installer.installInvocations, isEmpty);
     });
+  });
+
+  group('AppUpdateDialog', () {
+    testWidgets(
+      'renders Markdown release notes cleanly, deduplicates openReleasePage button, and supports ignoreCurrentRelease',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 960);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final release = ReleaseInfo(
+          tagName: 'v0.3.0',
+          version: '0.3.0',
+          name: 'THUdo v0.3.0',
+          body: '## 新特性\n- 修复 **登录页** 体验\n- 优化 `云同步` 预览',
+          htmlUrl: 'https://github.com/canxin121/thudo/releases/tag/v0.3.0',
+          prerelease: false,
+          publishedAt: DateTime.utc(2026, 12, 13),
+          assets: const <ReleaseAsset>[],
+        );
+        final client = _FakeGitHubReleaseClient(<ReleaseInfo>[release]);
+        final downloader = _FakeUpdateDownloader();
+        final installer = _FakePlatformUpdateInstaller(
+          runtime: const PlatformRuntimeContext(
+            platform: UpdateTargetPlatform.ios,
+            arch: 'arm64',
+          ),
+        );
+
+        late ProviderContainer container;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appVersionLoaderProvider.overrideWithValue(() async => '0.1.0'),
+              githubReleaseClientProvider.overrideWithValue(client),
+              updateDownloaderProvider.overrideWithValue(downloader),
+              platformUpdateInstallerProvider.overrideWithValue(installer),
+            ],
+            child: Consumer(
+              builder: (context, ref, _) {
+                container = ProviderScope.containerOf(context);
+                return MaterialApp(
+                  home: FTheme(
+                    data: FTheme.neutral.light.touch,
+                    child: const Scaffold(
+                      body: Center(child: AppUpdateDialog()),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.runAsync(() async {
+          for (var i = 0; i < 40; i++) {
+            if (container.read(appUpdateControllerProvider).phase ==
+                UpdatePhase.available) {
+              break;
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+        });
+        await tester.pump();
+
+        // Markdown tokens (## and **) are parsed instead of shown raw.
+        expect(find.textContaining('##', findRichText: true), findsNothing);
+        expect(find.textContaining('**', findRichText: true), findsNothing);
+        expect(find.textContaining('新特性', findRichText: true), findsOneWidget);
+        expect(find.textContaining('登录页', findRichText: true), findsOneWidget);
+
+        // openReleasePage mode has only one GitHub button and an ignore button.
+        expect(find.text('前往 GitHub 下载'), findsOneWidget);
+        expect(find.text('查看 Release 页面'), findsNothing);
+        expect(find.text('忽略此版本'), findsOneWidget);
+
+        // Tapping 忽略此版本 marks the release as ignored.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('update-ignore-release-button')),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(
+          container.read(appUpdateControllerProvider).ignoredVersion,
+          equals('v0.3.0'),
+        );
+      },
+    );
   });
 }

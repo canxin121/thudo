@@ -474,7 +474,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
             installMode == UpdateInstallMode.openReleasePage) ...[
           const ThudoAlertBanner(
             icon: Icon(Icons.info_outline_rounded, size: 16),
-            title: Text('iOS 不支持应用内侧载，将跳转至 GitHub Release 页面下载'),
+            title: Text('当前设备暂无可自动安装的更新包，将跳转至 GitHub Release 页面下载'),
           ),
         ],
         const SizedBox(height: ThudoSpacing.sm),
@@ -495,9 +495,8 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
             border: Border.all(color: colors.border),
           ),
           child: SingleChildScrollView(
-            child: SelectableText(
-              releaseNotes.isEmpty ? '暂无更新说明。' : releaseNotes,
-              style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
+            child: _ReleaseNotesMarkdownView(
+              markdown: releaseNotes.isEmpty ? '暂无更新说明。' : releaseNotes,
             ),
           ),
         ),
@@ -645,6 +644,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
   }) {
     final mode =
         state.result?.installMode ?? UpdateInstallMode.openReleasePage;
+    final hasRelease = state.result?.release != null;
     final (primaryLabel, primaryIcon, primaryAction) = switch (mode) {
       UpdateInstallMode.autoRelaunch => (
         '下载并重启更新',
@@ -664,15 +664,26 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     };
 
     return [
+      if (hasRelease)
+        ThudoButton(
+          key: const ValueKey<String>('update-ignore-release-button'),
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => unawaited(_ignoreAndClose(context, controller)),
+          child: const Text('忽略此版本'),
+        ),
       closeButton,
+      if (mode != UpdateInstallMode.openReleasePage)
+        ThudoButton(
+          key: const ValueKey<String>('update-view-release-button'),
+          variant: FButtonVariant.outline,
+          size: FButtonSizeVariant.sm,
+          prefix: const Icon(Icons.open_in_new_rounded, size: 16),
+          onPress: () => unawaited(controller.openReleasePage()),
+          child: const Text('查看 Release 页面'),
+        ),
       ThudoButton(
-        variant: FButtonVariant.outline,
-        size: FButtonSizeVariant.sm,
-        prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-        onPress: () => unawaited(controller.openReleasePage()),
-        child: const Text('查看 Release 页面'),
-      ),
-      ThudoButton(
+        key: const ValueKey<String>('update-primary-action-button'),
         variant: FButtonVariant.primary,
         size: FButtonSizeVariant.sm,
         prefix: Icon(primaryIcon, size: 16),
@@ -681,6 +692,300 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
       ),
     ];
   }
+
+  Future<void> _ignoreAndClose(
+    BuildContext context,
+    UpdateController controller,
+  ) async {
+    await controller.ignoreCurrentRelease();
+    if (context.mounted) {
+      await Navigator.of(context).maybePop();
+    }
+  }
+}
+
+class _ReleaseNotesMarkdownView extends StatelessWidget {
+  const _ReleaseNotesMarkdownView({required this.markdown});
+
+  final String markdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final baseStyle =
+        theme.textTheme.bodySmall?.copyWith(
+          color: scheme.onSurface,
+          height: 1.5,
+        ) ??
+        TextStyle(fontSize: 13, color: scheme.onSurface, height: 1.5);
+
+    final cleaned = markdown
+        .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
+        .replaceAll('\r\n', '\n')
+        .trim();
+    if (cleaned.isEmpty) {
+      return Text('暂无更新说明。', style: baseStyle);
+    }
+
+    final lines = cleaned.split('\n');
+    final blocks = <Widget>[];
+    var inCodeFence = false;
+    final codeLines = <String>[];
+
+    void flushCodeBlock() {
+      if (codeLines.isEmpty) return;
+      blocks.add(
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            borderRadius: ThudoRadius.small,
+          ),
+          child: Text(
+            codeLines.join('\n'),
+            style: baseStyle.copyWith(fontFamily: 'monospace', fontSize: 11.5),
+          ),
+        ),
+      );
+      codeLines.clear();
+    }
+
+    for (final rawLine in lines) {
+      final trimmed = rawLine.trim();
+      if (trimmed.startsWith('```')) {
+        if (inCodeFence) {
+          flushCodeBlock();
+          inCodeFence = false;
+        } else {
+          inCodeFence = true;
+        }
+        continue;
+      }
+      if (inCodeFence) {
+        codeLines.add(rawLine);
+        continue;
+      }
+      if (trimmed.isEmpty) {
+        if (blocks.isNotEmpty) {
+          blocks.add(const SizedBox(height: 6));
+        }
+        continue;
+      }
+      if (RegExp(r'^(-{3,}|\*{3,}|_{3,})$').hasMatch(trimmed)) {
+        blocks.add(
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 6),
+            child: ThudoDivider(),
+          ),
+        );
+        continue;
+      }
+
+      final headingMatch = RegExp(r'^(#{1,4})\s+(.+)$').firstMatch(trimmed);
+      if (headingMatch != null) {
+        final level = headingMatch.group(1)!.length;
+        final headingText = headingMatch.group(2)!.trim();
+        final headingStyle = baseStyle.copyWith(
+          fontSize: level <= 2 ? 13.5 : 12.5,
+          fontWeight: FontWeight.w700,
+          color: scheme.onSurface,
+        );
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(top: blocks.isEmpty ? 0 : 8, bottom: 3),
+            child: Text.rich(
+              _parseInlineMarkdown(headingText, headingStyle, scheme),
+            ),
+          ),
+        );
+        continue;
+      }
+
+      final bulletMatch = RegExp(r'^(\s*)[-*+]\s+(.+)$').firstMatch(rawLine);
+      if (bulletMatch != null) {
+        final indentLevel = (bulletMatch.group(1)!.length ~/ 2).clamp(0, 2);
+        final itemText = bulletMatch.group(2)!.trim();
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(left: indentLevel * 12.0, bottom: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '• ',
+                  style: baseStyle.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    _parseInlineMarkdown(itemText, baseStyle, scheme),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        continue;
+      }
+
+      final orderedMatch = RegExp(
+        r'^(\s*)(\d+)\.\s+(.+)$',
+      ).firstMatch(rawLine);
+      if (orderedMatch != null) {
+        final indentLevel = (orderedMatch.group(1)!.length ~/ 2).clamp(0, 2);
+        final number = orderedMatch.group(2)!;
+        final itemText = orderedMatch.group(3)!.trim();
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(left: indentLevel * 12.0, bottom: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$number. ',
+                  style: baseStyle.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    _parseInlineMarkdown(itemText, baseStyle, scheme),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        continue;
+      }
+
+      if (trimmed.startsWith('>')) {
+        final quoteText = trimmed.replaceFirst(RegExp(r'^>\s*'), '');
+        blocks.add(
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.only(left: 8),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: scheme.primary.withValues(alpha: 0.45),
+                  width: 2.5,
+                ),
+              ),
+            ),
+            child: Text.rich(
+              _parseInlineMarkdown(
+                quoteText,
+                baseStyle.copyWith(color: scheme.onSurfaceVariant),
+                scheme,
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+
+      blocks.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Text.rich(_parseInlineMarkdown(trimmed, baseStyle, scheme)),
+        ),
+      );
+    }
+
+    if (inCodeFence) {
+      flushCodeBlock();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: blocks,
+    );
+  }
+}
+
+TextSpan _parseInlineMarkdown(
+  String text,
+  TextStyle baseStyle,
+  ColorScheme scheme,
+) {
+  final pattern = RegExp(
+    r'(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\([^)]+\)|~~[^~]+~~|\*[^*]+\*)',
+  );
+  final spans = <InlineSpan>[];
+  var cursor = 0;
+
+  for (final match in pattern.allMatches(text)) {
+    if (match.start > cursor) {
+      spans.add(
+        TextSpan(text: text.substring(cursor, match.start), style: baseStyle),
+      );
+    }
+    final token = match.group(0)!;
+    if ((token.startsWith('**') && token.endsWith('**')) ||
+        (token.startsWith('__') && token.endsWith('__'))) {
+      spans.add(
+        TextSpan(
+          text: token.substring(2, token.length - 2),
+          style: baseStyle.copyWith(fontWeight: FontWeight.w700),
+        ),
+      );
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      spans.add(
+        TextSpan(
+          text: token.substring(1, token.length - 1),
+          style: baseStyle.copyWith(
+            fontFamily: 'monospace',
+            backgroundColor: scheme.surfaceContainerHighest.withValues(
+              alpha: 0.7,
+            ),
+          ),
+        ),
+      );
+    } else if (token.startsWith('[')) {
+      final splitIdx = token.indexOf('](');
+      final label = splitIdx > 1 ? token.substring(1, splitIdx) : token;
+      spans.add(
+        TextSpan(
+          text: label,
+          style: baseStyle.copyWith(
+            color: scheme.primary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
+    } else if (token.startsWith('~~') && token.endsWith('~~')) {
+      spans.add(
+        TextSpan(
+          text: token.substring(2, token.length - 2),
+          style: baseStyle.copyWith(decoration: TextDecoration.lineThrough),
+        ),
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      spans.add(
+        TextSpan(
+          text: token.substring(1, token.length - 1),
+          style: baseStyle.copyWith(fontStyle: FontStyle.italic),
+        ),
+      );
+    } else {
+      spans.add(TextSpan(text: token, style: baseStyle));
+    }
+    cursor = match.end;
+  }
+
+  if (cursor < text.length) {
+    spans.add(TextSpan(text: text.substring(cursor), style: baseStyle));
+  }
+
+  return TextSpan(style: baseStyle, children: spans);
 }
 
 class _UpdatePill extends StatelessWidget {

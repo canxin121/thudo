@@ -45,29 +45,114 @@ void main() {
     expect(find.text('管理登录账号'), findsNothing);
   });
 
-  testWidgets('hides academic stage until a username is entered', (
+  testWidgets(
+    'always renders compact academic stage segmented control and infers stage',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          LoginPage(
+            onInferAcademicStage: (_) async => true,
+            onSubmit: (_, _, _, _, _, _) async {},
+          ),
+        ),
+      );
+
+      // Segmented control is permanently visible before typing (no layout jump).
+      expect(
+        find.byKey(const ValueKey('login-stage-segmented')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('login-stage-undergraduate')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('login-stage-graduate')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('login-username-field')),
+        '2026000000',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('自动推断：研究生，可根据需要手动修改'), findsOneWidget);
+    },
+  );
+
+  testWidgets('toggles password visibility with eye icon button', (
     tester,
   ) async {
     await tester.pumpWidget(
-      _host(
-        LoginPage(
-          onInferAcademicStage: (_) async => true,
-          onSubmit: (_, _, _, _, _, _) async {},
-        ),
-      ),
+      _host(LoginPage(onSubmit: (_, _, _, _, _, _) async {})),
     );
 
-    expect(find.byType(ThudoSelect<bool>), findsNothing);
+    final passwordFinder = find.byKey(const ValueKey('login-password-field'));
+    expect(
+      tester.widget<FTextFormField>(passwordFinder).obscureText,
+      isTrue,
+    );
 
-    await tester.enterText(find.byType(ThudoTextFormField).first, '2026000000');
+    final toggle = find.byKey(
+      const ValueKey('login-password-visibility-toggle'),
+    );
+    expect(toggle, findsOneWidget);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
 
-    final stageField = tester.widget<ThudoSelect<bool>>(
-      find.byType(ThudoSelect<bool>),
+    expect(
+      tester.widget<FTextFormField>(passwordFinder).obscureText,
+      isFalse,
     );
-    expect(stageField.value, isTrue);
-    expect(find.text('自动推断：研究生，可根据需要手动修改'), findsOneWidget);
   });
+
+  testWidgets(
+    'shows inline validation error instead of returning silently when invalid',
+    (tester) async {
+      var submitted = false;
+      await tester.pumpWidget(
+        _host(
+          LoginPage(
+            onInferAcademicStage: (_) async => null,
+            onSubmit: (_, _, _, _, _, _) async {
+              submitted = true;
+            },
+          ),
+        ),
+      );
+
+      final submitButton = find.byKey(const ValueKey('login-campus-submit'));
+      await tester.ensureVisible(submitButton);
+      await tester.tap(submitButton);
+      await tester.pumpAndSettle();
+
+      expect(submitted, isFalse);
+      expect(find.byKey(const ValueKey('login-validation-error')), findsOneWidget);
+      expect(find.text('请输入用户名和密码'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('login-username-field')),
+        'alice',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('login-password-field')),
+        'secret',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(submitButton);
+      await tester.tap(submitButton);
+      await tester.pumpAndSettle();
+
+      expect(submitted, isFalse);
+      expect(
+        find.text('请先选择学段（本科生或研究生）再登录'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
     'submits a manual stage with mandatory local credentials and no save switch',
@@ -98,20 +183,19 @@ void main() {
         ),
       );
 
-      await tester.enterText(find.byType(ThudoTextFormField).first, '2026000000');
-      await tester.enterText(find.byType(ThudoTextFormField).last, 'password');
-      await tester.pumpAndSettle();
-
-      expect(
-        tester
-            .widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>))
-            .value,
-        isTrue,
+      await tester.enterText(
+        find.byKey(const ValueKey('login-username-field')),
+        '2026000000',
       );
-
-      await tester.tap(find.byType(ThudoSelect<bool>));
+      await tester.enterText(
+        find.byKey(const ValueKey('login-password-field')),
+        'password',
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('本科生').last);
+
+      expect(find.text('自动推断：研究生，可根据需要手动修改'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('login-stage-undergraduate')));
       await tester.pumpAndSettle();
       expect(find.text('在此设备保存统一身份凭据'), findsNothing);
       expect(find.textContaining('明文保存在'), findsNothing);
@@ -139,20 +223,14 @@ void main() {
       ),
     );
 
-    final username = find.byType(ThudoTextFormField).first;
+    final username = find.byKey(const ValueKey('login-username-field'));
     await tester.enterText(username, '2026000000');
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>)).value,
-      isTrue,
-    );
+    expect(find.text('自动推断：研究生，可根据需要手动修改'), findsOneWidget);
 
     await tester.enterText(username, '2026113469');
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>)).value,
-      isFalse,
-    );
+    expect(find.text('自动推断：本科生，可根据需要手动修改'), findsOneWidget);
   });
 
   testWidgets('ignores a stale inference result for an older username', (
@@ -172,7 +250,7 @@ void main() {
       ),
     );
 
-    final username = find.byType(ThudoTextFormField).first;
+    final username = find.byKey(const ValueKey('login-username-field'));
     await tester.enterText(username, '2026000000');
     await tester.pump();
     await tester.enterText(username, '2026113469');
@@ -183,9 +261,6 @@ void main() {
     pending['2026113469']!.complete(false);
     await tester.pumpAndSettle();
 
-    expect(
-      tester.widget<ThudoSelect<bool>>(find.byType(ThudoSelect<bool>)).value,
-      isFalse,
-    );
+    expect(find.text('自动推断：本科生，可根据需要手动修改'), findsOneWidget);
   });
 }

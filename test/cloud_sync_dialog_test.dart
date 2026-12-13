@@ -192,27 +192,28 @@ void main() {
 
         expect(gateway.inspectSyncDirs, ['/tmp/thudo-test-sync']);
 
-        // Header metadata and status count chips.
-        expect(find.text('我的资料库 · /THUdo/sync'), findsOneWidget);
+        // Header metadata and status count chips (no internal /THUdo/sync path).
+        expect(find.text('云盘资料库：我的资料库'), findsOneWidget);
+        expect(find.textContaining('/THUdo/sync'), findsNothing);
         expect(find.text('有差异 1'), findsOneWidget);
         expect(find.text('仅本地 1'), findsOneWidget);
         expect(find.text('仅云盘 1'), findsOneWidget);
         expect(find.text('已同步 1'), findsOneWidget);
 
-        // Friendly Chinese labels + raw relative paths.
+        // Friendly Chinese labels; internal JSON file paths are hidden.
         expect(find.text('校园偏好设置'), findsOneWidget);
-        expect(find.text('campus/preferences.json'), findsOneWidget);
+        expect(find.text('campus/preferences.json'), findsNothing);
         expect(find.text('自定义待办'), findsOneWidget);
-        expect(find.text('campus/todos.json'), findsOneWidget);
+        expect(find.text('campus/todos.json'), findsNothing);
         expect(find.text('宿舍与电费绑定'), findsOneWidget);
         expect(
           find.text('campus/accounts/abcd1234/residence.json'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.text('应用外观与小组件偏好'), findsOneWidget);
-        expect(find.text('app/preferences.json'), findsOneWidget);
+        expect(find.text('app/preferences.json'), findsNothing);
 
-        // Expand and collapse diffLines for the modified file.
+        // Expand and collapse humanized diff preview for the modified file.
         const toggleKey = ValueKey<String>(
           'cloud-sync-diff-toggle-campus/preferences.json',
         );
@@ -225,17 +226,29 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(previewKey), findsOneWidget);
+        expect(find.text('修改'), findsOneWidget);
+        expect(find.text('新增'), findsOneWidget);
+        expect(find.text('移除'), findsOneWidget);
         expect(
-          find.text(
-            '~ academic.selectedSemester: "2026-2027-1" -> "2026-2027-2"',
-          ),
+          find.textContaining('当前学期：2026-2027-1 → 2026-2027-2', findRichText: true),
           findsOneWidget,
         );
         expect(
-          find.text('+ laundry.defaultBuilding: "zijing-1"'),
+          find.textContaining('默认洗衣楼栋：zijing-1', findRichText: true),
           findsOneWidget,
         );
-        expect(find.text('- laundry.legacyKey: true'), findsOneWidget);
+        expect(
+          find.textContaining('旧版洗衣设置：开启', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('academic.selectedSemester', findRichText: true),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('laundry.defaultBuilding', findRichText: true),
+          findsNothing,
+        );
 
         await tester.tap(find.byKey(toggleKey));
         await tester.pumpAndSettle();

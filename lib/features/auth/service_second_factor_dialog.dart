@@ -50,6 +50,7 @@ class _ServiceSecondFactorDialog extends StatefulWidget {
 class _ServiceSecondFactorDialogState
     extends State<_ServiceSecondFactorDialog> {
   static const List<String> _defaultMethods = <String>['sms', 'totp', 'wechat'];
+  static const int _sendCooldownDurationSeconds = 60;
 
   final TextEditingController _codeController = TextEditingController();
   String _selectedMethod = 'sms';
@@ -59,13 +60,41 @@ class _ServiceSecondFactorDialogState
   bool _submitting = false;
   String? _statusMessage;
   bool _statusIsError = false;
+  Timer? _cooldownTimer;
+  int _cooldownSeconds = 0;
 
   bool get _busy => _sending || _submitting;
+  bool get _isTotp => _selectedMethod.toLowerCase() == 'totp';
 
   @override
   void dispose() {
+    _stopCooldown();
     _codeController.dispose();
     super.dispose();
+  }
+
+  void _startCooldown() {
+    _cooldownTimer?.cancel();
+    setState(() => _cooldownSeconds = _sendCooldownDurationSeconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_cooldownSeconds <= 1) {
+        timer.cancel();
+        _cooldownTimer = null;
+        setState(() => _cooldownSeconds = 0);
+      } else {
+        setState(() => _cooldownSeconds -= 1);
+      }
+    });
+  }
+
+  void _stopCooldown() {
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
+    _cooldownSeconds = 0;
   }
 
   Future<P3CampusRuntimeGateway?> _resolveGateway() async {
@@ -81,7 +110,7 @@ class _ServiceSecondFactorDialogState
   }
 
   Future<void> _sendCode() async {
-    if (_busy) return;
+    if (_busy || _isTotp || _cooldownSeconds > 0) return;
     setState(() {
       _sending = true;
       _statusMessage = null;
@@ -111,7 +140,10 @@ class _ServiceSecondFactorDialogState
       if (error != null) {
         setState(() {
           _sending = false;
-          _statusMessage = error;
+          _statusMessage = _localizeServiceSecondFactorError(
+            error,
+            fallback: '发送验证码失败，请稍后重试',
+          );
           _statusIsError = true;
         });
       } else {
@@ -121,12 +153,16 @@ class _ServiceSecondFactorDialogState
           _statusMessage = '验证码已发送$target，请查收并输入';
           _statusIsError = false;
         });
+        _startCooldown();
       }
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _statusMessage = '发送验证码失败：$e';
+        _statusMessage = _localizeServiceSecondFactorError(
+          e,
+          fallback: '发送验证码失败，请检查网络后重试',
+        );
         _statusIsError = true;
       });
     }
@@ -170,7 +206,12 @@ class _ServiceSecondFactorDialogState
       if (failed) {
         setState(() {
           _submitting = false;
-          _statusMessage = error ?? '二次验证未通过，请检查验证码后重试';
+          _statusMessage = error != null
+              ? _localizeServiceSecondFactorError(
+                  error,
+                  fallback: '二次验证未通过，请检查验证码后重试',
+                )
+              : '二次验证未通过，请检查验证码后重试';
           _statusIsError = true;
         });
         return;
@@ -181,11 +222,14 @@ class _ServiceSecondFactorDialogState
         _statusIsError = false;
       });
       Navigator.of(context).pop(true);
-    } catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _statusMessage = '提交验证失败：$e';
+        _statusMessage = _localizeServiceSecondFactorError(
+          e,
+          fallback: '提交验证失败，请检查网络或验证码后重试',
+        );
         _statusIsError = true;
       });
     }
@@ -226,6 +270,7 @@ class _ServiceSecondFactorDialogState
                     onPressed: _busy
                         ? null
                         : () {
+                            _stopCooldown();
                             setState(() {
                               _selectedMethod = method;
                               _statusMessage = null;
@@ -235,22 +280,33 @@ class _ServiceSecondFactorDialogState
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ThudoButton(
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                onPress: _busy ? null : () => unawaited(_sendCode()),
-                prefix: _sending
-                    ? const ThudoActivityIndicator(
-                        size: 14,
-                        label: '正在发送验证码',
-                      )
-                    : const Icon(Icons.send_outlined, size: 16),
-                child: Text(_sending ? '正在发送...' : '发送验证码'),
+            if (!_isTotp) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ThudoButton(
+                  key: const ValueKey('service-second-factor-send-button'),
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  onPress: _busy || _cooldownSeconds > 0
+                      ? null
+                      : () => unawaited(_sendCode()),
+                  prefix: _sending
+                      ? const ThudoActivityIndicator(
+                          size: 14,
+                          label: '正在发送验证码',
+                        )
+                      : const Icon(Icons.send_outlined, size: 16),
+                  child: Text(
+                    _sending
+                        ? '正在发送...'
+                        : _cooldownSeconds > 0
+                        ? '重新发送 (${_cooldownSeconds}s)'
+                        : '发送验证码',
+                  ),
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 16),
             ThudoTextField(
               controller: _codeController,
@@ -259,7 +315,7 @@ class _ServiceSecondFactorDialogState
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => unawaited(_submitVerification()),
               label: const Text('验证码'),
-              hint: '请输入收到的验证码或动态码',
+              hint: _isTotp ? '请输入验证器 App 中的动态码' : '请输入收到的验证码',
             ),
             if (_statusMessage != null) ...[
               const SizedBox(height: 12),
@@ -301,6 +357,48 @@ String _serviceSecondFactorMethodLabel(String method) =>
       'wechat' => '微信验证',
       _ => method,
     };
+
+String _localizeServiceSecondFactorError(
+  Object error, {
+  required String fallback,
+}) {
+  if (error is TimeoutException) {
+    return '验证请求超时，请检查网络后重试';
+  }
+  final resolved = runtimeErrorMessage(error).trim();
+  if (resolved.isEmpty) {
+    return fallback;
+  }
+  final lower = resolved.toLowerCase();
+  if (lower.contains('timeout') || lower.contains('timed out')) {
+    return '验证请求超时，请检查网络后重试';
+  }
+  if (lower.contains('socketexception') ||
+      lower.contains('connection refused') ||
+      lower.contains('network') ||
+      lower.contains('failed host lookup')) {
+    return '网络连接异常，请检查网络设置后重试';
+  }
+  if (lower.contains('bad state') ||
+      lower.startsWith('exception:') ||
+      lower.startsWith('stateerror:') ||
+      lower.startsWith('formatexception:')) {
+    final cleaned = resolved
+        .replaceFirst(
+          RegExp(r'^(Exception|StateError|FormatException|Bad state):\s*'),
+          '',
+        )
+        .trim();
+    if (cleaned.isNotEmpty && RegExp(r'[\u4e00-\u9fff]').hasMatch(cleaned)) {
+      return cleaned;
+    }
+    return fallback;
+  }
+  if (!RegExp(r'[\u4e00-\u9fff]').hasMatch(resolved)) {
+    return fallback;
+  }
+  return resolved;
+}
 
 String? _trimOrNull(String? value) {
   final trimmed = value?.trim();

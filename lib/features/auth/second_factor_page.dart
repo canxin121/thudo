@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
@@ -25,10 +27,15 @@ class SecondFactorPage extends StatefulWidget {
 }
 
 class _SecondFactorPageState extends State<SecondFactorPage> {
+  static const int _sendCooldownDurationSeconds = 60;
+
   late String? _selectedMethod;
   late final TextEditingController _codeController;
   String? _inputError;
+  String? _sendSuccessMessage;
   bool _localBusy = false;
+  Timer? _cooldownTimer;
+  int _cooldownSeconds = 0;
 
   bool get _busy => _localBusy || widget.state.isBusy;
 
@@ -49,16 +56,47 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
       _selectedMethod = _firstMethod(methods);
       _codeController.clear();
       _inputError = null;
+      _sendSuccessMessage = null;
+      _stopCooldown();
+    } else if (widget.state.error != null &&
+        widget.state.error != oldWidget.state.error) {
+      _sendSuccessMessage = null;
     }
   }
 
   @override
   void dispose() {
+    _stopCooldown();
     _codeController.dispose();
     super.dispose();
   }
 
   String get _method => _selectedMethod ?? '';
+  bool get _isTotp => _method.toLowerCase() == 'totp';
+
+  void _startCooldown() {
+    _cooldownTimer?.cancel();
+    setState(() => _cooldownSeconds = _sendCooldownDurationSeconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_cooldownSeconds <= 1) {
+        timer.cancel();
+        _cooldownTimer = null;
+        setState(() => _cooldownSeconds = 0);
+      } else {
+        setState(() => _cooldownSeconds -= 1);
+      }
+    });
+  }
+
+  void _stopCooldown() {
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
+    _cooldownSeconds = 0;
+  }
 
   Future<void> _complete() async {
     if (_busy || _method.isEmpty) {
@@ -72,26 +110,50 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
     setState(() {
       _inputError = null;
       _localBusy = true;
-      _codeController.clear();
     });
     try {
       await widget.onComplete(_method, code);
+      if (mounted && widget.state.error == null) {
+        _codeController.clear();
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _inputError = runtimeErrorMessage(error));
+      }
     } finally {
       if (mounted) setState(() => _localBusy = false);
     }
   }
 
   Future<void> _sendCode() async {
-    if (_busy || _method.isEmpty || _method == 'totp') {
+    if (_busy || _method.isEmpty || _isTotp || _cooldownSeconds > 0) {
       return;
     }
     setState(() {
       _inputError = null;
+      _sendSuccessMessage = null;
       _localBusy = true;
       _codeController.clear();
     });
     try {
       await widget.onSendCode(_method);
+      if (!mounted) return;
+      if (widget.state.error == null) {
+        final maskedPhone = widget.state.maskedPhone?.trim();
+        final showPhone =
+            maskedPhone != null &&
+            maskedPhone.isNotEmpty &&
+            (_method == 'sms' || _method == 'mobile');
+        final target = showPhone ? '（$maskedPhone）' : '';
+        setState(() {
+          _sendSuccessMessage = '验证码已通过${_methodLabel(_method)}$target发送，请查收并输入';
+        });
+        _startCooldown();
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _inputError = runtimeErrorMessage(error));
+      }
     } finally {
       if (mounted) setState(() => _localBusy = false);
     }
@@ -150,6 +212,15 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                       const SizedBox(height: ThudoSpacing.md),
                       _SecondFactorMessage(message: message),
                     ],
+                    if (_sendSuccessMessage case final message?
+                        when widget.state.error == null &&
+                            _inputError == null) ...[
+                      const SizedBox(height: ThudoSpacing.md),
+                      ThudoAlertBanner(
+                        key: const ValueKey('second-factor-send-success'),
+                        title: Text(message),
+                      ),
+                    ],
                     const SizedBox(height: ThudoSpacing.xl),
                     if (methods.isEmpty)
                       Text('当前没有可用的验证方式', style: theme.textTheme.bodyMedium)
@@ -167,25 +238,38 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                         enabled: !_busy,
                         onChanged: _busy
                             ? null
-                            : (value) => setState(() {
-                                _selectedMethod = value;
-                                _codeController.clear();
-                                _inputError = null;
-                              }),
+                            : (value) {
+                                _stopCooldown();
+                                setState(() {
+                                  _selectedMethod = value;
+                                  _codeController.clear();
+                                  _inputError = null;
+                                  _sendSuccessMessage = null;
+                                });
+                              },
                       ),
                       const SizedBox(height: ThudoSpacing.md),
-                      if (_method != 'totp')
+                      if (!_isTotp) ...[
                         SizedBox(
                           width: double.infinity,
                           child: FButton(
+                            key: const ValueKey('second-factor-send-button'),
                             variant: .outline,
-                            onPress: _busy || _method.isEmpty
+                            onPress:
+                                _busy ||
+                                    _method.isEmpty ||
+                                    _cooldownSeconds > 0
                                 ? null
                                 : _sendCode,
-                            child: const Text('发送验证码'),
+                            child: Text(
+                              _cooldownSeconds > 0
+                                  ? '重新发送 (${_cooldownSeconds}s)'
+                                  : '发送验证码',
+                            ),
                           ),
                         ),
-                      const SizedBox(height: ThudoSpacing.md),
+                        const SizedBox(height: ThudoSpacing.md),
+                      ],
                       ThudoTextField(
                         controller: _codeController,
                         enabled: !_busy,
@@ -198,7 +282,9 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           }
                         },
                         label: const Text('验证码'),
-                        hint: '输入当前验证方式的验证码',
+                        hint: _isTotp
+                            ? '输入验证器 App 中的动态码'
+                            : '输入当前验证方式的验证码',
                         prefixIcon: const Icon(Icons.password_outlined),
                       ),
                       const SizedBox(height: ThudoSpacing.xl),
