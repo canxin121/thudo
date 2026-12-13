@@ -65,7 +65,16 @@ jobs:
   build-android:
     name: Android (APKs & AAB)
     runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
     steps:
+      - name: Free disk space
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk /usr/local/share/boost /usr/local/graalvm /usr/local/.ghcup
+          df -h
+
       - name: Checkout thudo
         uses: actions/checkout@v4
         with:
