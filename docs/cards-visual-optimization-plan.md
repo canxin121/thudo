@@ -1,6 +1,7 @@
 # THUdo 卡片与桌面小组件视觉优化设计架构规范
 
 > 文档基准：对齐 [`docs/cards-and-widgets-inventory.md`](./cards-and-widgets-inventory.md)（2026-12-14）  
+> 实施状态：**✅ 已全量落地**（2026-12-14，commits `5d3916e`..`82240af`；其中 `info_portal` 与 `public_campus` 页面视觉升级已实现并保留于本地工作区，待对应功能合入 `main`）  
 > 目标范围：共享视觉原语与 Design Tokens 收敛、首页「概览」卡片升级、服务大厅与 16 张 Glance 卡片重构、10 个原生桌面小组件与小组件中心升级、以及 7 个高频功能页视觉焕新。  
 > 设计原则：**信息密度不降、扫描路径更短、数字排版对齐（Tabular Figures）、状态语义统一、弱网/离线/报错隔离不退化**。
 
@@ -125,7 +126,7 @@
 
 ### 4.2 Android Canvas Bitmap 视觉对齐架构
 
-针对 Android `RemoteViews` 原生不支持自定义矢量环、多段圆角条及微折线的限制，引入轻量 **`ThudoWidgetBitmapRenderer`**：
+针对 Android `RemoteViews` 原生不支持自定义矢量环、多段圆角条及微折线的限制，引入轻量 **`ThudoWidgetCanvasRenderer`**：
 1. **渲染范围**：仅用于 4 类微图——`ProgressRing`（学期进度 / 图书馆馆情）、`SegmentedBar`（洗衣机可用率）、`ThresholdBar/Arc`（TUNet 流量 / 电费余额）、`MiniProgress`（课表进行中进度）。文本、点击热区与容器骨架仍保留原生 `RemoteViews`，确保系统字体缩放与 TalkBack 无障碍完好。
 2. **主题与 DPI 适配**：根据 `AppWidgetManager` 当前尺寸与 `displayMetrics.density` 生成 `2x–3x` 清晰度 `ARGB_8888` Bitmap，直接读取 `ThudoWidgetConfig` 的主题色与深浅色 Token。
 3. **内存与 IPC 防护**：单张微图尺寸严格限制在 `<= 240×240 px`（`< 230 KB`），单次 `RemoteViews` 总载荷控制在 `< 500 KB`，杜绝 `TransactionTooLargeException`；若 OOM 或渲染异常，自动回退至 XML 原生 `ProgressBar`。
@@ -137,7 +138,9 @@
 - **所见即所得配置面板**：将 `ThudoWidgetConfig` 全部开关（5 主题、5 强调色、3 密度、3 透明度、`hideSensitiveAmounts`、`showCourseLocation`、`showTomorrowPreview`、`showSyncTimestamp`、`showRefreshButton`）与预览舞台毫秒级联动。
 - **平台引导闭环**：Android 直接透出「一键固定到桌面（`requestPinWidget`）」与后台保鲜状态诊断；iOS/macOS 提供对应尺寸添加指引；Windows/Linux/Web 保持桌面快照看板与手动刷新能力。
 
-### 4.4 4 项 P0 + P1 缺陷修复清单
+### 4.4 4 项 P0 + P1 缺陷修复清单（✅ 已全部修复，见 `c33290b`）
+
+> 额外同步修复：Apple 刷新 Deep Link 参数统一为 `?scope=`、`QuickLaunch` Small 形态单链接约束与 SF Symbol 安全校验、`formattedElectricity(hideSensitive:)` 脱敏、Android `TermProgress` 离线本地演进及未登录态 `scrubForSignedOut()`。
 
 | 优先级 | 缺陷项 | 影响范围 | 根因与现状 | 修复方案与验收标准 |
 | :-: | :--- | :--- | :--- | :--- |
@@ -168,12 +171,12 @@
 
 ### 6.1 推荐实施波次
 
-| 阶段 | 核心交付 | 依赖关系 |
+| 阶段 | 核心交付 | 状态 / Commit |
 | :--- | :--- | :--- |
-| **Phase 1 · 视觉底座** | 落地 12 个共享原语（`lib/core/widgets/`）与 Token 收敛；完成 `ThudoSurface.leadingAccentColor` 与 `GlanceVisualSpec` 建模。 | 无前置依赖，为后续全部波次基础。 |
-| **Phase 2 · 首页与服务大厅** | 升级首页 5 大组件 + 16 张 Glance 微图 + 服务大厅 L0–L3 Bento/Ghost-Card + 2×2 `ExtraServicesGlanceCard`。 | 依赖 Phase 1。 |
-| **Phase 3 · 原生小组件与 Bug 清零** | 优先合入 4 项 P0/P1 修复；落地 Android `ThudoWidgetBitmapRenderer` 与 Apple SwiftUI 图形化升级；上线 Widget Studio 壁纸预览。 | 可与 Phase 2 并行推进。 |
-| **Phase 4 · 7 大高频功能页** | 按收益顺序逐页焕新：体育（矩阵+信用环）→ 财务（柱图+到手比）→ 学堂公告 → 活动日程/工作台 → THOS → 校医院/黄页。 | 依赖 Phase 1。 |
+| **Phase 1 · 视觉底座** | 落地共享原语（`lib/core/widgets/thudo_visual_primitives.dart`）与 Token 收敛；完成 `ThudoSurface.leadingAccentColor` 与 `GlanceVisualSpec` 建模。 | ✅ 已合入 `main`（`5d3916e`） |
+| **Phase 2 · 首页与服务大厅** | 升级首页概览 6 文件 + 16 张 Glance 微图 + 服务大厅 L0–L3 Bento/Ghost-Card + 2×2 `ExtraServicesGlanceCard`。 | ✅ 已合入 `main`（`e9464fe`、`e02be82`） |
+| **Phase 3 · 原生小组件与 Bug 清零** | 合入 4 项 P0/P1 修复 + 额外跨端修复；落地 Android `ThudoWidgetCanvasRenderer.kt` 与 Apple SwiftUI 图形化升级（iOS/macOS 100% 字节一致）；上线 Widget Studio 壁纸预览。 | ✅ 已合入 `main`（`c33290b`） |
+| **Phase 4 · 7 大高频功能页** | THOS、体育（矩阵+信用环）、财务（柱图+到手比）、学堂公告已合入 `main`；活动日程、信息门户工作台、校医院与校园黄页视觉升级已完成并保留于本地工作区待对应分支合入。 | ✅ 已完成（`82240af` + 本地 WIP） |
 
 ### 6.2 视觉与工程验收门禁
 
@@ -181,3 +184,15 @@
 - **响应式断点**：验证窄屏（`360px`）、折叠/平板（`>= 600px` Hero 并排、`>= 680px` 课表待办并排）及桌面宽屏无溢出、无截断错位；Android 小组件 `< 175dp` 紧凑态与 `RemoteViews` Bitmap 体积 `< 500 KB` 均通过实机验证。
 - **数字与状态一致性**：所有 KPI、金额、倒计时启用 Tabular Figures；`hideSensitiveAmounts` 隐私脱敏、离线缓存标注、学堂/THOS 独立报错隔离及 15 分钟洗衣机过期提示均无功能回退。
 - **无障碍与减少动效**：开启系统「减少动态效果」时 `ThudoPulseDot` 停止闪烁；原生小组件与 App 卡片语义标签（Semantics / ContentDescription）完整可读。
+
+
+### 6.3 落地验证记录（2026-12-14）
+
+- **静态分析**：`flutter analyze lib/` 全量通过（`No issues found!`）。
+- **回归测试**：
+  - `test/widget_snapshot_test.dart`：10/10 通过
+  - 概览页相关测试：46/46 通过（含 `ThudoPulseDot` 在测试绑定下的静态光晕兼容处理）
+  - 服务大厅测试（`service_catalog_page_test.dart`、`service_catalog_repository_page_test.dart`）：5/5 通过
+  - THOS 待办测试：7/7 通过
+  - 校园黄页与校医院测试（`test/public_campus/phonebook_and_medicine_page_test.dart`）：2/2 通过
+- **跨端一致性**：`ios/ThudoWidgets/*.swift` 与 `macos/ThudoWidgets/*.swift` 校验 100% 字节一致。

@@ -1,5 +1,7 @@
 # THUdo 全量卡片与桌面小组件清单（表面直显内容全览）
 
+> 同步基准：2026-12-14（已同步 `5d3916e`..`82240af` 视觉底座、首页概览、16 张 Glance 微图、Bento 服务目录、原生小组件及 Widget Studio 升级；配套设计规范见 [`docs/cards-visual-optimization-plan.md`](./cards-visual-optimization-plan.md)）。
+
 > 核查基准：本地代码库 `/home/canxin/Git/thudo_research/thudo`（2026-12-14）。  
 > 本文档聚焦**“无需点进详情，直接在卡片表面就能看到的内容”**，完整覆盖四大层级：
 > 1. **原生桌面 / 主屏 / 锁屏小组件**（10 种，Android / iOS / macOS）
@@ -29,6 +31,8 @@
 实现位置：`lib/features/widgets/`、`android/app/src/main/kotlin/io/github/canxin121/thudo/widget/`、`android/app/src/main/res/layout/widget_thudo_*.xml`、`ios/ThudoWidgets/*.swift`、`macos/ThudoWidgets/*.swift`。
 
 ### 1.1 平台与通用特性
+
+- **跨端图形渲染**：Apple 端在 `ThudoWidgetTheme.swift` 统一封装条形进度、槽位条、Sparkline、倒计时胶囊与时间轴原语（iOS/macOS 100% 镜像）；Android 端新增 `ThudoWidgetCanvasRenderer.kt` 输出高 DPI 进度环、可用率条与迷你趋势图 Bitmap；应用内「小组件中心」已升级为 **Widget Studio** 实时壁纸预览画布。
 - **支持平台**：
   - **Android**：全部 10 个，支持桌面缩放（宽度 `< 175dp` 自动切紧凑态）、一键固定（`requestPinWidget`）及卡片右上角后台刷新广播。
   - **iOS**：全部 10 个 + **4 个 iOS 16+ 锁屏 Accessory 小组件**（课表、DDL、考试、学期进度）；iOS 17+ 支持 `AppIntents` 卡片内直接刷新。
@@ -47,8 +51,8 @@
 | 2 | **今日课表**<br>`schedule` / `ThudoScheduleWidget` | Apple: `Small` / `Medium` + **锁屏** `Inline` / `Rect` / `Circular`<br>Android: `4×2`（可缩紧凑） | • **Small**：周次简标 + 焦点课程状态胶囊（进行中/下一节/明日首节）+ 实时倒计时 + 彩色竖条 + 课名 + 时间段 + 教室。<br>• **Medium**：左卡焦点课 + 右侧「今日后续 / 明日预览」最多 **3 节**后续课程（色点、课名、开始时间、教室）。<br>• **iOS 锁屏**：`Inline` 单行（`上课中 课名` / `09:50 课名`）；`Rect` 状态+倒计时+课名+时段教室；`Circular` 状态+大号 `HH:mm`+课名。<br>• **Android**：焦点课主卡 + 后续课程（标准再显 **2 节**，紧凑再显 **1 节**）。 | 7 天<br>点击 → 课表工作区 |
 | 3 | **DDL 倒计时 / 待办与 DDL**<br>`todos` / `ThudoTodoWidget` | Apple: `Small` / `Medium` / `Large` + **锁屏** `Inline` / `Rect` / `Circular`<br>Android: `4×2`（可缩紧凑） | • **Small**：总项数 + 紧急度胶囊（`已逾期`红 / `{12/24/48}h 内`橙 / `待完成`）+ 大号实时倒计时 + 最近 1 条作业标题 + 截止时间。<br>• **Medium**：`待完成 N` + 最多 **3 条**列表（紧急色条、标题、课程/描述、72h 内实时倒计时或日期）。<br>• **Large**：顶部高亮最近 1 条大卡 + 下方再显 **5 条**（共 **6 条**）。<br>• **iOS 锁屏**：`Inline`（`标题 · 截止`）；`Rect`（`DDL(N)` + 倒计时 + 标题）；`Circular`（大号待办总数）。<br>• **Android**：`N 项待办` + 列表（标准 **3 条** / 紧凑 **2 条**）。 | 4 小时<br>点击 → 待办工作区 |
 | 4 | **校园状态**<br>`campusStatus` / `ThudoCampusStatusWidget` | Apple: `Small` / `Medium`<br>Android: `4×2`（可缩紧凑） | 可在 6 项槽位（`宿舍电费`、`一卡通`、`图书馆预约`、`校园网流量`、`洗衣机`、`办事大厅待办`）中自选 2–4 项（默认前 4 项）：<br>• **Small**：告警胶囊（低电/偏低/超额/全忙/待办）+ **2 张**主指标卡（图标、名称、粗体数值）+ 底部单行第 3 项。<br>• **Medium**：**2 张**大号 KPI 卡（可分别点击跳转）+ 底部第 3 项横条（若为图书馆则展示座位名 + 签到/开场倒计时横幅）。<br>• **Android**：图书馆预约横幅（非紧凑且有预约时）+ **2 张**主指标卡（紧凑态隐藏右卡改单行条）。 | 12 小时<br>各子卡独立跳对应服务页 |
-| 5 | **考试倒计时**<br>`exam` / `ThudoExamWidget` | Apple: `Small` / `Medium` + **锁屏** `Circular` / `Rect`<br>Android: `4×2`（可缩紧凑） | • **Small**：`N场` + 大号倒计时（`进行中` / 当天实时倒计时 / `N 天后`，≤1 天红、≤5 天橙）+ 月日胶囊 + 科目名 + 时段与考场。<br>• **Medium**：左卡最近 1 场大卡 + 右侧最多 **3 场**后续考试（共 **4 场**，含科目、日期时间、`今天/N天`胶囊）。<br>• **iOS 锁屏**：`Circular`（`考试 / D-N / M/d`）；`Rect`（倒计时 + 日期 + 科目 + 时段考场）。<br>• **Android**：顶部最近 1 场主卡 + 标准态下方再显 **1 场**（共 **2 场**）。 | 7 天<br>点击 → 教务考试页（注：Apple 端 URL 写 `target=exams` 存在单复数差异） |
-| 6 | **学期进度**<br>`termProgress` / `ThudoTermProgressWidget` | Apple: `Small` + **锁屏** `Circular` / `Inline`<br>Android: `2×2` | • **Apple Small**：百分比徽章 `XX%` + 62pt 圆形进度环（环内 `W周/总周`）+ 剩余天数 + `第 X/Y 天` + 学期名（支持离线 7 天零点本地演进，有校历缓存时不拦截未登录态）。<br>• **iOS 锁屏**：`Circular` 系统环形 `Gauge` + `W周`；`Inline`（`第 X/Y 周 · XX%`）。<br>• **Android**：大号 `第 N 周 / 共 M 周` + 学期名 + 横向进度条 + `XX%` + 剩余天数。 | 纯本地校历推算（Android 1h）<br>Android → 校历；Apple → 课表 |
+| 5 | **考试倒计时**<br>`exam` / `ThudoExamWidget` | Apple: `Small` / `Medium` + **锁屏** `Circular` / `Rect`<br>Android: `4×2`（可缩紧凑） | • **Small**：`N场` + 大号倒计时（`进行中` / 当天实时倒计时 / `N 天后`，≤1 天红、≤5 天橙）+ 月日胶囊 + 科目名 + 时段与考场。<br>• **Medium**：左卡最近 1 场大卡 + 右侧最多 **3 场**后续考试（共 **4 场**，含科目、日期时间、`今天/N天`胶囊）。<br>• **iOS 锁屏**：`Circular`（`考试 / D-N / M/d`）；`Rect`（倒计时 + 日期 + 科目 + 时段考场）。<br>• **Android**：顶部最近 1 场主卡 + 标准态下方再显 **1 场**（共 **2 场**）。 | 7 天<br>点击 → 教务考试页（双端统一 `target=exam`，已修复原 Apple 端 `exams` 单复数差异） |
+| 6 | **学期进度**<br>`termProgress` / `ThudoTermProgressWidget` | Apple: `Small` + **锁屏** `Circular` / `Inline`<br>Android: `2×2` | • **Apple Small**：百分比徽章 `XX%` + 62pt 圆形进度环（环内 `W周/总周`）+ 剩余天数 + `第 X/Y 天` + 学期名（支持离线 7 天零点本地演进，有校历缓存时不拦截未登录态）。<br>• **iOS 锁屏**：`Circular` 系统环形 `Gauge` + `W周`；`Inline`（`第 X/Y 周 · XX%`）。<br>• **Android**：大号 `第 N 周 / 共 M 周` + 学期名 + 横向进度条 + `XX%` + 剩余天数。 | 纯本地校历推算（双端均支持离线演进）<br>双端统一 → 校历（`calendar`） |
 | 7 | **宿舍洗衣机**<br>`laundry` / `ThudoLaundryWidget` | Apple: `Small` / `Medium`<br>Android: `4×2`（可缩紧凑） | • **Apple Small**：`15m` 保鲜标签 + 超大号空闲洗衣机数 `{空闲}/{总数} 空闲`（有空绿/全忙橙）+ 烘干机胶囊 `烘干 X/Y` + 宿舍楼名（全忙显示 `约 N 分钟后空闲`）。<br>• **Apple Medium**：宿舍楼名 + `15m 实时`；左右双卡「洗衣机」「烘干机」（状态胶囊、大号 `空闲/总数`、可用率进度条）+ 底部实时空闲倒计时提示条。<br>• **Android**：超 15 分钟顶部弹出可点击刷新的警告条「数据超 15 分钟 · 下楼前请点此刷新」；标准态洗衣机/烘干机双卡（紧凑态合并为单行汇总）。 | **15 分钟严格短 TTL**<br>点击 → 洗衣房页 |
 | 8 | **TUNet 校园网 / 流量**<br>`tunet` / `ThudoTunetWidget` | Apple: `Small` / `Medium`<br>Android: `2×2` | • **Apple Small**：标题 `TUNet` + 本月已用流量大号数字（`GB`）+ `免费额度` 进度/对比 + 网费 `余额`（支持隐私脱敏）。<br>• **Apple Medium**：`TUNet 校园网` + `本月已用流量`（含 `/ 额度` 进度条）+ `网费余额` + `在线设备` 数量。<br>• **Android**：已用流量、免费额度进度、网费余额与在线状态摘要。 | 1 小时<br>点击 → 校园网服务页 |
 | 9 | **网络学堂新动态**<br>`learnUpdates` / `ThudoLearnUpdatesWidget` | Apple: `Medium` / `Large`<br>Android: `4×2` | • 按类型着色标识（作业 `homework`/课件 `file`/成绩 `grade`/讨论 `discussion`/公告）展示近期课程新动态列表，每条含类型标签、标题、课程名与相对发布时间（`· X小时前`）；`Large` 展示更多条目；无新动态时显示「暂无新的课程动态 / 所有公告、课件与作业都已查收」。 | 2 小时<br>点击 → 网络学堂工作区 |
@@ -57,6 +61,8 @@
 ---
 
 ## 二、App 首页「概览」全部卡片
+
+> 视觉升级状态（`5d3916e`、`e9464fe`）：全面接入 `lib/core/widgets/thudo_visual_primitives.dart` 与 `ThudoSurface.leadingAccentColor`，支持 Tabular Figures 数字排版、Hero 双槽聚焦、课程时间轴、待办分段筛选与增强空态。
 
 App 顶层共有 5 个导航 Tab（`lib/features/overview/overview_navigation.dart`）：**概览**、**课表**、**课程**、**服务**、**设置**。  
 首页 `_OverviewContent`（`lib/features/overview/overview_page.dart`）自上而下展示：
@@ -96,6 +102,8 @@ App 顶层共有 5 个导航 Tab（`lib/features/overview/overview_navigation.da
 ---
 
 ## 三、App「服务大厅」全部卡片（`ServiceCatalogPage`）
+
+> 视觉升级状态（`e02be82`）：16 张实时预览卡全部接入强类型 `GlanceVisualSpec` 微可视化（进度环、余额条、柱状/折线微图、可用率点阵、撕页日历等）；目录页升级为 L0–L3 Bento + 紧凑 `ServiceCard(dense: true)` 分层，`ExtraServicesGlanceCard` 升级为 2×2 网格布局。
 
 代码位置：`lib/features/services/service_catalog_page.dart`、`peer_service_registry.dart`、`widgets/service_card.dart`、`lib/features/overview/widgets/service_glance_preview.dart`。
 
