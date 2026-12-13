@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/runtime_lifecycle.dart';
+import 'package:thudo/features/overview/widgets/overview_components.dart'
+    hide ThudoStatusPill;
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'package:thudo/state/service_action_state.dart';
@@ -167,6 +169,11 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _SemesterSummaryCard(
+              year: selectedYear,
+              semester: _semester,
+            ),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 12,
               runSpacing: 8,
@@ -191,7 +198,12 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
                         for (final year in years)
                           DropdownMenuItem<int>(
                             value: year,
-                            child: Text('$year 学年'),
+                            child: Text(
+                              '$year 学年',
+                              style: const TextStyle(
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
                           ),
                       ],
                       onChanged: _loading
@@ -251,20 +263,23 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
                       sessionExpired: sessionProblem,
                       onRetry: _load,
                     )
-                  : ClipRRect(
-                      borderRadius: ThudoRadius.medium,
-                      child: InteractiveViewer(
-                        transformationController: _transformController,
-                        minScale: 0.5,
-                        maxScale: 5,
-                        boundaryMargin: const EdgeInsets.all(80),
-                        child: Center(
-                          child: Image.memory(
-                            _image!.imageBytes,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => ServiceActionErrorView(
-                              message: '学校校历图片无法解码，请重试',
-                              onRetry: _load,
+                  : ThudoSurface(
+                      tone: ThudoSurfaceTone.subtle,
+                      child: ClipRRect(
+                        borderRadius: ThudoRadius.medium,
+                        child: InteractiveViewer(
+                          transformationController: _transformController,
+                          minScale: 0.5,
+                          maxScale: 5,
+                          boundaryMargin: const EdgeInsets.all(80),
+                          child: Center(
+                            child: Image.memory(
+                              _image!.imageBytes,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => ServiceActionErrorView(
+                                message: '学校校历图片无法解码，请重试',
+                                onRetry: _load,
+                              ),
                             ),
                           ),
                         ),
@@ -273,6 +288,280 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CalendarMilestone {
+  const _CalendarMilestone({
+    required this.monthLabel,
+    required this.dayText,
+    required this.title,
+    required this.subtitle,
+    required this.tone,
+  });
+
+  final String monthLabel;
+  final String dayText;
+  final String title;
+  final String subtitle;
+  final ThudoStatusTone tone;
+}
+
+class _SemesterSummaryCard extends StatelessWidget {
+  const _SemesterSummaryCard({
+    required this.year,
+    required this.semester,
+  });
+
+  final int year;
+  final String semester;
+
+  static const int _totalWeeks = 18;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+
+    final isAutumn = semester == 'autumn';
+    final start = isAutumn ? DateTime(year, 9, 14) : DateTime(year + 1, 2, 22);
+    final end = start.add(const Duration(days: _totalWeeks * 7 - 1));
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    final totalDays = end.difference(start).inDays.clamp(1, 10000);
+    final double progress;
+    final String weekLabel;
+    final String statusLabel;
+    final ThudoStatusTone statusTone;
+    final Color accentColor;
+
+    if (today.isBefore(start)) {
+      progress = 0.0;
+      weekLabel = '共 $_totalWeeks 教学周';
+      statusLabel = '尚未开课';
+      statusTone = ThudoStatusTone.info;
+      accentColor = tokens.info;
+    } else if (today.isAfter(end)) {
+      progress = 1.0;
+      weekLabel = '第 $_totalWeeks / $_totalWeeks 周';
+      statusLabel = '已结课';
+      statusTone = ThudoStatusTone.success;
+      accentColor = tokens.success;
+    } else {
+      final elapsed = today.difference(start).inDays;
+      final remaining = end.difference(today).inDays;
+      final currentWeek = ((elapsed ~/ 7) + 1).clamp(1, _totalWeeks);
+      progress = (elapsed / totalDays).clamp(0.0, 1.0);
+      weekLabel = '第 $currentWeek / $_totalWeeks 周';
+      statusLabel = '剩余 $remaining 天';
+      statusTone = ThudoStatusTone.primary;
+      accentColor = scheme.primary;
+    }
+
+    final percent = (progress * 100).round();
+    final termTitle = isAutumn
+        ? '$year-${year + 1} 秋季学期'
+        : '$year-${year + 1} 春季学期';
+
+    final milestones = isAutumn
+        ? const <_CalendarMilestone>[
+            _CalendarMilestone(
+              monthLabel: '9月',
+              dayText: '14',
+              title: '开学',
+              subtitle: '第 1 周',
+              tone: ThudoStatusTone.info,
+            ),
+            _CalendarMilestone(
+              monthLabel: '10月',
+              dayText: '1',
+              title: '国庆节',
+              subtitle: '法定假日',
+              tone: ThudoStatusTone.warning,
+            ),
+            _CalendarMilestone(
+              monthLabel: '1月',
+              dayText: '1',
+              title: '元旦',
+              subtitle: '法定假日',
+              tone: ThudoStatusTone.warning,
+            ),
+            _CalendarMilestone(
+              monthLabel: '1月',
+              dayText: '11',
+              title: '期末周',
+              subtitle: '考试周',
+              tone: ThudoStatusTone.danger,
+            ),
+          ]
+        : const <_CalendarMilestone>[
+            _CalendarMilestone(
+              monthLabel: '2月',
+              dayText: '22',
+              title: '开学',
+              subtitle: '第 1 周',
+              tone: ThudoStatusTone.info,
+            ),
+            _CalendarMilestone(
+              monthLabel: '4月',
+              dayText: '5',
+              title: '清明节',
+              subtitle: '法定假日',
+              tone: ThudoStatusTone.warning,
+            ),
+            _CalendarMilestone(
+              monthLabel: '5月',
+              dayText: '1',
+              title: '劳动节',
+              subtitle: '法定假日',
+              tone: ThudoStatusTone.warning,
+            ),
+            _CalendarMilestone(
+              monthLabel: '6月',
+              dayText: '21',
+              title: '期末周',
+              subtitle: '考试周',
+              tone: ThudoStatusTone.danger,
+            ),
+          ];
+
+    return ThudoSurface(
+      key: const ValueKey<String>('school-calendar-summary-card'),
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              ThudoProgressRing(
+                value: progress,
+                size: 48,
+                strokeWidth: 5,
+                activeColor: accentColor,
+                centerText: '$percent%',
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      termTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 5,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ThudoStatusPill(
+                          label: weekLabel,
+                          icon: Icons.calendar_today_outlined,
+                          tone: statusTone,
+                          compact: true,
+                        ),
+                        ThudoStatusPill(
+                          label: statusLabel,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < milestones.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  _CalendarMilestoneChip(milestone: milestones[i]),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarMilestoneChip extends StatelessWidget {
+  const _CalendarMilestoneChip({required this.milestone});
+
+  final _CalendarMilestone milestone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final accent = switch (milestone.tone) {
+      ThudoStatusTone.primary => scheme.primary,
+      ThudoStatusTone.success => tokens.success,
+      ThudoStatusTone.warning => tokens.warning,
+      ThudoStatusTone.danger => tokens.danger,
+      ThudoStatusTone.info => tokens.info,
+      ThudoStatusTone.neutral => scheme.onSurfaceVariant,
+    };
+
+    return ThudoSurface(
+      tone: ThudoSurfaceTone.subtle,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ThudoTearOffDateBadge(
+            topLabel: milestone.monthLabel,
+            dayText: milestone.dayText,
+            accentColor: accent,
+            width: 38,
+            compact: true,
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                milestone.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                milestone.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

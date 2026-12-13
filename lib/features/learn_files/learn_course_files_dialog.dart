@@ -5,11 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 
 import '../../data/campus_runtime.dart';
+import '../overview/widgets/overview_components.dart' hide ThudoStatusPill;
 import '../services/widgets/service_feature_frame.dart';
 
 /// Formats raw byte counts into human-readable `B / KB / MB / GB` labels.
@@ -195,6 +196,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   String? _selectedCategory;
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
+  final Set<String> _downloadedFileIds = <String>{};
   int _generation = 0;
   int _categoryGeneration = 0;
   int _downloadGeneration = 0;
@@ -323,6 +325,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       if (!mounted || generation != _downloadGeneration) return;
       setState(() {
         _downloadingFileId = null;
+        _downloadedFileIds.add(file.id);
         _lastSavedFilePath = path;
         _downloadNotice =
             '已保存 ${file.title} · ${formatLearnFileBytes(result.bytesWritten)}';
@@ -646,55 +649,176 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                               : '当前已读取资料中无此分类',
                         ),
                       )
-                    : ListView.builder(
+                    : ListView.separated(
                         itemCount: _visibleFiles.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final file = _visibleFiles[index];
-                          final visual = learnFileVisualStyle(
-                            file.suggestedFilename,
-                            fileType: file.fileType,
-                          );
-                          final formattedSize = formatLearnFileSizeLabel(
-                            file.size,
-                          );
-                          final details = [
-                            ?formattedSize,
-                            ?file.uploadedAt,
-                            ?file.description,
-                          ];
-                          return ThudoTile(
-                            key: ValueKey(file.id),
-                            prefix: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: visual.color.withValues(alpha: 0.12),
-                                borderRadius: ThudoRadius.small,
-                              ),
-                              child: Icon(
-                                visual.icon,
-                                color: visual.color,
-                                size: 20,
-                              ),
-                            ),
-                            title: Text(file.title),
-                            subtitle: details.isEmpty
-                                ? null
-                                : Text(details.join(' · ')),
-                            suffix: ThudoIconButton(
-                              tooltip: '保存 ${file.title}',
-                              onPressed: _downloadingFileId == null
-                                  ? () => _download(file)
-                                  : null,
-                              icon: const Icon(Icons.download_outlined),
-                            ),
-                          );
+                          return _buildFileCard(context, file);
                         },
                       ),
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  String? _categoryTitleFor(String? selector) {
+    if (selector == null || selector.isEmpty) return null;
+    final categories = _categories?.categories;
+    if (categories == null) return null;
+    for (final category in categories) {
+      if (category.selector == selector) {
+        return category.title;
+      }
+    }
+    return null;
+  }
+
+  bool _isRecentUnreadFile(LearnFile file) {
+    if (_downloadedFileIds.contains(file.id)) return false;
+    final raw = file.uploadedAt?.trim();
+    if (raw == null || raw.isEmpty) return false;
+    final normalized = raw.replaceFirst(' ', 'T');
+    final parsed = DateTime.tryParse(normalized);
+    if (parsed == null) return false;
+    final diff = DateTime.now().difference(parsed);
+    return !diff.isNegative && diff.inDays <= 7;
+  }
+
+  String? _fileExtensionTag(LearnFile file) {
+    var ext = (file.fileType ?? '').trim().toLowerCase();
+    if (ext.isEmpty) {
+      final dot = file.suggestedFilename.lastIndexOf('.');
+      if (dot >= 0 && dot + 1 < file.suggestedFilename.length) {
+        ext = file.suggestedFilename.substring(dot + 1).trim().toLowerCase();
+      }
+    }
+    if (ext.startsWith('.')) ext = ext.substring(1);
+    if (ext.isEmpty || ext.length > 6) return null;
+    return ext.toUpperCase();
+  }
+
+  Widget _buildFileCard(BuildContext context, LearnFile file) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final visual = learnFileVisualStyle(
+      file.suggestedFilename,
+      fileType: file.fileType,
+    );
+    final formattedSize = formatLearnFileSizeLabel(file.size);
+    final categoryTitle = _categoryTitleFor(file.categorySelector);
+    final extTag = _fileExtensionTag(file);
+    final isNew = _isRecentUnreadFile(file);
+    final isDownloading = _downloadingFileId == file.id;
+    final details = [
+      ?formattedSize,
+      ?file.uploadedAt,
+      ?file.description,
+    ];
+
+    return ThudoSurface(
+      key: ValueKey(file.id),
+      leadingAccentColor: visual.color.withValues(alpha: isDark ? 0.85 : 0.78),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: visual.color.withValues(alpha: isDark ? 0.22 : 0.12),
+              borderRadius: ThudoRadius.small,
+              border: Border.all(
+                color: visual.color.withValues(alpha: isDark ? 0.34 : 0.22),
+              ),
+            ),
+            child: Icon(visual.icon, color: visual.color, size: 21),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (isNew) ...[
+                      ThudoPulseDot(color: tokens.info, size: 6),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Text(
+                        file.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (extTag != null ||
+                    categoryTitle != null ||
+                    formattedSize != null) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 5,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (extTag != null)
+                        ThudoStatusPill(
+                          label: extTag,
+                          customColor: visual.color,
+                          compact: true,
+                        ),
+                      if (categoryTitle != null)
+                        ThudoStatusPill(
+                          label: '分类 · $categoryTitle',
+                          tone: ThudoStatusTone.primary,
+                          compact: true,
+                        ),
+                      if (formattedSize != null)
+                        ThudoStatusPill(
+                          label: formattedSize,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
+                        ),
+                    ],
+                  ),
+                ],
+                if (details.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    details.join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          ThudoIconButton(
+            tooltip: '保存 ${file.title}',
+            onPressed: _downloadingFileId == null
+                ? () => _download(file)
+                : null,
+            icon: isDownloading
+                ? const ThudoActivityIndicator(size: 16)
+                : const Icon(Icons.download_outlined),
+          ),
+        ],
       ),
     );
   }

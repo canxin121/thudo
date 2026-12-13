@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
 import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/features/overview/widgets/overview_components.dart'
+    hide ThudoStatusPill;
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 
 /// The date range and teaching-week calculation are supplied by Rust's
@@ -108,66 +110,83 @@ class _CurrentTermProgressCard extends StatelessWidget {
       }
     }
 
+    final tokens = ThudoThemeExtension.of(context);
+    final isEnded = end != null && today.isAfter(end);
+    final isUpcoming = start != null && today.isBefore(start);
+    final statusTone = isEnded
+        ? ThudoStatusTone.success
+        : isUpcoming
+        ? ThudoStatusTone.info
+        : ThudoStatusTone.primary;
+
     return ThudoSurface(
       key: const ValueKey<String>('learn-term-progress-card'),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      leadingAccentColor: isEnded ? tokens.success : scheme.primary,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Icon(Icons.timeline_rounded, size: 18, color: scheme.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '当前学期进度',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.12),
-                  borderRadius: ThudoRadius.pillRadius,
-                ),
-                child: Text(
-                  '$percent%',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+          ThudoProgressRing(
+            value: progress,
+            size: 54,
+            strokeWidth: 5.5,
+            activeColor: isEnded ? tokens.success : scheme.primary,
+            centerText: '$percent%',
           ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.timeline_rounded,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '当前学期进度',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 7,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ThudoStatusPill(
+                      label: weekLabel,
+                      tone: statusTone,
+                      compact: true,
+                    ),
+                    ThudoStatusPill(
+                      label: remainingLabel,
+                      tone: ThudoStatusTone.neutral,
+                      icon: Icons.schedule_outlined,
+                      compact: true,
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  weekLabel,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                remainingLabel,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -190,46 +209,91 @@ class _TermCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final accentColor = highlight ? scheme.primary : tokens.info;
+    final start =
+        DateTime.tryParse(term.startDate) ?? DateTime.tryParse(term.firstDay);
+    final topLabel = start != null ? '${start.month}月' : '学期';
+    final dayText = start != null ? '${start.day}' : '--';
+    final bottomLabel = start != null ? '${start.year}' : null;
+
     return ThudoSurface(
-      padding: const EdgeInsets.all(16),
-      child: Column(
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  heading,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: highlight ? FontWeight.w700 : FontWeight.w600,
+          ThudoTearOffDateBadge(
+            topLabel: topLabel,
+            dayText: dayText,
+            bottomLabel: bottomLabel,
+            accentColor: accentColor,
+            width: 52,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        heading,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: highlight
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ThudoStatusPill(
+                      label: highlight ? '进行中' : '后续',
+                      tone: highlight
+                          ? ThudoStatusTone.primary
+                          : ThudoStatusTone.info,
+                      compact: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (heading != term.label)
+                      ThudoStatusPill(
+                        label: term.label,
+                        tone: ThudoStatusTone.primary,
+                        compact: true,
+                      ),
+                    ThudoStatusPill(
+                      label: term.id,
+                      tone: ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '学期日期：${term.startDate} 至 ${term.endDate}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              Text(
-                term.id,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
+                const SizedBox(height: 2),
+                Text(
+                  '教学周起点：${term.firstDay} · 共 ${term.weekCount} 周',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
-          ),
-          if (heading != term.label) ...[
-            const SizedBox(height: 4),
-            Text(
-              term.label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          Text('学期日期：${term.startDate} 至 ${term.endDate}'),
-          const SizedBox(height: 2),
-          Text(
-            '教学周起点：${term.firstDay} · 共 ${term.weekCount} 周',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+              ],
             ),
           ),
         ],

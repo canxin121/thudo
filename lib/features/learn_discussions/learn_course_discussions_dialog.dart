@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
 import '../../data/campus_runtime.dart';
+import '../overview/widgets/overview_components.dart' hide ThudoStatusPill;
 import '../services/widgets/service_feature_frame.dart';
 
 enum _DiscussionSortMode { latestReply, latestPublished, mostReplies }
@@ -63,6 +64,7 @@ class _LearnCourseDiscussionsDialogState
   final Map<String, String> _localPostBodiesByTitle = <String, String>{};
   final Map<String, List<_LocalReplyEntry>> _localRepliesBySelector =
       <String, List<_LocalReplyEntry>>{};
+  final Set<String> _visitedSelectors = <String>{};
 
   @override
   void initState() {
@@ -257,10 +259,37 @@ class _LearnCourseDiscussionsDialogState
 
   void _openDetail(LearnDiscussion item) {
     setState(() {
+      _visitedSelectors.add(item.selector);
       _selected = item;
       _inlineReplyCtrl.clear();
       _inlineReplyError = null;
     });
+  }
+
+  bool _isPinned(LearnDiscussion item) {
+    final lower = item.title.toLowerCase();
+    return item.title.contains('置顶') || lower.contains('[pin]');
+  }
+
+  bool _isUnreadRecent(LearnDiscussion item) {
+    if (_visitedSelectors.contains(item.selector)) return false;
+    final raw = (item.lastReplyAt?.trim().isNotEmpty == true)
+        ? item.lastReplyAt!.trim()
+        : item.publishedAt.trim();
+    if (raw.isEmpty) return false;
+    final parsed = DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+    if (parsed == null) return false;
+    final diff = DateTime.now().difference(parsed);
+    return !diff.isNegative && diff.inHours <= 72;
+  }
+
+  Color _leadingAccentFor(BuildContext context, LearnDiscussion item) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    if (_isPinned(item)) return tokens.warning;
+    if (_isUnreadRecent(item)) return scheme.primary;
+    if (item.replyCount > 0) return tokens.info;
+    return scheme.outlineVariant;
   }
 
   List<LearnDiscussion> get _visibleItems {
@@ -470,36 +499,119 @@ class _LearnCourseDiscussionsDialogState
                 )
               : ListView.separated(
                   itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    return ThudoTile(
-                      key: ValueKey(item.selector),
-                      prefix: const Icon(Icons.forum_outlined),
-                      title: Text(item.title),
-                      subtitle: Text(
-                        '${item.publisherName} · ${item.publishedAt} · ${item.replyCount} 条回复',
-                      ),
-                      onTap: () => _openDetail(item),
-                      suffix: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.gateway is SafeCampusActionsRuntimeGateway)
-                            _foruiButton(
-                              context,
-                              variant: FButtonVariant.ghost,
-                              size: FButtonSizeVariant.sm,
-                              onPress: () => _openReplyDialog(item),
-                              child: const Text('回复'),
-                            ),
-                          const Icon(Icons.chevron_right, size: 18),
-                        ],
-                      ),
-                    );
+                    return _buildDiscussionCard(context, item);
                   },
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildDiscussionCard(BuildContext context, LearnDiscussion item) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final pinned = _isPinned(item);
+    final unread = _isUnreadRecent(item);
+    final accent = _leadingAccentFor(context, item);
+
+    return ThudoSurface(
+      key: ValueKey(item.selector),
+      leadingAccentColor: accent,
+      onTap: () => _openDetail(item),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          _AuthorMonogramAvatar(name: item.publisherName),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (unread) ...[
+                      ThudoPulseDot(color: scheme.primary, size: 6),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (pinned)
+                      const ThudoStatusPill(
+                        label: '置顶',
+                        icon: Icons.push_pin_outlined,
+                        tone: ThudoStatusTone.warning,
+                        compact: true,
+                      ),
+                    if (unread)
+                      const ThudoStatusPill(
+                        label: '未读',
+                        tone: ThudoStatusTone.primary,
+                        compact: true,
+                      ),
+                    ThudoStatusPill(
+                      label: '${item.replyCount} 回复',
+                      icon: Icons.chat_bubble_outline_rounded,
+                      tone: item.replyCount > 0
+                          ? ThudoStatusTone.info
+                          : ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '${item.publisherName} · ${item.publishedAt} · ${item.replyCount} 条回复',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.gateway is SafeCampusActionsRuntimeGateway)
+                _foruiButton(
+                  context,
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => _openReplyDialog(item),
+                  child: const Text('回复'),
+                ),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -535,39 +647,66 @@ class _LearnCourseDiscussionsDialogState
           child: ListView(
             children: [
               ThudoSurface(
-                padding: const EdgeInsets.all(16),
+                leadingAccentColor: _leadingAccentFor(context, item),
+                padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.title,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        _AuthorMonogramAvatar(
+                          name: item.publisherName,
+                          size: 36,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     Wrap(
-                      spacing: 10,
+                      spacing: 8,
                       runSpacing: 6,
                       children: [
-                        _DiscussionMetaChip(
+                        if (_isPinned(item))
+                          const ThudoStatusPill(
+                            icon: Icons.push_pin_outlined,
+                            label: '置顶',
+                            tone: ThudoStatusTone.warning,
+                            compact: true,
+                          ),
+                        ThudoStatusPill(
                           icon: Icons.person_outline,
                           label: item.publisherName,
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
-                        _DiscussionMetaChip(
+                        ThudoStatusPill(
                           icon: Icons.schedule_outlined,
                           label: '发布于 ${item.publishedAt}',
+                          tone: ThudoStatusTone.neutral,
+                          compact: true,
                         ),
                         if (item.lastReplyAt != null &&
                             item.lastReplyAt!.trim().isNotEmpty)
-                          _DiscussionMetaChip(
+                          ThudoStatusPill(
                             icon: Icons.update_outlined,
                             label: '最新回复 ${item.lastReplyAt}',
+                            tone: ThudoStatusTone.neutral,
+                            compact: true,
                           ),
-                        _DiscussionMetaChip(
+                        ThudoStatusPill(
                           icon: Icons.chat_bubble_outline,
                           label: '${item.replyCount} 条回复',
-                          color: scheme.primary,
+                          tone: ThudoStatusTone.primary,
+                          compact: true,
                         ),
                       ],
                     ),
@@ -742,39 +881,53 @@ class _LearnCourseDiscussionsDialogState
   }
 }
 
-class _DiscussionMetaChip extends StatelessWidget {
-  const _DiscussionMetaChip({
-    required this.icon,
-    required this.label,
-    this.color,
-  });
+class _AuthorMonogramAvatar extends StatelessWidget {
+  const _AuthorMonogramAvatar({required this.name, this.size = 38});
 
-  final IconData icon;
-  final String label;
-  final Color? color;
+  final String name;
+  final double size;
+
+  static const List<Color> _palette = [
+    Color(0xFF6D28D9),
+    Color(0xFF2563EB),
+    Color(0xFF0D9488),
+    Color(0xFFD97706),
+    Color(0xFFDB2777),
+    Color(0xFF059669),
+    Color(0xFF4F46E5),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final fg = color ?? Theme.of(context).colorScheme.onSurfaceVariant;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty
+        ? '?'
+        : String.fromCharCode(trimmed.runes.first).toUpperCase();
+    final seed = trimmed.codeUnits.fold<int>(0, (acc, c) => acc * 31 + c);
+    final accent = _palette[seed.abs() % _palette.length];
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      width: size,
+      height: size,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: fg.withValues(alpha: 0.1),
-        borderRadius: ThudoRadius.pillRadius,
+        color: accent.withValues(alpha: isDark ? 0.24 : 0.13),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.42 : 0.24),
+        ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: fg),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: fg,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
+      child: Text(
+        initial,
+        maxLines: 1,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: accent,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.40,
+          height: 1.0,
+        ),
       ),
     );
   }

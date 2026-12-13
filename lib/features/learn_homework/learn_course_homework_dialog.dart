@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:thudo/core/core.dart';
+import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 
 import '../../data/campus_runtime.dart';
 import '../../data/campus_clock.dart';
 import '../learn_files/learn_course_files_dialog.dart'
     show formatLearnFileSizeLabel, learnFileVisualStyle;
 import '../overview/overview_data.dart';
+import '../overview/widgets/overview_components.dart' hide ThudoStatusPill;
 import '../overview/widgets/overview_freshness.dart';
 import '../services/widgets/service_feature_frame.dart';
 
@@ -199,32 +200,62 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     _ => '状态未确认',
   };
 
-  Color _stateColor(BuildContext context, LearnHomework item) {
-    final scheme = Theme.of(context).colorScheme;
-    switch (item.state) {
-      case 'pending':
-        final due = parseCampusInstant(item.dueAt);
-        if (due != null && DateTime.now().isAfter(due)) {
-          return scheme.error;
-        }
-        return const Color(0xFFD97706);
-      case 'submitted':
-        return const Color(0xFF2563EB);
-      case 'graded':
-        return const Color(0xFF16A34A);
-      default:
-        return scheme.onSurfaceVariant;
-    }
-  }
-
-  ({String label, Color color})? _countdownBadge(
+  ({Color accent, ThudoStatusTone tone, IconData icon}) _stateStyle(
     BuildContext context,
     LearnHomework item,
   ) {
+    final scheme = Theme.of(context).colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    switch (item.state) {
+      case 'pending':
+        final due = parseCampusInstant(item.dueAt);
+        if (due != null) {
+          final diff = due.difference(DateTime.now());
+          if (diff.isNegative) {
+            return (
+              accent: tokens.danger,
+              tone: ThudoStatusTone.danger,
+              icon: Icons.error_outline_rounded,
+            );
+          }
+          if (diff.inHours < 24) {
+            return (
+              accent: tokens.warning,
+              tone: ThudoStatusTone.warning,
+              icon: Icons.schedule_rounded,
+            );
+          }
+        }
+        return (
+          accent: tokens.info,
+          tone: ThudoStatusTone.info,
+          icon: Icons.assignment_outlined,
+        );
+      case 'submitted':
+        return (
+          accent: tokens.success,
+          tone: ThudoStatusTone.success,
+          icon: Icons.check_circle_outline_rounded,
+        );
+      case 'graded':
+        return (
+          accent: tokens.success,
+          tone: ThudoStatusTone.success,
+          icon: Icons.verified_outlined,
+        );
+      default:
+        return (
+          accent: scheme.outlineVariant,
+          tone: ThudoStatusTone.neutral,
+          icon: Icons.help_outline_rounded,
+        );
+    }
+  }
+
+  ({String label, ThudoStatusTone tone})? _countdownBadge(LearnHomework item) {
     final due = parseCampusInstant(item.dueAt);
     if (due == null) return null;
     final now = DateTime.now();
-    final scheme = Theme.of(context).colorScheme;
     if (item.state == 'pending') {
       final diff = due.difference(now);
       if (diff.isNegative) {
@@ -232,21 +263,24 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         final label = overdue.inDays >= 1
             ? '已逾期 ${overdue.inDays} 天'
             : '已逾期';
-        return (label: label, color: scheme.error);
+        return (label: label, tone: ThudoStatusTone.danger);
       }
       if (diff.inMinutes < 60) {
-        return (label: '剩 ${diff.inMinutes.clamp(1, 59)} 分钟', color: scheme.error);
+        return (
+          label: '剩 ${diff.inMinutes.clamp(1, 59)} 分钟',
+          tone: ThudoStatusTone.danger,
+        );
       }
       if (diff.inHours < 24) {
-        return (label: '剩 ${diff.inHours} 小时', color: const Color(0xFFDC2626));
+        return (label: '剩 ${diff.inHours} 小时', tone: ThudoStatusTone.warning);
       }
       if (diff.inDays < 3) {
         return (
           label: '剩 ${diff.inDays} 天 ${diff.inHours % 24} 小时',
-          color: const Color(0xFFD97706),
+          tone: ThudoStatusTone.warning,
         );
       }
-      return (label: '剩 ${diff.inDays} 天', color: scheme.onSurfaceVariant);
+      return (label: '剩 ${diff.inDays} 天', tone: ThudoStatusTone.info);
     }
     return null;
   }
@@ -500,8 +534,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   Widget _buildHomeworkCard(BuildContext context, LearnHomework item) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final stateColor = _stateColor(context, item);
-    final countdown = _countdownBadge(context, item);
+    final stateStyle = _stateStyle(context, item);
+    final countdown = _countdownBadge(item);
     final gradedHint = item.state == 'graded' && item.gradedAt != null
         ? '已批改'
         : _stateLabel(item.state);
@@ -509,50 +543,59 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     return ThudoSurface(
       key: ValueKey(item.selector),
       onTap: item.detailAvailable ? () => _openDetail(item) : null,
-      padding: const EdgeInsets.all(14),
+      leadingAccentColor: stateStyle.accent,
+      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 4,
-            height: 46,
-            decoration: BoxDecoration(
-              color: stateColor,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _HomeworkStatusPill(
+                    ThudoStatusPill(
                       label: gradedHint,
-                      color: stateColor,
+                      tone: stateStyle.tone,
+                      icon: stateStyle.icon,
+                      compact: true,
                     ),
                     if (countdown != null)
-                      _HomeworkStatusPill(
+                      ThudoStatusPill(
                         label: countdown.label,
-                        color: countdown.color,
+                        tone: countdown.tone,
                         icon: Icons.timer_outlined,
+                        compact: true,
                       ),
-                    Text(
-                      '截止 ${_deadline(item.dueAt)}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.event_outlined,
+                          size: 13,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '截止 ${_deadline(item.dueAt)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -563,11 +606,10 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           if (item.detailAvailable)
             Icon(Icons.chevron_right, color: scheme.onSurfaceVariant)
           else
-            Text(
-              '详情未提供',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+            ThudoStatusPill(
+              label: '详情未提供',
+              tone: ThudoStatusTone.neutral,
+              compact: true,
             ),
         ],
       ),
@@ -582,8 +624,12 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     final item = _selected;
     final detail = _detail;
     if (item == null || detail == null) return const SizedBox.shrink();
-    final stateColor = _stateColor(context, item);
-    final countdown = _countdownBadge(context, item);
+    final stateStyle = _stateStyle(context, item);
+    final countdown = _countdownBadge(item);
+    final tabularSmallStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
     void openHomeworkWebView({String? attachmentName}) {
       openAuthenticatedWebView(
@@ -605,7 +651,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     return ListView(
       children: [
         ThudoSurface(
-          padding: const EdgeInsets.all(16),
+          leadingAccentColor: stateStyle.accent,
+          padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -621,29 +668,32 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  _HomeworkStatusPill(
+                  ThudoStatusPill(
                     label: _stateLabel(item.state),
-                    color: stateColor,
+                    tone: stateStyle.tone,
+                    icon: stateStyle.icon,
+                    compact: true,
                   ),
                   if (countdown != null)
-                    _HomeworkStatusPill(
+                    ThudoStatusPill(
                       label: countdown.label,
-                      color: countdown.color,
+                      tone: countdown.tone,
                       icon: Icons.timer_outlined,
+                      compact: true,
                     ),
                   Text(
                     '截止 ${_deadline(item.dueAt)}',
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: tabularSmallStyle,
                   ),
                   if (item.submittedAt != null)
                     Text(
                       '提交于 ${_deadline(item.submittedAt!)}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: tabularSmallStyle,
                     ),
                   if (item.gradedAt != null)
                     Text(
                       '批改于 ${_deadline(item.gradedAt!)}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: tabularSmallStyle,
                     ),
                 ],
               ),
@@ -787,45 +837,6 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       ],
     ),
   );
-}
-
-class _HomeworkStatusPill extends StatelessWidget {
-  const _HomeworkStatusPill({
-    required this.label,
-    required this.color,
-    this.icon,
-  });
-
-  final String label;
-  final Color color;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: ThudoRadius.pillRadius,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Cleans raw HTML fragments commonly returned by Learn homework descriptions
