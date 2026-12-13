@@ -184,12 +184,39 @@ jobs:
           chmod +x "${BIN_DIR}/appimagetool"
           APPIMAGE_EXTRACT_AND_RUN=1 "${BIN_DIR}/appimagetool" --version
 
-      - name: Setup Flutter
+      - name: Setup Flutter (x64)
+        if: matrix.arch != 'arm64'
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
           channel: stable
           cache: true
+
+      - name: Cache Flutter SDK (arm64)
+        if: matrix.arch == 'arm64'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.flutter-sdk
+            ~/.pub-cache
+          key: flutter-linux-arm64-3.50.3-${{ hashFiles('thudo/pubspec.lock') }}
+          restore-keys: |
+            flutter-linux-arm64-3.50.3-
+
+      - name: Setup Flutter (arm64)
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          FLUTTER_DIR="$HOME/.flutter-sdk"
+          if [[ ! -x "${FLUTTER_DIR}/bin/flutter" ]]; then
+            rm -rf "${FLUTTER_DIR}"
+            git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "${FLUTTER_DIR}"
+          fi
+          echo "${FLUTTER_DIR}/bin" >> "$GITHUB_PATH"
+          echo "FLUTTER_ROOT=${FLUTTER_DIR}" >> "$GITHUB_ENV"
+          "${FLUTTER_DIR}/bin/flutter" config --no-analytics
+          "${FLUTTER_DIR}/bin/flutter" --version
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
