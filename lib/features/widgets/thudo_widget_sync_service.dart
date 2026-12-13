@@ -1,0 +1,414 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:widgets_kit/widgets_kit.dart';
+
+import 'widget_snapshot.dart';
+
+typedef ThudoWidgetRefreshHandler =
+    Future<void> Function(ThudoWidgetRefreshScope scope);
+
+ThudoWidgetRefreshHandler? _activeBackgroundRefreshHandler;
+
+/// Top-level background interactivity callback invoked by `widgets_kit` when a
+/// user taps an interactive refresh control on a native widget
+/// (`thudo://widget/refresh?scope=...`).
+///
+/// Safe to execute both in the main isolate (where a live coordinator handler
+/// may be registered) and in a headless background isolate.
+@pragma('vm:entry-point')
+Future<void> thudoWidgetInteractivityCallback(Uri? uri) async {
+  final link = ThudoWidgetDeepLink.tryParse(uri);
+  if (link == null || !link.isRefresh) {
+    return;
+  }
+  final scope = link.refreshScope ?? ThudoWidgetRefreshScope.all;
+  final handler = _activeBackgroundRefreshHandler;
+  if (handler != null) {
+    try {
+      await handler(scope);
+      return;
+    } on Object catch (error) {
+      debugPrint('thudoWidgetInteractivityCallback handler error: $error');
+    }
+  }
+
+  // Headless background isolate fallback: ensure App Group is configured and
+  // trigger native widget reloads from the latest persisted snapshot without
+  // crashing.
+  final service = ThudoWidgetSyncService();
+  try {
+    await service.initialize(registerCallback: false);
+    final existing = await service.loadSavedSnapshot();
+    if (existing != null) {
+      await service.pushSnapshot(existing);
+    } else {
+      await service.updateAllWidgets();
+    }
+  } on Object catch (error) {
+    debugPrint('thudoWidgetInteractivityCallback fallback error: $error');
+  }
+}
+
+/// Thin platform adapter over [WidgetsKit] so unit tests can verify every
+/// storage, update, pin, and scheduling call without platform channels.
+abstract interface class ThudoWidgetsKitAdapter {
+  Future<bool?> setAppGroupId(String groupId);
+
+  Future<bool?> registerInteractivityCallback(
+    FutureOr<void> Function(Uri?) callback,
+  );
+
+  Future<bool?> saveWidgetData<T>(String id, T? data, {String? appGroupId});
+
+  Future<T?> getWidgetData<T>(
+    String id, {
+    T? defaultValue,
+    String? appGroupId,
+  });
+
+  Future<bool?> updateWidget({
+    String? name,
+    String? androidName,
+    String? iOSName,
+    String? qualifiedAndroidName,
+  });
+
+  Future<bool?> scheduleWidgetUpdates(
+    List<DateTime> updateTimes, {
+    String? name,
+    String? androidName,
+    String? qualifiedAndroidName,
+  });
+
+  Future<bool?> cancelScheduledWidgetUpdates({
+    String? name,
+    String? androidName,
+    String? qualifiedAndroidName,
+  });
+
+  Future<bool?> isRequestPinWidgetSupported();
+
+  Future<void> requestPinWidget({
+    String? name,
+    String? androidName,
+    String? qualifiedAndroidName,
+  });
+
+  Future<List<WidgetsKitInfo>> getInstalledWidgets();
+
+  Stream<Uri?> get widgetClicked;
+
+  Future<Uri?> initiallyLaunchedFromWidgetsKit();
+}
+
+/// Default production adapter backed by `package:widgets_kit`.
+class WidgetsKitPlatformAdapter implements ThudoWidgetsKitAdapter {
+  const WidgetsKitPlatformAdapter();
+
+  @override
+  Future<bool?> setAppGroupId(String groupId) =>
+      WidgetsKit.setAppGroupId(groupId);
+
+  @override
+  Future<bool?> registerInteractivityCallback(
+    FutureOr<void> Function(Uri?) callback,
+  ) => WidgetsKit.registerInteractivityCallback(callback);
+
+  @override
+  Future<bool?> saveWidgetData<T>(String id, T? data, {String? appGroupId}) =>
+      WidgetsKit.saveWidgetData<T>(id, data, appGroupId: appGroupId);
+
+  @override
+  Future<T?> getWidgetData<T>(
+    String id, {
+    T? defaultValue,
+    String? appGroupId,
+  }) => WidgetsKit.getWidgetData<T>(
+    id,
+    defaultValue: defaultValue,
+    appGroupId: appGroupId,
+  );
+
+  @override
+  Future<bool?> updateWidget({
+    String? name,
+    String? androidName,
+    String? iOSName,
+    String? qualifiedAndroidName,
+  }) => WidgetsKit.updateWidget(
+    name: name,
+    androidName: androidName,
+    iOSName: iOSName,
+    qualifiedAndroidName: qualifiedAndroidName,
+  );
+
+  @override
+  Future<bool?> scheduleWidgetUpdates(
+    List<DateTime> updateTimes, {
+    String? name,
+    String? androidName,
+    String? qualifiedAndroidName,
+  }) => WidgetsKit.scheduleWidgetUpdates(
+    updateTimes,
+    name: name,
+    androidName: androidName,
+    qualifiedAndroidName: qualifiedAndroidName,
+  );
+
+  @override
+  Future<bool?> cancelScheduledWidgetUpdates({
+    String? name,
+    String? androidName,
+    String? qualifiedAndroidName,
+  }) => WidgetsKit.cancelScheduledWidgetUpdates(
+    name: name,
+    androidName: androidName,
+    qualifiedAndroidName: qualifiedAndroidName,
+  );
+
+  @override
+  Future<bool?> isRequestPinWidgetSupported() =>
+      WidgetsKit.isRequestPinWidgetSupported();
+
+  @override
+  Future<void> requestPinWidget({
+    String? name,
+    String? androidName,
+    String? qualifiedAndroidName,
+  }) => WidgetsKit.requestPinWidget(
+    name: name,
+    androidName: androidName,
+    qualifiedAndroidName: qualifiedAndroidName,
+  );
+
+  @override
+  Future<List<WidgetsKitInfo>> getInstalledWidgets() =>
+      WidgetsKit.getInstalledWidgets();
+
+  @override
+  Stream<Uri?> get widgetClicked => WidgetsKit.widgetClicked;
+
+  @override
+  Future<Uri?> initiallyLaunchedFromWidgetsKit() =>
+      WidgetsKit.initiallyLaunchedFromWidgetsKit();
+}
+
+/// Cross-platform bridge that persists [ThudoWidgetSnapshot] JSON into shared
+/// widget storage, triggers native widget reloads, and schedules Android
+/// boundary timeline updates.
+class ThudoWidgetSyncService {
+  ThudoWidgetSyncService({
+    ThudoWidgetsKitAdapter? adapter,
+    DateTime Function()? clock,
+    TargetPlatform Function()? platformResolver,
+    bool? isWebOverride,
+  }) : _adapter = adapter ?? const WidgetsKitPlatformAdapter(),
+       _clock = clock ?? DateTime.now,
+       _platformResolver = platformResolver ?? _defaultPlatform,
+       _isWeb = isWebOverride ?? kIsWeb;
+
+  final ThudoWidgetsKitAdapter _adapter;
+  final DateTime Function() _clock;
+  final TargetPlatform Function() _platformResolver;
+  final bool _isWeb;
+
+  bool _initialized = false;
+
+  static TargetPlatform _defaultPlatform() => defaultTargetPlatform;
+
+  TargetPlatform get currentPlatform => _platformResolver();
+
+  bool get isAndroid => !_isWeb && currentPlatform == TargetPlatform.android;
+
+  bool get isAppleWidgetPlatform =>
+      !_isWeb &&
+      (currentPlatform == TargetPlatform.iOS ||
+          currentPlatform == TargetPlatform.macOS);
+
+  bool get isDesktopPlatform =>
+      !_isWeb &&
+      (currentPlatform == TargetPlatform.macOS ||
+          currentPlatform == TargetPlatform.windows ||
+          currentPlatform == TargetPlatform.linux);
+
+  /// Registers a live in-isolate handler for `thudo://widget/refresh` requests.
+  static void registerBackgroundRefreshHandler(
+    ThudoWidgetRefreshHandler? handler,
+  ) {
+    _activeBackgroundRefreshHandler = handler;
+  }
+
+  /// Initializes App Group sharing and interactive widget callbacks.
+  /// Safe to call repeatedly and on platforms without native widgets.
+  Future<void> initialize({bool registerCallback = true}) async {
+    if (_initialized || _isWeb) return;
+    _initialized = true;
+    await _runSafe<void>(() async {
+      await _adapter.setAppGroupId(kThudoWidgetAppGroupId);
+    });
+    if (registerCallback) {
+      await _runSafe<void>(() async {
+        await _adapter.registerInteractivityCallback(
+          thudoWidgetInteractivityCallback,
+        );
+      });
+    }
+  }
+
+  /// Writes [snapshot] JSON to `thudo_widget_snapshot_v1`, refreshes all 10
+  /// native widgets, and on Android schedules exact/inexact boundary updates.
+  Future<bool> pushSnapshot(ThudoWidgetSnapshot snapshot) async {
+    if (_isWeb) return false;
+    await initialize();
+
+    final encoded = snapshot.encode();
+    final saved =
+        await _runSafe<bool?>(
+          () => _adapter.saveWidgetData<String>(
+            kThudoWidgetSnapshotKey,
+            encoded,
+            appGroupId: kThudoWidgetAppGroupId,
+          ),
+        ) ??
+        false;
+
+    await updateAllWidgets();
+
+    if (isAndroid) {
+      final updateTimes = snapshot.computeScheduledUpdateTimes(_clock());
+      for (final kind in ThudoWidgetKind.values) {
+        if (updateTimes.isEmpty) {
+          await _runSafe<void>(
+            () => _adapter.cancelScheduledWidgetUpdates(
+              name: kind.appleKindName,
+              qualifiedAndroidName: kind.androidProviderName,
+            ),
+          );
+        } else {
+          await _runSafe<void>(
+            () => _adapter.scheduleWidgetUpdates(
+              updateTimes,
+              name: kind.appleKindName,
+              qualifiedAndroidName: kind.androidProviderName,
+            ),
+          );
+        }
+      }
+    }
+
+    return saved;
+  }
+
+  /// Triggers an immediate reload on all 10 registered widget providers/kinds.
+  Future<void> updateAllWidgets() async {
+    if (_isWeb) return;
+    for (final kind in ThudoWidgetKind.values) {
+      await _runSafe<void>(
+        () => _adapter.updateWidget(
+          name: kind.appleKindName,
+          iOSName: kind.appleKindName,
+          qualifiedAndroidName: kind.androidProviderName,
+        ),
+      );
+    }
+  }
+
+  /// Reads and decodes the last persisted snapshot from widget storage.
+  Future<ThudoWidgetSnapshot?> loadSavedSnapshot() async {
+    if (_isWeb) return null;
+    await initialize();
+    final raw = await _runSafe<String?>(
+      () => _adapter.getWidgetData<String>(
+        kThudoWidgetSnapshotKey,
+        appGroupId: kThudoWidgetAppGroupId,
+      ),
+    );
+    return ThudoWidgetSnapshot.tryDecode(raw);
+  }
+
+  /// Scrubs all personal data from shared widget storage while preserving
+  /// [config], refreshes all 10 widgets immediately, and cancels pending
+  /// Android scheduled updates.
+  Future<bool> clearForSignedOut({
+    DateTime? now,
+    ThudoWidgetConfig config = const ThudoWidgetConfig(),
+  }) async {
+    final scrubbed = ThudoWidgetSnapshot.empty(
+      now: now ?? _clock(),
+      authState: ThudoWidgetAuthState.signedOut,
+      config: config,
+    );
+    return pushSnapshot(scrubbed);
+  }
+
+  /// Returns `true` when the current Android launcher supports pinning widgets.
+  Future<bool> isPinSupported() async {
+    if (!isAndroid) return false;
+    return await _runSafe<bool?>(
+          () => _adapter.isRequestPinWidgetSupported(),
+        ) ??
+        false;
+  }
+
+  /// Requests the Android launcher to pin [kind] to the home screen.
+  Future<bool> requestPinWidget(ThudoWidgetKind kind) async {
+    if (!isAndroid) return false;
+    final ok = await _runSafe<bool>(() async {
+      await _adapter.requestPinWidget(
+        name: kind.appleKindName,
+        qualifiedAndroidName: kind.androidProviderName,
+      );
+      return true;
+    });
+    return ok ?? false;
+  }
+
+  /// Returns the list of currently installed widgets (empty on unsupported
+  /// platforms or when none are installed).
+  Future<List<WidgetsKitInfo>> getInstalledWidgets() async {
+    if (_isWeb) return const <WidgetsKitInfo>[];
+    return await _runSafe<List<WidgetsKitInfo>>(
+          () => _adapter.getInstalledWidgets(),
+        ) ??
+        const <WidgetsKitInfo>[];
+  }
+
+  /// Broadcast stream of widget tap deep-link URIs.
+  Stream<Uri?> get widgetClicked {
+    if (_isWeb) return const Stream<Uri?>.empty();
+    try {
+      return _adapter.widgetClicked.handleError((Object _) {});
+    } on PlatformException {
+      return const Stream<Uri?>.empty();
+    } on MissingPluginException {
+      return const Stream<Uri?>.empty();
+    } on UnsupportedError {
+      return const Stream<Uri?>.empty();
+    }
+  }
+
+  /// Returns the initial widget deep-link URI if the app was cold-launched
+  /// from a widget tap.
+  Future<Uri?> initiallyLaunchedFromWidgetsKit() async {
+    if (_isWeb) return null;
+    return _runSafe<Uri?>(() => _adapter.initiallyLaunchedFromWidgetsKit());
+  }
+
+  Future<T?> _runSafe<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } on PlatformException catch (error) {
+      debugPrint('ThudoWidgetSyncService platform error: ${error.code}');
+      return null;
+    } on MissingPluginException {
+      return null;
+    } on UnsupportedError {
+      return null;
+    } on ArgumentError catch (error) {
+      debugPrint('ThudoWidgetSyncService argument error: $error');
+      return null;
+    }
+  }
+}

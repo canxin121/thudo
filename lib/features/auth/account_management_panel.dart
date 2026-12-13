@@ -10,6 +10,7 @@ import '../../data/campus_runtime.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
+import '../widgets/widget_center_dialog.dart';
 
 class AccountManagementPanel extends ConsumerStatefulWidget {
   const AccountManagementPanel({
@@ -306,6 +307,26 @@ class _AccountManagementPanelState
                       if (selected.isEmpty) return;
                       unawaited(_selectAcademicStage(selected.first));
                     },
+            ),
+          ),
+          const ThudoDivider(),
+          Text('桌面小组件', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            '预览课表、DDL、校园状态与概览小组件，查看数据新鲜度并一键同步或添加到桌面',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FButton(
+              key: const ValueKey<String>('settings-widget-center-button'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              onPress: () => unawaited(showThudoWidgetCenterDialog(context)),
+              child: const Text('管理桌面小组件'),
             ),
           ),
           const ThudoDivider(),

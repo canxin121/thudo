@@ -915,6 +915,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.5"
+  widgets_kit:
+    dependency: "direct main"
+    description:
+      name: widgets_kit
+      sha256: "9d6a1d321039f17d3ca8930200c2fa58031cacb56cc056d9a4e098bc8acd03a2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.1"
   xdg_directories:
     dependency: transitive
     description:

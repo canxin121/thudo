@@ -44,6 +44,8 @@ import 'features/services/widgets/campus_card_balance_trend.dart';
 import 'features/services/widgets/electricity_payment_trend.dart';
 import 'features/services/widgets/service_action_views.dart';
 import 'features/shell/app_shell.dart';
+import 'features/widgets/thudo_widget_coordinator.dart';
+import 'features/widgets/widget_snapshot.dart';
 import 'state/app_settings_controller.dart';
 import 'state/campus_auth_controller.dart';
 import 'state/overview_controller.dart';
@@ -605,6 +607,9 @@ class ThudoApp extends ConsumerWidget {
       }
     });
     final platform = _foruiPlatform;
+    // Keep the home-screen / desktop widget sync coordinator active across the
+    // app lifecycle without triggering root widget rebuilds on every snapshot.
+    ref.watch(thudoWidgetCoordinatorProvider.select((_) => null));
     final authentication = ref.watch(campusAuthProvider);
     final themeMode = ref.watch(
       appSettingsProvider.select((settings) => settings.themeMode),
@@ -631,13 +636,28 @@ class ThudoApp extends ConsumerWidget {
         child: FTooltipGroup(
           child: FToaster(
             child: SessionLifecycleObserver(
-              onResume: () =>
-                  ref.read(campusAuthProvider.notifier).resumeSessionRecovery(),
-              onBackground: () =>
-                  ref.read(campusAuthProvider.notifier).pauseSessionRecovery(),
-              child: AppInputNavigationScope(
-                navigatorKey: _navigatorKey,
-                child: child ?? const SizedBox.shrink(),
+              onResume: () async {
+                await ref
+                    .read(campusAuthProvider.notifier)
+                    .resumeSessionRecovery();
+                await ref
+                    .read(thudoWidgetCoordinatorProvider.notifier)
+                    .onAppResumed();
+              },
+              onBackground: () {
+                ref.read(campusAuthProvider.notifier).pauseSessionRecovery();
+                unawaited(
+                  ref
+                      .read(thudoWidgetCoordinatorProvider.notifier)
+                      .onAppBackgrounded(),
+                );
+              },
+              child: _ThudoWidgetDeepLinkBridge(
+                onOpenTarget: (target) => _handleWidgetOpenTarget(ref, target),
+                child: AppInputNavigationScope(
+                  navigatorKey: _navigatorKey,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
@@ -645,6 +665,64 @@ class ThudoApp extends ConsumerWidget {
       ),
       home: home,
     );
+  }
+
+  void _handleWidgetOpenTarget(WidgetRef ref, ThudoWidgetOpenTarget target) {
+    final session = ref.read(campusAuthProvider).value;
+    if (target == ThudoWidgetOpenTarget.auth) {
+      if (session?.isAuthenticated != true) {
+        ref.read(campusAuthProvider.notifier).requestLogin();
+      }
+      return;
+    }
+    if (session?.isAuthenticated != true) {
+      return;
+    }
+    switch (target) {
+      case ThudoWidgetOpenTarget.schedule:
+        _navigatorKey.currentState?.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => _buildScheduleWorkspace(ref),
+          ),
+        );
+      case ThudoWidgetOpenTarget.todos:
+        unawaited(_openTodosWorkspace(ref));
+      case ThudoWidgetOpenTarget.campusStatus:
+      case ThudoWidgetOpenTarget.electricity:
+        unawaited(_openCampusWorkspace(ref, 'electricity'));
+      case ThudoWidgetOpenTarget.campusCard:
+        unawaited(_openCampusWorkspace(ref, 'campus_card'));
+      case ThudoWidgetOpenTarget.library:
+        unawaited(_openCampusWorkspace(ref, 'library'));
+      case ThudoWidgetOpenTarget.classrooms:
+        unawaited(_openCampusWorkspace(ref, 'classroom'));
+      case ThudoWidgetOpenTarget.laundry:
+        unawaited(_openCampusWorkspace(ref, 'laundry'));
+      case ThudoWidgetOpenTarget.tunet:
+        unawaited(_openCampusWorkspace(ref, 'network'));
+      case ThudoWidgetOpenTarget.learn:
+        unawaited(_openCampusWorkspace(ref, 'learn'));
+      case ThudoWidgetOpenTarget.exam:
+        unawaited(
+          _openCampusWorkspace(
+            ref,
+            'registrar',
+            initialFeature: 'read_exams',
+          ),
+        );
+      case ThudoWidgetOpenTarget.calendar:
+        unawaited(
+          _openCampusWorkspace(
+            ref,
+            'registrar',
+            initialFeature: 'read_school_calendar',
+          ),
+        );
+      case ThudoWidgetOpenTarget.overview:
+        _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      case ThudoWidgetOpenTarget.auth:
+        break;
+    }
   }
 
   FThemeData _foruiTheme(BuildContext context, {required bool desktop}) {
@@ -4984,4 +5062,68 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
       ],
     );
   }
+}
+
+class _ThudoWidgetDeepLinkBridge extends ConsumerStatefulWidget {
+  const _ThudoWidgetDeepLinkBridge({
+    required this.onOpenTarget,
+    required this.child,
+  });
+
+  final void Function(ThudoWidgetOpenTarget target) onOpenTarget;
+  final Widget child;
+
+  @override
+  ConsumerState<_ThudoWidgetDeepLinkBridge> createState() =>
+      _ThudoWidgetDeepLinkBridgeState();
+}
+
+class _ThudoWidgetDeepLinkBridgeState
+    extends ConsumerState<_ThudoWidgetDeepLinkBridge> {
+  StreamSubscription<Uri?>? _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+    final syncService = ref.read(thudoWidgetSyncServiceProvider);
+    unawaited(
+      syncService
+          .initiallyLaunchedFromWidgetsKit()
+          .then(_handleUri)
+          .catchError((Object _) {}),
+    );
+    _subscription = syncService.widgetClicked.listen(
+      _handleUri,
+      onError: (Object _) {},
+    );
+  }
+
+  void _handleUri(Uri? uri) {
+    if (!mounted) return;
+    final link = ThudoWidgetDeepLink.tryParse(uri);
+    if (link == null) return;
+    if (link.isRefresh) {
+      unawaited(
+        ref
+            .read(thudoWidgetCoordinatorProvider.notifier)
+            .syncNow(forceRefresh: true),
+      );
+      return;
+    }
+    final target = link.openTarget;
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onOpenTarget(target);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
