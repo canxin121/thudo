@@ -196,5 +196,6 @@
   - 概览页相关测试：46/46 通过（含 `ThudoPulseDot` 在测试绑定下的静态光晕兼容处理）
   - 服务大厅测试（`service_catalog_page_test.dart`、`service_catalog_repository_page_test.dart`）：5/5 通过
   - THOS 待办测试：7/7 通过
-  - 校园黄页与校医院测试（`test/public_campus/phonebook_and_medicine_page_test.dart`）：2/2 通过
+  - 校园黄页、校医院、电子馆藏与 WebView 直达中心测试（`test/public_campus/`）：全部通过
+  - 二期/三期全量回归（`learn_homework`、`learn_files`、`learn_discussions`、`learn_term_calendar`、`school_calendar`、`thukit_academic_extra`、`thukit_campus_life_extra`、`wave1_campus_life_ux`、`wave2_yuketang_and_2fa`、`wave3b_downloads_and_yuketang`、`wave2_p3_campus_views`、`thukit_news`、`info_portal_wiring_upgrade`、`thos_services`、`service_catalog`）：核心测试套件 **47/47 全部通过**
 - **跨端一致性**：`ios/ThudoWidgets/*.swift` 与 `macos/ThudoWidgets/*.swift` 校验 100% 字节一致。
