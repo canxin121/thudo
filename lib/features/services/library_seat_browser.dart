@@ -48,6 +48,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
   bool? _filtersOpen;
   bool _onlyAvailable = false;
   bool _onlyWithSocket = false;
+  bool _smartSort = false;
   String _query = '';
 
   @override
@@ -61,6 +62,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
     setState(() {
       _onlyAvailable = false;
       _onlyWithSocket = false;
+      _smartSort = false;
       _query = '';
     });
   }
@@ -270,7 +272,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
       (seat) => seat.socket != LibrarySocketState.unknown,
     );
     final filtersOpen = _filtersOpen ?? (!hasResult && !widget.loading);
-    final seats = all
+    final filteredSeats = all
         .where(
           (seat) =>
               (!_onlyAvailable || seat.isValid) &&
@@ -279,8 +281,20 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
               seat.name.toLowerCase().contains(_query.toLowerCase()),
         )
         .toList();
+    final seats = _smartSort
+        ? [
+            for (final seat in filteredSeats)
+              if (seat.isValid && seat.socket == LibrarySocketState.available)
+                seat,
+            for (final seat in filteredSeats)
+              if (seat.isValid && seat.socket != LibrarySocketState.available)
+                seat,
+            for (final seat in filteredSeats)
+              if (!seat.isValid) seat,
+          ]
+        : filteredSeats;
     final hasActiveQuickFilter =
-        _onlyAvailable || _onlyWithSocket || _query.isNotEmpty;
+        _onlyAvailable || _onlyWithSocket || _smartSort || _query.isNotEmpty;
     final refreshAction =
         widget.onRefresh ??
         (widget.onRetry != null
@@ -426,6 +440,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                 _LibraryQuickFilterBar(
                   onlyAvailable: _onlyAvailable,
                   onlyWithSocket: _onlyWithSocket,
+                  smartSort: _smartSort,
                   matchedCount: seats.length,
                   totalCount: all.length,
                   socketAvailableCount: all
@@ -439,6 +454,8 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       setState(() => _onlyAvailable = !_onlyAvailable),
                   onToggleSocket: () =>
                       setState(() => _onlyWithSocket = !_onlyWithSocket),
+                  onToggleSmartSort: () =>
+                      setState(() => _smartSort = !_smartSort),
                   onReset: _resetFilters,
                 ),
                 const SizedBox(height: 8),
@@ -670,6 +687,7 @@ class _LibraryQuickFilterBar extends StatelessWidget {
   const _LibraryQuickFilterBar({
     required this.onlyAvailable,
     required this.onlyWithSocket,
+    required this.smartSort,
     required this.matchedCount,
     required this.totalCount,
     required this.socketAvailableCount,
@@ -677,11 +695,13 @@ class _LibraryQuickFilterBar extends StatelessWidget {
     required this.hasActiveFilter,
     required this.onToggleAvailable,
     required this.onToggleSocket,
+    required this.onToggleSmartSort,
     required this.onReset,
   });
 
   final bool onlyAvailable;
   final bool onlyWithSocket;
+  final bool smartSort;
   final int matchedCount;
   final int totalCount;
   final int socketAvailableCount;
@@ -689,6 +709,7 @@ class _LibraryQuickFilterBar extends StatelessWidget {
   final bool hasActiveFilter;
   final VoidCallback onToggleAvailable;
   final VoidCallback onToggleSocket;
+  final VoidCallback onToggleSmartSort;
   final VoidCallback onReset;
 
   @override
@@ -718,6 +739,14 @@ class _LibraryQuickFilterBar extends StatelessWidget {
                       : '有插座',
                   selected: onlyWithSocket,
                   onPressed: onToggleSocket,
+                ),
+                const SizedBox(width: 8),
+                ThudoFilterPill(
+                  key: const ValueKey('library-sort-smart-toggle'),
+                  icon: Icons.auto_awesome_outlined,
+                  label: '空闲+插座优先',
+                  selected: smartSort,
+                  onPressed: onToggleSmartSort,
                 ),
                 if (hasActiveFilter) ...[
                   const SizedBox(width: 6),

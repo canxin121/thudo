@@ -314,18 +314,27 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
         widget.event != null &&
         (_link(widget.workspace, widget.event!.id)?.seriesCount ?? 1) > 1;
 
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width - 48).clamp(300.0, 560.0);
+    final maxBodyHeight = (screen.height * 0.72).clamp(280.0, 640.0);
+
     return PopScope(
       canPop: !_busy,
       child: ThudoDialog(
         title: Text(widget.event == null ? '添加课程安排' : '编辑课程安排'),
-        constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
-        body: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+        constraints: BoxConstraints(
+          minWidth: 300,
+          maxWidth: (screen.width - 32).clamp(300.0, 608.0),
+        ),
+        body: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxBodyHeight),
+          child: SizedBox(
+            width: dialogWidth,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 ThudoTextField(
                   controller: _title,
                   enabled: !_busy,
@@ -366,6 +375,13 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                   ),
                   const SizedBox(height: 12),
                 ],
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                 Row(
                   children: [
                     Expanded(
@@ -570,6 +586,9 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                     ],
                   ),
                 ],
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 12),
                 ThudoTextField(
                   controller: _location,
@@ -582,72 +601,97 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                   enabled: !_busy,
                   label: const Text('教师 / 备注'),
                 ),
-                const SizedBox(height: 6),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('按周重复'),
-                  subtitle: _repeat && _weeks.isNotEmpty
-                      ? Text('已选 ${_weeks.length} 周')
-                      : null,
-                  value: _repeat,
-                  onChanged: _busy
-                      ? null
-                      : (value) => setState(() {
-                          _repeat = value;
-                          if (value && _weeks.isEmpty) {
-                            _weeks.addAll(
-                              List.generate(weekCount, (i) => i + 1),
-                            );
-                          }
-                        }),
+                const SizedBox(height: 12),
+                ThudoSurface(
+                  tone: ThudoSurfaceTone.subtle,
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('按周重复'),
+                        subtitle: _repeat && _weeks.isNotEmpty
+                            ? Text('已选 ${_weeks.length} 周')
+                            : null,
+                        value: _repeat,
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() {
+                                _repeat = value;
+                                if (value && _weeks.isEmpty) {
+                                  _weeks.addAll(
+                                    List.generate(weekCount, (i) => i + 1),
+                                  );
+                                }
+                              }),
+                      ),
+                      if (_repeat) ...[
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final mode in [
+                              '每周',
+                              '单周',
+                              '双周',
+                              if (weekCount >= 16) ...['前8周', '后8周'],
+                              '清空',
+                            ])
+                              _foruiButton(
+                                context,
+                                key: ValueKey<String>(
+                                  'schedule-editor-week-preset-$mode',
+                                ),
+                                variant: FButtonVariant.ghost,
+                                size: FButtonSizeVariant.sm,
+                                onPress: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        _weeks.clear();
+                                        for (var i = 1; i <= weekCount; i++) {
+                                          if (mode == '每周' ||
+                                              (mode == '单周' && i.isOdd) ||
+                                              (mode == '双周' && i.isEven) ||
+                                              (mode == '前8周' && i <= 8) ||
+                                              (mode == '后8周' &&
+                                                  i >= 9 &&
+                                                  i <= 16)) {
+                                            _weeks.add(i);
+                                          }
+                                        }
+                                      }),
+                                child: Text(mode),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (var week = 1; week <= weekCount; week++)
+                              ThudoFilterPill(
+                                label: '$week',
+                                selected: _weeks.contains(week),
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        if (_weeks.contains(week)) {
+                                          _weeks.remove(week);
+                                        } else {
+                                          _weeks.add(week);
+                                        }
+                                      }),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                if (_repeat) ...[
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final mode in ['每周', '单周', '双周', '清空'])
-                        _foruiButton(
-                          context,
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.sm,
-                          onPress: _busy
-                              ? null
-                              : () => setState(() {
-                                  _weeks.clear();
-                                  for (var i = 1; i <= weekCount; i++) {
-                                    if (mode == '每周' ||
-                                        (mode == '单周' && i.isOdd) ||
-                                        (mode == '双周' && i.isEven)) {
-                                      _weeks.add(i);
-                                    }
-                                  }
-                                }),
-                          child: Text(mode),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (var week = 1; week <= weekCount; week++)
-                        ThudoFilterPill(
-                          label: '$week',
-                          selected: _weeks.contains(week),
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                  if (_weeks.contains(week)) {
-                                    _weeks.remove(week);
-                                  } else {
-                                    _weeks.add(week);
-                                  }
-                                }),
-                        ),
-                    ],
-                  ),
-                ],
                 if (isSeriesEvent) ...[
                   const SizedBox(height: 12),
                   ThudoSelect<String>(
@@ -675,7 +719,8 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                       style: TextStyle(color: scheme.error),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -764,14 +809,20 @@ class _CourseMatcherState extends State<_CourseMatcher> {
                   link?.candidateIds.contains(a.courseId) == true ? 1 : 0,
                 ),
           );
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width - 48).clamp(300.0, 540.0);
+    final dialogHeight = (screen.height * 0.55).clamp(260.0, 440.0);
     return PopScope(
       canPop: !_busy,
       child: ThudoDialog(
         title: const Text('关联网络学堂课程'),
-        constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
+        constraints: BoxConstraints(
+          minWidth: 300,
+          maxWidth: (screen.width - 32).clamp(300.0, 588.0),
+        ),
         body: SizedBox(
-          width: 520,
-          height: 390,
+          width: dialogWidth,
+          height: dialogHeight,
           child: Column(
             children: [
               ThudoTextField(
@@ -779,6 +830,7 @@ class _CourseMatcherState extends State<_CourseMatcher> {
                 prefixIcon: const Icon(Icons.search),
                 onChanged: (value) => setState(() => _query = value),
               ),
+              const SizedBox(height: 8),
               if (widget.workspace.courseError != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -857,20 +909,25 @@ Future<void> showEditableScheduleDetails(
   VoidCallback? onLogin,
 }) => showThudoDialog<void>(
   context: context,
-  builder: (_) => Dialog(
-    insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 540, maxHeight: 660),
-      child: _ScheduleDetails(
-        event: event,
-        workspace: workspace,
-        gateway: gateway,
-        runtime: runtime,
-        onChanged: onChanged,
-        onLogin: onLogin,
+  builder: (dialogContext) {
+    final screen = MediaQuery.sizeOf(dialogContext);
+    final maxWidth = (screen.width - 32).clamp(300.0, 540.0);
+    final maxHeight = (screen.height * 0.82).clamp(340.0, 680.0);
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
+        child: _ScheduleDetails(
+          event: event,
+          workspace: workspace,
+          gateway: gateway,
+          runtime: runtime,
+          onChanged: onChanged,
+          onLogin: onLogin,
+        ),
       ),
-    ),
-  ),
+    );
+  },
 );
 
 class _ScheduleDetails extends StatefulWidget {
@@ -982,7 +1039,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
     return SafeArea(
       child: SingleChildScrollView(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1445,12 +1502,19 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
     }
     final groupKeys = grouped.keys.toList();
 
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width - 48).clamp(300.0, 680.0);
+    final dialogHeight = (screen.height * 0.68).clamp(320.0, 560.0);
+
     return ThudoDialog(
       title: const Text('课程与安排'),
-      constraints: const BoxConstraints(minWidth: 340, maxWidth: 720),
+      constraints: BoxConstraints(
+        minWidth: 300,
+        maxWidth: (screen.width - 32).clamp(300.0, 728.0),
+      ),
       body: SizedBox(
-        width: 660,
-        height: 520,
+        width: dialogWidth,
+        height: dialogHeight,
         child: Column(
           children: [
             ThudoTextField(

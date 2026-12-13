@@ -10,6 +10,7 @@ import '../design_system/thudo_theme_extension.dart';
 import '../navigation/app_input_navigation.dart';
 import '../widgets/thudo_activity_indicator.dart';
 import '../widgets/thudo_forui_primitives.dart';
+import '../widgets/thudo_surface.dart';
 import 'campus_webview_models.dart';
 
 /// Navigation callbacks exposed by either the real [WebViewController] or a
@@ -432,6 +433,18 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     });
   }
 
+  Future<void> _handleCopyUrl() async {
+    final url = _currentUrl.trim().isNotEmpty
+        ? _currentUrl.trim()
+        : widget.url.trim();
+    if (url.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: url));
+    if (!mounted) return;
+    showThudoToast(context, '已复制页面链接');
+  }
+
+  Uri? get _resolvedUri => Uri.tryParse(_currentUrl) ?? Uri.tryParse(widget.url);
+
   String _formatDomainSubtitle() {
     if (widget.subtitle != null && widget.subtitle!.trim().isNotEmpty) {
       return widget.subtitle!.trim();
@@ -449,6 +462,14 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     final ext = theme.extension<ThudoThemeExtension>();
     final isDark = theme.brightness == Brightness.dark;
     final brandColor = isDark ? scheme.primary : ThudoPalette.brand;
+    final successColor = ext?.success ?? ThudoPalette.success;
+    final warningColor = ext?.warning ?? ThudoPalette.warning;
+    final mutedColor = hasForuiTheme(context)
+        ? FTheme.of(context).colors.mutedForeground
+        : scheme.onSurfaceVariant;
+    final uri = _resolvedUri;
+    final isHttps = (uri?.scheme.toLowerCase() ?? 'https') == 'https';
+    final isAuthenticated = _session?.authenticated ?? false;
     final showProgressBar = _isPreparingSession || _progress < 1.0;
 
     return PopScope(
@@ -481,27 +502,52 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
                     : scheme.onSurface,
               ),
             ),
-            const SizedBox(height: 1),
-            Text(
-              _formatDomainSubtitle(),
-              key: const Key('webview_domain_subtitle'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: hasForuiTheme(context)
-                    ? FTheme.of(context).colors.mutedForeground
-                    : scheme.onSurfaceVariant,
-              ),
+            const SizedBox(height: 2),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Tooltip(
+                  message: isHttps ? 'HTTPS 安全连接' : '非加密连接',
+                  child: Icon(
+                    isHttps ? Icons.lock_rounded : Icons.lock_open_rounded,
+                    key: const Key('webview_security_lock_icon'),
+                    size: 12,
+                    color: !isHttps
+                        ? warningColor
+                        : isAuthenticated
+                        ? successColor
+                        : mutedColor,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    _formatDomainSubtitle(),
+                    key: const Key('webview_domain_subtitle'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: mutedColor,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
         actions: [
           _SessionStatusBadge(
             isPreparing: _isPreparingSession,
-            authenticated: _session?.authenticated ?? false,
+            authenticated: isAuthenticated,
             brandColor: brandColor,
-            successColor: ext?.success ?? ThudoPalette.success,
-            warningColor: ext?.warning ?? ThudoPalette.warning,
+            successColor: successColor,
+            warningColor: warningColor,
+          ),
+          ThudoIconButton(
+            key: const Key('webview_copy_url_button'),
+            tooltip: '复制链接',
+            icon: const Icon(Icons.link_rounded, size: 20),
+            onPressed: _handleCopyUrl,
           ),
           ThudoIconButton(
             key: const Key('webview_back_button'),
@@ -525,13 +571,29 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         child: Column(
           children: [
             if (showProgressBar)
-              LinearProgressIndicator(
-                key: const Key('webview_loading_progress'),
-                minHeight: 3,
-                value: _isPreparingSession ? null : _progress.clamp(0.0, 1.0),
-                color: brandColor,
-                backgroundColor: brandColor.withValues(alpha: 0.14),
-              )
+              _isPreparingSession
+                  ? LinearProgressIndicator(
+                      key: const Key('webview_loading_progress'),
+                      minHeight: 2.5,
+                      value: null,
+                      color: brandColor,
+                      backgroundColor: brandColor.withValues(alpha: 0.12),
+                    )
+                  : TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        begin: 0.08,
+                        end: _progress.clamp(0.08, 1.0),
+                      ),
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, value, _) => LinearProgressIndicator(
+                        key: const Key('webview_loading_progress'),
+                        minHeight: 2.5,
+                        value: value,
+                        color: brandColor,
+                        backgroundColor: brandColor.withValues(alpha: 0.12),
+                      ),
+                    )
             else
               const ThudoDivider(),
             Expanded(child: _buildBody(context, brandColor)),
@@ -542,20 +604,59 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   }
 
   Widget _buildBody(BuildContext context, Color brandColor) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     if (_isPreparingSession) {
+      final host = _resolvedUri?.host ?? '';
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const ThudoActivityIndicator(size: 28, label: '正在同步校园登录态'),
-            const SizedBox(height: 12),
-            Text(
-              '正在同步校园登录态...',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: ThudoSurface(
+              key: const Key('webview_preparing_card'),
+              tone: ThudoSurfaceTone.raised,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: brandColor.withValues(alpha: 0.10),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: brandColor.withValues(alpha: 0.22),
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: const ThudoActivityIndicator(
+                      size: 24,
+                      label: '正在同步校园登录态',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '正在同步校园登录态...',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    host.isNotEmpty
+                        ? '正在为 $host 注入安全会话，请稍候'
+                        : '正在安全注入校园会话，请稍候',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       );
     }
@@ -563,40 +664,44 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     if (_loadError != null && widget.webViewBuilder == null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.cloud_off_outlined,
-                  size: 40,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '页面加载受阻',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ThudoSurface(
+              tone: ThudoSurfaceTone.raised,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.cloud_off_outlined,
+                    size: 36,
+                    color: scheme.onSurfaceVariant,
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _loadError!,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 12),
+                  Text(
+                    '页面加载受阻',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                ThudoButton(
-                  variant: FButtonVariant.primary,
-                  onPress: _handleReload,
-                  prefix: const Icon(Icons.refresh, size: 18),
-                  child: const Text('重试加载'),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    _loadError!,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ThudoButton(
+                    variant: FButtonVariant.primary,
+                    onPress: _handleReload,
+                    prefix: const Icon(Icons.refresh, size: 18),
+                    child: const Text('重试加载'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

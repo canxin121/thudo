@@ -615,3 +615,212 @@ final thuKitInvoiceDocumentFetcherProvider =
       final client = await ref.watch(thuKitClientProvider.future);
       return ClientInvoiceDocumentFetcher(client.invoice);
     });
+
+// ---------------------------------------------------------------------------
+// Extended Read-Only Bank / Finance Queries (thukit BankClient wave-3 APIs)
+// ---------------------------------------------------------------------------
+
+/// Masks a bank card or account number so only a short prefix and suffix remain
+/// visible. Already-masked strings containing `*` are preserved verbatim.
+String maskSensitiveBankAccount(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return '';
+  if (trimmed.contains('*')) return trimmed;
+  final compact = trimmed.replaceAll(RegExp(r'[\s\-]'), '');
+  if (compact.length <= 4) {
+    return '*' * compact.length;
+  }
+  if (compact.length <= 8) {
+    return '${compact.substring(0, 2)}${'*' * (compact.length - 4)}${compact.substring(compact.length - 2)}';
+  }
+  return '${compact.substring(0, 4)}${'*' * (compact.length - 8)}${compact.substring(compact.length - 4)}';
+}
+
+/// Read-only gateway for the 7 extended `ThuKitClient.bank` finance queries.
+///
+/// Strictly read-only: never exposes any payment, transfer, or bank-binding
+/// write operations.
+abstract interface class ThuKitBankExtendedGateway {
+  /// 交费信息查询 (`BankClient.tuitionPaymentInfo`).
+  Future<Map<String, dynamic>> tuitionPaymentInfo();
+
+  /// 绑定银行账号查询，脱敏展示 (`BankClient.bankAccountInfo`).
+  Future<Map<String, dynamic>> bankAccountInfo();
+
+  /// 住宿费账单查询 (`BankClient.dormFeeInfo`).
+  Future<Map<String, dynamic>> dormFeeInfo();
+
+  /// 助学金查询 (`BankClient.stipendAidQuery`).
+  Future<Map<String, dynamic>> stipendAidQuery();
+
+  /// 研究生收入明细汇总 (`BankClient.graduateIncomeSummary`).
+  Future<Map<String, dynamic>> graduateIncomeSummary();
+
+  /// 学生医疗保险信息 (`BankClient.medicalInsuranceInfo`).
+  Future<Map<String, dynamic>> medicalInsuranceInfo();
+
+  /// 财务信息综合查询 (`BankClient.financeComprehensiveSummary`).
+  Future<Map<String, dynamic>> financeComprehensiveSummary();
+}
+
+/// Live adapter delegating all 7 extended read-only finance queries to
+/// [bank_sdk.BankClient].
+final class ClientBankExtendedGateway implements ThuKitBankExtendedGateway {
+  const ClientBankExtendedGateway(this._bank);
+
+  final bank_sdk.BankClient _bank;
+
+  @override
+  Future<Map<String, dynamic>> tuitionPaymentInfo() =>
+      ThuKitFailure.guard(_bank.tuitionPaymentInfo);
+
+  @override
+  Future<Map<String, dynamic>> bankAccountInfo() =>
+      ThuKitFailure.guard(_bank.bankAccountInfo);
+
+  @override
+  Future<Map<String, dynamic>> dormFeeInfo() =>
+      ThuKitFailure.guard(_bank.dormFeeInfo);
+
+  @override
+  Future<Map<String, dynamic>> stipendAidQuery() =>
+      ThuKitFailure.guard(_bank.stipendAidQuery);
+
+  @override
+  Future<Map<String, dynamic>> graduateIncomeSummary() =>
+      ThuKitFailure.guard(_bank.graduateIncomeSummary);
+
+  @override
+  Future<Map<String, dynamic>> medicalInsuranceInfo() =>
+      ThuKitFailure.guard(_bank.medicalInsuranceInfo);
+
+  @override
+  Future<Map<String, dynamic>> financeComprehensiveSummary() =>
+      ThuKitFailure.guard(_bank.financeComprehensiveSummary);
+}
+
+/// App-scope read-only extended bank finance gateway backed by
+/// [thuKitClientProvider].
+final thuKitBankExtendedGatewayProvider =
+    FutureProvider<ThuKitBankExtendedGateway>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return ClientBankExtendedGateway(client.bank);
+    });
+
+abstract class _BankExtendedMapController
+    extends AsyncNotifier<Map<String, dynamic>> {
+  Future<void>? _activeRequest;
+
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway);
+
+  @override
+  Future<Map<String, dynamic>> build() async {
+    final gateway = await ref.watch(thuKitBankExtendedGatewayProvider.future);
+    return fetchFrom(gateway);
+  }
+
+  Future<void> refresh() {
+    if (_activeRequest != null) return _activeRequest!;
+    if (state.isLoading) return Future<void>.value();
+    final future = () async {
+      state = const AsyncLoading();
+      state = await AsyncValue.guard(() async {
+        final gateway = await ref.read(
+          thuKitBankExtendedGatewayProvider.future,
+        );
+        return fetchFrom(gateway);
+      });
+    }();
+    _activeRequest = future;
+    return future.whenComplete(() {
+      if (identical(_activeRequest, future)) {
+        _activeRequest = null;
+      }
+    });
+  }
+}
+
+/// Riverpod provider for `交费信息查询` (`BankClient.tuitionPaymentInfo`).
+final tuitionPaymentInfoProvider =
+    AsyncNotifierProvider<TuitionPaymentInfoController, Map<String, dynamic>>(
+      TuitionPaymentInfoController.new,
+    );
+
+class TuitionPaymentInfoController extends _BankExtendedMapController {
+  @override
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
+      gateway.tuitionPaymentInfo();
+}
+
+/// Riverpod provider for `绑定银行账号` (`BankClient.bankAccountInfo`).
+final bankAccountInfoProvider =
+    AsyncNotifierProvider<BankAccountInfoController, Map<String, dynamic>>(
+      BankAccountInfoController.new,
+    );
+
+class BankAccountInfoController extends _BankExtendedMapController {
+  @override
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
+      gateway.bankAccountInfo();
+}
+
+/// Riverpod provider for `住宿费账单` (`BankClient.dormFeeInfo`).
+final dormFeeInfoProvider =
+    AsyncNotifierProvider<DormFeeInfoController, Map<String, dynamic>>(
+      DormFeeInfoController.new,
+    );
+
+class DormFeeInfoController extends _BankExtendedMapController {
+  @override
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
+      gateway.dormFeeInfo();
+}
+
+/// Riverpod provider for `助学金查询` (`BankClient.stipendAidQuery`).
+final stipendAidQueryProvider =
+    AsyncNotifierProvider<StipendAidQueryController, Map<String, dynamic>>(
+      StipendAidQueryController.new,
+    );
+
+class StipendAidQueryController extends _BankExtendedMapController {
+  @override
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
+      gateway.stipendAidQuery();
+}
+
+/// Riverpod provider for `研究生收入明细汇总` (`BankClient.graduateIncomeSummary`).
+final graduateIncomeSummaryProvider =
+    AsyncNotifierProvider<GraduateIncomeSummaryController, Map<String, dynamic>>(
+      GraduateIncomeSummaryController.new,
+    );
+
+class GraduateIncomeSummaryController extends _BankExtendedMapController {
+  @override
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
+      gateway.graduateIncomeSummary();
+}
+
+/// Riverpod provider for `学生医疗保险` (`BankClient.medicalInsuranceInfo`).
+final medicalInsuranceInfoProvider =
+    AsyncNotifierProvider<MedicalInsuranceInfoController, Map<String, dynamic>>(
+      MedicalInsuranceInfoController.new,
+    );
+
+class MedicalInsuranceInfoController extends _BankExtendedMapController {
+  @override
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
+      gateway.medicalInsuranceInfo();
+}
+
+/// Riverpod provider for `财务信息综合查询` (`BankClient.financeComprehensiveSummary`).
+final financeComprehensiveSummaryProvider =
+    AsyncNotifierProvider<
+      FinanceComprehensiveSummaryController,
+      Map<String, dynamic>
+    >(FinanceComprehensiveSummaryController.new);
+
+class FinanceComprehensiveSummaryController extends _BankExtendedMapController {
+  @override
+  Future<Map<String, dynamic>> fetchFrom(ThuKitBankExtendedGateway gateway) =>
+      gateway.financeComprehensiveSummary();
+}

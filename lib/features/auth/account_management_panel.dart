@@ -182,7 +182,7 @@ class _AccountManagementPanelState
 
     final panel = ThudoSurface(
       leadingAccentColor: isIdentitySignedIn ? tokens.success : scheme.primary,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -196,7 +196,9 @@ class _AccountManagementPanelState
                 Expanded(
                   child: Text(
                     '账号管理',
-                    style: Theme.of(context).textTheme.titleLarge,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (sessions.value != null) ...[
@@ -234,7 +236,7 @@ class _AccountManagementPanelState
             ),
           ],
           if (sessions.value case final value?) ...[
-            if (widget.showHeader) const SizedBox(height: 12),
+            if (widget.showHeader) const SizedBox(height: 8),
             _AccountRow(
               id: 'identity',
               title: '校园账号 · 一站式',
@@ -246,7 +248,7 @@ class _AccountManagementPanelState
               onLogin: widget.onIdentityLogin,
               onLogout: () => _action(_logoutIdentity),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _AccountRow(
               id: 'self-service',
               title: '网络自助账号',
@@ -269,15 +271,15 @@ class _AccountManagementPanelState
             Text(_error!, style: TextStyle(color: scheme.error)),
           ],
           const ThudoDivider(),
-          Text('外观主题', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 6),
+          Text('外观主题', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
           Text(
             '切换浅色、深色或跟随系统外观',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: SegmentedButton<ThemeMode>(
@@ -312,10 +314,10 @@ class _AccountManagementPanelState
           const ThudoDivider(),
           Wrap(
             spacing: 8,
-            runSpacing: 6,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('培养阶段', style: Theme.of(context).textTheme.titleMedium),
+              Text('培养阶段', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
               ThudoStatusPill(
                 icon: Icons.school_outlined,
                 label: stageBadgeLabel,
@@ -324,14 +326,14 @@ class _AccountManagementPanelState
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 3),
           Text(
             stageSubtitle,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: SegmentedButton<AcademicStage>(
@@ -359,15 +361,15 @@ class _AccountManagementPanelState
             ),
           ),
           const ThudoDivider(),
-          Text('桌面小组件', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 6),
+          Text('桌面小组件', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
           Text(
             '预览课表、DDL、校园状态与概览小组件，查看数据新鲜度并一键同步或添加到桌面',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: FButton(
@@ -379,15 +381,15 @@ class _AccountManagementPanelState
             ),
           ),
           const ThudoDivider(),
-          Text('应用更新', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 6),
+          Text('应用更新', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
           Text(
             '检查 GitHub 最新版本，或在正式版与测试版通道间自由切换',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: FButton(
@@ -400,15 +402,15 @@ class _AccountManagementPanelState
             ),
           ),
           const ThudoDivider(),
-          Text('缓存管理', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 6),
+          Text('缓存管理', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
           Text(
             '清理校园扩展服务及可安全重置的本地数据缓存，不影响账号登录、个人设置和自定义待办',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -449,20 +451,22 @@ class _AccountManagementPanelState
           const ThudoDivider(),
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
-            radius: 14,
+            radius: 12,
             leadingAccentColor: tokens.info,
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Wrap(
                   spacing: 8,
-                  runSpacing: 6,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       '账号安全与信息维护',
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const ThudoStatusPill(
                       icon: Icons.verified_user_outlined,
@@ -472,67 +476,92 @@ class _AccountManagementPanelState
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 3),
                 Text(
                   '免登录直达清华大学统一身份认证与个人档案维护页面',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FButton(
-                      key: const ValueKey<String>(
-                        'account-shortcut-password-change',
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final buttons = [
+                      FButton(
+                        key: const ValueKey<String>(
+                          'account-shortcut-password-change',
+                        ),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => openAuthenticatedWebView(
+                          context,
+                          title: '修改统一身份密码',
+                          url: CampusWebViewRegistry.accountPasswordChangeUrl,
+                          subtitle: '统一身份认证 · 免登录直达',
+                        ),
+                        prefix: const Icon(Icons.password_outlined, size: 15),
+                        child: const Text(
+                          '修改统一身份密码',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () => openAuthenticatedWebView(
-                        context,
-                        title: '修改统一身份密码',
-                        url: CampusWebViewRegistry.accountPasswordChangeUrl,
-                        subtitle: '统一身份认证 · 免登录直达',
+                      FButton(
+                        key: const ValueKey<String>(
+                          'account-shortcut-personal-info',
+                        ),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => openAuthenticatedWebView(
+                          context,
+                          title: '个人信息维护',
+                          url: CampusWebViewRegistry.personalInfoMaintenanceUrl,
+                          subtitle: '信息门户 · 免登录直达',
+                        ),
+                        prefix: const Icon(
+                          Icons.manage_accounts_outlined,
+                          size: 15,
+                        ),
+                        child: const Text(
+                          '个人信息维护',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      prefix: const Icon(Icons.password_outlined, size: 16),
-                      child: const Text('修改统一身份密码'),
-                    ),
-                    FButton(
-                      key: const ValueKey<String>(
-                        'account-shortcut-personal-info',
+                      FButton(
+                        key: const ValueKey<String>(
+                          'account-shortcut-campus-card-access',
+                        ),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => openAuthenticatedWebView(
+                          context,
+                          title: '校园卡门禁授权',
+                          url: CampusWebViewRegistry.campusCardAccessAuthUrl,
+                          subtitle: '校园卡服务 · 免登录直达',
+                        ),
+                        prefix: const Icon(Icons.nfc_outlined, size: 15),
+                        child: const Text(
+                          '校园卡门禁授权',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () => openAuthenticatedWebView(
-                        context,
-                        title: '个人信息维护',
-                        url: CampusWebViewRegistry.personalInfoMaintenanceUrl,
-                        subtitle: '信息门户 · 免登录直达',
-                      ),
-                      prefix: const Icon(
-                        Icons.manage_accounts_outlined,
-                        size: 16,
-                      ),
-                      child: const Text('个人信息维护'),
-                    ),
-                    FButton(
-                      key: const ValueKey<String>(
-                        'account-shortcut-campus-card-access',
-                      ),
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () => openAuthenticatedWebView(
-                        context,
-                        title: '校园卡门禁授权',
-                        url: CampusWebViewRegistry.campusCardAccessAuthUrl,
-                        subtitle: '校园卡服务 · 免登录直达',
-                      ),
-                      prefix: const Icon(Icons.nfc_outlined, size: 16),
-                      child: const Text('校园卡门禁授权'),
-                    ),
-                  ],
+                    ];
+                    if (constraints.maxWidth >= 480) {
+                      return Row(
+                        children: [
+                          Expanded(child: buttons[0]),
+                          const SizedBox(width: 8),
+                          Expanded(child: buttons[1]),
+                          const SizedBox(width: 8),
+                          Expanded(child: buttons[2]),
+                        ],
+                      );
+                    }
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: buttons,
+                    );
+                  },
                 ),
               ],
             ),
@@ -603,17 +632,17 @@ class _AccountRow extends StatelessWidget {
 
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
-      radius: 14,
+      radius: 12,
       leadingAccentColor: isNeutralStatus
           ? scheme.outlineVariant
           : statusAccent,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
-            spacing: 8,
-            runSpacing: 6,
+            spacing: 6,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (isAuthenticated)
@@ -663,7 +692,7 @@ class _AccountRow extends StatelessWidget {
             ],
           ),
           if (username?.isNotEmpty == true) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             SelectableText(
               username!,
               key: ValueKey('$id-username'),
@@ -673,17 +702,17 @@ class _AccountRow extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             description,
             style: theme.textTheme.bodySmall?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 6,
+            runSpacing: 6,
             children: [
               FButton(
                 key: ValueKey('$id-login'),

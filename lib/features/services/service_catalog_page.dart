@@ -6,6 +6,7 @@ import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/service_catalog_repository.dart';
 
+import '../info_portal/info_department_page.dart';
 import '../info_portal/info_events_page.dart';
 import '../info_portal/info_news_page.dart';
 import '../info_portal/info_portal_directory_page.dart';
@@ -15,6 +16,7 @@ import '../public_campus/campus_webview_hub_page.dart';
 import '../public_campus/ecollection_page.dart';
 import '../public_campus/hospital_medicine_page.dart';
 import '../public_campus/phonebook_page.dart';
+import 'extra_campus_services_page.dart';
 import 'peer_service_registry.dart';
 import 'service_models.dart';
 import 'widgets/service_card.dart';
@@ -265,7 +267,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                       subtitle: widget.subtitle,
                       onBack: widget.onBack,
                     ),
-                    const SizedBox(height: ThudoSpacing.lg),
+                    const SizedBox(height: ThudoSpacing.md),
                     ThudoTextField(
                       controller: _searchController,
                       onChanged: (value) => setState(() => _searchQuery = value),
@@ -286,7 +288,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                     if (query.isEmpty &&
                         selectedCategory == null &&
                         recentServices.isNotEmpty) ...[
-                      const SizedBox(height: ThudoSpacing.md),
+                      const SizedBox(height: ThudoSpacing.sm),
                       _RecentlyUsedStrip(
                         services: recentServices,
                         tapHandlerFor: (service) =>
@@ -294,14 +296,14 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                       ),
                     ],
                     if (categories.isNotEmpty) ...[
-                      const SizedBox(height: ThudoSpacing.lg),
+                      const SizedBox(height: ThudoSpacing.sm),
                       ServiceCategoryFilter(
                         categories: categories,
                         selectedCategory: selectedCategory,
                         onChanged: _selectCategory,
                       ),
                     ],
-                    const SizedBox(height: ThudoSpacing.xl),
+                    const SizedBox(height: ThudoSpacing.md),
                     if (services.isEmpty)
                       _EmptyCatalogStateView(
                         state: backendState,
@@ -312,7 +314,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                         const _CatalogStatusNotice.loading(
                           message: '正在同步核心校园服务…',
                         ),
-                        const SizedBox(height: ThudoSpacing.md),
+                        const SizedBox(height: ThudoSpacing.sm),
                       ] else if (backendState case ServiceCatalogErrorState(
                         :final message,
                       )) ...[
@@ -322,7 +324,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                               : message,
                           onRetry: _retryCallback,
                         ),
-                        const SizedBox(height: ThudoSpacing.md),
+                        const SizedBox(height: ThudoSpacing.sm),
                       ],
                       if (filteredServices.isEmpty &&
                           !hasMatchingPortalServices &&
@@ -343,7 +345,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                             title: '实时概况',
                             count: glanceEntries.length,
                           ),
-                          const SizedBox(height: ThudoSpacing.md),
+                          const SizedBox(height: ThudoSpacing.sm),
                           _LiveGlanceGrid(
                             entries: glanceEntries,
                             tapHandlerFor: (service) =>
@@ -354,7 +356,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                             (widget.showPortalServices &&
                                 hasMatchingEnhancedPortal)) ...[
                           if (glanceEntries.isNotEmpty)
-                            const SizedBox(height: ThudoSpacing.xxl),
+                            const SizedBox(height: ThudoSpacing.lg),
                           _CompactNativeBentoSection(
                             key: const ValueKey<String>(
                               'info-portal-enhanced-section',
@@ -373,7 +375,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                     ],
                     if (widget.showPortalServices &&
                         hasMatchingPublicCampus) ...[
-                      const SizedBox(height: ThudoSpacing.xxl),
+                      const SizedBox(height: ThudoSpacing.lg),
                       _InfoPortalEnhancedSection(
                         key: const ValueKey<String>(
                           'public-campus-services-section',
@@ -389,7 +391,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                     ],
                     if (widget.showPortalServices &&
                         hasMatchingPortalServices) ...[
-                      const SizedBox(height: ThudoSpacing.xxl),
+                      const SizedBox(height: ThudoSpacing.lg),
                       _LinkedInfoPortalSection(
                         key: const ValueKey<String>(
                           'info-portal-services-section',
@@ -833,11 +835,11 @@ class _CompactNativeBentoSection extends StatelessWidget {
         if (tiles == null || tiles.isEmpty) continue;
         final categoryAccent = _domainAccentForCategory(context, category);
         if (groupedBlocks.isNotEmpty) {
-          groupedBlocks.add(const SizedBox(height: ThudoSpacing.md));
+          groupedBlocks.add(const SizedBox(height: ThudoSpacing.sm));
         }
         groupedBlocks.add(
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: 6),
             child: Row(
               children: [
                 Container(
@@ -902,7 +904,7 @@ class _CompactNativeBentoSection extends StatelessWidget {
           count: totalCount,
           badgeLabel: '原生',
         ),
-        const SizedBox(height: ThudoSpacing.md),
+        const SizedBox(height: ThudoSpacing.sm),
         ...groupedBlocks,
       ],
     );
@@ -1155,6 +1157,27 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     ],
     pageBuilder: (_) => const ThuKitNewsPage(),
   ),
+  _InfoPortalEnhancedEntry(
+    id: 'department',
+    title: '院系与单位主页',
+    subtitle: '院系子站门户、轮播横幅、院系栏目与收藏管理',
+    icon: Icons.apartment_outlined,
+    categories: const {
+      ServiceCategory.campus,
+      ServiceCategory.administration,
+      ServiceCategory.academics,
+    },
+    keywords: const [
+      '院系',
+      '院系主页',
+      '单位主页',
+      '子站',
+      '信息门户',
+      '栏目',
+      'department',
+    ],
+    pageBuilder: (_) => const InfoDepartmentPage(),
+  ),
 ];
 
 final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
@@ -1239,6 +1262,30 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
     ],
     pageBuilder: (_) => const CampusWebViewHubPage(),
   ),
+  _InfoPortalEnhancedEntry(
+    id: 'campus-extras',
+    title: '校园扩展查询',
+    subtitle: '校外电子资源、规章制度、教学楼教室、档案去向',
+    icon: Icons.travel_explore_outlined,
+    categories: const {
+      ServiceCategory.campus,
+      ServiceCategory.academics,
+      ServiceCategory.administration,
+    },
+    keywords: const [
+      '校园扩展',
+      '校园综合服务',
+      '校外电子资源',
+      '规章制度',
+      '教学楼',
+      '教室',
+      '档案去向',
+      'campusExtras',
+    ],
+    pageBuilder: (_) => const PublicCampusServicePage(
+      kind: PublicCampusServiceKind.campusExtras,
+    ),
+  ),
 ];
 
 class _LinkedInfoPortalSection extends StatefulWidget {
@@ -1264,7 +1311,7 @@ class _LinkedInfoPortalSectionState extends State<_LinkedInfoPortalSection> {
   InfoPortalGroup? _selectedGroup = InfoPortalGroup.academics;
   InfoPortalGroup? _searchScopedGroup;
   bool _hasExplicitSearchGroup = false;
-  final Set<String> _expandedGroupKeys = <String>{};
+  final Set<String> _collapsedGroupKeys = <String>{};
 
   @override
   void didUpdateWidget(covariant _LinkedInfoPortalSection oldWidget) {
@@ -1363,7 +1410,7 @@ class _LinkedInfoPortalSectionState extends State<_LinkedInfoPortalSection> {
     ];
     final groupKey = activeGroup?.name ?? 'all';
     final isSearching = normalizedQuery.isNotEmpty;
-    final isExpanded = isSearching || _expandedGroupKeys.contains(groupKey);
+    final isExpanded = isSearching || !_collapsedGroupKeys.contains(groupKey);
     final hiddenCount = entries.length > _collapsedItemLimit
         ? entries.length - _collapsedItemLimit
         : 0;
@@ -1403,7 +1450,7 @@ class _LinkedInfoPortalSectionState extends State<_LinkedInfoPortalSection> {
             ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           '清华信息门户官方高频入口，自动同步校园登录态直达全屏安全页',
           style: theme.textTheme.bodySmall?.copyWith(
@@ -1411,43 +1458,56 @@ class _LinkedInfoPortalSectionState extends State<_LinkedInfoPortalSection> {
           ),
         ),
         if (visibleGroups.length > 1) ...[
-          const SizedBox(height: ThudoSpacing.md),
+          const SizedBox(height: ThudoSpacing.sm),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ThudoButton(
-                  key: const ValueKey<String>('portal-group-all'),
-                  variant: activeGroup == null
-                      ? FButtonVariant.primary
-                      : FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  selected: activeGroup == null,
-                  onPress: () => _selectGroup(null),
-                  prefix: const Icon(Icons.apps_rounded, size: 16),
-                  child: const Text('全部'),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.55),
                 ),
-                for (final group in visibleGroups) ...[
-                  const SizedBox(width: 8),
-                  ThudoButton(
-                    key: ValueKey<String>('portal-group-${group.name}'),
-                    variant: activeGroup == group
-                        ? FButtonVariant.primary
-                        : FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    selected: activeGroup == group,
-                    onPress: () => _selectGroup(group),
-                    prefix: Icon(group.icon, size: 16),
-                    child: Text(group.label),
-                  ),
-                ],
-              ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ThudoButton(
+                      key: const ValueKey<String>('portal-group-all'),
+                      variant: activeGroup == null
+                          ? FButtonVariant.primary
+                          : FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      selected: activeGroup == null,
+                      onPress: () => _selectGroup(null),
+                      prefix: const Icon(Icons.apps_rounded, size: 15),
+                      child: const Text('全部'),
+                    ),
+                    for (final group in visibleGroups) ...[
+                      const SizedBox(width: 4),
+                      ThudoButton(
+                        key: ValueKey<String>('portal-group-${group.name}'),
+                        variant: activeGroup == group
+                            ? FButtonVariant.primary
+                            : FButtonVariant.ghost,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        selected: activeGroup == group,
+                        onPress: () => _selectGroup(group),
+                        prefix: Icon(group.icon, size: 15),
+                        child: Text(group.label),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ],
-        const SizedBox(height: ThudoSpacing.md),
+        const SizedBox(height: ThudoSpacing.sm),
         if (entries.isEmpty)
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
@@ -1481,26 +1541,48 @@ class _LinkedInfoPortalSectionState extends State<_LinkedInfoPortalSection> {
             ],
           ),
           if (!isSearching && hiddenCount > 0) ...[
-            const SizedBox(height: ThudoSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ThudoStatusPill(
-                icon: isExpanded
-                    ? Icons.expand_less_rounded
-                    : Icons.expand_more_rounded,
-                label: isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
-                tone: ThudoStatusTone.primary,
-                variant: ThudoPillVariant.outlined,
-                onTap: () {
-                  setState(() {
-                    if (isExpanded) {
-                      _expandedGroupKeys.remove(groupKey);
-                    } else {
-                      _expandedGroupKeys.add(groupKey);
-                    }
-                  });
-                },
-              ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Divider(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: ThudoButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: Icon(
+                      isExpanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 16,
+                    ),
+                    onPress: () {
+                      setState(() {
+                        if (isExpanded) {
+                          _collapsedGroupKeys.add(groupKey);
+                        } else {
+                          _collapsedGroupKeys.remove(groupKey);
+                        }
+                      });
+                    },
+                    child: Text(
+                      isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Divider(
+                    height: 1,
+                    color: colors.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -1690,14 +1772,14 @@ class _InfoPortalEnhancedSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           subtitle,
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: ThudoSpacing.md),
+        const SizedBox(height: ThudoSpacing.sm),
         ThudoCardGrid(
           minCardWidth: 260,
           maxColumns: 3,

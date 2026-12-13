@@ -11,6 +11,7 @@ import '../../../core/core.dart'
         ThudoCheckbox,
         ThudoDialog,
         ThudoDivider,
+        ThudoFilterPill,
         ThudoIconButton,
         ThudoMenuItem,
         ThudoPageScaffold,
@@ -480,6 +481,23 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
     });
   }
 
+  void _applyQuickDueDate(DateTime targetDate) {
+    final hour = _dueAt?.hour ?? 23;
+    final minute = _dueAt?.minute ?? 59;
+    setState(() {
+      _dueAt = DateTime(
+        targetDate.year,
+        targetDate.month,
+        targetDate.day,
+        hour,
+        minute,
+      );
+    });
+  }
+
+  bool _isSameCalendarDay(DateTime? a, DateTime b) =>
+      a != null && a.year == b.year && a.month == b.month && a.day == b.day;
+
   Future<void> _pickDueTime() async {
     final base = _dueAt ?? widget.now ?? DateTime.now();
     final picked = await showTimePicker(
@@ -519,6 +537,19 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final dialogMinWidth = viewportWidth < 360 ? 260.0 : 320.0;
+    final dialogMaxWidth = (viewportWidth * 0.92).clamp(320.0, 480.0);
+
+    final anchor = widget.now ?? DateTime.now();
+    final today = DateTime(anchor.year, anchor.month, anchor.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final thisSunday = today.add(
+      Duration(days: DateTime.sunday - today.weekday),
+    );
+
     final dueLabel = _dueAt == null
         ? '未设置截止日期'
         : DateFormat('yyyy年M月d日').format(_dueAt!);
@@ -527,7 +558,10 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
         : DateFormat('HH:mm').format(_dueAt!);
     return ThudoDialog(
       title: Text(_isEditing ? '编辑待办' : '新建待办'),
-      constraints: const BoxConstraints(minWidth: 300, maxWidth: 440),
+      constraints: BoxConstraints(
+        minWidth: dialogMinWidth,
+        maxWidth: dialogMaxWidth,
+      ),
       body: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -549,6 +583,42 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
               onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 12),
+            Text(
+              '截止时间',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ThudoFilterPill(
+                  key: const ValueKey('custom-todo-quick-today'),
+                  label: '今天',
+                  icon: Icons.today_rounded,
+                  selected: _isSameCalendarDay(_dueAt, today),
+                  onPressed: () => _applyQuickDueDate(today),
+                ),
+                ThudoFilterPill(
+                  key: const ValueKey('custom-todo-quick-tomorrow'),
+                  label: '明天',
+                  icon: Icons.wb_sunny_outlined,
+                  selected: _isSameCalendarDay(_dueAt, tomorrow),
+                  onPressed: () => _applyQuickDueDate(tomorrow),
+                ),
+                ThudoFilterPill(
+                  key: const ValueKey('custom-todo-quick-sunday'),
+                  label: '本周日',
+                  icon: Icons.weekend_outlined,
+                  selected: _isSameCalendarDay(_dueAt, thisSunday),
+                  onPressed: () => _applyQuickDueDate(thisSunday),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -2131,7 +2201,7 @@ class CampusTodosPage extends ConsumerWidget {
         ),
       ],
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         children: [
           CampusTodoCard(
             preview: false,

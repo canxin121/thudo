@@ -235,43 +235,64 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       builder: (dialogContext) {
         final theme = Theme.of(dialogContext);
         final scheme = theme.colorScheme;
+        final screen = MediaQuery.sizeOf(dialogContext);
+        final dialogWidth = (screen.width - 48).clamp(280.0, 380.0);
+        final maxBodyHeight = (screen.height * 0.56).clamp(220.0, 420.0);
         return ThudoDialog(
           key: const ValueKey('schedule-semester-dialog'),
           title: const Text('切换学期'),
-          body: SizedBox(
-            width: 340,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final option in options)
-                    ThudoTile(
-                      key: ValueKey<String>('schedule-semester-option-$option'),
-                      selected: option == _selectedSemester,
-                      title: Text(
-                        option == defaultCampusSemester
-                            ? '自动当前学期'
-                            : _semesterLabel(option),
+          constraints: BoxConstraints(
+            minWidth: 280,
+            maxWidth: (screen.width - 32).clamp(300.0, 428.0),
+          ),
+          body: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxBodyHeight),
+            child: SizedBox(
+              width: dialogWidth,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < options.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 4),
+                      ThudoTile(
+                        key: ValueKey<String>(
+                          'schedule-semester-option-${options[i]}',
+                        ),
+                        selected: options[i] == _selectedSemester,
+                        title: Text(
+                          options[i] == defaultCampusSemester
+                              ? '自动当前学期'
+                              : _semesterLabel(options[i]),
+                        ),
+                        subtitle: options[i] == defaultCampusSemester
+                            ? const Text('由系统自动识别当前教学学期')
+                            : Text(
+                                options[i],
+                                style: const TextStyle(
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                        suffix: options[i] == _selectedSemester
+                            ? Icon(
+                                Icons.check_rounded,
+                                size: 18,
+                                color: scheme.primary,
+                              )
+                            : null,
+                        onTap: () =>
+                            Navigator.of(dialogContext).pop(options[i]),
                       ),
-                      subtitle: option == defaultCampusSemester
-                          ? const Text('由系统自动识别当前教学学期')
-                          : Text(option),
-                      suffix: option == _selectedSemester
-                          ? Icon(
-                              Icons.check_rounded,
-                              size: 18,
-                              color: scheme.primary,
-                            )
-                          : null,
-                      onTap: () => Navigator.of(dialogContext).pop(option),
-                    ),
-                ],
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
           actions: [
             _foruiButton(
-        context,
+              dialogContext,
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
               onPress: () => Navigator.of(dialogContext).pop(),
@@ -381,69 +402,108 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
         builder: (dialogContext, setDialogState) {
           final theme = Theme.of(dialogContext);
           final scheme = theme.colorScheme;
+          final screen = MediaQuery.sizeOf(dialogContext);
+          final dialogWidth = (screen.width - 48).clamp(300.0, 520.0);
+          final maxBodyHeight = (screen.height * 0.68).clamp(240.0, 520.0);
           return ThudoDialog(
             key: const ValueKey<String>('schedule-export-ics-dialog'),
             title: const Text('导出课表 ICS'),
-            constraints: const BoxConstraints(minWidth: 320, maxWidth: 580),
-            body: SizedBox(
-              width: 520,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ThudoSurface(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_month_rounded,
-                                size: 20,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _semesterLabel(schedule.semester),
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
+            constraints: BoxConstraints(
+              minWidth: 300,
+              maxWidth: (screen.width - 32).clamp(300.0, 568.0),
+            ),
+            body: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxBodyHeight),
+              child: SizedBox(
+                width: dialogWidth,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ThudoSurface(
+                        tone: ThudoSurfaceTone.subtle,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.calendar_month_rounded,
+                                  size: 18,
+                                  color: scheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _semesterLabel(schedule.semester),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Text(
-                                '$icsKb KB',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary.withValues(
+                                      alpha: 0.1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '$icsKb KB',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.primary,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '共 $uniqueCourses 门课程 · ${schedule.events.length} 条日程安排',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '共 $uniqueCourses 门课程 · ${schedule.events.length} 条日程安排',
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '学期区间：${schedule.firstDay} 至 ${schedule.lastDay}（${schedule.weekCount} 周）',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '支持导入 Apple 日历、Google 日历、Outlook 等标准 iCalendar (.ics) 客户端。',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                            const SizedBox(height: 3),
+                            Text(
+                              '学期区间：${schedule.firstDay} 至 ${schedule.lastDay}（${schedule.weekCount} 周）',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            Text(
+                              '支持导入 Apple 日历、Google 日历、Outlook 等标准 iCalendar (.ics) 客户端。',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: _foruiButton(
@@ -462,25 +522,26 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                         child: Text(showRaw ? '收起 ICS 原文' : '查看 / 复制原文'),
                       ),
                     ),
-                    if (showRaw) ...[
-                      const SizedBox(height: 6),
-                      ThudoSurface(
-                        padding: const EdgeInsets.all(10),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 200),
-                          child: SingleChildScrollView(
-                            child: SelectableText(
-                              ics,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 11.5,
+                      if (showRaw) ...[
+                        const SizedBox(height: 6),
+                        ThudoSurface(
+                          padding: const EdgeInsets.all(10),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 200),
+                            child: SingleChildScrollView(
+                              child: SelectableText(
+                                ics,
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 11.5,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

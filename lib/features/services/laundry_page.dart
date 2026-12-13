@@ -220,7 +220,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                 children: [
                   if (location.isLoading)
                     const _LaundryLoadingCard(label: '正在读取已保存的位置…')
@@ -240,7 +240,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                             _selectBuilding(preferences, building),
                         onRemove: _toggleFavorite,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                     ],
                     _LocationPrompt(
                       onTap: () => _editLocation(context, preferences),
@@ -253,7 +253,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                       onToggleFavorite: () => _toggleFavorite(currentBuilding),
                     ),
                     if (_favorites.isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _LaundryFavoritesBar(
                         favorites: _favorites,
                         activeBuilding: currentBuilding,
@@ -262,7 +262,7 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                         onRemove: _toggleFavorite,
                       ),
                     ],
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
                     report.when(
                       loading: () =>
                           const _LaundryLoadingCard(label: '正在读取这栋楼的设备状态…'),
@@ -318,23 +318,24 @@ class _LaundryLocationHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ThudoSurface(
-    padding: const EdgeInsets.fromLTRB(22, 19, 14, 19),
+    padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
     child: Row(
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
             color: ThudoColors.of(context).primarySoft,
-            borderRadius: BorderRadius.circular(15),
+            borderRadius: BorderRadius.circular(11),
           ),
           child: SizedBox.square(
-            dimension: 48,
+            dimension: 38,
             child: Icon(
               Icons.local_laundry_service_outlined,
+              size: 20,
               color: ThudoColors.of(context).primary,
             ),
           ),
         ),
-        const SizedBox(width: 14),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -343,7 +344,7 @@ class _LaundryLocationHeader extends StatelessWidget {
                 building.buildingName,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 1),
               Text(
                 dormitory?.label ?? '默认洗衣楼栋',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -390,13 +391,13 @@ class _LaundryFavoritesBar extends StatelessWidget {
         : _laundryBuildingKey(activeBuilding!);
     return ThudoSurface(
       key: const ValueKey('laundry-favorites-bar'),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.push_pin_outlined, size: 16, color: colors.amber),
+              Icon(Icons.push_pin_outlined, size: 15, color: colors.amber),
               const SizedBox(width: 6),
               Text(
                 '常用楼宇（已置顶）',
@@ -406,19 +407,21 @@ class _LaundryFavoritesBar extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 6,
+            runSpacing: 6,
             children: [
               for (final building in favorites)
                 InputChip(
                   key: ValueKey(
                     'laundry-fav-chip-${_laundryBuildingKey(building)}',
                   ),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   avatar: Icon(
                     Icons.star_rounded,
-                    size: 16,
+                    size: 15,
                     color: colors.amber,
                   ),
                   label: Text(building.buildingName),
@@ -521,11 +524,16 @@ class _LaundryBuildingsDialogState
         : _laundryBuildingKey(widget.preferences.laundryBuilding!);
     final colors = ThudoColors.of(context);
 
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(320.0, 560.0);
+    final dialogHeight = (viewport.height - 200).clamp(320.0, 580.0);
+
     return ThudoDialog(
+      constraints: BoxConstraints(minWidth: 320, maxWidth: dialogWidth + 40),
       title: const Text('常用楼宇与收藏'),
       body: SizedBox(
-        width: 440,
-        height: 420,
+        width: dialogWidth,
+        height: dialogHeight,
         child: directoryAsync.when(
           loading: () => const Center(child: ThudoActivityIndicator(size: 24)),
           error: (_, _) {
@@ -956,7 +964,7 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
           colors: colors,
         ),
         if (machines.isNotEmpty) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -998,7 +1006,7 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
             ),
           ),
         ],
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         if (report.failedCategories.isNotEmpty) const _PartialLaundryNotice(),
         if (machines.isEmpty)
           const ThudoSurface(
@@ -1098,7 +1106,7 @@ class _LaundryBuildingOverviewCard extends StatelessWidget {
     final workingRatio = total == 0 ? 0.0 : (working / total).clamp(0.0, 1.0);
 
     return ThudoSurface(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1110,8 +1118,8 @@ class _LaundryBuildingOverviewCard extends StatelessWidget {
                   child: Container(
                     key: const ValueKey('laundry-summary-badge'),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 5,
+                      horizontal: 10,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: colors.primarySoft,
@@ -1147,11 +1155,11 @@ class _LaundryBuildingOverviewCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           ThudoCardGrid(
             minCardWidth: 86,
             maxColumns: 3,
-            gap: 10,
+            gap: 8,
             equalHeights: true,
             children: [
               _LaundryMetricGaugeTile(
@@ -1175,7 +1183,7 @@ class _LaundryBuildingOverviewCard extends StatelessWidget {
             ],
           ),
           if (groups.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             _DormitoryFloorElevationStrip(
               groups: groups,
               selectedFloorKey: selectedFloorKey,
@@ -1212,12 +1220,12 @@ class _LaundryMetricGaugeTile extends StatelessWidget {
         border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+        padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
         child: Row(
           children: [
             SizedBox(
-              width: 34,
-              height: 34,
+              width: 28,
+              height: 28,
               child: CustomPaint(
                 painter: _MiniRingGaugePainter(
                   progress: ratio,
@@ -1226,8 +1234,8 @@ class _LaundryMetricGaugeTile extends StatelessWidget {
                 ),
                 child: Center(
                   child: Container(
-                    width: 8,
-                    height: 8,
+                    width: 6,
+                    height: 6,
                     decoration: BoxDecoration(
                       color: color,
                       shape: BoxShape.circle,
@@ -1236,7 +1244,7 @@ class _LaundryMetricGaugeTile extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1244,13 +1252,13 @@ class _LaundryMetricGaugeTile extends StatelessWidget {
                 children: [
                   Text(
                     '$value',
-                    style: theme.textTheme.titleLarge?.copyWith(
+                    style: theme.textTheme.titleMedium?.copyWith(
                       color: color,
                       fontWeight: FontWeight.w800,
-                      height: 1.1,
+                      height: 1.05,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     label,
                     maxLines: 1,
@@ -1292,7 +1300,7 @@ class _DormitoryFloorElevationStrip extends StatelessWidget {
         border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1300,7 +1308,7 @@ class _DormitoryFloorElevationStrip extends StatelessWidget {
               children: [
                 Icon(
                   Icons.apartment_rounded,
-                  size: 16,
+                  size: 15,
                   color: scheme.primary,
                 ),
                 const SizedBox(width: 6),
@@ -1331,7 +1339,7 @@ class _DormitoryFloorElevationStrip extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(

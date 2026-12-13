@@ -129,10 +129,100 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
     final sessionProblem =
         error != null && isServiceSessionProblem(error.toString());
     final screen = MediaQuery.sizeOf(context);
-    final contentWidth = (screen.width * 0.9).clamp(320.0, 960.0);
-    final contentHeight = (screen.height * 0.82).clamp(380.0, 680.0);
+    final contentWidth = (screen.width * 0.92).clamp(320.0, 1080.0);
+    final contentHeight = (screen.height * 0.86).clamp(400.0, 780.0);
     final years = _availableYears();
     final selectedYear = _year ?? years.first;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    final filterControls = Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '年份',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 6),
+            DropdownButton<int>(
+              key: const ValueKey<String>(
+                'school-calendar-year-dropdown',
+              ),
+              isDense: true,
+              underline: const SizedBox.shrink(),
+              value: selectedYear,
+              items: [
+                for (final year in years)
+                  DropdownMenuItem<int>(
+                    value: year,
+                    child: Text(
+                      '$year 学年',
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+              ],
+              onChanged: _loading
+                  ? null
+                  : (value) {
+                      if (value != null && value != _year) {
+                        _choose(year: value);
+                      }
+                    },
+            ),
+          ],
+        ),
+        DropdownButton<String>(
+          isDense: true,
+          underline: const SizedBox.shrink(),
+          value: _semester,
+          items: const [
+            DropdownMenuItem(value: 'autumn', child: Text('秋季')),
+            DropdownMenuItem(value: 'spring', child: Text('春季')),
+          ],
+          onChanged: _loading
+              ? null
+              : (value) {
+                  if (value != null && value != _semester) {
+                    _choose(semester: value);
+                  }
+                },
+        ),
+        DropdownButton<String>(
+          isDense: true,
+          underline: const SizedBox.shrink(),
+          value: _language,
+          items: const [
+            DropdownMenuItem(value: 'zh', child: Text('中文')),
+            DropdownMenuItem(value: 'en', child: Text('English')),
+          ],
+          onChanged: _loading
+              ? null
+              : (value) {
+                  if (value != null && value != _language) {
+                    _choose(language: value);
+                  }
+                },
+        ),
+      ],
+    );
+
+    final zoomHint = Text(
+      '支持双指或滚轮放大查看日期细节，拖动可自由平移。',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
+    );
 
     return ServiceFeatureFrame(
       title: const Text('学校校历'),
@@ -173,87 +263,40 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
               year: selectedYear,
               semester: _semester,
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '年份',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    DropdownButton<int>(
-                      key: const ValueKey<String>(
-                        'school-calendar-year-dropdown',
-                      ),
-                      value: selectedYear,
-                      items: [
-                        for (final year in years)
-                          DropdownMenuItem<int>(
-                            value: year,
-                            child: Text(
-                              '$year 学年',
-                              style: const TextStyle(
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ),
-                      ],
-                      onChanged: _loading
-                          ? null
-                          : (value) {
-                              if (value != null && value != _year) {
-                                _choose(year: value);
-                              }
-                            },
-                    ),
-                  ],
-                ),
-                DropdownButton<String>(
-                  value: _semester,
-                  items: const [
-                    DropdownMenuItem(value: 'autumn', child: Text('秋季')),
-                    DropdownMenuItem(value: 'spring', child: Text('春季')),
-                  ],
-                  onChanged: _loading
-                      ? null
-                      : (value) {
-                          if (value != null && value != _semester) {
-                            _choose(semester: value);
-                          }
-                        },
-                ),
-                DropdownButton<String>(
-                  value: _language,
-                  items: const [
-                    DropdownMenuItem(value: 'zh', child: Text('中文')),
-                    DropdownMenuItem(value: 'en', child: Text('English')),
-                  ],
-                  onChanged: _loading
-                      ? null
-                      : (value) {
-                          if (value != null && value != _language) {
-                            _choose(language: value);
-                          }
-                        },
-                ),
-              ],
-            ),
             const SizedBox(height: 6),
-            Text(
-              '支持双指或滚轮放大查看日期细节，拖动可自由平移。',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ThudoSurface(
+              tone: ThudoSurfaceTone.subtle,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 680) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        filterControls,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: zoomHint,
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      filterControls,
+                      const SizedBox(height: 4),
+                      zoomHint,
+                    ],
+                  );
+                },
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Expanded(
               child: _loading
                   ? const ServiceActionLoadingView(message: '正在读取学校校历…')
@@ -429,76 +472,103 @@ class _SemesterSummaryCard extends StatelessWidget {
             ),
           ];
 
-    return ThudoSurface(
-      key: const ValueKey<String>('school-calendar-summary-card'),
-      leadingAccentColor: accentColor,
-      padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    final progressSummary = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ThudoProgressRing(
+          value: progress,
+          size: 38,
+          strokeWidth: 4,
+          activeColor: accentColor,
+          centerText: '$percent%',
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              ThudoProgressRing(
-                value: progress,
-                size: 48,
-                strokeWidth: 5,
-                activeColor: accentColor,
-                centerText: '$percent%',
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      termTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 5,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        ThudoStatusPill(
-                          label: weekLabel,
-                          icon: Icons.calendar_today_outlined,
-                          tone: statusTone,
-                          compact: true,
-                        ),
-                        ThudoStatusPill(
-                          label: statusLabel,
-                          tone: ThudoStatusTone.neutral,
-                          compact: true,
-                        ),
-                      ],
-                    ),
-                  ],
+              Text(
+                termTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ThudoStatusPill(
+                    label: weekLabel,
+                    icon: Icons.calendar_today_outlined,
+                    tone: statusTone,
+                    compact: true,
+                  ),
+                  ThudoStatusPill(
+                    label: statusLabel,
+                    tone: ThudoStatusTone.neutral,
+                    compact: true,
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < milestones.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  _CalendarMilestoneChip(milestone: milestones[i]),
-                ],
-              ],
-            ),
-          ),
+        ),
+      ],
+    );
+
+    final milestoneStrip = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < milestones.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            _CalendarMilestoneChip(milestone: milestones[i]),
+          ],
         ],
+      ),
+    );
+
+    return ThudoSurface(
+      key: const ValueKey<String>('school-calendar-summary-card'),
+      leadingAccentColor: accentColor,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 680) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 280),
+                  child: progressSummary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: milestoneStrip,
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              progressSummary,
+              const SizedBox(height: 6),
+              milestoneStrip,
+            ],
+          );
+        },
       ),
     );
   }
@@ -525,7 +595,7 @@ class _CalendarMilestoneChip extends StatelessWidget {
 
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -533,10 +603,10 @@ class _CalendarMilestoneChip extends StatelessWidget {
             topLabel: milestone.monthLabel,
             dayText: milestone.dayText,
             accentColor: accent,
-            width: 38,
+            width: 34,
             compact: true,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

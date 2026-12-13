@@ -57,6 +57,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   late DateTime _selectedDate;
   late String _gymId;
   late String _itemId;
+  final Set<String> _favoriteVenueKeys = <String>{};
   bool _showCustomIds = false;
   bool _matrixView = false;
   bool _onlyBookable = false;
@@ -107,6 +108,17 @@ class _SportsPageState extends ConsumerState<SportsPage> {
       (currentYear - 1).toString(),
       (currentYear - 2).toString(),
     ];
+  }
+
+  static String _venueKey(String gymId, String itemId) => '$gymId:$itemId';
+
+  void _toggleFavoriteCurrentVenue() {
+    final key = _venueKey(_gymId, _itemId);
+    setState(() {
+      if (!_favoriteVenueKeys.add(key)) {
+        _favoriteVenueKeys.remove(key);
+      }
+    });
   }
 
   void _selectPreset(SportsVenuePreset preset) {
@@ -461,9 +473,11 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                       baseDay: _baseDay,
                       selectedDate: _selectedDate,
                       showCustomIds: _showCustomIds,
+                      favoriteVenueKeys: _favoriteVenueKeys,
                       gymIdController: _gymIdController,
                       itemIdController: _itemIdController,
                       onSelectPreset: _selectPreset,
+                      onToggleFavoriteVenue: _toggleFavoriteCurrentVenue,
                       onToggleCustomIds: () =>
                           setState(() => _showCustomIds = !_showCustomIds),
                       onApplyCustomIds: _applyCustomIds,
@@ -611,9 +625,11 @@ class _QueryControlsCard extends StatelessWidget {
     required this.baseDay,
     required this.selectedDate,
     required this.showCustomIds,
+    required this.favoriteVenueKeys,
     required this.gymIdController,
     required this.itemIdController,
     required this.onSelectPreset,
+    required this.onToggleFavoriteVenue,
     required this.onToggleCustomIds,
     required this.onApplyCustomIds,
     required this.onSelectDate,
@@ -624,9 +640,11 @@ class _QueryControlsCard extends StatelessWidget {
   final DateTime baseDay;
   final DateTime selectedDate;
   final bool showCustomIds;
+  final Set<String> favoriteVenueKeys;
   final TextEditingController gymIdController;
   final TextEditingController itemIdController;
   final ValueChanged<SportsVenuePreset> onSelectPreset;
+  final VoidCallback onToggleFavoriteVenue;
   final VoidCallback onToggleCustomIds;
   final VoidCallback onApplyCustomIds;
   final ValueChanged<DateTime> onSelectDate;
@@ -642,6 +660,17 @@ class _QueryControlsCard extends StatelessWidget {
       (label: '后天', date: baseDay.add(const Duration(days: 2))),
     ];
 
+    final currentVenueKey = '${query.gymId}:${query.itemId}';
+    final isCurrentVenueFavorite = favoriteVenueKeys.contains(currentVenueKey);
+    final orderedPresets = [
+      for (final preset in defaultSportsVenuePresets)
+        if (favoriteVenueKeys.contains('${preset.gymId}:${preset.itemId}'))
+          preset,
+      for (final preset in defaultSportsVenuePresets)
+        if (!favoriteVenueKeys.contains('${preset.gymId}:${preset.itemId}'))
+          preset,
+    ];
+
     return ThudoSurface(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       child: Column(
@@ -652,8 +681,13 @@ class _QueryControlsCard extends StatelessWidget {
               Expanded(
                 child: _HorizontalPillStrip(
                   children: [
-                    for (final preset in defaultSportsVenuePresets)
+                    for (final preset in orderedPresets)
                       ThudoFilterPill(
+                        icon: favoriteVenueKeys.contains(
+                          '${preset.gymId}:${preset.itemId}',
+                        )
+                            ? Icons.star_rounded
+                            : null,
                         label: preset.label,
                         selected:
                             query.gymId == preset.gymId &&
@@ -663,7 +697,24 @@ class _QueryControlsCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              _foruiButton(
+                context,
+                key: const ValueKey('sports-favorite-venue-toggle'),
+                variant: isCurrentVenueFavorite
+                    ? FButtonVariant.secondary
+                    : FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: onToggleFavoriteVenue,
+                prefix: Icon(
+                  isCurrentVenueFavorite
+                      ? Icons.star_rounded
+                      : Icons.star_outline_rounded,
+                  size: 15,
+                ),
+                child: Text(isCurrentVenueFavorite ? '已收藏' : '收藏'),
+              ),
+              const SizedBox(width: 4),
               _foruiButton(
                 context,
                 variant: FButtonVariant.ghost,

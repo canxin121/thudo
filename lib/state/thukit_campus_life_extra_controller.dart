@@ -420,6 +420,24 @@ final libraryRoomActionsProvider = Provider<LibraryRoomActionsController>(
 );
 
 
+final classroomMyApplicationsProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return _guardCampusLifeRuntime(
+        'classrooms',
+        () => client.classrooms.myApplications(),
+      );
+    });
+
+final assessmentHistoryEvaluationsProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+      final client = await ref.watch(thuKitClientProvider.future);
+      return _guardCampusLifeRuntime(
+        'assessment',
+        () => client.assessment.historyEvaluations(),
+      );
+    });
+
 final waterBrandsProvider =
     FutureProvider.autoDispose<List<water.WaterBrandOption>>((ref) async {
       final gateway = await ref.watch(
@@ -555,6 +573,10 @@ String campusLifeExtraErrorMessage(Object error) {
       ('water', 'invalid_input') => '配送号格式无效，请检查后重试',
       ('water', 'service_unavailable') => '订水服务暂时不可用，请稍后重试',
       ('water', 'network_unavailable') => '订水服务网络连接失败，请稍后重试',
+      ('classrooms', 'session_required') => '请先完成统一认证后再查看教室借用申请',
+      ('classrooms', 'session_expired') => '教室借用会话已过期，请重新登录',
+      ('assessment', 'session_required') => '请先完成统一认证后再查看历史评教记录',
+      ('assessment', 'session_expired') => '教学评估会话已过期，请重新登录',
       _ => null,
     };
     if (specific != null) return specific;

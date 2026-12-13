@@ -1441,10 +1441,20 @@ class ThudoApp extends ConsumerWidget {
   ) async {
     await showServicePage<void>(
       context: context,
-      builder: (_) => ServiceActionDialog<UseregAccount>(
+      builder: (dialogContext) {
+        final metrics = _responsiveDialogMetrics(
+          dialogContext,
+          minWidth: 460,
+          maxWidth: 700,
+          widthFraction: 0.58,
+          minHeight: 320,
+          maxHeight: 500,
+          heightFraction: 0.56,
+        );
+        return ServiceActionDialog<UseregAccount>(
         title: '网络自助账户',
-        width: 520,
-        height: 360,
+        width: metrics.width,
+        height: metrics.height,
         load: () => _readNetworkRuntime(
           ref,
         ).then((runtime) => runtime.loadUseregAccount()),
@@ -1464,7 +1474,8 @@ class ThudoApp extends ConsumerWidget {
             '座机': account.contactLandline,
           },
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -1475,10 +1486,20 @@ class ThudoApp extends ConsumerWidget {
   ) async {
     await showServicePage<void>(
       context: context,
-      builder: (_) => ServiceActionDialog<UseregBalance>(
+      builder: (dialogContext) {
+        final metrics = _responsiveDialogMetrics(
+          dialogContext,
+          minWidth: 440,
+          maxWidth: 640,
+          widthFraction: 0.54,
+          minHeight: 240,
+          maxHeight: 380,
+          heightFraction: 0.44,
+        );
+        return ServiceActionDialog<UseregBalance>(
         title: '网络自助用量与余额',
-        width: 520,
-        height: 260,
+        width: metrics.width,
+        height: metrics.height,
         load: () => _readNetworkRuntime(
           ref,
         ).then((runtime) => runtime.loadUseregBalance()),
@@ -1495,7 +1516,8 @@ class ThudoApp extends ConsumerWidget {
             '结算日期': balance.settlementDate,
           },
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -1578,10 +1600,20 @@ class ThudoApp extends ConsumerWidget {
   ) async {
     await showServicePage<void>(
       context: context,
-      builder: (_) => ServiceActionDialog<LearnCourseList>(
+      builder: (dialogContext) {
+        final metrics = _responsiveDialogMetrics(
+          dialogContext,
+          minWidth: 520,
+          maxWidth: 840,
+          widthFraction: 0.68,
+          minHeight: 400,
+          maxHeight: 640,
+          heightFraction: 0.70,
+        );
+        return ServiceActionDialog<LearnCourseList>(
         title: '网络学堂课程',
-        width: 620,
-        height: 460,
+        width: metrics.width,
+        height: metrics.height,
         load: () => _readLearnAnnouncementsRuntime(ref).then((runtime) async {
           final payload = runtime is LearnCourseListRuntimeGateway
               ? await (runtime as LearnCourseListRuntimeGateway)
@@ -1643,7 +1675,8 @@ class ThudoApp extends ConsumerWidget {
             ),
           ],
         ),
-      ),
+        );
+      },
     );
   }
 
@@ -1787,10 +1820,20 @@ class ThudoApp extends ConsumerWidget {
     var confirmed = false;
     await showServicePage<void>(
       context: context,
-      builder: (_) => ServiceActionDialog<ServiceItem>(
+      builder: (dialogContext) {
+        final metrics = _responsiveDialogMetrics(
+          dialogContext,
+          minWidth: 420,
+          maxWidth: 580,
+          widthFraction: 0.48,
+          minHeight: 220,
+          maxHeight: 320,
+          heightFraction: 0.36,
+        );
+        return ServiceActionDialog<ServiceItem>(
         title: '登录${service.title}',
-        width: 500,
-        height: 240,
+        width: metrics.width,
+        height: metrics.height,
         load: () async {
           final runtime = await _readServiceSessionRuntime(ref);
           // An automatic Rust-side recovery may have paused at the primary
@@ -1845,7 +1888,7 @@ class ThudoApp extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${actual.title}已连接'),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             _valueLine('当前状态', actual.resolvedStatusLabel),
             _valueLine(
               '认证来源',
@@ -1853,7 +1896,8 @@ class ThudoApp extends ConsumerWidget {
             ),
           ],
         ),
-      ),
+        );
+      },
     );
     if (confirmed && context.mounted) {
       _showMessage('${service.title}已连接');
@@ -1929,10 +1973,16 @@ class ThudoApp extends ConsumerWidget {
               }
             }
 
+            final metrics = _responsiveDialogMetrics(
+              dialogContext,
+              minWidth: 340,
+              maxWidth: 480,
+              widthFraction: 0.44,
+            );
             return ServiceFeatureFrame(
               title: const Text('登录 TUNet 门户'),
               content: SizedBox(
-                width: 360,
+                width: metrics.width,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1942,6 +1992,7 @@ class ThudoApp extends ConsumerWidget {
                         '此入口只用于 TUNet 网页门户认证，不会设置或登录 Tsinghua-Secure Wi-Fi。已在系统 Wi-Fi 设置中连接 Tsinghua-Secure 时，可直接查看门户状态；Wi-Fi 的 802.1X 密码可能与 TUNet、网络自助密码不同。查询流量、余额或设备请使用网络自助。',
                       ),
                     ),
+                    const SizedBox(height: 4),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: ThudoButton(
@@ -1957,14 +2008,14 @@ class ThudoApp extends ConsumerWidget {
                         child: const Text('转到网络自助（图片验证码）'),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 12),
                     ThudoTextField(
                       controller: usernameController,
                       autofocus: true,
                       enabled: !isSubmitting,
                       label: const Text('TUNet 门户账号'),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     ThudoTextField(
                       controller: passwordController,
                       enabled: !isSubmitting,
@@ -1973,7 +2024,7 @@ class ThudoApp extends ConsumerWidget {
                       onSubmitted: isSubmitting ? null : (_) => submit(),
                     ),
                     if (errorMessage case final message?) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
@@ -2212,7 +2263,16 @@ class ThudoApp extends ConsumerWidget {
   ) async {
     await showServicePage<void>(
       context: context,
-      builder: (_) {
+      builder: (dialogContext) {
+        final metrics = _responsiveDialogMetrics(
+          dialogContext,
+          minWidth: 440,
+          maxWidth: 640,
+          widthFraction: 0.54,
+          minHeight: 240,
+          maxHeight: 380,
+          heightFraction: 0.44,
+        );
         _ElectricityRemainderDisplay toDisplay(
           ElectricityRemainderResult result,
         ) => _ElectricityRemainderDisplay(
@@ -2227,8 +2287,8 @@ class ThudoApp extends ConsumerWidget {
         );
         return ServiceActionDialog<_ElectricityRemainderDisplay>(
           title: '宿舍电费余额',
-          width: 500,
-          height: 260,
+          width: metrics.width,
+          height: metrics.height,
           load: () async {
             final runtime = await _readElectricityRuntime(ref);
             final sourceAware =
@@ -2312,7 +2372,16 @@ class ThudoApp extends ConsumerWidget {
   ) async {
     await showServicePage<void>(
       context: context,
-      builder: (_) {
+      builder: (dialogContext) {
+        final metrics = _responsiveDialogMetrics(
+          dialogContext,
+          minWidth: 520,
+          maxWidth: 840,
+          widthFraction: 0.68,
+          minHeight: 400,
+          maxHeight: 640,
+          heightFraction: 0.70,
+        );
         _ElectricityHistoryDisplay toDisplay(
           ElectricityPaymentHistoryResult result,
         ) => _ElectricityHistoryDisplay(
@@ -2327,8 +2396,8 @@ class ThudoApp extends ConsumerWidget {
         );
         return ServiceActionDialog<_ElectricityHistoryDisplay>(
           title: '宿舍电费缴费记录',
-          width: 620,
-          height: 440,
+          width: metrics.width,
+          height: metrics.height,
           load: () async {
             final runtime = await _readElectricityRuntime(ref);
             final sourceAware =
@@ -2434,6 +2503,15 @@ class ThudoApp extends ConsumerWidget {
               return const ServiceActionLoadingView();
             }
             final runtime = snapshot.requireData;
+            final metrics = _responsiveDialogMetrics(
+              context,
+              minWidth: 460,
+              maxWidth: 700,
+              widthFraction: 0.58,
+              minHeight: 320,
+              maxHeight: 500,
+              heightFraction: 0.56,
+            );
             final sourceAware = runtime is CampusCardAccountResultRuntimeGateway
                 ? runtime as CampusCardAccountResultRuntimeGateway
                 : null;
@@ -2443,8 +2521,8 @@ class ThudoApp extends ConsumerWidget {
                   : null;
               return ServiceActionDialog<CampusCardAccountResult>(
                 title: '校园卡账户',
-                width: 520,
-                height: 340,
+                width: metrics.width,
+                height: metrics.height,
                 load: () async => validateCampusCardAccountResult(
                   await readCampusCardWithVerification(
                     context,
@@ -2485,8 +2563,8 @@ class ThudoApp extends ConsumerWidget {
             }
             return ServiceActionDialog<CampusCardAccount>(
               title: '校园卡账户',
-              width: 520,
-              height: 340,
+              width: metrics.width,
+              height: metrics.height,
               load: () => readCampusCardWithVerification(
                 context,
                 runtime,
@@ -2527,7 +2605,16 @@ class ThudoApp extends ConsumerWidget {
     final endDate = _dateText(end);
     await showServicePage<void>(
       context: context,
-      builder: (_) {
+      builder: (dialogContext) {
+        final metrics = _responsiveDialogMetrics(
+          dialogContext,
+          minWidth: 500,
+          maxWidth: 820,
+          widthFraction: 0.66,
+          minHeight: 380,
+          maxHeight: 620,
+          heightFraction: 0.68,
+        );
         _CampusCardTransactionsDisplay toDisplay(
           CampusCardTransactionsResult result,
         ) => _CampusCardTransactionsDisplay(
@@ -2541,8 +2628,8 @@ class ThudoApp extends ConsumerWidget {
         );
         return ServiceActionDialog<_CampusCardTransactionsDisplay>(
           title: '校园卡流水（$startDate 至 $endDate）',
-          width: 560,
-          height: 420,
+          width: metrics.width,
+          height: metrics.height,
           load: () async {
             final runtime = await _readRuntime(ref);
             if (!context.mounted) throw StateError('校园卡页面已关闭');
@@ -2692,6 +2779,35 @@ class ThudoApp extends ConsumerWidget {
   }
 }
 
+({double width, double? height}) _responsiveDialogMetrics(
+  BuildContext context, {
+  required double minWidth,
+  required double maxWidth,
+  double widthFraction = 0.72,
+  double? minHeight,
+  double? maxHeight,
+  double heightFraction = 0.76,
+}) {
+  final viewport = MediaQuery.sizeOf(context);
+  final safeMaxWidth = viewport.width > 312 ? viewport.width - 32 : 280.0;
+  final upperW = maxWidth < safeMaxWidth ? maxWidth : safeMaxWidth;
+  final lowerW = minWidth < upperW ? minWidth : upperW;
+  final width = (viewport.width * widthFraction)
+      .clamp(lowerW, upperW)
+      .toDouble();
+
+  double? height;
+  if (minHeight != null && maxHeight != null) {
+    final safeMaxHeight = viewport.height > 320 ? viewport.height - 96 : 224.0;
+    final upperH = maxHeight < safeMaxHeight ? maxHeight : safeMaxHeight;
+    final lowerH = minHeight < upperH ? minHeight : upperH;
+    height = (viewport.height * heightFraction)
+        .clamp(lowerH, upperH)
+        .toDouble();
+  }
+  return (width: width, height: height);
+}
+
 class _TunetStatusDialog extends StatefulWidget {
   const _TunetStatusDialog({
     required this.runtimeFuture,
@@ -2836,9 +2952,22 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
             errorMessage: _errorMessage,
           );
 
+    final metrics = _responsiveDialogMetrics(
+      context,
+      minWidth: 480,
+      maxWidth: 760,
+      widthFraction: 0.62,
+      minHeight: 310,
+      maxHeight: 460,
+      heightFraction: 0.52,
+    );
     return ServiceFeatureFrame(
       title: const Text('TUNet 门户状态'),
-      content: SizedBox(width: 620, height: 330, child: content),
+      content: SizedBox(
+        width: metrics.width,
+        height: metrics.height,
+        child: content,
+      ),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
           ThudoButton(
@@ -3022,13 +3151,13 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               if (_isBusy) const LinearProgressIndicator(),
-              if (_isBusy) const SizedBox(height: 12),
+              if (_isBusy) const SizedBox(height: 8),
               Expanded(
                 child: ListView.separated(
                   itemCount: devices.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (_, index) {
                     final device = devices[index];
                     final ip4 = _trimmedText(device.ip4);
@@ -3064,7 +3193,7 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
                 ),
               ),
               if (_errorMessage case final message?) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Text(
                   message,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -3073,9 +3202,22 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
             ],
           );
 
+    final metrics = _responsiveDialogMetrics(
+      context,
+      minWidth: 540,
+      maxWidth: 860,
+      widthFraction: 0.70,
+      minHeight: 420,
+      maxHeight: 680,
+      heightFraction: 0.74,
+    );
     return ServiceFeatureFrame(
       title: const Text('网络自助在线设备'),
-      content: SizedBox(width: 680, height: 460, child: body),
+      content: SizedBox(
+        width: metrics.width,
+        height: metrics.height,
+        child: body,
+      ),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
           ThudoButton(
@@ -3661,11 +3803,20 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                   ? '该分区暂无开放时段，请调整筛选'
                   : '请选择时间段查询座位')
             : null);
+    final metrics = _responsiveDialogMetrics(
+      context,
+      minWidth: 620,
+      maxWidth: 1080,
+      widthFraction: 0.82,
+      minHeight: 500,
+      maxHeight: 800,
+      heightFraction: 0.82,
+    );
     return ServiceFeatureFrame(
       title: const Text('图书馆座位'),
       content: SizedBox(
-        width: 800,
-        height: 580,
+        width: metrics.width,
+        height: metrics.height,
         child: Column(
           children: [
             if (_areaResult case final value?)
@@ -4113,7 +4264,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                           'info-subscription-feed-list',
                         ),
                         itemCount: subscriptionPage.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (_, index) {
                           final item = subscriptionPage.items[index];
                           return _WorkspaceNewsCard(
@@ -4136,7 +4287,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                     : ListView.separated(
                         key: const ValueKey<String>('info-favorites-list'),
                         itemCount: favorites.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (_, index) {
                           final item = favorites.items[index];
                           return _WorkspaceNewsCard(
@@ -4158,7 +4309,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
               : ListView.separated(
                   key: const ValueKey<String>('info-subscriptions-list'),
                   itemCount: subscriptions.rules.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (_, index) {
                     final rule = subscriptions.rules[index];
                     final descriptions = [
@@ -4169,7 +4320,10 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                       if (rule.keyword.trim().isNotEmpty) '关键词：${rule.keyword}',
                     ];
                     return ThudoSurface(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -4260,21 +4414,33 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
       await showServicePage<void>(
         context: context,
         builder: (detailContext) {
+          final detailMetrics = _responsiveDialogMetrics(
+            detailContext,
+            minWidth: 540,
+            maxWidth: 880,
+            widthFraction: 0.72,
+            minHeight: 440,
+            maxHeight: 720,
+            heightFraction: 0.78,
+          );
           return ServiceFeatureFrame(
             title: Text(detailTitle.isEmpty ? item.title : detailTitle),
             content: SizedBox(
-              width: 680,
-              height: 480,
+              width: detailMetrics.width,
+              height: detailMetrics.height,
               child: SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ThudoSurface(
                       tone: ThudoSurfaceTone.subtle,
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                        spacing: 6,
+                        runSpacing: 6,
                         children: [
                           if (_trimmedText(item.source).isNotEmpty)
                             _WorkspaceStatusPill(
@@ -4308,23 +4474,23 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 12),
                     SelectableText(content),
                     if (attachments.isNotEmpty) ...[
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 14),
                       Text(
                         '附件',
                         style: Theme.of(detailContext).textTheme.titleMedium,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       for (final attachment in attachments)
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.only(bottom: 6),
                           child: ThudoSurface(
                             tone: ThudoSurfaceTone.subtle,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 13,
-                              vertical: 12,
+                              horizontal: 12,
+                              vertical: 9,
                             ),
                             child: Row(
                               children: [
@@ -4377,6 +4543,15 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
     final errorMessage = _errorMessage;
     final hasSearch = _activeKeyword.isNotEmpty;
 
+    final metrics = _responsiveDialogMetrics(
+      context,
+      minWidth: 580,
+      maxWidth: 960,
+      widthFraction: 0.76,
+      minHeight: 480,
+      maxHeight: 760,
+      heightFraction: 0.80,
+    );
     return ServiceFeatureFrame(
       title: Text(switch (_view) {
         _InfoNewsView.news => hasSearch ? '公告搜索' : '校园公告',
@@ -4385,8 +4560,8 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
         _InfoNewsView.subscriptionFeed => _subscriptionTitle ?? '订阅新闻',
       }),
       content: SizedBox(
-        width: 720,
-        height: 560,
+        width: metrics.width,
+        height: metrics.height,
         child: _view == _InfoNewsView.news
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4579,10 +4754,10 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                     ),
                   ],
                   if (_isBusy && page != null) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     const LinearProgressIndicator(),
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Expanded(
                     child: _isBusy && page == null
                         ? const Center(child: ThudoActivityIndicator())
@@ -4608,7 +4783,7 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                             itemCount: page.items.length,
                             padding: const EdgeInsets.only(bottom: 4),
                             separatorBuilder: (_, _) =>
-                                const SizedBox(height: 9),
+                                const SizedBox(height: 6),
                             itemBuilder: (_, index) {
                               final item = page.items[index];
                               return Opacity(
@@ -5016,11 +5191,11 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         Expanded(
           child: ListView.separated(
             itemCount: result.classroomStates.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 9),
+            separatorBuilder: (_, _) => const SizedBox(height: 6),
             itemBuilder: (_, index) {
               final classroom = result.classroomStates[index];
               final statuses = classroom.statuses.isEmpty
@@ -5117,7 +5292,7 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
                         unawaited(_loadState());
                       },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               if (_weeks.isNotEmpty)
                 ThudoSelect<int>(
                   label: '周次',
@@ -5159,9 +5334,22 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
             ],
           );
 
+    final metrics = _responsiveDialogMetrics(
+      context,
+      minWidth: 540,
+      maxWidth: 860,
+      widthFraction: 0.70,
+      minHeight: 440,
+      maxHeight: 680,
+      heightFraction: 0.74,
+    );
     return ServiceFeatureFrame(
       title: const Text('查询教室状态'),
-      content: SizedBox(width: 620, height: 520, child: body),
+      content: SizedBox(
+        width: metrics.width,
+        height: metrics.height,
+        child: body,
+      ),
       actions: [
         if (isServiceSessionProblem(_errorMessage ?? ''))
           ThudoButton(

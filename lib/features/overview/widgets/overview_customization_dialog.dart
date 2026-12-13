@@ -152,6 +152,11 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
       (option) => widget.pinnedServiceIds.contains(option.id),
     );
 
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogMinWidth = viewport.width < 360 ? 280.0 : 320.0;
+    final dialogMaxWidth = (viewport.width * 0.92).clamp(320.0, 620.0);
+    final bodyHeight = (viewport.height * 0.62).clamp(320.0, 560.0);
+
     return ThudoDialog(
       title: Row(
         children: [
@@ -171,9 +176,12 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
           ),
         ],
       ),
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 560),
+      constraints: BoxConstraints(
+        minWidth: dialogMinWidth,
+        maxWidth: dialogMaxWidth,
+      ),
       body: SizedBox(
-        height: 460,
+        height: bodyHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -195,7 +203,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                       },
                     ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -224,7 +232,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Expanded(
               child: allPinned && normalizedQuery.isEmpty
                   ? Center(
@@ -246,7 +254,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                     )
                   : ListView.separated(
                       itemCount: ordered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                      separatorBuilder: (_, _) => const SizedBox(height: 4),
                       itemBuilder: (context, index) {
                         final option = ordered[index];
                         final isPinned = widget.pinnedServiceIds.contains(
@@ -266,7 +274,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                               ? scheme.surfaceContainerLowest
                               : scheme.surfaceContainerLow,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                             side: BorderSide(
                               color: isSelected
                                   ? scheme.primary.withValues(alpha: 0.65)
@@ -280,26 +288,26 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                             onTap: isPinned ? null : () => _toggle(option.id),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
+                                horizontal: 10,
+                                vertical: 7,
                               ),
                               child: Row(
                                 children: [
                                   Container(
-                                    width: 34,
-                                    height: 34,
+                                    width: 30,
+                                    height: 30,
                                     decoration: BoxDecoration(
                                       color: accent.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(9),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     alignment: Alignment.center,
                                     child: Icon(
                                       option.icon,
-                                      size: 18,
+                                      size: 16,
                                       color: accent,
                                     ),
                                   ),
-                                  const SizedBox(width: 10),
+                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -550,12 +558,22 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
     );
     final optionById = {for (final option in options) option.id: option};
 
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogMinWidth = viewport.width < 360 ? 280.0 : 320.0;
+    final dialogMaxWidth = (viewport.width * 0.92).clamp(320.0, 640.0);
+    final maxBodyHeight = (viewport.height * 0.68).clamp(320.0, 640.0);
+
     return PopScope(
       canPop: !_saving,
       child: ThudoDialog(
         title: const Text('定制首页'),
-        constraints: const BoxConstraints(minWidth: 320, maxWidth: 600),
-        body: SingleChildScrollView(
+        constraints: BoxConstraints(
+          minWidth: dialogMinWidth,
+          maxWidth: dialogMaxWidth,
+        ),
+        body: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxBodyHeight),
+          child: SingleChildScrollView(
             child: AbsorbPointer(
               absorbing: _saving,
               child: Column(
@@ -566,58 +584,77 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                     '模块顺序与显示',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   for (var i = 0; i < _draft.sectionOrder.length; i++)
-                    Row(
-                      children: [
-                        ThudoCheckbox(
-                          key: ValueKey('section-${_draft.sectionOrder[i]}'),
-                          value: !_draft.hiddenSections.contains(
-                            _draft.sectionOrder[i],
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          ThudoCheckbox(
+                            key: ValueKey('section-${_draft.sectionOrder[i]}'),
+                            value: !_draft.hiddenSections.contains(
+                              _draft.sectionOrder[i],
+                            ),
+                            onChanged: (visible) {
+                              final hidden = [..._draft.hiddenSections];
+                              final key = _draft.sectionOrder[i];
+                              if (visible) {
+                                hidden.remove(key);
+                              } else if (hidden.length < 2) {
+                                hidden.add(key);
+                              }
+                              setState(
+                                () => _draft = _draft.copyWith(
+                                  hiddenSections: hidden,
+                                ),
+                              );
+                            },
                           ),
-                          onChanged: (visible) {
-                            final hidden = [..._draft.hiddenSections];
-                            final key = _draft.sectionOrder[i];
-                            if (visible) {
-                              hidden.remove(key);
-                            } else if (hidden.length < 2) {
-                              hidden.add(key);
-                            }
-                            setState(
-                              () => _draft = _draft.copyWith(
-                                hiddenSections: hidden,
+                          Expanded(
+                            child: Text(
+                              dashboardSectionLabels[_draft.sectionOrder[i]]!,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
                               ),
-                            );
-                          },
-                        ),
-                        Expanded(
-                          child: Text(
-                            dashboardSectionLabels[_draft.sectionOrder[i]]!,
+                            ),
                           ),
-                        ),
-                        ThudoIconButton(
-                          tooltip:
-                              '上移${dashboardSectionLabels[_draft.sectionOrder[i]]}',
-                          onPressed: i == 0 ? null : () => _moveSection(i, -1),
-                          icon: const Icon(Icons.arrow_upward, size: 20),
-                        ),
-                        ThudoIconButton(
-                          tooltip:
-                              '下移${dashboardSectionLabels[_draft.sectionOrder[i]]}',
-                          onPressed: i == _draft.sectionOrder.length - 1
-                              ? null
-                              : () => _moveSection(i, 1),
-                          icon: const Icon(Icons.arrow_downward, size: 20),
-                        ),
-                      ],
+                          ThudoIconButton(
+                            tooltip:
+                                '上移${dashboardSectionLabels[_draft.sectionOrder[i]]}',
+                            onPressed:
+                                i == 0 ? null : () => _moveSection(i, -1),
+                            icon: const Icon(Icons.arrow_upward, size: 17),
+                          ),
+                          ThudoIconButton(
+                            tooltip:
+                                '下移${dashboardSectionLabels[_draft.sectionOrder[i]]}',
+                            onPressed: i == _draft.sectionOrder.length - 1
+                                ? null
+                                : () => _moveSection(i, 1),
+                            icon: const Icon(Icons.arrow_downward, size: 17),
+                          ),
+                        ],
+                      ),
                     ),
+                  const SizedBox(height: 2),
                   Text(
                     '至少保留一个模块。未选中的服务仍可在「全部服务」中打开。',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(
@@ -637,14 +674,14 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
                     '拖动或点击箭头调整顺序，可自由添加全部 ${options.length} 项校园服务（至少保留 1 项）。',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   ReorderableListView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -663,10 +700,10 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
 
                       return Container(
                         key: ValueKey('pinned-service-$id'),
-                        margin: const EdgeInsets.only(bottom: 6),
+                        margin: const EdgeInsets.only(bottom: 4),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
-                          vertical: 6,
+                          vertical: 4,
                         ),
                         decoration: BoxDecoration(
                           color: scheme.surfaceContainerLow,
@@ -754,8 +791,10 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                       );
                     },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   SwitchListTile.adaptive(
+                    dense: true,
+                    visualDensity: const VisualDensity(vertical: -2),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('紧凑布局'),
                     subtitle: const Text('减少模块间距，优先显示近期内容'),
@@ -765,6 +804,8 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                     ),
                   ),
                   SwitchListTile.adaptive(
+                    dense: true,
+                    visualDensity: const VisualDensity(vertical: -2),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('自动更新首页'),
                     subtitle: const Text('打开首页时更新内容'),
@@ -774,6 +815,8 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                     ),
                   ),
                   SwitchListTile.adaptive(
+                    dense: true,
+                    visualDensity: const VisualDensity(vertical: -2),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('首页显示服务数据'),
                     subtitle: const Text('显示课程、余额等信息；关闭后停止自动加载。'),
@@ -784,7 +827,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                   ),
                   if (_error != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.only(top: 10),
                       child: Text(
                         _error!,
                         style: TextStyle(color: scheme.error),
@@ -793,6 +836,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                 ],
               ),
             ),
+          ),
         ),
         actions: [
           FButton(

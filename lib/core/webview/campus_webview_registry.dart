@@ -64,6 +64,60 @@ abstract final class CampusWebViewRegistry {
   static const String flowLogisticsHotelBooking = 'logistics_93001_hotel_booking';
   static const String flowTuitionAndDormPayment = 'tuition_and_dorm_payment';
   static const String flowAccountPasswordChange = 'account_password_change';
+  static const String flowElectronicFeeHall = 'electronic_fee_hall';
+  static const String flowTuitionInvoicePortal = 'tuition_invoice_portal';
+  static const String flowVisitorTemporaryReport = 'visitor_temporary_report';
+  static const String flowVisitorRelativesReport = 'visitor_relatives_report';
+  static const String flowHukouService = 'hukou_service';
+  static const String flowCampusComplaintPortal = 'campus_complaint_portal';
+  static const String flowLearningConsultBooking = 'learning_consult_booking';
+  static const String flowLearningWorkshopBooking = 'learning_workshop_booking';
+  static const String flowTeachingBuildingStudyRoom =
+      'teaching_building_study_room';
+  static const String flowHealthCheckupReport = 'health_checkup_report';
+  static const String flowCampusRegulationsSearch = 'campus_regulations_search';
+  static const String flowPersonalDataArchive = 'personal_data_archive';
+  static const String flowItsUserService = 'its_user_service';
+  static const String flowArchiveDestinationQuery = 'archive_destination_query';
+  static const String flowCareerProcedures = 'career_procedures';
+  static const String flowDegreeApplication = 'degree_application';
+
+  /// All 26 canonical high-risk/approval flow keys backed by
+  /// [CampusWebViewCatalog].
+  static const List<String> allCanonicalFlowKeys = <String>[
+    flowElectricityRecharge,
+    flowCampusCardQrTopUp,
+    flowSportsOnlinePayment,
+    flowHospitalRegistration,
+    flowHospitalReimbursement,
+    flowLogisticsRepair,
+    flowLogisticsDining,
+    flowLogisticsHotelBooking,
+    flowTuitionAndDormPayment,
+    flowAccountPasswordChange,
+    flowElectronicFeeHall,
+    flowTuitionInvoicePortal,
+    flowVisitorTemporaryReport,
+    flowVisitorRelativesReport,
+    flowHukouService,
+    flowCampusComplaintPortal,
+    flowLearningConsultBooking,
+    flowLearningWorkshopBooking,
+    flowTeachingBuildingStudyRoom,
+    flowHealthCheckupReport,
+    flowCampusRegulationsSearch,
+    flowPersonalDataArchive,
+    flowItsUserService,
+    flowArchiveDestinationQuery,
+    flowCareerProcedures,
+    flowDegreeApplication,
+  ];
+
+  /// Direct fallback URLs for canonical finance WebView portals.
+  static const String tuitionAndDormPaymentUrl =
+      'https://xfzsf.tsinghua.edu.cn/';
+  static const String electronicFeeHallUrl =
+      'https://sfdt.tsinghua.edu.cn/roam.jsp';
 
   static final Map<String, String> _canonicalUrlCache = <String, String>{};
 

@@ -263,6 +263,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
   runtime_api.CloudSyncDiffResultDto? _diff;
   final Set<String> _selectedPaths = <String>{};
   final Set<String> _expandedPaths = <String>{};
+  bool _onlyDiffFilter = false;
 
   bool get _busy => _loading || _pushing || _pulling;
 
@@ -536,6 +537,10 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         .where((f) => f.status == 'remote_only')
         .length;
     final sameCount = files.where((f) => f.status == 'same').length;
+    final diffCount = modifiedCount + localOnlyCount + remoteOnlyCount;
+    final visibleFiles = _onlyDiffFilter
+        ? files.where((f) => f.status != 'same').toList(growable: false)
+        : files;
 
     final isSyncing = _loading || _pushing || _pulling;
     final isConnected = !isSyncing && _diff != null && _error == null;
@@ -575,11 +580,16 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
         ? null
         : _formatSyncMtime(latestTime.toIso8601String());
 
+    final viewport = MediaQuery.sizeOf(context);
+    final dialogWidth = (viewport.width - 48).clamp(340.0, 920.0);
+    final maxDialogHeight = (viewport.height - 64).clamp(440.0, 860.0);
+    final maxBodyHeight = (maxDialogHeight - 210).clamp(240.0, 620.0);
+
     return ThudoDialog(
-      constraints: const BoxConstraints(
-        minWidth: 320,
-        maxWidth: 680,
-        maxHeight: 680,
+      constraints: BoxConstraints(
+        minWidth: 340,
+        maxWidth: dialogWidth,
+        maxHeight: maxDialogHeight,
       ),
       title: Row(
         children: [
@@ -639,10 +649,11 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _StatusCountChip(
                       label: '有差异',
@@ -664,95 +675,136 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                       count: sameCount,
                       tone: ThudoStatusTone.success,
                     ),
+                    ThudoFilterPill(
+                      key: const ValueKey<String>('cloud-sync-only-diff-filter'),
+                      icon: Icons.filter_list_rounded,
+                      label: '仅看有差异',
+                      selected: _onlyDiffFilter,
+                      onPressed: _busy
+                          ? null
+                          : () => setState(
+                              () => _onlyDiffFilter = !_onlyDiffFilter,
+                            ),
+                    ),
                   ],
                 ),
               ],
             ),
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_error != null) ...[
-            ThudoAlertBanner(
-              destructive: true,
-              icon: const Icon(Icons.error_outline_rounded, size: 18),
-              title: const Text('同步状态检查异常'),
-              subtitle: Text(_error!),
-            ),
-            const SizedBox(height: 10),
-          ],
-          if (_loading && _diff == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 36),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ThudoActivityIndicator(size: 24, label: '正在对比本地与云盘文件'),
-                    SizedBox(height: 10),
-                    Text('正在对比本地与清华云盘文件…'),
-                  ],
-                ),
+      body: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxBodyHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null) ...[
+              ThudoAlertBanner(
+                destructive: true,
+                icon: const Icon(Icons.error_outline_rounded, size: 18),
+                title: const Text('同步状态检查异常'),
+                subtitle: Text(_error!),
               ),
-            )
-          else if (files.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              child: Center(
-                child: Text(
-                  _error == null ? '本地与云盘暂无可同步的配置文件' : '未能获取同步文件列表，请重试',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+              const SizedBox(height: 8),
+            ],
+            if (_loading && _diff == null)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 36),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ThudoActivityIndicator(size: 24, label: '正在对比本地与云盘文件'),
+                      SizedBox(height: 10),
+                      Text('正在对比本地与清华云盘文件…'),
+                    ],
                   ),
                 ),
-              ),
-            )
-          else ...[
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                ThudoButton(
-                  key: const ValueKey<String>('cloud-sync-select-diff'),
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: _busy ? null : _selectDiffOnly,
-                  child: const Text('仅选差异'),
-                ),
-                ThudoButton(
-                  key: const ValueKey<String>('cloud-sync-select-all'),
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: _busy ? null : _selectAll,
-                  child: const Text('全选'),
-                ),
-                ThudoButton(
-                  key: const ValueKey<String>('cloud-sync-clear-selection'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: _busy || _selectedPaths.isEmpty
-                      ? null
-                      : _clearSelection,
-                  child: const Text('清空'),
-                ),
-                Text(
-                  '已选 ${_selectedPaths.length}/${files.length} 项',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              )
+            else if (files.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: Center(
+                  child: Text(
+                    _error == null ? '本地与云盘暂无可同步的配置文件' : '未能获取同步文件列表，请重试',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: files.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final file = files[index];
+              )
+            else ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ThudoButton(
+                    key: const ValueKey<String>('cloud-sync-select-diff'),
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    prefix: const Icon(Icons.done_all_rounded, size: 15),
+                    onPress: _busy || diffCount == 0 ? null : _selectDiffOnly,
+                    child: const Text('全选差异项'),
+                  ),
+                  ThudoButton(
+                    key: const ValueKey<String>('cloud-sync-select-all'),
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _busy ? null : _selectAll,
+                    child: const Text('全选'),
+                  ),
+                  ThudoButton(
+                    key: const ValueKey<String>('cloud-sync-clear-selection'),
+                    variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _busy || _selectedPaths.isEmpty
+                        ? null
+                        : _clearSelection,
+                    child: const Text('清空'),
+                  ),
+                  Text(
+                    _onlyDiffFilter
+                        ? '已选 ${_selectedPaths.length}/${files.length} 项 · 显示 ${visibleFiles.length} 项差异'
+                        : '已选 ${_selectedPaths.length}/${files.length} 项',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (visibleFiles.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '所有配置文件均已与清华云盘保持同步',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ThudoButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => setState(() => _onlyDiffFilter = false),
+                          child: const Text('显示全部文件'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: visibleFiles.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) {
+                      final file = visibleFiles[index];
                   final selected = _selectedPaths.contains(file.relativePath);
                   final expanded = _expandedPaths.contains(file.relativePath);
                   return _CloudSyncFileCard(
@@ -780,12 +832,13 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                               }
                             });
                           },
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
           ],
         ],
+      ),
       ),
       actions: [
         ThudoButton(
@@ -913,9 +966,9 @@ class _CloudSyncFileCard extends StatelessWidget {
     return ThudoSurface(
       key: ValueKey<String>('cloud-sync-item-${file.relativePath}'),
       tone: ThudoSurfaceTone.subtle,
-      radius: 14,
+      radius: 12,
       leadingAccentColor: statusColor,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -941,6 +994,7 @@ class _CloudSyncFileCard extends StatelessWidget {
                             friendly,
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w600,
+                              height: 1.2,
                             ),
                           ),
                         ),
@@ -953,25 +1007,40 @@ class _CloudSyncFileCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: description,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              height: 1.25,
+                            ),
+                          ),
+                          if (statusHint.isNotEmpty) ...[
+                            TextSpan(
+                              text: ' · ',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            TextSpan(
+                              text: statusHint,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: statusColor.withValues(alpha: 0.9),
+                                height: 1.25,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (statusHint.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        statusHint,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: statusColor.withValues(alpha: 0.9),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 3),
                     Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
+                      spacing: 10,
+                      runSpacing: 2,
                       children: [
                         if (hasLocal)
                           Text(
@@ -1001,7 +1070,7 @@ class _CloudSyncFileCard extends StatelessWidget {
             ],
           ),
           if (onToggleExpanded != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,
               child: ThudoButton(
@@ -1025,7 +1094,7 @@ class _CloudSyncFileCard extends StatelessWidget {
               ),
             ),
             if (expanded) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               _CloudSyncDiffPreview(
                 key: ValueKey<String>(
                   'cloud-sync-diff-preview-${file.relativePath}',
@@ -1059,7 +1128,7 @@ class _CloudSyncDiffPreview extends StatelessWidget {
     final entries = [for (final line in lines) _humanizeDiffLine(line)];
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(8),
@@ -1071,7 +1140,7 @@ class _CloudSyncDiffPreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < entries.length; i++) ...[
-            if (i > 0) const SizedBox(height: 6),
+            if (i > 0) const SizedBox(height: 4),
             Builder(
               builder: (context) {
                 final entry = entries[i];
