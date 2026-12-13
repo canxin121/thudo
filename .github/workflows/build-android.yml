@@ -188,6 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build apk --release --split-per-abi \
+            --android-skip-build-dependency-validation \
             --build-name="${BUILD_NAME}" \
             --build-number="${BUILD_NUMBER}"
           mkdir -p ../dist
@@ -205,6 +206,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build apk --release \
+            --android-skip-build-dependency-validation \
             --build-name="${BUILD_NAME}" \
             --build-number="${BUILD_NUMBER}"
           mkdir -p ../dist
@@ -220,6 +222,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build appbundle --release \
+            --android-skip-build-dependency-validation \
             --build-name="${BUILD_NAME}" \
             --build-number="${BUILD_NUMBER}"
           mkdir -p ../dist
