@@ -103,7 +103,7 @@ if [[ ! -f "${ICON_PATH}" ]]; then
   exit 1
 fi
 
-for tool in nfpm appimagetool tar; do
+for tool in nfpm appimagetool tar python3; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
     echo "Error: required tool '${tool}' not found in PATH." >&2
     exit 1
@@ -129,23 +129,34 @@ export BUNDLE_DIR
 export PACKAGING_DIR="${SCRIPT_DIR}"
 export ICON_PATH
 
+NFPM_CONFIG="${WORK_DIR}/nfpm.rendered.yaml"
+python3 - "${SCRIPT_DIR}/nfpm.yaml" "${NFPM_CONFIG}" <<'PY'
+import os, sys
+src, dst = sys.argv[1], sys.argv[2]
+text = open(src, encoding="utf-8").read()
+for k in ("VERSION", "RELEASE", "NFPM_ARCH", "BUNDLE_DIR", "PACKAGING_DIR", "ICON_PATH"):
+    text = text.replace(f"${{{k}}}", os.environ[k])
+with open(dst, "w", encoding="utf-8") as fh:
+    fh.write(text)
+PY
+
 echo "==> Packaging ${BASE_NAME} from ${BUNDLE_DIR}"
 
 echo "==> [1/5] Building .deb package"
 nfpm pkg \
-  --config "${SCRIPT_DIR}/nfpm.yaml" \
+  --config "${NFPM_CONFIG}" \
   --packager deb \
   --target "${OUT_DIR}/${BASE_NAME}.deb"
 
 echo "==> [2/5] Building .rpm package"
 nfpm pkg \
-  --config "${SCRIPT_DIR}/nfpm.yaml" \
+  --config "${NFPM_CONFIG}" \
   --packager rpm \
   --target "${OUT_DIR}/${BASE_NAME}.rpm"
 
 echo "==> [3/5] Building Arch Linux .pkg.tar.zst package"
 nfpm pkg \
-  --config "${SCRIPT_DIR}/nfpm.yaml" \
+  --config "${NFPM_CONFIG}" \
   --packager archlinux \
   --target "${OUT_DIR}/${BASE_NAME}.pkg.tar.zst"
 
