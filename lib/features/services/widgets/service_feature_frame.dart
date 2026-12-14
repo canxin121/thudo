@@ -444,23 +444,31 @@ class ServiceFeatureFrame extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        if (ServicePageScope.showsTitle(context))
+                        if (ServicePageScope.showsTitle(context)) ...[
                           Expanded(
                             child: DefaultTextStyle.merge(
                               style: Theme.of(context).textTheme.titleLarge,
                               child: title,
                             ),
-                          )
-                        else
-                          const Spacer(),
-                        Flexible(
-                          child: Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: footer,
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: ThudoEqualRow(
+                              spacing: 6,
+                              runSpacing: 6,
+                              minItemWidth: 110,
+                              children: footer,
+                            ),
+                          ),
+                        ] else
+                          Expanded(
+                            child: ThudoEqualRow(
+                              spacing: 8,
+                              runSpacing: 6,
+                              minItemWidth: 120,
+                              children: footer,
+                            ),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 8),

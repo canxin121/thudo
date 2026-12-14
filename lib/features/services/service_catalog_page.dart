@@ -669,24 +669,22 @@ class _RecentlyUsedStrip extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < services.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  _RecentServiceChip(
-                    icon: services[i].resolvedIcon,
-                    label: serviceCardDisplayTitle(services[i]),
-                    backgroundColor: tokens.surfaceSubtle,
-                    borderColor: scheme.outlineVariant.withValues(alpha: 0.55),
-                    iconColor: scheme.onSurfaceVariant.withValues(alpha: 0.85),
-                    textColor: scheme.onSurface,
-                    onTap: tapHandlerFor(services[i]),
-                  ),
-                ],
-              ],
-            ),
+          child: ThudoEqualRow(
+            spacing: 6,
+            runSpacing: 6,
+            minItemWidth: 96,
+            children: [
+              for (final service in services)
+                _RecentServiceChip(
+                  icon: service.resolvedIcon,
+                  label: serviceCardDisplayTitle(service),
+                  backgroundColor: tokens.surfaceSubtle,
+                  borderColor: scheme.outlineVariant.withValues(alpha: 0.55),
+                  iconColor: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                  textColor: scheme.onSurface,
+                  onTap: tapHandlerFor(service),
+                ),
+            ],
           ),
         ),
       ],
@@ -728,15 +726,20 @@ class _RecentServiceChip extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.max,
             children: [
               Icon(icon, size: 13.5, color: iconColor),
               const SizedBox(width: 5),
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: textColor,
-                  fontWeight: FontWeight.w500,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: textColor,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
@@ -852,8 +855,6 @@ class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
         ? widget.portalEntries.take(_collapsedPortalLimit).toList(growable: false)
         : widget.portalEntries;
 
-    final colors = Theme.of(context).colorScheme;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -919,39 +920,23 @@ class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
         ),
         if (!widget.isFiltered && hiddenCount > 0) ...[
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Divider(
-                  height: 1,
-                  color: colors.outlineVariant.withValues(alpha: 0.45),
-                ),
+          SizedBox(
+            width: double.infinity,
+            child: ThudoButton(
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
+              prefix: Icon(
+                isExpanded
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+                size: 16,
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: ThudoButton(
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.min,
-                  prefix: Icon(
-                    isExpanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    size: 16,
-                  ),
-                  onPress: () => setState(() => _expanded = !_expanded),
-                  child: Text(
-                    isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
-                  ),
-                ),
+              onPress: () => setState(() => _expanded = !_expanded),
+              child: Text(
+                isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
               ),
-              Expanded(
-                child: Divider(
-                  height: 1,
-                  color: colors.outlineVariant.withValues(alpha: 0.45),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ],

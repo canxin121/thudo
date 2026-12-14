@@ -1208,123 +1208,113 @@ class _CloudLibrariesBrowserCardState
       leadingAccentColor: _searchActive ? tokens.info : scheme.primary,
       padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
+          Row(
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildIconBadge(
-                    context,
-                    icon: _searchActive
-                        ? Icons.manage_search_rounded
-                        : Icons.folder_shared_outlined,
-                    accentColor: _searchActive ? tokens.info : scheme.primary,
-                    size: 34,
-                    iconSize: 18,
-                    radius: 9,
-                  ),
-                  const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      _searchActive
-                          ? '云盘搜索结果（共 $_searchTotal 条）'
-                          : _selectedRepo == null
-                          ? '我的资料库'
-                          : '${_selectedRepo!.name} · $_currentPath',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
+              _buildIconBadge(
+                context,
+                icon: _searchActive
+                    ? Icons.manage_search_rounded
+                    : Icons.folder_shared_outlined,
+                accentColor: _searchActive ? tokens.info : scheme.primary,
+                size: 34,
+                iconSize: 18,
+                radius: 9,
               ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (!_searchActive && _selectedRepo != null)
-                    ThudoButton(
-                      key: const ValueKey('cloud-upload-file-button'),
-                      variant: FButtonVariant.secondary,
-                      size: FButtonSizeVariant.sm,
-                      onPress:
-                          _uploading ||
-                              _selectedRepo!.permission.trim().toLowerCase() ==
-                                  'r'
-                          ? null
-                          : () => unawaited(_uploadFile()),
-                      prefix: _uploading
-                          ? const ThudoActivityIndicator(
-                              size: 14,
-                              label: '正在上传',
-                            )
-                          : const Icon(Icons.upload_file_outlined, size: 16),
-                      child: Text(_uploading ? '上传中…' : '上传文件'),
-                    ),
-                  ThudoButton(
-                    key: const ValueKey<String>('cloud-sync-button'),
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress: () => unawaited(showCloudSyncDialog(context, ref)),
-                    prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
-                    child: const Text('云盘同步'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _searchActive
+                      ? '云盘搜索结果（共 $_searchTotal 条）'
+                      : _selectedRepo == null
+                      ? '我的资料库'
+                      : '${_selectedRepo!.name} · $_currentPath',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
-                  ThudoButton(
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress: () =>
-                        unawaited(showCloudShareLinksDialog(context)),
-                    prefix: const Icon(Icons.link_rounded, size: 16),
-                    child: const Text('我的外链'),
-                  ),
-                  if (!_searchActive && _selectedRepo != null)
-                    ThudoButton(
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () {
-                        if (_currentPath == '/') {
-                          setState(() {
-                            _selectedRepo = null;
-                            _entries = const [];
-                            _dirError = null;
-                          });
+                ),
+              ),
+              const SizedBox(width: 6),
+              ThudoIconButton(
+                tooltip: '刷新',
+                onPressed: _loading || _dirLoading || _searching
+                    ? null
+                    : () {
+                        if (_searchActive) {
+                          unawaited(_searchFiles());
+                        } else if (_selectedRepo != null) {
+                          unawaited(_openDir(_selectedRepo!, _currentPath));
                         } else {
-                          unawaited(
-                            _openDir(_selectedRepo!, _parentPath(_currentPath)),
-                          );
+                          unawaited(_loadLibraries());
                         }
                       },
-                      prefix: const Icon(Icons.arrow_back, size: 16),
-                      child: Text(_currentPath == '/' ? '返回资料库' : '上一级'),
-                    ),
-                  ThudoIconButton(
-                    tooltip: '刷新',
-                    onPressed: _loading || _dirLoading || _searching
-                        ? null
-                        : () {
-                            if (_searchActive) {
-                              unawaited(_searchFiles());
-                            } else if (_selectedRepo != null) {
-                              unawaited(
-                                _openDir(_selectedRepo!, _currentPath),
-                              );
-                            } else {
-                              unawaited(_loadLibraries());
-                            }
-                          },
-                    icon: const Icon(Icons.refresh_rounded, size: 20),
-                  ),
-                ],
+                icon: const Icon(Icons.refresh_rounded, size: 20),
               ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ThudoEqualRow(
+            spacing: 6,
+            runSpacing: 6,
+            minItemWidth: 112,
+            children: [
+              if (!_searchActive && _selectedRepo != null)
+                ThudoButton(
+                  key: const ValueKey('cloud-upload-file-button'),
+                  variant: FButtonVariant.secondary,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  onPress:
+                      _uploading ||
+                          _selectedRepo!.permission.trim().toLowerCase() == 'r'
+                      ? null
+                      : () => unawaited(_uploadFile()),
+                  prefix: _uploading
+                      ? const ThudoActivityIndicator(size: 14, label: '正在上传')
+                      : const Icon(Icons.upload_file_outlined, size: 16),
+                  child: Text(_uploading ? '上传中…' : '上传文件'),
+                ),
+              ThudoButton(
+                key: const ValueKey<String>('cloud-sync-button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
+                onPress: () => unawaited(showCloudSyncDialog(context, ref)),
+                prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
+                child: const Text('云盘同步'),
+              ),
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
+                onPress: () => unawaited(showCloudShareLinksDialog(context)),
+                prefix: const Icon(Icons.link_rounded, size: 16),
+                child: const Text('我的外链'),
+              ),
+              if (!_searchActive && _selectedRepo != null)
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  onPress: () {
+                    if (_currentPath == '/') {
+                      setState(() {
+                        _selectedRepo = null;
+                        _entries = const [];
+                        _dirError = null;
+                      });
+                    } else {
+                      unawaited(
+                        _openDir(_selectedRepo!, _parentPath(_currentPath)),
+                      );
+                    }
+                  },
+                  prefix: const Icon(Icons.arrow_back, size: 16),
+                  child: Text(_currentPath == '/' ? '返回资料库' : '上一级'),
+                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -3127,17 +3117,21 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
             onChanged: (value) => setState(() => _mailSearchQuery = value),
           ),
           const SizedBox(height: 6),
-          Row(
+          ThudoEqualRow(
+            spacing: 6,
+            runSpacing: 6,
+            minItemWidth: 90,
             children: [
               ThudoFilterPill(
                 label: '全部',
                 selected: !_unreadOnly,
+                expand: true,
                 onPressed: () => setState(() => _unreadOnly = false),
               ),
-              const SizedBox(width: 6),
               ThudoFilterPill(
                 label: '未读',
                 selected: _unreadOnly,
+                expand: true,
                 onPressed: () => setState(() => _unreadOnly = true),
               ),
             ],
@@ -3386,52 +3380,56 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (showBackButton)
-              ThudoButton(
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                onPress: () => setState(() => _detail = null),
-                prefix: const Icon(Icons.arrow_back, size: 16),
-                child: const Text('返回邮件列表'),
-              ),
-            if (detailSummary != null) ...[
-              ThudoButton(
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                onPress: _mutatingMailIds.contains(detailSummary.id)
-                    ? null
-                    : () => unawaited(_toggleMailRead(detailSummary)),
-                prefix: Icon(
-                  detailSummary.unread
-                      ? Icons.mark_email_read_outlined
-                      : Icons.mark_email_unread_outlined,
-                  size: 16,
+        if (showBackButton || detailSummary != null)
+          ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 6,
+            minItemWidth: 112,
+            children: [
+              if (showBackButton)
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  onPress: () => setState(() => _detail = null),
+                  prefix: const Icon(Icons.arrow_back, size: 16),
+                  child: const Text('返回邮件列表'),
                 ),
-                child: Text(detailSummary.unread ? '标为已读' : '标为未读'),
-              ),
-              ThudoButton(
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                onPress: _mutatingMailIds.contains(detailSummary.id)
-                    ? null
-                    : () => unawaited(_toggleMailFlagged(detailSummary)),
-                prefix: Icon(
-                  detailSummary.flagged
-                      ? Icons.star_rounded
-                      : Icons.star_border_rounded,
-                  size: 16,
-                  color: detailSummary.flagged ? Colors.amber.shade700 : null,
+              if (detailSummary != null) ...[
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  onPress: _mutatingMailIds.contains(detailSummary.id)
+                      ? null
+                      : () => unawaited(_toggleMailRead(detailSummary)),
+                  prefix: Icon(
+                    detailSummary.unread
+                        ? Icons.mark_email_read_outlined
+                        : Icons.mark_email_unread_outlined,
+                    size: 16,
+                  ),
+                  child: Text(detailSummary.unread ? '标为已读' : '标为未读'),
                 ),
-                child: Text(detailSummary.flagged ? '取消标星' : '标星'),
-              ),
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  onPress: _mutatingMailIds.contains(detailSummary.id)
+                      ? null
+                      : () => unawaited(_toggleMailFlagged(detailSummary)),
+                  prefix: Icon(
+                    detailSummary.flagged
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    size: 16,
+                    color: detailSummary.flagged ? Colors.amber.shade700 : null,
+                  ),
+                  child: Text(detailSummary.flagged ? '取消标星' : '标星'),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
         const SizedBox(height: 6),
         ThudoSurface(
           tone: ThudoSurfaceTone.subtle,
@@ -3712,24 +3710,22 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                 children: [
                   ?profileSummary,
                   if (_folders.isNotEmpty)
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final folder in _folders)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ThudoFilterPill(
-                                label: folder.unreadCount > BigInt.zero
-                                    ? '${folder.name} (${folder.unreadCount})'
-                                    : folder.name,
-                                selected: _selectedFid == folder.id,
-                                onPressed: () =>
-                                    unawaited(_loadMessages(folder.id)),
-                              ),
-                            ),
-                        ],
-                      ),
+                    ThudoEqualRow(
+                      spacing: 8,
+                      runSpacing: 6,
+                      minItemWidth: 96,
+                      children: [
+                        for (final folder in _folders)
+                          ThudoFilterPill(
+                            label: folder.unreadCount > BigInt.zero
+                                ? '${folder.name} (${folder.unreadCount})'
+                                : folder.name,
+                            selected: _selectedFid == folder.id,
+                            expand: true,
+                            onPressed: () =>
+                                unawaited(_loadMessages(folder.id)),
+                          ),
+                      ],
                     ),
                   if (!useSplitPane && _detail == null) ...[
                     const SizedBox(height: 10),

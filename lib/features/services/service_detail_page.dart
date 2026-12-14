@@ -412,16 +412,18 @@ class _ServiceHero extends StatelessWidget {
               ],
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: ThudoSpacing.lg),
-                Wrap(
+                ThudoEqualRow(
                   spacing: ThudoSpacing.sm,
                   runSpacing: ThudoSpacing.sm,
+                  minItemWidth: 140,
+                  maxColumns: 4,
                   children: [
                     for (final action in actions)
                       ThudoButton(
                         key: ValueKey<String>('service-action-${action.id}'),
                         variant: _buttonVariant(action.style),
                         size: FButtonSizeVariant.md,
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: MainAxisSize.max,
                         semanticsLabel: action.label,
                         onPress: onAction == null || !action.enabled
                             ? null
@@ -429,7 +431,11 @@ class _ServiceHero extends StatelessWidget {
                         prefix: action.icon == null
                             ? null
                             : Icon(action.icon, size: 18),
-                        child: Text(action.label),
+                        child: Text(
+                          action.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                   ],
                 ),

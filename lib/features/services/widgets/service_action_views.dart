@@ -412,22 +412,26 @@ class ServiceActionErrorView extends StatelessWidget {
               if (!sessionExpired || login == null)
                 Text(message, textAlign: TextAlign.center),
               const SizedBox(height: 14),
-              if (sessionExpired && login != null)
-                ThudoButton(
-                  variant: FButtonVariant.primary,
-                  size: FButtonSizeVariant.sm,
-                  onPress: login,
-                  prefix: const Icon(Icons.login, size: 16),
-                  child: const Text('登录'),
-                )
-              else
-                ThudoButton(
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: onRetry,
-                  prefix: const Icon(Icons.refresh, size: 16),
-                  child: const Text('重试'),
-                ),
+              SizedBox(
+                width: double.infinity,
+                child: sessionExpired && login != null
+                    ? ThudoButton(
+                        variant: FButtonVariant.primary,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: login,
+                        prefix: const Icon(Icons.login, size: 16),
+                        child: const Text('登录'),
+                      )
+                    : ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: onRetry,
+                        prefix: const Icon(Icons.refresh, size: 16),
+                        child: const Text('重试'),
+                      ),
+              ),
             ],
           ),
         ),

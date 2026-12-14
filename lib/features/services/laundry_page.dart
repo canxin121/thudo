@@ -428,9 +428,11 @@ class _LaundryFavoritesBar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Wrap(
+          ThudoEqualRow(
             spacing: 6,
             runSpacing: 6,
+            minItemWidth: 112,
+            maxColumns: 4,
             children: [
               for (final building in favorites)
                 InputChip(
@@ -444,7 +446,11 @@ class _LaundryFavoritesBar extends StatelessWidget {
                     size: 15,
                     color: colors.amber,
                   ),
-                  label: Text(building.buildingName),
+                  label: Text(
+                    building.buildingName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   selected: activeKey == _laundryBuildingKey(building),
                   onPressed: () => onSelect(building),
                   onDeleted: () => onRemove(building),
@@ -625,22 +631,21 @@ class _LaundryBuildingsDialogState
                   onChanged: (value) => setState(() => _searchQuery = value),
                 ),
                 const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final zone in _zonePresets) ...[
-                        ThudoFilterPill(
-                          key: ValueKey('laundry-zone-chip-$zone'),
-                          label: zone,
-                          selected: _selectedZone == zone,
-                          onPressed: () =>
-                              setState(() => _selectedZone = zone),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                    ],
-                  ),
+                ThudoEqualRow(
+                  spacing: 6,
+                  runSpacing: 6,
+                  minItemWidth: 88,
+                  children: [
+                    for (final zone in _zonePresets)
+                      ThudoFilterPill(
+                        key: ValueKey('laundry-zone-chip-$zone'),
+                        label: zone,
+                        selected: _selectedZone == zone,
+                        expand: true,
+                        onPressed: () =>
+                            setState(() => _selectedZone = zone),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Expanded(
@@ -999,45 +1004,46 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
         ),
         if (machines.isNotEmpty) ...[
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ThudoFilterPill(
-                  key: const ValueKey('laundry-kind-all'),
-                  label: '全部 (${machines.length})',
-                  selected: _selectedKind == null,
-                      onPressed: () => setState(() => _selectedKind = null),
+          ThudoEqualRow(
+            spacing: 6,
+            runSpacing: 6,
+            minItemWidth: 96,
+            children: [
+              ThudoFilterPill(
+                key: const ValueKey('laundry-kind-all'),
+                label: '全部 (${machines.length})',
+                selected: _selectedKind == null,
+                expand: true,
+                onPressed: () => setState(() => _selectedKind = null),
+              ),
+              ThudoFilterPill(
+                key: const ValueKey('laundry-kind-washer'),
+                label: '洗衣机 ($washerCount)',
+                selected: _selectedKind == _WasherApplianceKind.washer,
+                expand: true,
+                onPressed: () => setState(
+                  () => _selectedKind = _WasherApplianceKind.washer,
                 ),
-                const SizedBox(width: 6),
-                ThudoFilterPill(
-                  key: const ValueKey('laundry-kind-washer'),
-                  label: '洗衣机 ($washerCount)',
-                  selected: _selectedKind == _WasherApplianceKind.washer,
-                      onPressed: () => setState(
-                    () => _selectedKind = _WasherApplianceKind.washer,
-                  ),
+              ),
+              ThudoFilterPill(
+                key: const ValueKey('laundry-kind-dryer'),
+                label: '烘干机 ($dryerCount)',
+                selected: _selectedKind == _WasherApplianceKind.dryer,
+                expand: true,
+                onPressed: () => setState(
+                  () => _selectedKind = _WasherApplianceKind.dryer,
                 ),
-                const SizedBox(width: 6),
-                ThudoFilterPill(
-                  key: const ValueKey('laundry-kind-dryer'),
-                  label: '烘干机 ($dryerCount)',
-                  selected: _selectedKind == _WasherApplianceKind.dryer,
-                      onPressed: () => setState(
-                    () => _selectedKind = _WasherApplianceKind.dryer,
-                  ),
+              ),
+              ThudoFilterPill(
+                key: const ValueKey('laundry-kind-shoe'),
+                label: '洗鞋机 ($shoeWasherCount)',
+                selected: _selectedKind == _WasherApplianceKind.shoeWasher,
+                expand: true,
+                onPressed: () => setState(
+                  () => _selectedKind = _WasherApplianceKind.shoeWasher,
                 ),
-                const SizedBox(width: 6),
-                ThudoFilterPill(
-                  key: const ValueKey('laundry-kind-shoe'),
-                  label: '洗鞋机 ($shoeWasherCount)',
-                  selected: _selectedKind == _WasherApplianceKind.shoeWasher,
-                      onPressed: () => setState(
-                    () => _selectedKind = _WasherApplianceKind.shoeWasher,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
         const SizedBox(height: 10),
@@ -1064,27 +1070,30 @@ class _LaundryReportViewState extends State<_LaundryReportView> {
                       : '当前楼宇暂无空闲设备',
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    if (_selectedKind != null)
-                      ThudoButton(
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        onPress: () => setState(() => _selectedKind = null),
-                        child: const Text('查看全部设备类型'),
-                      ),
-                    if (widget.onlyIdle)
-                      ThudoButton(
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        onPress: () => widget.onToggleOnlyIdle(false),
-                        child: const Text('查看全部状态'),
-                      ),
-                  ],
-                ),
+                if (_selectedKind != null || widget.onlyIdle)
+                  ThudoEqualRow(
+                    spacing: 8,
+                    runSpacing: 8,
+                    minItemWidth: 130,
+                    children: [
+                      if (_selectedKind != null)
+                        ThudoButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.max,
+                          onPress: () => setState(() => _selectedKind = null),
+                          child: const Text('查看全部设备类型'),
+                        ),
+                      if (widget.onlyIdle)
+                        ThudoButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.max,
+                          onPress: () => widget.onToggleOnlyIdle(false),
+                          child: const Text('查看全部状态'),
+                        ),
+                    ],
+                  ),
               ],
             ),
           )
@@ -1459,12 +1468,15 @@ class _LaundryErrorCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text(message, textAlign: TextAlign.center),
         const SizedBox(height: 12),
-        Wrap(
+        ThudoEqualRow(
           spacing: 8,
+          runSpacing: 8,
+          minItemWidth: 130,
           children: [
             ThudoButton(
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
               onPress: onEditLocation,
               prefix: const Icon(Icons.tune_rounded, size: 16),
               child: const Text('检查默认楼栋'),
@@ -1472,6 +1484,7 @@ class _LaundryErrorCard extends StatelessWidget {
             ThudoButton(
               variant: FButtonVariant.primary,
               size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
               onPress: onRetry,
               prefix: const Icon(Icons.refresh_rounded, size: 16),
               child: const Text('重试'),
@@ -1499,12 +1512,16 @@ class _LocationPrompt extends StatelessWidget {
         const SizedBox(height: 6),
         const Text('选择楼栋后，即可一起查看这栋楼内的洗衣设备。', textAlign: TextAlign.center),
         const SizedBox(height: 14),
-        ThudoButton(
-          variant: FButtonVariant.primary,
-          size: FButtonSizeVariant.sm,
-          onPress: onTap,
-          prefix: const Icon(Icons.tune_rounded, size: 16),
-          child: const Text('设置默认楼栋'),
+        SizedBox(
+          width: double.infinity,
+          child: ThudoButton(
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.max,
+            onPress: onTap,
+            prefix: const Icon(Icons.tune_rounded, size: 16),
+            child: const Text('设置默认楼栋'),
+          ),
         ),
       ],
     ),

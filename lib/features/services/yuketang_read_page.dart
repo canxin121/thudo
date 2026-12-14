@@ -677,37 +677,44 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                       setState(() => _activitySearchQuery = value),
                 ),
                 const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final entry in const [
-                        ('all', '全部'),
-                        ('presentation', '课件'),
-                        ('replay', '回放'),
-                        ('problem', '习题'),
-                        ('announcement', '公告'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ThudoFilterPill(
-                            label: entry.$2,
-                            selected: _activityKindFilter == entry.$1,
-                            onPressed: () =>
-                                setState(() => _activityKindFilter = entry.$1),
-                          ),
-                        ),
+                ThudoEqualRow(
+                  spacing: 6,
+                  runSpacing: 6,
+                  minItemWidth: 84,
+                  children: [
+                    for (final entry in const [
+                      ('all', '全部'),
+                      ('presentation', '课件'),
+                      ('replay', '回放'),
+                      ('problem', '习题'),
+                      ('announcement', '公告'),
+                    ])
                       ThudoFilterPill(
-                        icon: Icons.pending_actions_rounded,
-                        label: '仅看进行中/未完成',
-                        selected: _onlyActiveOrUnfinished,
-                        onPressed: () => setState(
-                          () => _onlyActiveOrUnfinished =
-                              !_onlyActiveOrUnfinished,
-                        ),
+                        label: entry.$2,
+                        selected: _activityKindFilter == entry.$1,
+                        expand: true,
+                        onPressed: () =>
+                            setState(() => _activityKindFilter = entry.$1),
                       ),
-                    ],
-                  ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ThudoEqualRow(
+                  spacing: 6,
+                  runSpacing: 6,
+                  minItemWidth: 140,
+                  children: [
+                    ThudoFilterPill(
+                      icon: Icons.pending_actions_rounded,
+                      label: '仅看进行中/未完成',
+                      selected: _onlyActiveOrUnfinished,
+                      expand: true,
+                      onPressed: () => setState(
+                        () => _onlyActiveOrUnfinished =
+                            !_onlyActiveOrUnfinished,
+                      ),
+                    ),
+                  ],
                 ),
                 if (_activities.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -1321,22 +1328,23 @@ class _YuketangActivityDetailDialogState
         Text('录制时间：${replay.createdAt!.trim()}', style: tabularStyle),
       if (trimmedUrl.isNotEmpty) ...[
         const SizedBox(height: 10),
-        Wrap(
+        ThudoEqualRow(
           spacing: 8,
           runSpacing: 8,
+          minItemWidth: 120,
           children: [
-            _foruiButton(
-              context,
+            ThudoButton(
               variant: FButtonVariant.primary,
               size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
               onPress: () => widget.onOpenWebView(trimmedUrl),
               prefix: const Icon(Icons.play_circle_outline_rounded, size: 16),
               child: const Text('打开回放'),
             ),
-            _foruiButton(
-              context,
+            ThudoButton(
               variant: FButtonVariant.secondary,
               size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
               onPress: () async {
                 await Clipboard.setData(ClipboardData(text: trimmedUrl));
                 if (!mounted) return;

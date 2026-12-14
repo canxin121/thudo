@@ -1146,74 +1146,70 @@ class _PublicCampusServicePageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            children: [
+              Icon(
+                Icons.library_books_outlined,
+                size: 18,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  '我的借阅与续借',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (_myLoansResult != null) ...[
+                const SizedBox(width: 8),
+                ThudoStatusPill(
+                  label: '${loans.length} 本在借',
+                  tone: ThudoStatusTone.primary,
+                  compact: true,
+                ),
+              ],
+              const Spacer(),
+              ThudoIconButton(
+                tooltip: '刷新借阅',
+                onPressed: _myLoansLoading
+                    ? null
+                    : () => unawaited(_loadMyLoans()),
+                icon: const Icon(Icons.refresh, size: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ThudoEqualRow(
             spacing: 8,
             runSpacing: 8,
+            minItemWidth: 130,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.library_books_outlined,
-                    size: 18,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    '我的借阅与续借',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (_myLoansResult != null) ...[
-                    const SizedBox(width: 8),
-                    ThudoStatusPill(
-                      label: '${loans.length} 本在借',
-                      tone: ThudoStatusTone.primary,
-                      compact: true,
-                    ),
-                  ],
-                ],
+              ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
+                onPress: () =>
+                    unawaited(showDiscoverLibraryAccountDialog(context)),
+                prefix: const Icon(Icons.account_balance_outlined, size: 16),
+                child: const Text('我的图书馆'),
               ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _foruiButton(
-          context,
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress: () =>
-                        unawaited(showDiscoverLibraryAccountDialog(context)),
-                    prefix: const Icon(Icons.account_balance_outlined, size: 16),
-                    child: const Text('我的图书馆'),
-                  ),
-                  _foruiButton(
-          context,
-                    variant: FButtonVariant.secondary,
-                    size: FButtonSizeVariant.sm,
-                    onPress: canRenewAll
-                        ? () => unawaited(
-                              _renewLoans(renewableLoanIds, isBatch: true),
-                            )
-                        : null,
-                    prefix: _renewingAllLoans
-                        ? const ThudoActivityIndicator(size: 14, label: '正在续借')
-                        : const Icon(Icons.autorenew_rounded, size: 16),
-                    child: const Text('一键全部续借'),
-                  ),
-                  const SizedBox(width: 4),
-                  ThudoIconButton(
-                    tooltip: '刷新借阅',
-                    onPressed: _myLoansLoading
-                        ? null
-                        : () => unawaited(_loadMyLoans()),
-                    icon: const Icon(Icons.refresh, size: 18),
-                  ),
-                ],
+              ThudoButton(
+                variant: FButtonVariant.secondary,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
+                onPress: canRenewAll
+                    ? () => unawaited(
+                          _renewLoans(renewableLoanIds, isBatch: true),
+                        )
+                    : null,
+                prefix: _renewingAllLoans
+                    ? const ThudoActivityIndicator(size: 14, label: '正在续借')
+                    : const Icon(Icons.autorenew_rounded, size: 16),
+                child: const Text('一键全部续借'),
               ),
             ],
           ),
@@ -2479,34 +2475,42 @@ class _CourseSelectionReadDialogState
               tone: ThudoSurfaceTone.subtle,
               leadingAccentColor: scheme.primary,
               padding: const EdgeInsets.all(10),
-              child: Wrap(
+              child: ThudoEqualRow(
                 spacing: 10,
                 runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                minItemWidth: 140,
                 children: [
-                  _foruiButton(
-          context,
+                  ThudoButton(
                     variant: FButtonVariant.primary,
                     size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.max,
                     onPress: () => openAuthenticatedWebView(
                       context,
                       title: '研究生选课系统',
                       url: CampusWebViewRegistry.gradCourseSelectionUrl,
                     ),
                     prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                    child: const Text('前往选课系统退补选'),
+                    child: const Text(
+                      '前往选课系统退补选',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  _foruiButton(
-          context,
+                  ThudoButton(
                     variant: FButtonVariant.outline,
                     size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.max,
                     onPress: () => openAuthenticatedWebView(
                       context,
                       title: '本科生选课',
                       url: CampusWebViewRegistry.undergradCourseSelectionUrl,
                     ),
                     prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                    child: const Text('本科生选课'),
+                    child: const Text(
+                      '本科生选课',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
@@ -3473,7 +3477,7 @@ class _DiscoverLibraryAccountDialogState
               child: ThudoTabs(
                 index: _activeTabIndex,
                 onChanged: _handleTabChanged,
-                scrollable: true,
+                scrollable: false,
                 expands: true,
                 tabs: [
                   ThudoTabItem(
@@ -4824,30 +4828,27 @@ class _CareerJobPostTabsSectionState
           const _ExtraCompactStatus(text: '暂无招聘分类信息')
         else ...[
           if (categories.isNotEmpty) ...[
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
+            ThudoEqualRow(
+              spacing: 6,
+              runSpacing: 6,
+              minItemWidth: 96,
+              children: [
+                ThudoFilterPill(
+                  label: '全部 (${_posts.length})',
+                  selected: _selectedCategory == null,
+                  expand: true,
+                  onPressed: () => setState(() => _selectedCategory = null),
+                ),
+                for (final cat in categories)
                   ThudoFilterPill(
-                    label: '全部 (${_posts.length})',
-                    selected: _selectedCategory == null,
-                    onPressed: () => setState(() => _selectedCategory = null),
+                    label: cat,
+                    selected: _selectedCategory == cat,
+                    expand: true,
+                    onPressed: () => setState(() {
+                      _selectedCategory = _selectedCategory == cat ? null : cat;
+                    }),
                   ),
-                  const SizedBox(width: 6),
-                  for (final cat in categories) ...[
-                    ThudoFilterPill(
-                      label: cat,
-                      selected: _selectedCategory == cat,
-                      onPressed: () => setState(() {
-                        _selectedCategory = _selectedCategory == cat
-                            ? null
-                            : cat;
-                      }),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                ],
-              ),
+              ],
             ),
             const SizedBox(height: 8),
           ],
@@ -5776,18 +5777,22 @@ class CampusExtrasOverviewSectionState
         ],
         if (sourceUrl != null) ...[
           const SizedBox(height: 6),
-          ThudoButton(
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-            onPress: () => unawaited(
-              _openUrl(
-                title: heading ?? '人事档案去向查询',
-                url: sourceUrl,
-                subtitle: '清华大学档案馆',
+          SizedBox(
+            width: double.infinity,
+            child: ThudoButton(
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.max,
+              prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+              onPress: () => unawaited(
+                _openUrl(
+                  title: heading ?? '人事档案去向查询',
+                  url: sourceUrl,
+                  subtitle: '清华大学档案馆',
+                ),
               ),
+              child: const Text('前往官方档案查询'),
             ),
-            child: const Text('前往官方档案查询'),
           ),
         ],
       ],

@@ -23,20 +23,18 @@ class ServiceCategoryFilter extends StatelessWidget {
     }
 
     final options = <ServiceCategory?>[null, ...categories];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (var index = 0; index < options.length; index++) ...[
-            if (index > 0) const SizedBox(width: 8),
-            _CategoryButton(
-              category: options[index],
-              selected: options[index] == selectedCategory,
-              onPressed: () => onChanged(options[index]),
-            ),
-          ],
-        ],
-      ),
+    return ThudoEqualRow(
+      spacing: 8,
+      runSpacing: 8,
+      minItemWidth: 96,
+      children: [
+        for (final option in options)
+          _CategoryButton(
+            category: option,
+            selected: option == selectedCategory,
+            onPressed: () => onChanged(option),
+          ),
+      ],
     );
   }
 }
@@ -58,11 +56,15 @@ class _CategoryButton extends StatelessWidget {
       key: ValueKey<String>('service-category-${category?.name ?? 'all'}'),
       variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: MainAxisSize.max,
       selected: selected,
       onPress: onPressed,
       prefix: Icon(category?.icon ?? Icons.widgets_outlined, size: 17),
-      child: Text(category?.label ?? '全部'),
+      child: Text(
+        category?.label ?? '全部',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }

@@ -490,29 +490,29 @@ class _WorkspaceFeatureNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
+      child: ThudoEqualRow(
+        spacing: 8,
+        runSpacing: 8,
+        minItemWidth: 100,
         children: [
-          for (var index = 0; index < features.length; index++) ...[
-            if (index > 0) const SizedBox(width: 8),
+          for (final feature in features)
             Padding(
               // Keep the legacy action key as an addressable boundary for
               // routed service tests and accessibility clients. The visible
               // feature tab retains its descriptive workspace key.
-              key: ValueKey('service-action-${features[index].key}'),
+              key: ValueKey('service-action-${feature.key}'),
               padding: EdgeInsets.zero,
               child: _WorkspaceFeatureTab(
-                key: ValueKey('workspace-tab-${features[index].key}'),
-                feature: features[index],
-                selected: selected == features[index].key,
+                key: ValueKey('workspace-tab-${feature.key}'),
+                feature: feature,
+                selected: selected == feature.key,
                 disabled: disabled,
-                onTap: () => onSelected(features[index].key),
+                onTap: () => onSelected(feature.key),
                 scheme: scheme,
               ),
             ),
-          ],
         ],
       ),
     );
@@ -550,17 +550,22 @@ class _WorkspaceFeatureTab extends StatelessWidget {
         child: ThudoTappable(
           onTap: disabled ? null : onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.max,
               children: [
                 Icon(feature.icon, size: 17, color: foreground),
                 const SizedBox(width: 7),
-                Text(
-                  feature.title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(color: foreground),
+                Flexible(
+                  child: Text(
+                    feature.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.labelLarge?.copyWith(color: foreground),
+                  ),
                 ),
               ],
             ),
@@ -622,21 +627,25 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 22),
-                ThudoButton(
-                  key: const ValueKey('workspace-connect'),
-                  variant: FButtonVariant.primary,
-                  size: FButtonSizeVariant.md,
-                  onPress: onConnect,
-                  prefix: Icon(
-                    secondFactor ? Icons.verified_user_outlined : Icons.login,
-                    size: 18,
-                  ),
-                  child: Text(
-                    secondFactor
-                        ? '继续验证'
-                        : service.availability == 'requires_service_session'
-                        ? '登录并查看'
-                        : '登录',
+                SizedBox(
+                  width: double.infinity,
+                  child: ThudoButton(
+                    key: const ValueKey('workspace-connect'),
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.md,
+                    mainAxisSize: MainAxisSize.max,
+                    onPress: onConnect,
+                    prefix: Icon(
+                      secondFactor ? Icons.verified_user_outlined : Icons.login,
+                      size: 18,
+                    ),
+                    child: Text(
+                      secondFactor
+                          ? '继续验证'
+                          : service.availability == 'requires_service_session'
+                          ? '登录并查看'
+                          : '登录',
+                    ),
                   ),
                 ),
               ],

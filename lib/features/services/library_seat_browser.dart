@@ -158,14 +158,16 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
+                    ThudoEqualRow(
                       spacing: 8,
                       runSpacing: 8,
+                      minItemWidth: 120,
                       children: [
                         ThudoButton(
                           key: const ValueKey('library-socket-available'),
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.max,
                           onPress: submitting
                               ? null
                               : () => runAction(
@@ -183,6 +185,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                           key: const ValueKey('library-socket-unavailable'),
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.max,
                           onPress: submitting
                               ? null
                               : () => runAction(
@@ -391,11 +394,11 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
               if (filtersOpen)
                 Padding(
                   padding: const EdgeInsets.only(top: 6, bottom: 8),
-                  child: ThudoCardGrid(
-                    minCardWidth: 210,
+                  child: ThudoEqualRow(
+                    spacing: 8,
+                    runSpacing: 8,
+                    minItemWidth: 180,
                     maxColumns: 3,
-                    gap: 8,
-                    equalHeights: true,
                     children: widget.filters,
                   ),
                 ),
@@ -474,16 +477,20 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                                 _onlyWithSocket ||
                                 _query.isNotEmpty)) ...[
                           const SizedBox(height: 12),
-                          ThudoButton(
-                            key: const ValueKey('library-seat-reset-filters'),
-                            variant: FButtonVariant.secondary,
-                            size: FButtonSizeVariant.sm,
-                            onPress: _resetFilters,
-                            prefix: const Icon(
-                              Icons.filter_alt_off_outlined,
-                              size: 16,
+                          SizedBox(
+                            width: double.infinity,
+                            child: ThudoButton(
+                              key: const ValueKey('library-seat-reset-filters'),
+                              variant: FButtonVariant.secondary,
+                              size: FButtonSizeVariant.sm,
+                              mainAxisSize: MainAxisSize.max,
+                              onPress: _resetFilters,
+                              prefix: const Icon(
+                                Icons.filter_alt_off_outlined,
+                                size: 16,
+                              ),
+                              child: const Text('重置筛选'),
                             ),
-                            child: const Text('重置筛选'),
                           ),
                         ],
                       ],
@@ -719,46 +726,46 @@ class _LibraryQuickFilterBar extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ThudoFilterPill(
-                  key: const ValueKey('library-filter-only-available'),
-                  icon: Icons.event_seat_outlined,
-                  label: '仅看可用',
-                  selected: onlyAvailable,
-                  onPressed: onToggleAvailable,
+          child: ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 6,
+            minItemWidth: 96,
+            children: [
+              ThudoFilterPill(
+                key: const ValueKey('library-filter-only-available'),
+                icon: Icons.event_seat_outlined,
+                label: '仅看可用',
+                selected: onlyAvailable,
+                expand: true,
+                onPressed: onToggleAvailable,
+              ),
+              ThudoFilterPill(
+                key: const ValueKey('library-filter-with-socket'),
+                icon: Icons.power_outlined,
+                label: hasSocketReports
+                    ? '有插座 ($socketAvailableCount)'
+                    : '有插座',
+                selected: onlyWithSocket,
+                expand: true,
+                onPressed: onToggleSocket,
+              ),
+              ThudoFilterPill(
+                key: const ValueKey('library-sort-smart-toggle'),
+                icon: Icons.auto_awesome_outlined,
+                label: '空闲+插座优先',
+                selected: smartSort,
+                expand: true,
+                onPressed: onToggleSmartSort,
+              ),
+              if (hasActiveFilter)
+                ThudoButton(
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  onPress: onReset,
+                  child: const Text('重置'),
                 ),
-                const SizedBox(width: 8),
-                ThudoFilterPill(
-                  key: const ValueKey('library-filter-with-socket'),
-                  icon: Icons.power_outlined,
-                  label: hasSocketReports
-                      ? '有插座 ($socketAvailableCount)'
-                      : '有插座',
-                  selected: onlyWithSocket,
-                  onPressed: onToggleSocket,
-                ),
-                const SizedBox(width: 8),
-                ThudoFilterPill(
-                  key: const ValueKey('library-sort-smart-toggle'),
-                  icon: Icons.auto_awesome_outlined,
-                  label: '空闲+插座优先',
-                  selected: smartSort,
-                  onPressed: onToggleSmartSort,
-                ),
-                if (hasActiveFilter) ...[
-                  const SizedBox(width: 6),
-                  ThudoButton(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    onPress: onReset,
-                    child: const Text('重置'),
-                  ),
-                ],
-              ],
-            ),
+            ],
           ),
         ),
         const SizedBox(width: 8),

@@ -1064,22 +1064,19 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
                     color: scheme.outlineVariant.withValues(alpha: 0.55),
                   ),
                 ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < tabs.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        LearnCourseDetailTabChip(
-                          key: ValueKey('course-detail-tab-${tabs[i].name}'),
-                          tab: tabs[i],
-                          selected: tabs[i] == activeTab,
-                          onTap: () => setState(() => _activeTab = tabs[i]),
-                        ),
-                      ],
-                    ],
-                  ),
+                child: ThudoEqualRow(
+                  spacing: 4,
+                  runSpacing: 4,
+                  minItemWidth: 84,
+                  children: [
+                    for (final tab in tabs)
+                      LearnCourseDetailTabChip(
+                        key: ValueKey('course-detail-tab-${tab.name}'),
+                        tab: tab,
+                        selected: tab == activeTab,
+                        onTap: () => setState(() => _activeTab = tab),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -1422,25 +1419,22 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                         color: scheme.outlineVariant.withValues(alpha: 0.55),
                       ),
                     ),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var i = 0; i < tabs.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 2),
-                            LearnCourseDetailTabChip(
-                              key: ValueKey(
-                                'course-detail-tab-${tabs[i].name}',
-                              ),
-                              tab: tabs[i],
-                              selected: tabs[i] == activeTab,
-                              onTap: () =>
-                                  setState(() => _activeTab = tabs[i]),
+                    child: ThudoEqualRow(
+                      spacing: 4,
+                      runSpacing: 4,
+                      minItemWidth: 84,
+                      children: [
+                        for (final tab in tabs)
+                          LearnCourseDetailTabChip(
+                            key: ValueKey(
+                              'course-detail-tab-${tab.name}',
                             ),
-                          ],
-                        ],
-                      ),
+                            tab: tab,
+                            selected: tab == activeTab,
+                            onTap: () =>
+                                setState(() => _activeTab = tab),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -1661,7 +1655,8 @@ class LearnCourseDetailTabChip extends StatelessWidget {
                 : null,
           ),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.max,
             children: [
               Icon(
                 tab.icon,
@@ -1669,11 +1664,15 @@ class LearnCourseDetailTabChip extends StatelessWidget {
                 color: selected ? scheme.primary : scheme.onSurfaceVariant,
               ),
               const SizedBox(width: 6),
-              Text(
-                tab.label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              Flexible(
+                child: Text(
+                  tab.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -3112,54 +3111,64 @@ class _WorkspaceCampusCardOverviewState
               title: '交易明细',
             ),
             const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, constraints) => Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ThudoButton(
-                  key: const ValueKey('card-date-range'),
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: _chooseRange,
-                  prefix: const Icon(Icons.date_range, size: 16),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: (constraints.maxWidth - 64).clamp(120.0, 320.0),
+                ThudoEqualRow(
+                  spacing: 8,
+                  runSpacing: 8,
+                  minItemWidth: 120,
+                  children: [
+                    ThudoButton(
+                      key: const ValueKey('card-date-range'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.max,
+                      onPress: _chooseRange,
+                      prefix: const Icon(Icons.date_range, size: 16),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.center,
+                        child: Text('$startDate 至 $endDate', maxLines: 1),
+                      ),
                     ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text('$startDate 至 $endDate', maxLines: 1),
+                    ThudoFilterPill(
+                      label: '最近7天',
+                      selected: is7Days,
+                      expand: true,
+                      onPressed: () => _selectPresetDays(7),
                     ),
-                  ),
-                ),
-                ThudoFilterPill(
-                  label: '最近7天',
-                  selected: is7Days,
-                  onPressed: () => _selectPresetDays(7),
-                ),
-                ThudoFilterPill(
-                  label: '最近30天',
-                  selected: is30Days,
-                  onPressed: () => _selectPresetDays(30),
-                ),
-                Text(
-                  '单次最多 31 天',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                if (_rangeError != null)
-                  Text(
-                    _rangeError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                    ThudoFilterPill(
+                      label: '最近30天',
+                      selected: is30Days,
+                      expand: true,
+                      onPressed: () => _selectPresetDays(30),
                     ),
-                  ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Text(
+                      '单次最多 31 天',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (_rangeError != null) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _rangeError!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ],
-            ),
             ),
             const SizedBox(height: 10),
             LayoutBuilder(
@@ -3176,18 +3185,21 @@ class _WorkspaceCampusCardOverviewState
                     key: const ValueKey('card-filter-all'),
                     label: '全部',
                     selected: _txTypeFilter == 'all',
+                    expand: true,
                     onPressed: () => setState(() => _txTypeFilter = 'all'),
                   ),
                   ThudoFilterPill(
                     key: const ValueKey('card-filter-expense'),
                     label: '消费',
                     selected: _txTypeFilter == 'expense',
+                    expand: true,
                     onPressed: () => setState(() => _txTypeFilter = 'expense'),
                   ),
                   ThudoFilterPill(
                     key: const ValueKey('card-filter-income'),
                     label: '充值',
                     selected: _txTypeFilter == 'income',
+                    expand: true,
                     onPressed: () => setState(() => _txTypeFilter = 'income'),
                   ),
                 ];
@@ -3197,7 +3209,12 @@ class _WorkspaceCampusCardOverviewState
                     children: [
                       searchField,
                       const SizedBox(height: 8),
-                      Wrap(spacing: 6, runSpacing: 6, children: filterPills),
+                      ThudoEqualRow(
+                        spacing: 6,
+                        runSpacing: 6,
+                        minItemWidth: 84,
+                        children: filterPills,
+                      ),
                     ],
                   );
                 }
@@ -3205,11 +3222,15 @@ class _WorkspaceCampusCardOverviewState
                   children: [
                     Expanded(child: searchField),
                     const SizedBox(width: 8),
-                    filterPills[0],
-                    const SizedBox(width: 6),
-                    filterPills[1],
-                    const SizedBox(width: 6),
-                    filterPills[2],
+                    SizedBox(
+                      width: 240,
+                      child: ThudoEqualRow(
+                        spacing: 6,
+                        runSpacing: 6,
+                        minItemWidth: 72,
+                        children: filterPills,
+                      ),
+                    ),
                   ],
                 );
               },
@@ -4626,10 +4647,7 @@ class _WorkspaceRegistrarOverviewState
         },
       ),
       const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      Row(
         children: [
           Text(
             '排序：',
@@ -4637,17 +4655,28 @@ class _WorkspaceRegistrarOverviewState
               color: scheme.onSurfaceVariant,
             ),
           ),
-          for (final entry in const [
-            ('semester', '按学期'),
-            ('gpa', '按绩点'),
-            ('credit', '按学分'),
-          ])
-            ThudoFilterPill(
-              key: ValueKey('grade-sort-${entry.$1}'),
-              label: entry.$2,
-              selected: _gradeSortBy == entry.$1,
-              onPressed: () => setState(() => _gradeSortBy = entry.$1),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ThudoEqualRow(
+              spacing: 8,
+              runSpacing: 6,
+              minItemWidth: 84,
+              children: [
+                for (final entry in const [
+                  ('semester', '按学期'),
+                  ('gpa', '按绩点'),
+                  ('credit', '按学分'),
+                ])
+                  ThudoFilterPill(
+                    key: ValueKey('grade-sort-${entry.$1}'),
+                    label: entry.$2,
+                    selected: _gradeSortBy == entry.$1,
+                    expand: true,
+                    onPressed: () => setState(() => _gradeSortBy = entry.$1),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
       const SizedBox(height: 14),
@@ -7101,12 +7130,15 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                             ),
                           ],
                           const SizedBox(height: 8),
-                          Wrap(
+                          ThudoEqualRow(
                             spacing: 8,
+                            runSpacing: 8,
+                            minItemWidth: 120,
                             children: [
                               ThudoButton(
                                 variant: FButtonVariant.ghost,
                                 size: FButtonSizeVariant.sm,
+                                mainAxisSize: MainAxisSize.max,
                                 onPress: () => unawaited(
                                   _loadSubscriptionPage(
                                     selector: rule.selector,
@@ -7123,6 +7155,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                                   ),
                                   variant: FButtonVariant.ghost,
                                   size: FButtonSizeVariant.sm,
+                                  mainAxisSize: MainAxisSize.max,
                                   onPress: () => unawaited(
                                     _confirmRemoveSubscription(rule),
                                   ),
@@ -7153,19 +7186,22 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (canPersonal) ...[
-              Wrap(
+              ThudoEqualRow(
                 spacing: 8,
                 runSpacing: 8,
+                minItemWidth: 96,
                 children: [
                   ThudoFilterPill(
                     label: '全部新闻',
                     selected: _view == _InfoNewsView.news,
+                    expand: true,
                     onPressed: () => setState(() => _view = _InfoNewsView.news),
                   ),
                   ThudoFilterPill(
                     key: const ValueKey('info-tab-favorites'),
                     label: '我的收藏',
                     selected: _view == _InfoNewsView.favorites,
+                    expand: true,
                     onPressed: () =>
                         unawaited(_loadPersonal(_InfoNewsView.favorites)),
                   ),
@@ -7175,6 +7211,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                     selected:
                         _view == _InfoNewsView.subscriptions ||
                         _view == _InfoNewsView.subscriptionFeed,
+                    expand: true,
                     onPressed: () =>
                         unawaited(_loadPersonal(_InfoNewsView.subscriptions)),
                   ),
@@ -7217,55 +7254,51 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
               ],
               if (_catalog != null && _catalog!.channels.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ThudoFilterPill(
-                          key: const ValueKey('info-channel-all'),
-                          label: '全部栏目',
-                          selected: _channelId == null,
-                          onPressed: _isBusy
-                              ? null
-                              : () {
-                                  if (_channelId == null) return;
-                                  setState(() => _channelId = null);
-                                  unawaited(
-                                    _loadPage(
-                                      page: 1,
-                                      keyword: _activeKeyword,
-                                    ),
-                                  );
-                                },
-                        ),
+                ThudoEqualRow(
+                  spacing: 6,
+                  runSpacing: 6,
+                  minItemWidth: 88,
+                  children: [
+                    ThudoFilterPill(
+                      key: const ValueKey('info-channel-all'),
+                      label: '全部栏目',
+                      selected: _channelId == null,
+                      expand: true,
+                      onPressed: _isBusy
+                          ? null
+                          : () {
+                              if (_channelId == null) return;
+                              setState(() => _channelId = null);
+                              unawaited(
+                                _loadPage(
+                                  page: 1,
+                                  keyword: _activeKeyword,
+                                ),
+                              );
+                            },
+                    ),
+                    for (final channel in _catalog!.channels)
+                      ThudoFilterPill(
+                        key: ValueKey('info-channel-${channel.id}'),
+                        label: channel.label,
+                        selected: _channelId == channel.id,
+                        expand: true,
+                        onPressed: _isBusy
+                            ? null
+                            : () {
+                                final next = _channelId == channel.id
+                                    ? null
+                                    : channel.id;
+                                setState(() => _channelId = next);
+                                unawaited(
+                                  _loadPage(
+                                    page: 1,
+                                    keyword: _activeKeyword,
+                                  ),
+                                );
+                              },
                       ),
-                      for (final channel in _catalog!.channels)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ThudoFilterPill(
-                            key: ValueKey('info-channel-${channel.id}'),
-                            label: channel.label,
-                            selected: _channelId == channel.id,
-                            onPressed: _isBusy
-                                ? null
-                                : () {
-                                    final next = _channelId == channel.id
-                                        ? null
-                                        : channel.id;
-                                    setState(() => _channelId = next);
-                                    unawaited(
-                                      _loadPage(
-                                        page: 1,
-                                        keyword: _activeKeyword,
-                                      ),
-                                    );
-                                  },
-                          ),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ],
               if (_catalog != null && _catalog!.sources.isNotEmpty) ...[
@@ -7342,45 +7375,51 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
               if (page != null && (_pageNumber > 1 || !page.empty)) ...[
                 const SizedBox(height: 10),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    ThudoButton(
-                      key: const ValueKey('info-prev-page'),
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _isBusy || _pageNumber <= 1
-                          ? null
-                          : () => unawaited(
-                              _loadPage(
-                                page: _pageNumber - 1,
-                                keyword: _activeKeyword,
+                    Expanded(
+                      child: ThudoButton(
+                        key: const ValueKey('info-prev-page'),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: _isBusy || _pageNumber <= 1
+                            ? null
+                            : () => unawaited(
+                                _loadPage(
+                                  page: _pageNumber - 1,
+                                  keyword: _activeKeyword,
+                                ),
                               ),
-                            ),
-                      prefix: const Icon(Icons.chevron_left, size: 16),
-                      child: const Text('上一页'),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '第 $_pageNumber 页',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        prefix: const Icon(Icons.chevron_left, size: 16),
+                        child: const Text('上一页'),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    ThudoButton(
-                      key: const ValueKey('info-next-page'),
-                      variant: FButtonVariant.secondary,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _isBusy || page.empty
-                          ? null
-                          : () => unawaited(
-                              _loadPage(
-                                page: _pageNumber + 1,
-                                keyword: _activeKeyword,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        '第 $_pageNumber 页',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ThudoButton(
+                        key: const ValueKey('info-next-page'),
+                        variant: FButtonVariant.secondary,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: _isBusy || page.empty
+                            ? null
+                            : () => unawaited(
+                                _loadPage(
+                                  page: _pageNumber + 1,
+                                  keyword: _activeKeyword,
+                                ),
                               ),
-                            ),
-                      suffix: const Icon(Icons.chevron_right, size: 16),
-                      child: const Text('下一页'),
+                        suffix: const Icon(Icons.chevron_right, size: 16),
+                        child: const Text('下一页'),
+                      ),
                     ),
                   ],
                 ),
@@ -8353,38 +8392,38 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
           ],
         ),
         const SizedBox(height: 6),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
+        ThudoEqualRow(
+          spacing: 6,
+          runSpacing: 6,
+          minItemWidth: 68,
+          children: [
+            ThudoFilterPill(
+              key: const ValueKey('classroom-free-now-chip'),
+              icon: Icons.schedule_rounded,
+              label: chipLabel,
+              selected: _onlyFreeNow && _selectedPeriodFilter == null,
+              expand: true,
+              onPressed: () => setState(() {
+                _onlyFreeNow = !_onlyFreeNow;
+                if (_onlyFreeNow) _selectedPeriodFilter = null;
+              }),
+            ),
+            for (var period = 1; period <= 6; period++)
               ThudoFilterPill(
-                key: const ValueKey('classroom-free-now-chip'),
-                icon: Icons.schedule_rounded,
-                label: chipLabel,
-                selected: _onlyFreeNow && _selectedPeriodFilter == null,
+                key: ValueKey('classroom-period-chip-$period'),
+                label: '第$period大节',
+                selected: _selectedPeriodFilter == period,
+                expand: true,
                 onPressed: () => setState(() {
-                  _onlyFreeNow = !_onlyFreeNow;
-                  if (_onlyFreeNow) _selectedPeriodFilter = null;
+                  if (_selectedPeriodFilter == period) {
+                    _selectedPeriodFilter = null;
+                  } else {
+                    _selectedPeriodFilter = period;
+                    _onlyFreeNow = false;
+                  }
                 }),
               ),
-              for (var period = 1; period <= 6; period++) ...[
-                const SizedBox(width: 6),
-                ThudoFilterPill(
-                  key: ValueKey('classroom-period-chip-$period'),
-                  label: '第$period大节',
-                  selected: _selectedPeriodFilter == period,
-                  onPressed: () => setState(() {
-                    if (_selectedPeriodFilter == period) {
-                      _selectedPeriodFilter = null;
-                    } else {
-                      _selectedPeriodFilter = period;
-                      _onlyFreeNow = false;
-                    }
-                  }),
-                ),
-              ],
-            ],
-          ),
+          ],
         ),
         const SizedBox(height: 10),
         Expanded(
@@ -8392,18 +8431,24 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         activePeriod != null
                             ? '当前第$activePeriod大节暂无符合条件的空闲教室'
                             : '当前暂无符合条件的教室',
+                        textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 8),
-                      ThudoButton(
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        onPress: _resetClassroomFilters,
-                        child: const Text('切换为全部教室'),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ThudoButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.max,
+                          onPress: _resetClassroomFilters,
+                          child: const Text('切换为全部教室'),
+                        ),
                       ),
                     ],
                   ),
@@ -8559,57 +8604,52 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                   status: _directoryStatus!,
                   prefix: '教室楼栋',
                 ),
-              Row(
+              ThudoEqualRow(
+                spacing: 10,
+                runSpacing: 10,
+                minItemWidth: 180,
                 children: [
-                  Expanded(
-                    flex: 3,
-                    child: ThudoSelect<ClassroomBuilding>(
-                      label: '楼栋',
-                      value: _selectedBuilding,
+                  ThudoSelect<ClassroomBuilding>(
+                    label: '楼栋',
+                    value: _selectedBuilding,
+                    enabled: !_isBusy,
+                    options: [
+                      for (final building in _buildings)
+                        ThudoSelectOption(
+                          value: building,
+                          label: building.name,
+                        ),
+                    ],
+                    onChanged: _isBusy
+                        ? null
+                        : (value) {
+                            if (value == null) return;
+                            setState(() {
+                              _selectedBuilding = value;
+                              _selectedWeek = value.weekNumber > 0
+                                  ? value.weekNumber
+                                  : null;
+                            });
+                            unawaited(_loadState());
+                          },
+                  ),
+                  if (_weeks.isNotEmpty)
+                    ThudoSelect<int>(
+                      label: '周次',
+                      value: _selectedWeek,
                       enabled: !_isBusy,
                       options: [
-                        for (final building in _buildings)
-                          ThudoSelectOption(
-                            value: building,
-                            label: building.name,
-                          ),
+                        for (final week in _weeks)
+                          ThudoSelectOption(value: week, label: '第 $week 周'),
                       ],
                       onChanged: _isBusy
                           ? null
                           : (value) {
                               if (value == null) return;
-                              setState(() {
-                                _selectedBuilding = value;
-                                _selectedWeek = value.weekNumber > 0
-                                    ? value.weekNumber
-                                    : null;
-                              });
+                              setState(() => _selectedWeek = value);
                               unawaited(_loadState());
                             },
                     ),
-                  ),
-                  if (_weeks.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: ThudoSelect<int>(
-                        label: '周次',
-                        value: _selectedWeek,
-                        enabled: !_isBusy,
-                        options: [
-                          for (final week in _weeks)
-                            ThudoSelectOption(value: week, label: '第 $week 周'),
-                        ],
-                        onChanged: _isBusy
-                            ? null
-                            : (value) {
-                                if (value == null) return;
-                                setState(() => _selectedWeek = value);
-                                unawaited(_loadState());
-                              },
-                      ),
-                    ),
-                  ],
                 ],
               ),
               const SizedBox(height: 10),

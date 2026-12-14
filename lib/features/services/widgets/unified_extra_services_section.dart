@@ -457,29 +457,27 @@ class _InfoPortalServicesSectionState extends State<InfoPortalServicesSection> {
           ),
         ),
         const SizedBox(height: ThudoSpacing.md),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
+        ThudoEqualRow(
+          spacing: 8,
+          runSpacing: 8,
+          minItemWidth: 112,
+          children: [
+            _PortalGroupChip(
+              key: const ValueKey<String>('portal-group-all'),
+              label: '全部',
+              icon: Icons.apps_rounded,
+              selected: activeGroup == null,
+              onPressed: () => _selectGroup(null),
+            ),
+            for (final group in InfoPortalGroup.values)
               _PortalGroupChip(
-                key: const ValueKey<String>('portal-group-all'),
-                label: '全部',
-                icon: Icons.apps_rounded,
-                selected: activeGroup == null,
-                onPressed: () => _selectGroup(null),
+                key: ValueKey<String>('portal-group-${group.name}'),
+                label: group.label,
+                icon: group.icon,
+                selected: activeGroup == group,
+                onPressed: () => _selectGroup(group),
               ),
-              for (final group in InfoPortalGroup.values) ...[
-                const SizedBox(width: 8),
-                _PortalGroupChip(
-                  key: ValueKey<String>('portal-group-${group.name}'),
-                  label: group.label,
-                  icon: group.icon,
-                  selected: activeGroup == group,
-                  onPressed: () => _selectGroup(group),
-                ),
-              ],
-            ],
-          ),
+          ],
         ),
         const SizedBox(height: ThudoSpacing.md),
         if (entries.isEmpty)
@@ -534,11 +532,15 @@ class _PortalGroupChip extends StatelessWidget {
     return ThudoButton(
       variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: MainAxisSize.max,
       selected: selected,
       onPress: onPressed,
       prefix: Icon(icon, size: 16),
-      child: Text(label),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }
