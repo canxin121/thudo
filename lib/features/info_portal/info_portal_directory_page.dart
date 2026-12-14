@@ -403,7 +403,7 @@ class _InfoPortalDirectoryPageState
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: catalogState.when(
           loading: () => ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
@@ -883,7 +883,7 @@ class _InfoPortalDirectoryPageState
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: unitsState.when(
           loading: () => ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
@@ -1068,14 +1068,20 @@ class _InfoPortalDirectoryPageState
                     subtitle: '请尝试输入其他关键词。',
                   )
                 else
-                  for (final unit in filteredUnits) ...[
-                    _DepartmentUnitCard(
-                      unit: unit,
-                      expanded: _expandedUnitCodes.contains(unit.code),
-                      onToggle: () => _toggleDepartmentExpanded(unit.code),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
+                  ThudoCardGrid(
+                    minCardWidth: 420,
+                    maxColumns: 2,
+                    gap: 12,
+                    equalHeights: false,
+                    children: [
+                      for (final unit in filteredUnits)
+                        _DepartmentUnitCard(
+                          unit: unit,
+                          expanded: _expandedUnitCodes.contains(unit.code),
+                          onToggle: () => _toggleDepartmentExpanded(unit.code),
+                        ),
+                    ],
+                  ),
               ],
             );
           },
@@ -1095,7 +1101,7 @@ class _InfoPortalDirectoryPageState
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [

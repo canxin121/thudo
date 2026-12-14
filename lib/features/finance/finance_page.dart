@@ -30,19 +30,14 @@ class GraduateIncomePage extends ConsumerWidget {
     return ThudoPageScaffold(
       title: const Text('研究生补助'),
       actions: [
+        const _FinanceQuickActionsMenuButton(),
         ThudoIconButton(
           tooltip: '刷新研究生补助',
           onPressed: () => ref.read(graduateIncomeProvider.notifier).refresh(),
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _FinanceQuickActionsBar(),
-          Expanded(child: _GraduateIncomeTab()),
-        ],
-      ),
+      child: const _GraduateIncomeTab(),
     );
   }
 }
@@ -57,6 +52,7 @@ class BankLedgerPage extends ConsumerWidget {
     return ThudoPageScaffold(
       title: const Text('银行缴费流水'),
       actions: [
+        const _FinanceQuickActionsMenuButton(),
         ThudoIconButton(
           tooltip: '刷新银行缴费流水',
           onPressed: () =>
@@ -64,13 +60,7 @@ class BankLedgerPage extends ConsumerWidget {
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _FinanceQuickActionsBar(),
-          Expanded(child: _BankLedgerTab()),
-        ],
-      ),
+      child: const _BankLedgerTab(),
     );
   }
 }
@@ -104,25 +94,18 @@ class InvoicesPage extends ConsumerWidget {
     return ThudoPageScaffold(
       title: const Text('电子发票'),
       actions: [
+        const _FinanceQuickActionsMenuButton(),
         ThudoIconButton(
           tooltip: '刷新电子发票',
           onPressed: () => ref.read(invoiceListProvider.notifier).refresh(),
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _FinanceQuickActionsBar(),
-          Expanded(
-            child: _InvoiceListTab(
-              p3Gateway: p3Gateway,
-              invoiceRefResolver: invoiceRefResolver,
-              savePathPicker: savePathPicker,
-              fileOpener: fileOpener,
-            ),
-          ),
-        ],
+      child: _InvoiceListTab(
+        p3Gateway: p3Gateway,
+        invoiceRefResolver: invoiceRefResolver,
+        savePathPicker: savePathPicker,
+        fileOpener: fileOpener,
       ),
     );
   }
@@ -190,47 +173,40 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     return ThudoPageScaffold(
       title: const Text('财务与补助'),
       actions: [
+        const _FinanceQuickActionsMenuButton(),
         ThudoIconButton(
           tooltip: '刷新当前页面',
           onPressed: _refreshCurrentTab,
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _FinanceQuickActionsBar(),
-          Expanded(
-            child: ThudoTabs(
-              index: _tabIndex,
-              onChanged: (index) => setState(() => _tabIndex = index),
-              scrollable: true,
-              expands: true,
-              tabs: [
-                const ThudoTabItem(
-                  label: '研究生补助',
-                  child: _GraduateIncomeTab(),
-                ),
-                const ThudoTabItem(
-                  label: '银行缴费',
-                  child: _BankLedgerTab(),
-                ),
-                ThudoTabItem(
-                  label: '电子发票',
-                  child: _InvoiceListTab(
-                    p3Gateway: widget.p3Gateway,
-                    invoiceRefResolver: widget.invoiceRefResolver,
-                    savePathPicker: widget.savePathPicker,
-                    fileOpener: widget.fileOpener,
-                  ),
-                ),
-                ThudoTabItem(
-                  label: '综合财务',
-                  child: _BankExtendedQueriesTab(
-                    onOpenPaymentWebView: widget.onOpenPaymentWebView,
-                  ),
-                ),
-              ],
+      child: ThudoTabs(
+        index: _tabIndex,
+        onChanged: (index) => setState(() => _tabIndex = index),
+        scrollable: true,
+        expands: true,
+        tabs: [
+          const ThudoTabItem(
+            label: '研究生补助',
+            child: _GraduateIncomeTab(),
+          ),
+          const ThudoTabItem(
+            label: '银行缴费',
+            child: _BankLedgerTab(),
+          ),
+          ThudoTabItem(
+            label: '电子发票',
+            child: _InvoiceListTab(
+              p3Gateway: widget.p3Gateway,
+              invoiceRefResolver: widget.invoiceRefResolver,
+              savePathPicker: widget.savePathPicker,
+              fileOpener: widget.fileOpener,
+            ),
+          ),
+          ThudoTabItem(
+            label: '综合财务',
+            child: _BankExtendedQueriesTab(
+              onOpenPaymentWebView: widget.onOpenPaymentWebView,
             ),
           ),
         ],
@@ -449,11 +425,15 @@ class _GraduateIncomeBody extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 10),
-        ...page.records.map(
-          (record) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _GraduateIncomeCard(record: record),
-          ),
+        ThudoCardGrid(
+          minCardWidth: 380,
+          maxColumns: 2,
+          gap: 10,
+          equalHeights: false,
+          children: [
+            for (final record in page.records)
+              _GraduateIncomeCard(record: record),
+          ],
         ),
       ],
     );
@@ -800,11 +780,19 @@ class _BankLedgerBody extends StatelessWidget {
               ],
             ),
           ),
-          for (final receipt in section.receipts)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _BankReceiptCard(receipt: receipt),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: ThudoCardGrid(
+              minCardWidth: 380,
+              maxColumns: 2,
+              gap: 10,
+              equalHeights: false,
+              children: [
+                for (final receipt in section.receipts)
+                  _BankReceiptCard(receipt: receipt),
+              ],
             ),
+          ),
         ],
       ],
     );
@@ -1441,24 +1429,32 @@ class _InvoiceListBody extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        ...page.records.map((record) {
-          final key = _invoiceRecordKey(record);
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _InvoiceRecordCard(
-              record: record,
-              recordKey: key,
-              downloading: downloadingKeys.contains(key),
-              savedPdf: savedPdfs[key],
-              downloadError: downloadErrors[key],
-              onDownloadPdf: () => onDownloadPdf(record),
-              onOpenSavedPdf: () => onOpenSavedPdf(key),
-              onCopySavedPdfPath: () => onCopySavedPdfPath(key),
-              onOpenWebView: onOpenWebView,
-              onTap: () => onOpenInvoice(record),
-            ),
-          );
-        }),
+        ThudoCardGrid(
+          minCardWidth: 380,
+          maxColumns: 2,
+          gap: 10,
+          equalHeights: false,
+          children: [
+            for (final record in page.records)
+              Builder(
+                builder: (context) {
+                  final key = _invoiceRecordKey(record);
+                  return _InvoiceRecordCard(
+                    record: record,
+                    recordKey: key,
+                    downloading: downloadingKeys.contains(key),
+                    savedPdf: savedPdfs[key],
+                    downloadError: downloadErrors[key],
+                    onDownloadPdf: () => onDownloadPdf(record),
+                    onOpenSavedPdf: () => onOpenSavedPdf(key),
+                    onCopySavedPdfPath: () => onCopySavedPdfPath(key),
+                    onOpenWebView: onOpenWebView,
+                    onTap: () => onOpenInvoice(record),
+                  );
+                },
+              ),
+          ],
+        ),
         if (totalPages > 1) ...[
           const SizedBox(height: 6),
           Row(
@@ -2451,7 +2447,7 @@ class _FinanceScrollFrame extends StatelessWidget {
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1440),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children,
@@ -2731,76 +2727,131 @@ String _formatBytes(int bytes) {
 }
 
 
-class _FinanceQuickActionsBar extends StatelessWidget {
-  const _FinanceQuickActionsBar();
+enum _FinanceQuickAction {
+  onlinePayment,
+  selfServiceReimbursement,
+  travelPlatform,
+  bankAccount,
+}
+
+class _FinanceQuickActionsMenuButton extends StatelessWidget {
+  const _FinanceQuickActionsMenuButton();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
-      ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _foruiButton(
-            context,
-            key: const ValueKey<String>('finance-shortcut-online-payment'),
-            variant: FButtonVariant.outline,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: '网上交费',
-              url: CampusWebViewRegistry.onlinePaymentUrl,
-              subtitle: '财务服务 · 免登录直达',
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      type: MaterialType.transparency,
+      child: PopupMenuButton<_FinanceQuickAction>(
+        key: const ValueKey<String>('finance-quick-actions-menu-btn'),
+        tooltip: '财务直达',
+        onSelected: (action) {
+          switch (action) {
+            case _FinanceQuickAction.onlinePayment:
+              openAuthenticatedWebView(
+                context,
+                title: '网上交费',
+                url: CampusWebViewRegistry.onlinePaymentUrl,
+                subtitle: '财务服务 · 免登录直达',
+              );
+            case _FinanceQuickAction.selfServiceReimbursement:
+              openAuthenticatedWebView(
+                context,
+                title: '自助报账',
+                url: CampusWebViewRegistry.selfServiceReimbursementUrl,
+                subtitle: '财务服务 · 免登录直达',
+              );
+            case _FinanceQuickAction.travelPlatform:
+              openAuthenticatedWebView(
+                context,
+                title: '差旅平台',
+                url: CampusWebViewRegistry.travelPlatformUrl,
+                subtitle: '财务服务 · 免登录直达',
+              );
+            case _FinanceQuickAction.bankAccount:
+              openAuthenticatedWebView(
+                context,
+                title: '银行账号',
+                url: CampusWebViewRegistry.bankAccountUrl,
+                subtitle: '财务服务 · 免登录直达',
+              );
+          }
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem(
+            key: ValueKey<String>('finance-shortcut-online-payment'),
+            value: _FinanceQuickAction.onlinePayment,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.payment_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('网上交费'),
+              ],
             ),
-            prefix: const Icon(Icons.payment_outlined, size: 16),
-            child: const Text('网上交费'),
           ),
-          _foruiButton(
-            context,
-            key: const ValueKey<String>(
-              'finance-shortcut-self-service-reimbursement',
+          PopupMenuItem(
+            key: ValueKey<String>('finance-shortcut-self-service-reimbursement'),
+            value: _FinanceQuickAction.selfServiceReimbursement,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.receipt_long_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('自助报账'),
+              ],
             ),
-            variant: FButtonVariant.outline,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: '自助报账',
-              url: CampusWebViewRegistry.selfServiceReimbursementUrl,
-              subtitle: '财务服务 · 免登录直达',
-            ),
-            prefix: const Icon(Icons.receipt_long_outlined, size: 16),
-            child: const Text('自助报账'),
           ),
-          _foruiButton(
-            context,
-            key: const ValueKey<String>('finance-shortcut-travel-platform'),
-            variant: FButtonVariant.outline,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: '差旅平台',
-              url: CampusWebViewRegistry.travelPlatformUrl,
-              subtitle: '财务服务 · 免登录直达',
+          PopupMenuItem(
+            key: ValueKey<String>('finance-shortcut-travel-platform'),
+            value: _FinanceQuickAction.travelPlatform,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.flight_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('差旅平台'),
+              ],
             ),
-            prefix: const Icon(Icons.flight_outlined, size: 16),
-            child: const Text('差旅平台'),
           ),
-          _foruiButton(
-            context,
-            key: const ValueKey<String>('finance-shortcut-bank-account'),
-            variant: FButtonVariant.outline,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: '银行账号',
-              url: CampusWebViewRegistry.bankAccountUrl,
-              subtitle: '财务服务 · 免登录直达',
+          PopupMenuItem(
+            key: ValueKey<String>('finance-shortcut-bank-account'),
+            value: _FinanceQuickAction.bankAccount,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.account_balance_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('银行账号'),
+              ],
             ),
-            prefix: const Icon(Icons.account_balance_outlined, size: 16),
-            child: const Text('银行账号'),
           ),
         ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: colors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.open_in_new_rounded, size: 15, color: colors.ink),
+              const SizedBox(width: 5),
+              Text(
+                '财务直达',
+                style: textTheme.labelMedium?.copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.arrow_drop_down_rounded, size: 16, color: colors.muted),
+            ],
+          ),
+        ),
       ),
     );
   }

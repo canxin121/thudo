@@ -324,7 +324,7 @@ class _ReservesTab extends ConsumerWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
           children: [
@@ -886,7 +886,7 @@ class _LibraryRoomTab extends ConsumerWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(libraryRoomRecordsProvider);
@@ -1494,7 +1494,7 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
           children: [
@@ -2836,7 +2836,7 @@ class _ClassroomApplicationsTab extends ConsumerWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(classroomMyApplicationsProvider);
@@ -3017,7 +3017,7 @@ class _HistoryEvaluationsTab extends ConsumerWidget {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(assessmentHistoryEvaluationsProvider);

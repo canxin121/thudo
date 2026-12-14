@@ -272,7 +272,7 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
       ],
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             children: [

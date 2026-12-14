@@ -304,7 +304,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
         children: [
           Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
+              constraints: const BoxConstraints(maxWidth: 1440),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
                 child: _ServiceHallStatsBar(countState: countState),
@@ -362,7 +362,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: NotificationListener<ScrollNotification>(
           onNotification: (notification) {
             if (hasMore &&
@@ -829,7 +829,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     final state = ref.watch(provider);
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
+        constraints: const BoxConstraints(maxWidth: 1440),
         child: state.when(
           loading: () => ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),

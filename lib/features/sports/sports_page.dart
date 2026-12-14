@@ -428,7 +428,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
       child: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1440),
             child: RefreshIndicator(
               onRefresh: _refreshAll,
               child: ListView(

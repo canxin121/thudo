@@ -245,7 +245,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
       ],
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1080),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(

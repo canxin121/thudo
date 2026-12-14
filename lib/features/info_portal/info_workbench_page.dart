@@ -231,7 +231,7 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
       onRefresh: _onRefresh,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: summaryAsync.when(
             loading: () => ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -254,139 +254,174 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
                 ),
               ],
             ),
-            data: (summary) => ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-              children: [
-                if (summary.calendar != null) ...[
-                  _AcademicCalendarBanner(
-                    calendar: summary.calendar!,
-                    totalTodoCount: summary.totalTodoCount,
-                    unreadMessageCount: summary.unreadMessageCount,
-                    deadlineCount: summary.deadlines.length,
+            data: (summary) {
+              final todosColumn = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SectionHeaderRow(
+                    icon: Icons.checklist_rounded,
+                    title: '跨系统待办',
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ThudoButton(
+                          key: const Key('info_workbench_clear_cache_button'),
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.xs,
+                          onPress: _clearingTodoCache ? null : _clearTodoCache,
+                          prefix: _clearingTodoCache
+                              ? const ThudoActivityIndicator(size: 12)
+                              : const Icon(Icons.cached_rounded, size: 14),
+                          child: Text(_clearingTodoCache ? '清理中…' : '清除缓存'),
+                        ),
+                        const SizedBox(width: 6),
+                        _CountBadge(
+                          label: '${summary.totalTodoCount} 项',
+                          highlighted: summary.totalTodoCount > 0,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 14),
-                ],
-                _SectionHeaderRow(
-                  icon: Icons.checklist_rounded,
-                  title: '跨系统待办',
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  const SizedBox(height: 8),
+                  Row(
                     children: [
-                      ThudoButton(
-                        key: const Key('info_workbench_clear_cache_button'),
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.xs,
-                        onPress: _clearingTodoCache ? null : _clearTodoCache,
-                        prefix: _clearingTodoCache
-                            ? const ThudoActivityIndicator(size: 12)
-                            : const Icon(Icons.cached_rounded, size: 14),
-                        child: Text(_clearingTodoCache ? '清理中…' : '清除缓存'),
+                      ThudoFilterPill(
+                        key: const Key('info_workbench_todos_pending_pill'),
+                        label: '待办',
+                        icon: Icons.pending_actions_rounded,
+                        selected: !_showDoneTodos,
+                        onPressed: () {
+                          if (_showDoneTodos) {
+                            setState(() => _showDoneTodos = false);
+                          }
+                        },
                       ),
-                      const SizedBox(width: 6),
-                      _CountBadge(
-                        label: '${summary.totalTodoCount} 项',
-                        highlighted: summary.totalTodoCount > 0,
+                      const SizedBox(width: 8),
+                      ThudoFilterPill(
+                        key: const Key('info_workbench_todos_done_pill'),
+                        label: '已办',
+                        icon: Icons.task_alt_rounded,
+                        selected: _showDoneTodos,
+                        onPressed: () {
+                          if (!_showDoneTodos) {
+                            setState(() {
+                              _showDoneTodos = true;
+                              _donePage = 1;
+                            });
+                          }
+                        },
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    ThudoFilterPill(
-                      key: const Key('info_workbench_todos_pending_pill'),
-                      label: '待办',
-                      icon: Icons.pending_actions_rounded,
-                      selected: !_showDoneTodos,
-                      onPressed: () {
-                        if (_showDoneTodos) {
-                          setState(() => _showDoneTodos = false);
-                        }
+                  const SizedBox(height: 8),
+                  if (!_showDoneTodos) ...[
+                    if (summary.todoGroups.isEmpty)
+                      const _StatusCard(
+                        icon: Icons.task_alt_rounded,
+                        title: '当前没有待办事项',
+                        subtitle: '各业务系统的待办事项将汇总显示在这里。',
+                      )
+                    else
+                      for (var i = 0; i < summary.todoGroups.length; i++) ...[
+                        _TodoGroupCard(group: summary.todoGroups[i]),
+                        if (i != summary.todoGroups.length - 1)
+                          const SizedBox(height: 8),
+                      ],
+                  ] else
+                    _DoneTodosSection(
+                      page: _donePage,
+                      onPageChanged: (nextPage) {
+                        setState(() => _donePage = nextPage);
                       },
                     ),
-                    const SizedBox(width: 8),
-                    ThudoFilterPill(
-                      key: const Key('info_workbench_todos_done_pill'),
-                      label: '已办',
-                      icon: Icons.task_alt_rounded,
-                      selected: _showDoneTodos,
-                      onPressed: () {
-                        if (!_showDoneTodos) {
-                          setState(() {
-                            _showDoneTodos = true;
-                            _donePage = 1;
-                          });
-                        }
-                      },
+                ],
+              );
+
+              final sideColumn = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SectionHeaderRow(
+                    icon: Icons.timer_outlined,
+                    title: '重要倒计时',
+                    trailing: _CountBadge(
+                      label: '${summary.deadlines.length} 项',
+                      highlighted: summary.deadlines.isNotEmpty,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (!_showDoneTodos) ...[
-                  if (summary.todoGroups.isEmpty)
+                  ),
+                  const SizedBox(height: 8),
+                  if (summary.deadlines.isEmpty)
                     const _StatusCard(
-                      icon: Icons.task_alt_rounded,
-                      title: '当前没有待办事项',
-                      subtitle: '各业务系统的待办事项将汇总显示在这里。',
+                      icon: Icons.event_available_outlined,
+                      title: '暂无重要截止日期',
+                      subtitle: '当前学期暂无倒计时提醒。',
                     )
                   else
-                    for (var i = 0; i < summary.todoGroups.length; i++) ...[
-                      _TodoGroupCard(group: summary.todoGroups[i]),
-                      if (i != summary.todoGroups.length - 1)
+                    for (var i = 0; i < summary.deadlines.length; i++) ...[
+                      _DeadlineCard(deadline: summary.deadlines[i]),
+                      if (i != summary.deadlines.length - 1)
                         const SizedBox(height: 8),
                     ],
-                ] else
-                  _DoneTodosSection(
-                    page: _donePage,
-                    onPageChanged: (nextPage) {
-                      setState(() => _donePage = nextPage);
+                  if (userProfileAsync.value != null &&
+                      _hasVisibleUserProfile(userProfileAsync.value!)) ...[
+                    const SizedBox(height: 14),
+                    _UserProfileCompactHeader(profile: userProfileAsync.value!),
+                  ],
+                  if (favoriteDeptsAsync.value != null &&
+                      favoriteDeptsAsync.value!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _FavoriteDepartmentsStrip(
+                      departments: favoriteDeptsAsync.value!,
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  _LoginSecuritySection(
+                    lastLoginTime: summary.lastLoginTime,
+                    expanded: _showLoginLogs,
+                    onToggleExpanded: () {
+                      setState(() => _showLoginLogs = !_showLoginLogs);
                     },
                   ),
-                const SizedBox(height: 16),
-                _SectionHeaderRow(
-                  icon: Icons.timer_outlined,
-                  title: '重要倒计时',
-                  trailing: _CountBadge(
-                    label: '${summary.deadlines.length} 项',
-                    highlighted: summary.deadlines.isNotEmpty,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (summary.deadlines.isEmpty)
-                  const _StatusCard(
-                    icon: Icons.event_available_outlined,
-                    title: '暂无重要截止日期',
-                    subtitle: '当前学期暂无倒计时提醒。',
-                  )
-                else
-                  for (var i = 0; i < summary.deadlines.length; i++) ...[
-                    _DeadlineCard(deadline: summary.deadlines[i]),
-                    if (i != summary.deadlines.length - 1)
-                      const SizedBox(height: 8),
+                ],
+              );
+
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                children: [
+                  if (summary.calendar != null) ...[
+                    _AcademicCalendarBanner(
+                      calendar: summary.calendar!,
+                      totalTodoCount: summary.totalTodoCount,
+                      unreadMessageCount: summary.unreadMessageCount,
+                      deadlineCount: summary.deadlines.length,
+                    ),
+                    const SizedBox(height: 14),
                   ],
-                if (userProfileAsync.value != null &&
-                    _hasVisibleUserProfile(userProfileAsync.value!)) ...[
-                  const SizedBox(height: 14),
-                  _UserProfileCompactHeader(profile: userProfileAsync.value!),
-                ],
-                if (favoriteDeptsAsync.value != null &&
-                    favoriteDeptsAsync.value!.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  _FavoriteDepartmentsStrip(
-                    departments: favoriteDeptsAsync.value!,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth >= 960) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: todosColumn),
+                            const SizedBox(width: 16),
+                            Expanded(flex: 2, child: sideColumn),
+                          ],
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          todosColumn,
+                          const SizedBox(height: 16),
+                          sideColumn,
+                        ],
+                      );
+                    },
                   ),
                 ],
-                const SizedBox(height: 14),
-                _LoginSecuritySection(
-                  lastLoginTime: summary.lastLoginTime,
-                  expanded: _showLoginLogs,
-                  onToggleExpanded: () {
-                    setState(() => _showLoginLogs = !_showLoginLogs);
-                  },
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -1455,7 +1490,7 @@ class _MessagesTabState extends ConsumerState<_MessagesTab> {
       onRefresh: _onRefresh,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
@@ -1968,7 +2003,7 @@ class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
       onRefresh: _onRefresh,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: appsAsync.when(
             loading: () => ListView(
               physics: const AlwaysScrollableScrollPhysics(),

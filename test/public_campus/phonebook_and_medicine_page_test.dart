@@ -258,12 +258,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Top quick-action cards render and resolve canonical WebView URLs.
+        // Header quick-action menu renders and resolves canonical WebView URLs.
         expect(find.text('校医院药品查询'), findsOneWidget);
+        expect(find.text('校医院服务'), findsOneWidget);
+
+        await tester.tap(find.text('校医院服务'));
+        await tester.pumpAndSettle();
         expect(find.text('校医院挂号预约'), findsOneWidget);
         expect(find.text('公费医疗报销'), findsOneWidget);
 
         await tester.tap(find.byKey(const Key('hospital_action_registration')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('校医院服务'));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('hospital_action_reimbursement')));
         await tester.pumpAndSettle();

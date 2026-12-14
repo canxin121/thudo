@@ -39,6 +39,7 @@ class ProgramCompletionPage extends ConsumerWidget {
     return _AcademicStandaloneScaffold(
       title: '培养方案',
       showRefresh: true,
+      extraActions: const [_ProgramPlanActionsMenuButton()],
       onRefresh: isLoading
           ? null
           : () => ref.invalidate(programCompletionProvider),
@@ -108,30 +109,32 @@ class _AcademicStandaloneScaffold extends StatelessWidget {
     required this.child,
     this.showRefresh = false,
     this.onRefresh,
+    this.extraActions = const [],
   });
 
   final String title;
   final Widget child;
   final bool showRefresh;
   final VoidCallback? onRefresh;
+  final List<Widget> extraActions;
 
   @override
   Widget build(BuildContext context) {
     return ThudoPageScaffold(
       title: Text(title),
-      actions: showRefresh
-          ? [
-              ThudoIconButton(
-                tooltip: '刷新',
-                onPressed: onRefresh,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ]
-          : const [],
+      actions: [
+        ...extraActions,
+        if (showRefresh)
+          ThudoIconButton(
+            tooltip: '刷新',
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+      ],
       child: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1120),
+            constraints: const BoxConstraints(maxWidth: 1440),
             child: child,
           ),
         ),
@@ -154,6 +157,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
   Widget build(BuildContext context) {
     return ThudoPageScaffold(
       title: const Text('学业拓展'),
+      actions: const [_ProgramPlanActionsMenuButton()],
       child: SafeArea(
         child: Column(
           children: [
@@ -167,7 +171,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '培养方案',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
+                        constraints: const BoxConstraints(maxWidth: 1440),
                         child: const _ProgramCompletionTab(),
                       ),
                     ),
@@ -176,7 +180,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '体测成绩',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
+                        constraints: const BoxConstraints(maxWidth: 1440),
                         child: const _PhysicalExamTab(),
                       ),
                     ),
@@ -185,7 +189,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '课程评教',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
+                        constraints: const BoxConstraints(maxWidth: 1440),
                         child: const _AssessmentTab(),
                       ),
                     ),
@@ -194,7 +198,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '课程成绩',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
+                        constraints: const BoxConstraints(maxWidth: 1440),
                         child: const _CourseScoreTab(initialModeIndex: 1),
                       ),
                     ),
@@ -203,7 +207,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '学籍与教务',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
+                        constraints: const BoxConstraints(maxWidth: 1440),
                         child: const _ZhjwAcademicServicesTab(),
                       ),
                     ),
@@ -212,7 +216,7 @@ class _AcademicExtraPageState extends ConsumerState<AcademicExtraPage> {
                     label: '论文与毕业',
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1120),
+                        constraints: const BoxConstraints(maxWidth: 1440),
                         child: const _ZhjwThesisGraduationTab(),
                       ),
                     ),
@@ -250,8 +254,6 @@ class _ProgramCompletionTab extends ConsumerWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
         children: [
-          const _ProgramPlanActionsBar(),
-          const SizedBox(height: 14),
           asyncCompletion.when(
             loading: () => const _LoadingCard(label: '正在读取培养方案完成情况…'),
             error: (error, _) => _ErrorCard(
@@ -308,7 +310,12 @@ class _ProgramCompletionView extends StatelessWidget {
         ? ThudoStatusTone.primary
         : ThudoStatusTone.warning;
 
-    return Column(
+    final trackColor = colors.border.withValues(alpha: 0.45);
+    final remainingCredit = totalRequiredCredit > 0
+        ? math.max(0.0, totalRequiredCredit - completion.completedCredit)
+        : 0.0;
+
+    final summaryColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ThudoSurface(
@@ -402,11 +409,12 @@ class _ProgramCompletionView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              if (completion.completedCredit > 0) ...[
+              if (completion.completedCredit > 0 || totalRequiredCredit > 0) ...[
                 ThudoSegmentedBar(
                   height: 8,
                   borderRadius: 4,
                   showLegend: true,
+                  trackColor: trackColor,
                   segments: [
                     if (completion.compulsoryCredit > 0)
                       ThudoSegment(
@@ -425,6 +433,12 @@ class _ProgramCompletionView extends StatelessWidget {
                         value: completion.electiveCredit,
                         color: colors.amber,
                         label: '任选 ${_formatCredit(completion.electiveCredit)}',
+                      ),
+                    if (remainingCredit > 0)
+                      ThudoSegment(
+                        value: remainingCredit,
+                        color: trackColor,
+                        label: '待修 ${_formatCredit(remainingCredit)}',
                       ),
                   ],
                 ),
@@ -479,7 +493,12 @@ class _ProgramCompletionView extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: 10),
+      ],
+    );
+
+    final courseSetsColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (completion.courseSets.isEmpty)
           const _EmptyCard(
             icon: Icons.menu_book_outlined,
@@ -489,11 +508,34 @@ class _ProgramCompletionView extends StatelessWidget {
         else
           ...completion.courseSets.map(
             (courseSet) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 10),
               child: _ProgramCourseSetCard(courseSet: courseSet),
             ),
           ),
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 960) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 340, child: summaryColumn),
+              const SizedBox(width: 16),
+              Expanded(child: courseSetsColumn),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            summaryColumn,
+            const SizedBox(height: 12),
+            courseSetsColumn,
+          ],
+        );
+      },
     );
   }
 }
@@ -597,6 +639,7 @@ class _ProgramCourseSetCard extends StatelessWidget {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
+          initiallyExpanded: true,
           dense: true,
           visualDensity: VisualDensity.compact,
           tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -666,7 +709,30 @@ class _ProgramCourseSetCard extends StatelessWidget {
                 ),
               )
             else
-              ...courseSet.courses.map((course) => _ProgramCourseRow(course)),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 680 &&
+                      courseSet.courses.length >= 2) {
+                    return ThudoCardGrid(
+                      minCardWidth: 320,
+                      maxColumns: 2,
+                      gap: 12,
+                      equalHeights: false,
+                      children: [
+                        for (final course in courseSet.courses)
+                          _ProgramCourseRow(course),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final course in courseSet.courses)
+                        _ProgramCourseRow(course),
+                    ],
+                  );
+                },
+              ),
           ],
         ),
       ),
@@ -955,102 +1021,113 @@ class _PhysicalExamView extends StatelessWidget {
               ),
             ),
           ),
-          for (var i = 0; i < report.items.length; i++) ...[
-            Builder(
-              builder: (context) {
-                final item = report.items[i];
-                final rawScore = item.score?.trim() ?? '';
-                final numericScore = _parseNumericScore(rawScore);
-                final ratio = numericScore == null
-                    ? null
-                    : (numericScore / 100.0).clamp(0.0, 1.0);
-                final tier = _resolvePhysicalScoreTier(context, numericScore);
-                final trackColor = colors.border.withValues(alpha: 0.4);
-                return ThudoSurface(
-                  leadingAccentColor: tier.color,
-                  padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+          ThudoCardGrid(
+            minCardWidth: 360,
+            maxColumns: 2,
+            gap: 10,
+            equalHeights: false,
+            children: [
+              for (final item in report.items)
+                Builder(
+                  builder: (context) {
+                    final rawScore = item.score?.trim() ?? '';
+                    final numericScore = _parseNumericScore(rawScore);
+                    final ratio = numericScore == null
+                        ? null
+                        : (numericScore / 100.0).clamp(0.0, 1.0);
+                    final tier = _resolvePhysicalScoreTier(
+                      context,
+                      numericScore,
+                    );
+                    final trackColor = colors.border.withValues(alpha: 0.4);
+                    return ThudoSurface(
+                      leadingAccentColor: tier.color,
+                      padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      _physicalExamItemLabel(item.key),
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (tier.label != null)
+                                      ThudoStatusPill(
+                                        label: tier.label!,
+                                        tone: tier.tone,
+                                        compact: true,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (item.measurement != null &&
+                                  item.measurement!.isNotEmpty) ...[
+                                const SizedBox(width: 8),
                                 Text(
-                                  _physicalExamItemLabel(item.key),
+                                  item.measurement!,
                                   style: textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                    color: colors.muted,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
-                                if (tier.label != null)
-                                  ThudoStatusPill(
-                                    label: tier.label!,
-                                    tone: tier.tone,
-                                    compact: true,
+                              ],
+                              const SizedBox(width: 12),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(minWidth: 56),
+                                child: Text(
+                                  rawScore.isNotEmpty ? '$rawScore 分' : '—',
+                                  textAlign: TextAlign.right,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: tier.color,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (ratio != null) ...[
+                            const SizedBox(height: 6),
+                            ThudoSegmentedBar(
+                              height: 4,
+                              borderRadius: 2,
+                              gap: 0,
+                              trackColor: trackColor,
+                              segments: [
+                                if (ratio > 0)
+                                  ThudoSegment(
+                                    value: ratio,
+                                    color: tier.color,
+                                  ),
+                                if (ratio < 1.0)
+                                  ThudoSegment(
+                                    value: 1.0 - ratio,
+                                    color: trackColor,
                                   ),
                               ],
                             ),
-                          ),
-                          if (item.measurement != null &&
-                              item.measurement!.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              item.measurement!,
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: colors.muted,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
                           ],
-                          const SizedBox(width: 12),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minWidth: 56),
-                            child: Text(
-                              rawScore.isNotEmpty ? '$rawScore 分' : '—',
-                              textAlign: TextAlign.right,
-                              style: textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: tier.color,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
                         ],
                       ),
-                      if (ratio != null) ...[
-                        const SizedBox(height: 6),
-                        ThudoSegmentedBar(
-                          height: 4,
-                          borderRadius: 2,
-                          gap: 0,
-                          trackColor: trackColor,
-                          segments: [
-                            if (ratio > 0)
-                              ThudoSegment(value: ratio, color: tier.color),
-                            if (ratio < 1.0)
-                              ThudoSegment(
-                                value: 1.0 - ratio,
-                                color: trackColor,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              },
-            ),
-            if (i != report.items.length - 1) const SizedBox(height: 7),
-          ],
+                    );
+                  },
+                ),
+            ],
+          ),
         ],
       ],
     );
@@ -1235,52 +1312,56 @@ class _AssessmentListViewState extends ConsumerState<_AssessmentListView> {
             subtitle: '当前没有待评教的课程，可关闭“仅看待评教”查看已评记录。',
           )
         else
-          ...visibleItems.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: ThudoSurface(
-                leadingAccentColor: item.evaluated
-                    ? tokens.success
-                    : tokens.warning,
-                padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.name,
-                            style: textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
+          ThudoCardGrid(
+            minCardWidth: 360,
+            maxColumns: 2,
+            gap: 10,
+            equalHeights: true,
+            children: [
+              for (final item in visibleItems)
+                ThudoSurface(
+                  leadingAccentColor: item.evaluated
+                      ? tokens.success
+                      : tokens.warning,
+                  padding: const EdgeInsets.fromLTRB(18, 14, 16, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          ThudoStatusPill(
-                            label: item.evaluated ? '已评教' : '待评教',
-                            tone: item.evaluated
-                                ? ThudoStatusTone.success
-                                : ThudoStatusTone.warning,
-                            icon: item.evaluated
-                                ? Icons.check_circle_outline_rounded
-                                : Icons.pending_actions_rounded,
-                            compact: true,
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            ThudoStatusPill(
+                              label: item.evaluated ? '已评教' : '待评教',
+                              tone: item.evaluated
+                                  ? ThudoStatusTone.success
+                                  : ThudoStatusTone.warning,
+                              icon: item.evaluated
+                                  ? Icons.check_circle_outline_rounded
+                                  : Icons.pending_actions_rounded,
+                              compact: true,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    _foruiButton(
-                      context,
-                      variant: FButtonVariant.secondary,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () => _openAssessmentDialog(context, ref, item),
-                      child: Text(item.evaluated ? '修改评教' : '去评教'),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      _foruiButton(
+                        context,
+                        variant: FButtonVariant.secondary,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => _openAssessmentDialog(context, ref, item),
+                        child: Text(item.evaluated ? '修改评教' : '去评教'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
+            ],
           ),
       ],
     );
@@ -2795,72 +2876,128 @@ String _physicalExamItemLabel(String key) => switch (key) {
 };
 
 
-class _ProgramPlanActionsBar extends StatelessWidget {
-  const _ProgramPlanActionsBar();
+enum _ProgramPlanAction {
+  majorPlan,
+  personalPlan,
+  graduateFullPlan,
+  graduateProgressPrint,
+}
+
+class _ProgramPlanActionsMenuButton extends StatelessWidget {
+  const _ProgramPlanActionsMenuButton();
 
   @override
   Widget build(BuildContext context) {
-    return ThudoSurface(
-      tone: ThudoSurfaceTone.subtle,
-      padding: const EdgeInsets.all(14),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          _foruiButton(
-        context,
-            key: const ValueKey('program-major-plan-btn'),
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: '本专业培养方案',
-              url: CampusWebViewRegistry.majorCurriculumPlanUrl,
-              subtitle: '免登录培养方案查询',
+    final colors = ThudoColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      type: MaterialType.transparency,
+      child: PopupMenuButton<_ProgramPlanAction>(
+        key: const ValueKey('program-plan-actions-menu-btn'),
+        tooltip: '官方入口',
+        onSelected: (action) {
+          switch (action) {
+            case _ProgramPlanAction.majorPlan:
+              openAuthenticatedWebView(
+                context,
+                title: '本专业培养方案',
+                url: CampusWebViewRegistry.majorCurriculumPlanUrl,
+                subtitle: '免登录培养方案查询',
+              );
+            case _ProgramPlanAction.personalPlan:
+              openAuthenticatedWebView(
+                context,
+                title: '制定个人培养计划',
+                url: CampusWebViewRegistry.personalStudyPlanUrl,
+                subtitle: '免登录个人培养计划',
+              );
+            case _ProgramPlanAction.graduateFullPlan:
+              showThudoDialog<void>(
+                context: context,
+                builder: (_) => const _GraduateFullPlanDialog(),
+              );
+            case _ProgramPlanAction.graduateProgressPrint:
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const GraduateProgressAndSelfPrintPage(),
+                ),
+              );
+          }
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem(
+            key: ValueKey('program-major-plan-btn'),
+            value: _ProgramPlanAction.majorPlan,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.menu_book_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('本专业培养方案'),
+              ],
             ),
-            prefix: const Icon(Icons.menu_book_outlined, size: 16),
-            child: const Text('本专业培养方案'),
           ),
-          _foruiButton(
-        context,
-            key: const ValueKey('program-personal-plan-btn'),
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            onPress: () => openAuthenticatedWebView(
-              context,
-              title: '制定个人培养计划',
-              url: CampusWebViewRegistry.personalStudyPlanUrl,
-              subtitle: '免登录个人培养计划',
+          PopupMenuItem(
+            key: ValueKey('program-personal-plan-btn'),
+            value: _ProgramPlanAction.personalPlan,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.edit_note_rounded, size: 18),
+                SizedBox(width: 8),
+                Text('制定个人培养计划'),
+              ],
             ),
-            prefix: const Icon(Icons.edit_note_rounded, size: 16),
-            child: const Text('制定个人培养计划'),
           ),
-          _foruiButton(
-        context,
-            key: const ValueKey('program-graduate-full-plan-btn'),
-            variant: FButtonVariant.secondary,
-            size: FButtonSizeVariant.sm,
-            onPress: () => showThudoDialog<void>(
-              context: context,
-              builder: (_) => const _GraduateFullPlanDialog(),
+          PopupMenuItem(
+            key: ValueKey('program-graduate-full-plan-btn'),
+            value: _ProgramPlanAction.graduateFullPlan,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.school_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('查看研究生完整培养计划'),
+              ],
             ),
-            prefix: const Icon(Icons.school_outlined, size: 16),
-            child: const Text('查看研究生完整培养计划'),
           ),
-          _foruiButton(
-            context,
-            key: const ValueKey('program-graduate-progress-print-btn'),
-            variant: FButtonVariant.secondary,
-            size: FButtonSizeVariant.sm,
-            onPress: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const GraduateProgressAndSelfPrintPage(),
-              ),
+          PopupMenuItem(
+            key: ValueKey('program-graduate-progress-print-btn'),
+            value: _ProgramPlanAction.graduateProgressPrint,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.fact_check_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('培养环节与自助打印'),
+              ],
             ),
-            prefix: const Icon(Icons.fact_check_outlined, size: 16),
-            child: const Text('培养环节与自助打印'),
           ),
         ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: colors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.open_in_new_rounded, size: 15, color: colors.ink),
+              const SizedBox(width: 5),
+              Text(
+                '官方入口',
+                style: textTheme.labelMedium?.copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.arrow_drop_down_rounded, size: 16, color: colors.muted),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -4381,6 +4518,16 @@ class _ZhjwExpandableCard extends ConsumerStatefulWidget {
 
 class _ZhjwExpandableCardState extends ConsumerState<_ZhjwExpandableCard> {
   bool _expanded = false;
+  bool _initializedExpansion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedExpansion) {
+      _initializedExpansion = true;
+      _expanded = MediaQuery.sizeOf(context).width >= 960;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

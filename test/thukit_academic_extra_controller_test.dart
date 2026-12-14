@@ -386,10 +386,17 @@ void main() {
       expect(find.text('112.5 学分'), findsOneWidget);
       expect(find.text('专业核心课'), findsOneWidget);
       expect(find.textContaining('大学物理(1)'), findsOneWidget);
+      // Course sets are expanded by default for immediate high-density visibility.
+      expect(find.text('数据结构'), findsOneWidget);
+      expect(find.text('操作系统'), findsOneWidget);
+
+      // Tapping the course set header toggles collapse and expand.
+      await tester.tap(find.text('专业核心课'));
+      await tester.pumpAndSettle();
+      expect(find.text('数据结构'), findsNothing);
 
       await tester.tap(find.text('专业核心课'));
       await tester.pumpAndSettle();
-
       expect(find.text('数据结构'), findsOneWidget);
       expect(find.text('操作系统'), findsOneWidget);
     });

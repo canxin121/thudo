@@ -236,6 +236,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('财务直达'), findsOneWidget);
+      await tester.tap(find.text('财务直达'));
+      await tester.pumpAndSettle();
+
       expect(find.text('网上交费'), findsOneWidget);
       expect(find.text('自助报账'), findsOneWidget);
       expect(find.text('差旅平台'), findsOneWidget);

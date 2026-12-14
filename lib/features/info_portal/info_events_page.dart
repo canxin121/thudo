@@ -596,7 +596,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
       ],
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
               if (_hasMore &&

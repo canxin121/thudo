@@ -555,7 +555,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Major curriculum plan shortcut
+        // Major curriculum plan shortcut (inside header menu)
+        await tester.tap(find.text('官方入口'));
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('program-major-plan-btn')),
         );
@@ -564,7 +566,9 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
 
-        // Personal study plan shortcut
+        // Personal study plan shortcut (inside header menu)
+        await tester.tap(find.text('官方入口'));
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('program-personal-plan-btn')),
         );
@@ -573,7 +577,9 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
 
-        // Graduate full plan dialog
+        // Graduate full plan dialog (inside header menu)
+        await tester.tap(find.text('官方入口'));
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('program-graduate-full-plan-btn')),
         );

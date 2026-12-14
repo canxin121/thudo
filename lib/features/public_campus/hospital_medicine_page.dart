@@ -268,6 +268,7 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
     return ThudoPageScaffold(
       title: const Text('校医院药品查询'),
       actions: [
+        _buildHospitalServicesMenu(context, colors),
         ThudoIconButton(
           tooltip: '刷新查询',
           onPressed: (_loading || _activeQuery.isEmpty)
@@ -278,13 +279,11 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       ],
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1440),
           child: ListView(
             controller: _scrollController,
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             children: [
-              _buildQuickActionsBanner(context, colors),
-              const SizedBox(height: 10),
               _buildSearchAndCategoryCard(context, colors),
               const SizedBox(height: 10),
               _buildResultsArea(context, colors),
@@ -295,39 +294,86 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
     );
   }
 
-  Widget _buildQuickActionsBanner(BuildContext context, OverviewColors colors) {
-    return Row(
-      children: [
-        Expanded(
-          child: _HospitalQuickActionCard(
-            key: const Key('hospital_action_registration'),
-            icon: Icons.medical_services_outlined,
-            accentColor: colors.primary,
-            accentSoftColor: colors.primarySoft,
-            title: '校医院挂号预约',
-            onTap: () => _openHospitalFlow(
-              flowKey: _hospitalRegistrationFlowKey,
-              title: '校医院挂号预约',
-              subtitle: '校医院官方服务网页版',
+  Widget _buildHospitalServicesMenu(
+    BuildContext context,
+    OverviewColors colors,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      type: MaterialType.transparency,
+      child: PopupMenuButton<String>(
+        key: const Key('hospital_services_menu_button'),
+        tooltip: '校医院服务',
+        onSelected: (flowKey) {
+          if (flowKey == _hospitalRegistrationFlowKey) {
+            unawaited(
+              _openHospitalFlow(
+                flowKey: _hospitalRegistrationFlowKey,
+                title: '校医院挂号预约',
+                subtitle: '校医院官方服务网页版',
+              ),
+            );
+          } else if (flowKey == _hospitalReimbursementFlowKey) {
+            unawaited(
+              _openHospitalFlow(
+                flowKey: _hospitalReimbursementFlowKey,
+                title: '公费医疗报销',
+                subtitle: '校医院公费医疗报销网页版',
+              ),
+            );
+          }
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem<String>(
+            key: Key('hospital_action_registration'),
+            value: _hospitalRegistrationFlowKey,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.medical_services_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('校医院挂号预约'),
+              ],
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _HospitalQuickActionCard(
-            key: const Key('hospital_action_reimbursement'),
-            icon: Icons.receipt_long_outlined,
-            accentColor: colors.amber,
-            accentSoftColor: colors.amberSoft,
-            title: '公费医疗报销',
-            onTap: () => _openHospitalFlow(
-              flowKey: _hospitalReimbursementFlowKey,
-              title: '公费医疗报销',
-              subtitle: '校医院公费医疗报销网页版',
+          PopupMenuItem<String>(
+            key: Key('hospital_action_reimbursement'),
+            value: _hospitalReimbursementFlowKey,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.receipt_long_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('公费医疗报销'),
+              ],
             ),
           ),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: colors.surfaceSubtle,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.local_hospital_outlined, size: 15, color: colors.ink),
+              const SizedBox(width: 5),
+              Text(
+                '校医院服务',
+                style: textTheme.labelMedium?.copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.arrow_drop_down_rounded, size: 16, color: colors.muted),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 
@@ -536,69 +582,6 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
                 ),
         ),
       ],
-    );
-  }
-}
-
-class _HospitalQuickActionCard extends StatelessWidget {
-  const _HospitalQuickActionCard({
-    super.key,
-    required this.icon,
-    required this.accentColor,
-    required this.accentSoftColor,
-    required this.title,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color accentColor;
-  final Color accentSoftColor;
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ThudoColors.of(context);
-    return ThudoSurface(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(ThudoMetrics.controlRadius),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: accentSoftColor,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, color: accentColor, size: 16),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.open_in_new_rounded,
-                size: 14,
-                color: colors.muted,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
