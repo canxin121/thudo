@@ -3997,6 +3997,11 @@ class _WorkspaceRegistrarOverviewState
       setState(() {
         _exams = _SectionState(phase: ServiceRequestPhase.ready, value: report);
       });
+      if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() !=
+          null) {
+        final container = ProviderScope.containerOf(context, listen: false);
+        activeWidgetCoordinatorOrNull(container)?.recordExamReport(report);
+      }
     } on Object catch (error) {
       if (!mounted || generation != _examsGen) return;
       widget.changed();
@@ -4648,6 +4653,9 @@ class _WorkspaceSchedule extends ConsumerWidget {
       return SemesterSchedulePage(
         gateway: schedule,
         onSessionExpired: recover,
+        onReportLoaded: (report) => ref
+            .read(thudoWidgetCoordinatorProvider.notifier)
+            .recordSemesterSchedule(report),
         onChanged: () => unawaited(
           ref.read(overviewProvider.notifier).refresh(force: false),
         ),

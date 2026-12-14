@@ -55,6 +55,7 @@ class SemesterSchedulePage extends StatefulWidget {
     required this.gateway,
     this.onSessionExpired,
     this.onChanged,
+    this.onReportLoaded,
     this.onOpenLearnCourse,
     this.onOpenExams,
     this.availableSemesters,
@@ -65,6 +66,7 @@ class SemesterSchedulePage extends StatefulWidget {
   final SemesterScheduleRuntimeGateway gateway;
   final VoidCallback? onSessionExpired;
   final VoidCallback? onChanged;
+  final ValueChanged<SemesterScheduleReport>? onReportLoaded;
   final void Function(campus_api.CampusScheduleDto event, String section)?
   onOpenLearnCourse;
   final VoidCallback? onOpenExams;
@@ -117,7 +119,10 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       request = SemesterScheduleRepository(gateway: gateway).load();
     }
     final report = await request;
-    if (mounted) _report = report;
+    if (mounted) {
+      _report = report;
+      widget.onReportLoaded?.call(report);
+    }
     return report;
   }
 
@@ -153,6 +158,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       _report = report;
       _future = Future.value(report);
     });
+    widget.onReportLoaded?.call(report);
     widget.onChanged?.call();
   }
 

@@ -32,6 +32,7 @@ import 'widgets/overview_navigation.dart';
 import 'widgets/overview_states.dart';
 import 'widgets/service_glance_preview.dart';
 import '../services/widgets/service_card.dart';
+import '../widgets/thudo_widget_coordinator.dart';
 
 const _overviewStackBreakpoint = 840.0;
 const _overviewScheduleGridStackBreakpoint = 680.0;
@@ -1386,7 +1387,17 @@ class _OverviewCurrentWeekBadge extends StatelessWidget {
     return Consumer(
       builder: (context, ref, _) {
         final scheduleAsync = ref.watch(thuKitSemesterScheduleProvider);
-        final schedule = scheduleAsync.asData?.value.data;
+        final result = scheduleAsync.asData?.value;
+        if (result != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            final container = ProviderScope.containerOf(context, listen: false);
+            activeWidgetCoordinatorOrNull(
+              container,
+            )?.recordSdkSemesterSchedule(result);
+          });
+        }
+        final schedule = result?.data;
         if (schedule == null || schedule.currentWeek <= 0) {
           return const SizedBox.shrink();
         }

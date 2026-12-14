@@ -1,8 +1,5 @@
 import Cocoa
 import FlutterMacOS
-#if canImport(WidgetKit)
-import WidgetKit
-#endif
 
 @main
 class AppDelegate: FlutterAppDelegate {
@@ -14,11 +11,6 @@ class AppDelegate: FlutterAppDelegate {
     super.applicationDidFinishLaunching(notification)
     retainedMainWindow = mainFlutterWindow
     showMainWindow()
-    #if canImport(WidgetKit)
-    if #available(macOS 11.0, *) {
-      WidgetCenter.shared.reloadAllTimelines()
-    }
-    #endif
   }
 
   private func showMainWindow() {

@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:widgets_kit/widgets_kit.dart';
 
 import 'widget_snapshot.dart';
+
+typedef ThudoWidgetSnapshotFileResolver = Future<File?> Function();
 
 typedef ThudoWidgetRefreshHandler =
     Future<void> Function(ThudoWidgetRefreshScope scope);
@@ -204,23 +207,61 @@ class ThudoWidgetSyncService {
     DateTime Function()? clock,
     TargetPlatform Function()? platformResolver,
     bool? isWebOverride,
+    ThudoWidgetSnapshotFileResolver? macOsSharedFileResolver,
   }) : _adapter = adapter ?? const WidgetsKitPlatformAdapter(),
        _clock = clock ?? DateTime.now,
        _platformResolver = platformResolver ?? _defaultPlatform,
-       _isWeb = isWebOverride ?? kIsWeb;
+       _isWeb = isWebOverride ?? kIsWeb,
+       _macOsSharedFileResolver =
+           macOsSharedFileResolver ??
+           (adapter == null
+               ? () async => resolveDefaultMacOsSnapshotFile()
+               : null);
 
   final ThudoWidgetsKitAdapter _adapter;
   final DateTime Function() _clock;
   final TargetPlatform Function() _platformResolver;
   final bool _isWeb;
+  final ThudoWidgetSnapshotFileResolver? _macOsSharedFileResolver;
 
-  bool _initialized = false;
+  Future<void>? _initFuture;
+  bool _callbackRegistered = false;
+  int _atomicWriteSeq = 0;
 
   static TargetPlatform _defaultPlatform() => defaultTargetPlatform;
+
+  /// Resolves the shared macOS widget snapshot file under the user's real home
+  /// directory (`~/Library/Application Support/io.github.canxin121.thudo/widget/thudo_widget_snapshot_v1.json`).
+  ///
+  /// When running inside a macOS App Sandbox (e.g. Debug builds), `HOME` points
+  /// to `/Users/<user>/Library/Containers/<bundle-id>/Data`; strip the
+  /// container suffix so both the app and `ThudoWidgets.appex` access the exact
+  /// same home-relative path declared in their entitlements.
+  static File? resolveDefaultMacOsSnapshotFile({
+    Map<String, String>? environment,
+    String? operatingSystem,
+  }) {
+    if (kIsWeb) return null;
+    final os = operatingSystem ?? Platform.operatingSystem;
+    if (os != 'macos') return null;
+    final env = environment ?? Platform.environment;
+    final rawHome = env['HOME']?.trim();
+    if (rawHome == null || rawHome.isEmpty) return null;
+    const containerMarker = '/Library/Containers/';
+    final markerIdx = rawHome.indexOf(containerMarker);
+    final realHome = markerIdx > 0 ? rawHome.substring(0, markerIdx) : rawHome;
+    final normalizedHome = realHome.endsWith('/')
+        ? realHome.substring(0, realHome.length - 1)
+        : realHome;
+    if (normalizedHome.isEmpty) return null;
+    return File('$normalizedHome/$kThudoMacOsWidgetSnapshotRelativePath');
+  }
 
   TargetPlatform get currentPlatform => _platformResolver();
 
   bool get isAndroid => !_isWeb && currentPlatform == TargetPlatform.android;
+
+  bool get isMacOs => !_isWeb && currentPlatform == TargetPlatform.macOS;
 
   bool get isAppleWidgetPlatform =>
       !_isWeb &&
@@ -241,20 +282,38 @@ class ThudoWidgetSyncService {
   }
 
   /// Initializes App Group sharing and interactive widget callbacks.
-  /// Safe to call repeatedly and on platforms without native widgets.
+  /// Safe to call repeatedly, concurrently, and on platforms without native
+  /// widgets.
   Future<void> initialize({bool registerCallback = true}) async {
-    if (_initialized || _isWeb) return;
-    _initialized = true;
-    await _runSafe<void>(() async {
-      await _adapter.setAppGroupId(kThudoWidgetAppGroupId);
-    });
-    if (registerCallback) {
-      await _runSafe<void>(() async {
-        await _adapter.registerInteractivityCallback(
-          thudoWidgetInteractivityCallback,
-        );
-      });
+    if (_isWeb) return;
+    final existing = _initFuture;
+    if (existing != null) {
+      await existing;
+      if (registerCallback && !_callbackRegistered) {
+        _callbackRegistered = true;
+        await _runSafe<void>(() async {
+          await _adapter.registerInteractivityCallback(
+            thudoWidgetInteractivityCallback,
+          );
+        });
+      }
+      return;
     }
+    final work = () async {
+      await _runSafe<void>(() async {
+        await _adapter.setAppGroupId(kThudoWidgetAppGroupId);
+      });
+      if (registerCallback && !_callbackRegistered) {
+        _callbackRegistered = true;
+        await _runSafe<void>(() async {
+          await _adapter.registerInteractivityCallback(
+            thudoWidgetInteractivityCallback,
+          );
+        });
+      }
+    }();
+    _initFuture = work;
+    await work;
   }
 
   /// Writes [snapshot] JSON to `thudo_widget_snapshot_v1`, refreshes all 10
@@ -264,7 +323,8 @@ class ThudoWidgetSyncService {
     await initialize();
 
     final encoded = snapshot.encode();
-    final saved =
+    final fileSaved = await _writeMacOsSharedSnapshot(encoded);
+    final adapterSaved =
         await _runSafe<bool?>(
           () => _adapter.saveWidgetData<String>(
             kThudoWidgetSnapshotKey,
@@ -298,7 +358,7 @@ class ThudoWidgetSyncService {
       }
     }
 
-    return saved;
+    return fileSaved || adapterSaved;
   }
 
   /// Triggers an immediate reload on all 10 registered widget providers/kinds.
@@ -319,13 +379,74 @@ class ThudoWidgetSyncService {
   Future<ThudoWidgetSnapshot?> loadSavedSnapshot() async {
     if (_isWeb) return null;
     await initialize();
-    final raw = await _runSafe<String?>(
+    final fileRaw = await _readMacOsSharedSnapshot();
+    final fileSnapshot = ThudoWidgetSnapshot.tryDecode(fileRaw);
+    final adapterRaw = await _runSafe<String?>(
       () => _adapter.getWidgetData<String>(
         kThudoWidgetSnapshotKey,
         appGroupId: kThudoWidgetAppGroupId,
       ),
     );
-    return ThudoWidgetSnapshot.tryDecode(raw);
+    final adapterSnapshot = ThudoWidgetSnapshot.tryDecode(adapterRaw);
+    if (fileSnapshot != null && adapterSnapshot != null) {
+      return adapterSnapshot.generatedAtMs > fileSnapshot.generatedAtMs
+          ? adapterSnapshot
+          : fileSnapshot;
+    }
+    return fileSnapshot ?? adapterSnapshot;
+  }
+
+  Future<File?> _resolveMacOsSharedFile() async {
+    if (!isMacOs) return null;
+    final resolver = _macOsSharedFileResolver;
+    if (resolver == null) return null;
+    try {
+      return await resolver();
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<bool> _writeMacOsSharedSnapshot(String encoded) async {
+    final file = await _resolveMacOsSharedFile();
+    if (file == null) return false;
+    File? tempFile;
+    try {
+      final parent = file.parent;
+      if (!await parent.exists()) {
+        await parent.create(recursive: true);
+      }
+      final seq = ++_atomicWriteSeq;
+      tempFile = File('${file.path}.tmp.$pid.$seq');
+      await tempFile.writeAsString(encoded, flush: true);
+      await tempFile.rename(file.path);
+      return true;
+    } on Object catch (error) {
+      debugPrint(
+        'ThudoWidgetSyncService macOS shared snapshot write error: $error',
+      );
+      if (tempFile != null) {
+        try {
+          if (await tempFile.exists()) {
+            await tempFile.delete();
+          }
+        } on Object {
+          // Best-effort cleanup of temp file.
+        }
+      }
+      return false;
+    }
+  }
+
+  Future<String?> _readMacOsSharedSnapshot() async {
+    final file = await _resolveMacOsSharedFile();
+    if (file == null) return null;
+    try {
+      if (!await file.exists()) return null;
+      return await file.readAsString();
+    } on Object {
+      return null;
+    }
   }
 
   /// Scrubs all personal data from shared widget storage while preserving

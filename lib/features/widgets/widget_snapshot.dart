@@ -11,6 +11,21 @@ const String kThudoWidgetAppGroupId = 'group.io.github.canxin121.thudo';
 /// Shared storage key written via `WidgetsKit.saveWidgetData<String>`.
 const String kThudoWidgetSnapshotKey = 'thudo_widget_snapshot_v1';
 
+/// Home-relative directory on macOS where the main app writes a mirror of the
+/// non-sensitive widget display snapshot so the sandboxed `ThudoWidgets.appex`
+/// can read it even in ad-hoc / direct-distribution builds where macOS blocks
+/// non-TeamID-prefixed App Group containers.
+const String kThudoMacOsWidgetSnapshotDirRelativePath =
+    'Library/Application Support/io.github.canxin121.thudo/widget';
+
+/// File name for the macOS shared widget snapshot mirror.
+const String kThudoMacOsWidgetSnapshotFileName =
+    '$kThudoWidgetSnapshotKey.json';
+
+/// Home-relative file path for the macOS shared widget snapshot mirror.
+const String kThudoMacOsWidgetSnapshotRelativePath =
+    '$kThudoMacOsWidgetSnapshotDirRelativePath/$kThudoMacOsWidgetSnapshotFileName';
+
 /// Wire schema version for [ThudoWidgetSnapshot].
 const int kThudoWidgetSnapshotVersion = 1;
 

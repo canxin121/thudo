@@ -2,11 +2,16 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thukit/laundry.dart' as laundry_sdk;
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 import 'package:widgets_kit/widgets_kit.dart';
 
 import '../../core/course_color.dart';
 import '../../data/campus_clock.dart';
 import '../../data/campus_runtime.dart';
+import '../../data/experience_preferences.dart';
+import '../../data/laundry_read.dart';
 import '../../data/residence_preferences.dart';
 import '../../data/semester_schedule_repository.dart';
 import '../../state/app_settings_controller.dart';
@@ -73,6 +78,17 @@ class ThudoWidgetCoordinatorState {
   }
 }
 
+final _activeWidgetContainers = Expando<bool>('thudoWidgetCoordinatorActive');
+
+/// Returns the active [ThudoWidgetCoordinator] for [container] when the app
+/// shell has mounted it, or `null` in isolated leaf widget tests.
+ThudoWidgetCoordinator? activeWidgetCoordinatorOrNull(
+  ProviderContainer container,
+) {
+  if (_activeWidgetContainers[container] != true) return null;
+  return container.read(thudoWidgetCoordinatorProvider.notifier);
+}
+
 final thudoWidgetCoordinatorProvider =
     NotifierProvider<ThudoWidgetCoordinator, ThudoWidgetCoordinatorState>(
       ThudoWidgetCoordinator.new,
@@ -91,6 +107,7 @@ final thudoWidgetCoordinatorProvider =
 ///   and a campus-midnight (`00:00:05` UTC+8) rollover timer on all platforms.
 class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   static const Duration debounceDuration = Duration(milliseconds: 400);
+  static const Duration startupCoalesceDuration = Duration(milliseconds: 1200);
 
   Timer? _debounceTimer;
   Timer? _desktopTimer;
@@ -98,8 +115,11 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   Timer? _midnightTimer;
   Future<void>? _activePush;
   bool _pendingPushAfterActive = false;
+  bool _pendingForcePushAfterActive = false;
   bool _hasSemesterScheduleEvents = false;
+  bool _hasPushedOverviewSinceAuth = false;
   String? _lastAccountUsername;
+  String? _lastPushedContentKey;
 
   DateTime _now() => ref.read(thudoWidgetClockProvider)();
 
@@ -108,7 +128,11 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
 
   @override
   ThudoWidgetCoordinatorState build() {
-    ref.onDispose(_disposeTimersAndHooks);
+    _activeWidgetContainers[ref.container] = true;
+    ref.onDispose(() {
+      _activeWidgetContainers[ref.container] = null;
+      _disposeTimersAndHooks();
+    });
 
     ThudoWidgetSyncService.registerBackgroundRefreshHandler((scope) async {
       if (!ref.mounted) return;
@@ -122,7 +146,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
         now: _now(),
         authState: _mapAuthPhase(initialAuth?.phase),
         config: initialConfig,
-      ),
+      ).copyWith(accountLabel: _normalizeAccount(initialAuth?.username) ?? ''),
     );
     _lastAccountUsername = _normalizeAccount(initialAuth?.username);
 
@@ -168,7 +192,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       }
     });
 
-    unawaited(_bootstrap(initialAuth));
+    unawaited(_bootstrap());
     _armMidnightTimer();
     if (initialAuth?.isAuthenticated == true) {
       _startDesktopPeriodicTimerIfNeeded(
@@ -190,7 +214,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     ThudoWidgetSyncService.registerBackgroundRefreshHandler(null);
   }
 
-  Future<void> _bootstrap(CampusAuthState? initialAuth) async {
+  Future<void> _bootstrap() async {
     final service = _service;
     await service.initialize();
     if (!ref.mounted) return;
@@ -199,28 +223,44 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     final installed = await service.getInstalledWidgets();
     if (!ref.mounted) return;
 
-    var nextState = state.copyWith(
+    // Merge capability metadata onto the live state so any auth/overview
+    // updates that arrived while awaiting initialization are never clobbered.
+    state = state.copyWith(
       pinSupported: pinSupported,
       installedWidgets: installed,
     );
 
-    if (initialAuth == null || initialAuth.phase != CampusAuthPhase.signedOut) {
+    final preLoadAuth = ref.read(campusAuthProvider).value;
+    if (preLoadAuth?.phase != CampusAuthPhase.signedOut) {
       final saved = await service.loadSavedSnapshot();
       if (!ref.mounted) return;
+      final postLoadAuth = ref.read(campusAuthProvider).value;
+      final currentAccount = _normalizeAccount(postLoadAuth?.username);
+      final savedAccount = _normalizeAccount(saved?.accountLabel);
+      final sameAccountOrUnknown =
+          currentAccount == null ||
+          savedAccount == null ||
+          currentAccount == savedAccount;
       if (saved != null &&
+          saved.authState != ThudoWidgetAuthState.signedOut &&
+          postLoadAuth?.phase != CampusAuthPhase.signedOut &&
+          sameAccountOrUnknown &&
           state.snapshot.schedule.events.isEmpty &&
           state.snapshot.todos.items.isEmpty &&
           state.snapshot.campusStatus.fetchedAtMs == 0) {
-        final mappedAuth = initialAuth == null
-            ? saved.authState
-            : _mapAuthPhase(initialAuth.phase);
+        final mappedAuth = postLoadAuth != null
+            ? _mapAuthPhase(postLoadAuth.phase)
+            : (state.snapshot.authState != ThudoWidgetAuthState.signedOut
+                  ? state.snapshot.authState
+                  : saved.authState);
         final currentConfig = ref.read(thudoWidgetConfigProvider);
-        nextState = nextState.copyWith(
+        state = state.copyWith(
           snapshot: saved
               .withAuthState(
                 mappedAuth,
                 accountLabel:
-                    _normalizeAccount(initialAuth?.username) ??
+                    currentAccount ??
+                    _normalizeAccount(state.snapshot.accountLabel) ??
                     saved.accountLabel,
                 now: _now(),
               )
@@ -229,7 +269,21 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       }
     }
 
-    state = nextState;
+    final currentAuth = ref.read(campusAuthProvider).value;
+    if (currentAuth != null) {
+      final mapped = _mapAuthPhase(currentAuth.phase);
+      final currentAccount = _normalizeAccount(currentAuth.username);
+      if (state.snapshot.authState != mapped ||
+          (currentAccount != null &&
+              currentAccount !=
+                  _normalizeAccount(state.snapshot.accountLabel))) {
+        _handleAuthChange(currentAuth);
+      } else if (currentAuth.isAuthenticated) {
+        _startDesktopPeriodicTimerIfNeeded(
+          minutes: state.snapshot.config.desktopRefreshMinutes,
+        );
+      }
+    }
 
     // If overview data is already loaded at bootstrap time, capture it.
     final currentOverview = ref.read(overviewProvider).value;
@@ -241,6 +295,50 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     if (currentThos != null) {
       _handleThosPendingUpdate(currentThos);
     }
+
+    // Push immediately when already authenticated on startup if we already have
+    // synced data (or overview is not currently loading). When overview is
+    // actively fetching on a fresh install with no cached snapshot yet, wait a
+    // short coalescing window so WidgetKit receives one reload with real data
+    // instead of throttling right after an empty shell reload.
+    if (currentAuth?.isAuthenticated == true &&
+        state.lastSyncedAt == null &&
+        _activePush == null) {
+      final hasSyncedSection =
+          state.snapshot.schedule.source != ThudoWidgetDataSource.unavailable ||
+          state.snapshot.todos.source != ThudoWidgetDataSource.unavailable;
+      if (hasSyncedSection || !ref.read(overviewProvider).isLoading) {
+        unawaited(flushNow());
+      } else {
+        _scheduleDebouncedPush(delay: startupCoalesceDuration);
+      }
+    }
+  }
+
+  bool _isSignedOutForDataUpdate() {
+    if (state.snapshot.authState != ThudoWidgetAuthState.signedOut) {
+      return false;
+    }
+    final liveAuth = ref.read(campusAuthProvider).value;
+    if (liveAuth == null || liveAuth.phase == CampusAuthPhase.signedOut) {
+      return true;
+    }
+    final mapped = _mapAuthPhase(liveAuth.phase);
+    if (mapped == ThudoWidgetAuthState.signedOut) {
+      return true;
+    }
+    final nextAccount = _normalizeAccount(liveAuth.username);
+    if (nextAccount != null) {
+      _lastAccountUsername = nextAccount;
+    }
+    state = state.copyWith(
+      snapshot: state.snapshot.withAuthState(
+        mapped,
+        accountLabel: nextAccount ?? state.snapshot.accountLabel,
+        now: _now(),
+      ),
+    );
+    return false;
   }
 
   void _handleConfigChange(
@@ -272,7 +370,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   }
 
   void _handleThosPendingUpdate(ThosPending pending) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -326,7 +424,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     ResidencePreferences? previous,
     ResidencePreferences next,
   ) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final dormChanged = previous?.dormitory != next.dormitory;
@@ -379,17 +477,19 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     if (auth.phase == CampusAuthPhase.signedOut) {
       _lastAccountUsername = null;
       _hasSemesterScheduleEvents = false;
+      _hasPushedOverviewSinceAuth = false;
       _stopDesktopPeriodicTimer();
       _debounceTimer?.cancel();
       _debounceTimer = null;
       final scrubbed = state.snapshot.scrubForSignedOut(now: now);
       state = state.copyWith(snapshot: scrubbed, clearLastError: true);
-      unawaited(_pushImmediately(scrubbed));
+      unawaited(_pushImmediately(scrubbed, force: true));
       return;
     }
 
     if (switchedAccount) {
       _hasSemesterScheduleEvents = false;
+      _hasPushedOverviewSinceAuth = false;
       final scrubbed = ThudoWidgetSnapshot.empty(
         now: now,
         authState: _mapAuthPhase(auth.phase),
@@ -397,11 +497,13 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       ).copyWith(accountLabel: nextAccount);
       _lastAccountUsername = nextAccount;
       state = state.copyWith(snapshot: scrubbed, clearLastError: true);
-      unawaited(_pushImmediately(scrubbed));
+      unawaited(_pushImmediately(scrubbed, force: true));
     } else if (nextAccount != null) {
       _lastAccountUsername = nextAccount;
     }
 
+    final wasAuthenticated =
+        state.snapshot.authState == ThudoWidgetAuthState.authenticated;
     final mapped = _mapAuthPhase(auth.phase);
     final updated = state.snapshot.withAuthState(
       mapped,
@@ -414,7 +516,26 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       _startDesktopPeriodicTimerIfNeeded(
         minutes: state.snapshot.config.desktopRefreshMinutes,
       );
-      unawaited(flushNow());
+      if (!wasAuthenticated ||
+          (state.snapshot.schedule.events.isEmpty &&
+              state.snapshot.todos.items.isEmpty)) {
+        final currentOverview = ref.read(overviewProvider).value;
+        if (currentOverview != null && !currentOverview.isLoading) {
+          _handleOverviewUpdate(currentOverview);
+        }
+        final currentThos = ref.read(thosPendingProvider).value;
+        if (currentThos != null) {
+          _handleThosPendingUpdate(currentThos);
+        }
+      }
+      final hasSyncedSection =
+          state.snapshot.schedule.source != ThudoWidgetDataSource.unavailable ||
+          state.snapshot.todos.source != ThudoWidgetDataSource.unavailable;
+      if (hasSyncedSection || !ref.read(overviewProvider).isLoading) {
+        unawaited(flushNow());
+      } else {
+        _scheduleDebouncedPush(delay: startupCoalesceDuration);
+      }
     } else {
       _stopDesktopPeriodicTimer();
       _scheduleDebouncedPush();
@@ -422,7 +543,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   }
 
   void _handleOverviewUpdate(OverviewData overview) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -433,25 +554,23 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       OverviewSource.unknown => ThudoWidgetDataSource.unavailable,
     };
 
-    // Todos section from OverviewData.
+    // Todos section from OverviewData: mirror the main app's hero/list view
+    // (`partitionTodos`) by surfacing only active non-overdue DDLs rather than
+    // expired historical assignments.
     final partitioned = partitionTodos(overview.todos, now: now);
-    final orderedTodos = <TodoItem>[
-      ...partitioned.upcoming,
-      ...partitioned.overdue,
-    ];
     final widgetTodos = <ThudoWidgetTodoItem>[
-      for (final item in orderedTodos.take(12))
+      for (final item in partitioned.upcoming.take(12))
         ThudoWidgetTodoItem(
           title: item.title,
           dueLabel: item.dueLabel,
           dueAtMs: item.dueAtUtc?.millisecondsSinceEpoch ?? 0,
-          description: item.description ?? '',
+          description: _cleanWidgetTodoDescription(item.description),
           isCompleted: item.isCompleted,
         ),
     ];
-    final pendingCount =
-        overview.pendingTodoCount ??
-        overview.todos.where((t) => !t.isCompleted).length;
+    final pendingCount = overview.todos.isNotEmpty
+        ? partitioned.upcoming.length
+        : (overview.pendingTodoCount ?? 0);
 
     final nextTodos = ThudoWidgetTodosSection(
       fetchedAtMs: source == ThudoWidgetDataSource.unavailable
@@ -469,6 +588,9 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
 
     // Schedule section from OverviewData (if full-semester schedule has not
     // already populated a multi-day window, or if overview has live courses).
+    // Preserve any future-day courses/exams (e.g. tomorrow or upcoming exams)
+    // hydrated from disk or an earlier exam report so overview refreshes never
+    // erase them.
     var nextSchedule = state.snapshot.schedule;
     if (source != ThudoWidgetDataSource.unavailable &&
         (!_hasSemesterScheduleEvents ||
@@ -478,6 +600,10 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
               ? parseCampusCalendarDate(overview.date!)
               : null) ??
           _campusDayStartWall(now);
+      final tomorrowStartMs = baseDate
+          .add(const Duration(days: 1))
+          .subtract(const Duration(hours: 8))
+          .millisecondsSinceEpoch;
       final events = <ThudoWidgetScheduleEvent>[];
       for (var i = 0; i < overview.courses.length; i++) {
         final course = overview.courses[i];
@@ -490,6 +616,11 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
           events.add(event);
         }
       }
+      final preservedFuture = state.snapshot.schedule.events.where(
+        (existing) => existing.startsAtMs >= tomorrowStartMs,
+      );
+      events.addAll(preservedFuture);
+      events.sort((a, b) => a.startsAtMs.compareTo(b.startsAtMs));
       nextSchedule = ThudoWidgetScheduleSection(
         fetchedAtMs: fetchedAtMs,
         staleAfterSec: kThudoScheduleStaleAfterSec,
@@ -510,14 +641,21 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     );
 
     state = state.copyWith(snapshot: nextSnapshot);
-    _scheduleDebouncedPush();
+    if (source != ThudoWidgetDataSource.unavailable &&
+        !_hasPushedOverviewSinceAuth &&
+        state.snapshot.authState == ThudoWidgetAuthState.authenticated) {
+      _hasPushedOverviewSinceAuth = true;
+      unawaited(flushNow());
+    } else {
+      _scheduleDebouncedPush();
+    }
   }
 
   /// Records a validated full-semester schedule report and projects course
   /// events overlapping `[today, today + 3 days)` plus upcoming exams (up to
   /// 60 days ahead) in campus wall time into the widget snapshot.
   void recordSemesterSchedule(SemesterScheduleReport report) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -537,7 +675,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
           ? null
           : parseCampusInstant(dto.endsAt!);
       if (startUtc == null || endUtc == null) continue;
-      final isExam = dto.kind.trim() == 'exam';
+      final isExam = isExamScheduleEvent(kind: dto.kind, title: dto.title);
       final windowEndUtc = isExam ? examWindowEndUtc : courseWindowEndUtc;
       if (!endUtc.isAfter(windowStartUtc) || !startUtc.isBefore(windowEndUtc)) {
         continue;
@@ -550,12 +688,25 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
           id: dto.id,
           title: dto.title,
           location: (dto.location ?? '').trim(),
-          kind: dto.kind.trim().isEmpty ? 'course' : dto.kind.trim(),
+          kind: isExam
+              ? 'exam'
+              : (dto.kind.trim().isEmpty ? 'course' : dto.kind.trim()),
           startsAtMs: startUtc.millisecondsSinceEpoch,
           endsAtMs: endUtc.millisecondsSinceEpoch,
           startLabel: formatCampusHm(startUtc),
           endLabel: formatCampusHm(endUtc),
           accentHex: colorToAccentHex(accent),
+        ),
+      );
+    }
+    final hasAnyExam = events.any((event) => event.kind == 'exam');
+    if (!hasAnyExam) {
+      events.addAll(
+        state.snapshot.schedule.events.where(
+          (existing) =>
+              existing.kind == 'exam' &&
+              existing.id.startsWith('exam-report-') &&
+              existing.endsAtMs > windowStartUtc.millisecondsSinceEpoch,
         ),
       );
     }
@@ -598,9 +749,408 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     _scheduleDebouncedPush();
   }
 
+  /// Records a verified `thukit` SDK [registrar_sdk.SemesterSchedule] read
+  /// (already fetched by the overview week badge or registrar workspace).
+  void recordSdkSemesterSchedule(
+    provenance.ReadResult<registrar_sdk.SemesterSchedule> result,
+  ) {
+    if (_isSignedOutForDataUpdate()) {
+      return;
+    }
+    final schedule = result.data;
+    final now = _now();
+    final todayWall = _campusDayStartWall(now);
+    final windowStartUtc = todayWall.subtract(const Duration(hours: 8));
+    final courseWindowEndUtc = todayWall
+        .add(const Duration(days: 3))
+        .subtract(const Duration(hours: 8));
+    final examWindowEndUtc = todayWall
+        .add(const Duration(days: 60))
+        .subtract(const Duration(hours: 8));
+
+    final events = <ThudoWidgetScheduleEvent>[];
+    for (var i = 0; i < schedule.events.length; i++) {
+      final item = schedule.events[i];
+      final startUtc = item.startsAtUtc.toUtc();
+      final endUtc = (item.endsAtUtc ?? startUtc.add(const Duration(minutes: 95)))
+          .toUtc();
+      final rawKind = switch (item.kind) {
+        registrar_sdk.ScheduleEventKind.exam => 'exam',
+        registrar_sdk.ScheduleEventKind.course => 'course',
+        registrar_sdk.ScheduleEventKind.event => 'event',
+        registrar_sdk.ScheduleEventKind.deadline => 'deadline',
+        registrar_sdk.ScheduleEventKind.reminder => 'reminder',
+        registrar_sdk.ScheduleEventKind.unknown => 'course',
+      };
+      final isExam = isExamScheduleEvent(kind: rawKind, title: item.title);
+      final windowEndUtc = isExam ? examWindowEndUtc : courseWindowEndUtc;
+      if (!endUtc.isAfter(windowStartUtc) || !startUtc.isBefore(windowEndUtc)) {
+        continue;
+      }
+      final accent = isExam
+          ? const Color(0xFFC62828)
+          : courseAccentColor(title: item.title, courseId: null);
+      events.add(
+        ThudoWidgetScheduleEvent(
+          id: 'sdk-$rawKind-$i-${startUtc.millisecondsSinceEpoch}',
+          title: item.title,
+          location: (item.location ?? '').trim(),
+          kind: isExam ? 'exam' : rawKind,
+          startsAtMs: startUtc.millisecondsSinceEpoch,
+          endsAtMs: endUtc.millisecondsSinceEpoch,
+          startLabel: formatCampusHm(startUtc),
+          endLabel: formatCampusHm(endUtc),
+          accentHex: colorToAccentHex(accent),
+        ),
+      );
+    }
+    final hasAnyExam = events.any((event) => event.kind == 'exam');
+    if (!hasAnyExam) {
+      events.addAll(
+        state.snapshot.schedule.events.where(
+          (existing) =>
+              existing.kind == 'exam' &&
+              existing.id.startsWith('exam-report-') &&
+              existing.endsAtMs > windowStartUtc.millisecondsSinceEpoch,
+        ),
+      );
+    }
+    events.sort((a, b) => a.startsAtMs.compareTo(b.startsAtMs));
+
+    final source = switch (result.metadata.source) {
+      provenance.ReadSource.live => ThudoWidgetDataSource.live,
+      provenance.ReadSource.memoryCache ||
+      provenance.ReadSource.clientCache ||
+      provenance.ReadSource.persistentCache => ThudoWidgetDataSource.cache,
+      provenance.ReadSource.unknown => ThudoWidgetDataSource.unavailable,
+    };
+    final observedAt = result.metadata.observedAt;
+    final firstDayWall = parseCampusCalendarDate(schedule.firstDay);
+    final lastDayWall = parseCampusCalendarDate(schedule.lastDay);
+    final firstDayMs = firstDayWall
+        ?.subtract(const Duration(hours: 8))
+        .millisecondsSinceEpoch;
+    final lastDayMs = lastDayWall
+        ?.subtract(const Duration(hours: 8))
+        .millisecondsSinceEpoch;
+
+    _hasSemesterScheduleEvents = true;
+    final nextSnapshot = state.snapshot.copyWith(
+      generatedAtMs: now.millisecondsSinceEpoch,
+      semesterLabel: schedule.semester.trim().isNotEmpty
+          ? schedule.semester.trim()
+          : state.snapshot.semesterLabel,
+      currentWeek: schedule.currentWeek > 0
+          ? schedule.currentWeek
+          : state.snapshot.currentWeek,
+      weekCount: schedule.weekCount > 0
+          ? schedule.weekCount
+          : state.snapshot.weekCount,
+      semesterFirstDayMs: firstDayMs ?? state.snapshot.semesterFirstDayMs,
+      semesterLastDayMs: lastDayMs ?? state.snapshot.semesterLastDayMs,
+      schedule: ThudoWidgetScheduleSection(
+        fetchedAtMs: observedAt.millisecondsSinceEpoch,
+        staleAfterSec: kThudoScheduleStaleAfterSec,
+        source: source == ThudoWidgetDataSource.unavailable
+            ? state.snapshot.schedule.source
+            : source,
+        events: events,
+      ),
+    );
+    state = state.copyWith(snapshot: nextSnapshot);
+    _scheduleDebouncedPush();
+  }
+
+  /// Merges verified registrar examination entries into the schedule section so
+  /// `ThudoExamWidget` displays upcoming exam countdowns without duplicating or
+  /// wiping course events.
+  void recordExamReport(CampusExamReport report) {
+    if (_isSignedOutForDataUpdate()) {
+      return;
+    }
+    final now = _now();
+    final todayWall = _campusDayStartWall(now);
+    final windowStartUtc = todayWall.subtract(const Duration(hours: 8));
+    final examWindowEndUtc = todayWall
+        .add(const Duration(days: 60))
+        .subtract(const Duration(hours: 8));
+
+    final examEvents = <ThudoWidgetScheduleEvent>[];
+    for (final exam in report.exams) {
+      if (exam.examMonth < 1 ||
+          exam.examMonth > 12 ||
+          exam.examDay < 1 ||
+          exam.examDay > 31) {
+        continue;
+      }
+      var year = todayWall.year;
+      var examDate = DateTime.utc(year, exam.examMonth, exam.examDay);
+      if (examDate.month != exam.examMonth || examDate.day != exam.examDay) {
+        continue;
+      }
+      if (examDate.isBefore(todayWall.subtract(const Duration(days: 60)))) {
+        year += 1;
+        examDate = DateTime.utc(year, exam.examMonth, exam.examDay);
+      }
+      final timeRange = _parseExamTimeRange(
+        exam.examSession,
+        exam.scheduleRaw,
+      );
+      final startUtc = DateTime.utc(
+        examDate.year,
+        examDate.month,
+        examDate.day,
+        timeRange.$1,
+        timeRange.$2,
+      ).subtract(const Duration(hours: 8));
+      final endUtc = DateTime.utc(
+        examDate.year,
+        examDate.month,
+        examDate.day,
+        timeRange.$3,
+        timeRange.$4,
+      ).subtract(const Duration(hours: 8));
+      if (!endUtc.isAfter(windowStartUtc) ||
+          !startUtc.isBefore(examWindowEndUtc)) {
+        continue;
+      }
+      examEvents.add(
+        ThudoWidgetScheduleEvent(
+          id: 'exam-report-${exam.courseCode}-${exam.courseSequence}-${startUtc.millisecondsSinceEpoch}',
+          title: exam.courseName.trim(),
+          location: exam.location.trim(),
+          kind: 'exam',
+          startsAtMs: startUtc.millisecondsSinceEpoch,
+          endsAtMs: endUtc.millisecondsSinceEpoch,
+          startLabel: formatCampusHm(startUtc),
+          endLabel: formatCampusHm(endUtc),
+          accentHex: colorToAccentHex(const Color(0xFFC62828)),
+        ),
+      );
+    }
+
+    final preservedCourses = state.snapshot.schedule.events
+        .where((event) => !event.id.startsWith('exam-report-'))
+        .toList();
+    final existingExamKeys = preservedCourses
+        .where((e) => e.kind == 'exam')
+        .map((e) => '${e.title}|${e.startsAtMs}')
+        .toSet();
+    for (final exam in examEvents) {
+      if (existingExamKeys.add('${exam.title}|${exam.startsAtMs}')) {
+        preservedCourses.add(exam);
+      }
+    }
+    preservedCourses.sort((a, b) => a.startsAtMs.compareTo(b.startsAtMs));
+
+    final generatedAt = (report.generatedAt == null
+            ? null
+            : parseCampusInstant(report.generatedAt!)) ??
+        now;
+    final incomingSource = switch (report.source?.trim()) {
+      'live' => ThudoWidgetDataSource.live,
+      'cache' => ThudoWidgetDataSource.cache,
+      _ => ThudoWidgetDataSource.live,
+    };
+    final currentSchedule = state.snapshot.schedule;
+    final nextSchedule = ThudoWidgetScheduleSection(
+      fetchedAtMs: generatedAt.millisecondsSinceEpoch > currentSchedule.fetchedAtMs
+          ? generatedAt.millisecondsSinceEpoch
+          : currentSchedule.fetchedAtMs,
+      staleAfterSec: kThudoScheduleStaleAfterSec,
+      source: currentSchedule.source == ThudoWidgetDataSource.unavailable
+          ? incomingSource
+          : currentSchedule.source,
+      events: preservedCourses,
+    );
+    state = state.copyWith(
+      snapshot: state.snapshot.copyWith(
+        generatedAtMs: now.millisecondsSinceEpoch,
+        schedule: nextSchedule,
+      ),
+    );
+    _scheduleDebouncedPush();
+  }
+
+  /// Extracts real washer/dryer availability from a verified
+  /// [laundry_sdk.LaundryRoomsReport] and records it into the widget snapshot.
+  void recordLaundryReport({
+    required String buildingName,
+    required laundry_sdk.LaundryRoomsReport report,
+    String? roomName,
+  }) {
+    if (_isSignedOutForDataUpdate()) {
+      return;
+    }
+    final rooms = laundryRoomsForSelection(report, roomName: roomName);
+    final machines = rooms.expand((room) => room.machines).toList();
+    if (machines.isEmpty) {
+      return;
+    }
+    var freeWashers = 0;
+    var totalWashers = 0;
+    var freeDryers = 0;
+    var totalDryers = 0;
+    int? soonestMinutes;
+
+    for (final machine in machines) {
+      final text = '${machine.kind} ${machine.name}'.toLowerCase();
+      final isDryer = text.contains('烘') || text.contains('dry');
+      final isShoe = text.contains('鞋') || text.contains('shoe');
+      if (isShoe) continue;
+      final isIdle = machine.status == laundry_sdk.LaundryStatus.idle;
+      if (isDryer) {
+        totalDryers++;
+        if (isIdle) freeDryers++;
+      } else {
+        totalWashers++;
+        if (isIdle) freeWashers++;
+        final eta = machine.etaMinutes;
+        if (!isIdle &&
+            machine.status == laundry_sdk.LaundryStatus.working &&
+            eta != null &&
+            eta > 0 &&
+            (soonestMinutes == null || eta < soonestMinutes)) {
+          soonestMinutes = eta;
+        }
+      }
+    }
+    if (totalWashers == 0 && totalDryers == 0) {
+      return;
+    }
+    recordLaundry(
+      buildingName: buildingName,
+      freeWashers: freeWashers,
+      totalWashers: totalWashers,
+      freeDryers: freeDryers,
+      totalDryers: totalDryers,
+      soonestFreeMinutes: freeWashers == 0 ? soonestMinutes : null,
+      source: ThudoWidgetDataSource.live,
+      updatedAt: report.fetchedAt ?? _now(),
+    );
+  }
+
+  /// Passively ingests structured metrics from a verified [ServiceGlanceData]
+  /// read already performed by the overview glance cards (zero extra requests).
+  void recordServiceGlance(String serviceId, ServiceGlanceData data) {
+    if (_isSignedOutForDataUpdate()) {
+      return;
+    }
+    final updatedAt = parseCampusInstant(data.generatedAt) ?? _now();
+    final source = switch (data.source.trim()) {
+      'live' => ThudoWidgetDataSource.live,
+      'cache' => ThudoWidgetDataSource.cache,
+      _ => ThudoWidgetDataSource.live,
+    };
+    switch (serviceId) {
+      case 'campus_card':
+        final balance = _extractAmountFromGlance(data);
+        if (balance != null) {
+          recordCampusCard(balance: balance, updatedAt: updatedAt);
+        }
+      case 'electricity':
+        final remain = _extractAmountFromGlance(data);
+        if (remain != null) {
+          recordElectricity(remain: remain, updatedAt: updatedAt);
+        }
+      case 'usereg':
+      case 'tunet':
+        final current = state.snapshot.tunet;
+        double? balanceYuan = current.balanceYuan;
+        double? usedGb = current.usedGb;
+        int? onlineDevices = current.onlineDevices;
+
+        final combined = '${data.headline} ${data.detail}';
+        if (serviceId == 'usereg') {
+          if (data.visualSpec case final GlanceThresholdBarSpec bar) {
+            balanceYuan = bar.value;
+          } else {
+            final balMatch = RegExp(
+              r'(?:¥|￥)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*元',
+            ).firstMatch(combined);
+            final raw = balMatch?.group(1) ?? balMatch?.group(2);
+            if (raw != null) {
+              balanceYuan = double.tryParse(raw) ?? balanceYuan;
+            }
+          }
+        }
+        final gbMatch = RegExp(
+          r'(\d+(?:\.\d+)?)\s*(?:GB|G)\b',
+          caseSensitive: false,
+        ).firstMatch(combined);
+        if (gbMatch != null) {
+          usedGb = double.tryParse(gbMatch.group(1)!) ?? usedGb;
+        }
+        final devMatch = RegExp(r'(\d+)\s*(?:台|个设备|在线)').firstMatch(combined);
+        if (devMatch != null) {
+          onlineDevices = int.tryParse(devMatch.group(1)!) ?? onlineDevices;
+        }
+
+        if (balanceYuan != null || usedGb != null || onlineDevices != null) {
+          recordTunet(
+            usedGb: usedGb,
+            freeQuotaGb: current.freeQuotaGb,
+            balanceYuan: balanceYuan,
+            onlineDevices: onlineDevices,
+            source: source,
+            updatedAt: updatedAt,
+          );
+        }
+    }
+  }
+
+  /// Records verified Web Learning (网络学堂) course announcements into the
+  /// learn-updates widget section without inventing unread counts.
+  void recordLearnAnnouncements({
+    required String courseName,
+    required List<LearnAnnouncement> announcements,
+    DateTime? updatedAt,
+    ThudoWidgetDataSource source = ThudoWidgetDataSource.live,
+  }) {
+    if (_isSignedOutForDataUpdate()) {
+      return;
+    }
+    final now = _now();
+    final trimmedCourse = courseName.trim();
+    final incoming = <ThudoWidgetLearnUpdateItem>[];
+    var unreadIncoming = 0;
+    for (final item in announcements) {
+      final title = item.title.trim();
+      if (title.isEmpty) continue;
+      if (item.read == false) unreadIncoming++;
+      final pub = parseCampusInstant(item.publishedAt) ??
+          parseCampusLedgerTime(item.publishedAt)
+              ?.subtract(const Duration(hours: 8));
+      incoming.add(
+        ThudoWidgetLearnUpdateItem(
+          id: '${item.courseId}:${item.announcementId}',
+          courseName: trimmedCourse,
+          title: title,
+          kind: 'notice',
+          publishedAtMs: pub?.millisecondsSinceEpoch ?? 0,
+        ),
+      );
+    }
+    // Merge with existing items from other courses, newest first.
+    final incomingIds = incoming.map((e) => e.id).toSet();
+    final merged = <ThudoWidgetLearnUpdateItem>[
+      ...incoming,
+      for (final existing in state.snapshot.learnUpdates.items)
+        if (!incomingIds.contains(existing.id) &&
+            (trimmedCourse.isEmpty || existing.courseName != trimmedCourse))
+          existing,
+    ]..sort((a, b) => b.publishedAtMs.compareTo(a.publishedAtMs));
+    recordLearnUpdates(
+      unreadCount: unreadIncoming,
+      items: merged.take(8).toList(growable: false),
+      source: source,
+      updatedAt: updatedAt ?? now,
+    );
+  }
+
   /// Records the latest campus card balance into the widget snapshot.
   void recordCampusCard({required double? balance, DateTime? updatedAt}) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -629,7 +1179,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     bool? low,
     DateTime? updatedAt,
   }) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -660,7 +1210,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     ThudoWidgetLibraryBooking? booking, {
     DateTime? updatedAt,
   }) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -690,7 +1240,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     ThudoWidgetDataSource source = ThudoWidgetDataSource.live,
     DateTime? updatedAt,
   }) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -724,7 +1274,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     ThudoWidgetDataSource source = ThudoWidgetDataSource.live,
     DateTime? updatedAt,
   }) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -754,7 +1304,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     ThudoWidgetDataSource source = ThudoWidgetDataSource.live,
     DateTime? updatedAt,
   }) {
-    if (state.snapshot.authState == ThudoWidgetAuthState.signedOut) {
+    if (_isSignedOutForDataUpdate()) {
       return;
     }
     final now = _now();
@@ -776,10 +1326,10 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
   }
 
   /// Cancels any pending debounce timer and pushes the latest snapshot now.
-  Future<void> flushNow() async {
+  Future<void> flushNow({bool force = false}) async {
     _debounceTimer?.cancel();
     _debounceTimer = null;
-    await _pushImmediately(state.snapshot);
+    await _pushImmediately(state.snapshot, force: force);
   }
 
   /// Synchronizes campus data and pushes an immediate snapshot update.
@@ -794,7 +1344,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       }
       if (!ref.mounted) return;
     }
-    await flushNow();
+    await flushNow(force: true);
     await refreshInstalledWidgets();
   }
 
@@ -834,17 +1384,33 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
     state = state.copyWith(installedWidgets: installed);
   }
 
-  void _scheduleDebouncedPush() {
+  void _scheduleDebouncedPush({Duration delay = debounceDuration}) {
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(debounceDuration, () {
+    _debounceTimer = Timer(delay, () {
       if (!ref.mounted) return;
       unawaited(_pushImmediately(state.snapshot));
     });
   }
 
-  Future<void> _pushImmediately(ThudoWidgetSnapshot snapshot) async {
+  String _contentKeyFor(ThudoWidgetSnapshot snapshot) =>
+      snapshot.copyWith(generatedAtMs: 0).encode();
+
+  Future<void> _pushImmediately(
+    ThudoWidgetSnapshot snapshot, {
+    bool force = false,
+  }) async {
+    final contentKey = _contentKeyFor(snapshot);
+    if (!force &&
+        _activePush == null &&
+        _lastPushedContentKey != null &&
+        _lastPushedContentKey == contentKey) {
+      return;
+    }
     if (_activePush != null) {
       _pendingPushAfterActive = true;
+      if (force) {
+        _pendingForcePushAfterActive = true;
+      }
       return _activePush;
     }
     final work = () async {
@@ -852,6 +1418,7 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       state = state.copyWith(isSyncing: true, clearLastError: true);
       try {
         await _service.pushSnapshot(snapshot);
+        _lastPushedContentKey = contentKey;
         if (!ref.mounted) return;
         state = state.copyWith(
           isSyncing: false,
@@ -864,8 +1431,10 @@ class ThudoWidgetCoordinator extends Notifier<ThudoWidgetCoordinatorState> {
       } finally {
         _activePush = null;
         if (_pendingPushAfterActive && ref.mounted) {
+          final nextForce = _pendingForcePushAfterActive;
           _pendingPushAfterActive = false;
-          unawaited(_pushImmediately(state.snapshot));
+          _pendingForcePushAfterActive = false;
+          unawaited(_pushImmediately(state.snapshot, force: nextForce));
         }
       }
     }();
@@ -1010,4 +1579,46 @@ ThudoWidgetScheduleEvent? _courseToWidgetEvent(
     return null;
   }
   return (h, m);
+}
+
+(int, int, int, int) _parseExamTimeRange(String session, String raw) {
+  final combined = '$session $raw';
+  final matches = RegExp(r'(\d{1,2})[:：](\d{2})').allMatches(combined).toList();
+  if (matches.length >= 2) {
+    final sh = int.tryParse(matches[0].group(1)!) ?? 9;
+    final sm = int.tryParse(matches[0].group(2)!) ?? 0;
+    final eh = int.tryParse(matches[1].group(1)!) ?? (sh + 2);
+    final em = int.tryParse(matches[1].group(2)!) ?? sm;
+    if (sh >= 0 && sh <= 23 && sm >= 0 && sm <= 59 && eh >= 0 && eh <= 23 && em >= 0 && em <= 59) {
+      return (sh, sm, eh, em);
+    }
+  }
+  if (combined.contains('上午')) return (8, 30, 10, 30);
+  if (combined.contains('下午')) return (14, 0, 16, 0);
+  if (combined.contains('晚上') || combined.contains('晚')) return (19, 0, 21, 0);
+  return (9, 0, 11, 0);
+}
+
+double? _extractAmountFromGlance(ServiceGlanceData data) {
+  if (data.visualSpec case final GlanceThresholdBarSpec bar) {
+    return bar.value;
+  }
+  if (data.visualSpec case final GlanceSparklineSpec spark when spark.points.isNotEmpty) {
+    return spark.points.last;
+  }
+  final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(data.headline);
+  if (match == null) return null;
+  return double.tryParse(match.group(1)!);
+}
+
+String _cleanWidgetTodoDescription(String? raw) {
+  if (raw == null) return '';
+  var text = raw.trim();
+  for (final prefix in const ['课程：', '课程:', '所属课程：', '所属课程:']) {
+    if (text.startsWith(prefix)) {
+      text = text.substring(prefix.length).trim();
+      break;
+    }
+  }
+  return text;
 }

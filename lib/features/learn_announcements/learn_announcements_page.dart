@@ -15,6 +15,8 @@ import '../learn_files/learn_course_files_dialog.dart'
 import '../overview/widgets/overview_components.dart' as overview;
 import '../services/widgets/service_action_views.dart';
 import '../services/widgets/service_feature_frame.dart';
+import '../widgets/thudo_widget_coordinator.dart';
+import '../widgets/widget_snapshot.dart' show ThudoWidgetDataSource;
 
 /// Converts only the known public Learn failure categories to UI text. Raw FFI
 /// diagnostics are never rendered in the dialog.
@@ -191,6 +193,33 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     // Older deterministic gateways expose only a live list.  The
     // production gateway implements the source-aware capability above.
     return (courses: courses, source: 'live', status: 'ready');
+  }
+
+  String _courseTitleForId(String courseId) {
+    for (final course in _courses) {
+      if (course.courseId == courseId) {
+        return course.title;
+      }
+    }
+    return '';
+  }
+
+  void _recordAnnouncementsToWidget({
+    required String courseId,
+    required List<LearnAnnouncement> announcements,
+    required ThudoWidgetDataSource source,
+  }) {
+    if (!mounted) return;
+    if (context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() ==
+        null) {
+      return;
+    }
+    final container = ProviderScope.containerOf(context, listen: false);
+    activeWidgetCoordinatorOrNull(container)?.recordLearnAnnouncements(
+      courseName: _courseTitleForId(courseId),
+      announcements: announcements,
+      source: source,
+    );
   }
 
   Future<
@@ -400,6 +429,11 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
               : _LearnAnnouncementsPhase.ready;
           _refreshing = true;
         });
+        _recordAnnouncementsToWidget(
+          courseId: courseId,
+          announcements: cached.announcements,
+          source: ThudoWidgetDataSource.cache,
+        );
         await _refreshLiveInBackground(
           gateway: gateway,
           courseId: courseId,
@@ -438,6 +472,13 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
             ? _LearnAnnouncementsPhase.emptyAnnouncements
             : _LearnAnnouncementsPhase.ready;
       });
+      _recordAnnouncementsToWidget(
+        courseId: courseId,
+        announcements: fetched.announcements,
+        source: fetched.source == 'cache'
+            ? ThudoWidgetDataSource.cache
+            : ThudoWidgetDataSource.live,
+      );
       if (refreshCoursesInBackground && gateway is SwrPolicyRuntimeGateway) {
         unawaited(
           _refreshLiveInBackground(

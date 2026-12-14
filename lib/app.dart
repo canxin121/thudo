@@ -13,6 +13,7 @@ import 'data/experience_preferences.dart';
 import 'data/laundry_read.dart';
 import 'data/money_format.dart';
 import 'data/residence_preferences.dart';
+import 'data/semester_schedule_repository.dart' show validateSemesterSchedule;
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
 import 'data/thukit_extra_services.dart';
@@ -715,6 +716,9 @@ class ThudoApp extends ConsumerWidget {
         ref.invalidate(thuKitFinanceGatewayProvider);
         ref.invalidate(thuKitSportsGatewayProvider);
         ref.invalidate(thuKitCampusLifeExtraGatewayProvider);
+        if (beganAuthenticatedSession) {
+          unawaited(_hydrateWidgetsFromRuntimeCaches(ref));
+        }
       }
       if (changedAccount || endedSession || enteredVerification) {
         // Rebuilding MaterialApp.home alone leaves pushed feature pages
@@ -1045,6 +1049,13 @@ class ThudoApp extends ConsumerWidget {
           // of academic preloading and primary account-session recovery.
           if (serviceId == 'laundry') {
             final (:location, :report) = await loadLaundryForHome(ref);
+            ref
+                .read(thudoWidgetCoordinatorProvider.notifier)
+                .recordLaundryReport(
+                  buildingName: location.buildingName,
+                  report: report,
+                  roomName: location.roomName,
+                );
             return ServiceGlanceData(
               headline: laundryMachineHeadline(report),
               detail:
@@ -1065,9 +1076,12 @@ class ThudoApp extends ConsumerWidget {
           }
           final current = gateway;
           if (current is HomepageGlanceRuntimeGateway) {
-            return (current as HomepageGlanceRuntimeGateway).loadServiceGlance(
-              serviceId,
-            );
+            final data = await (current as HomepageGlanceRuntimeGateway)
+                .loadServiceGlance(serviceId);
+            ref
+                .read(thudoWidgetCoordinatorProvider.notifier)
+                .recordServiceGlance(serviceId, data);
+            return data;
           }
           throw StateError('当前运行时不支持该服务摘要');
         },
@@ -1081,9 +1095,14 @@ class ThudoApp extends ConsumerWidget {
           }
           final current = gateway;
           if (current is SwrGlanceRuntimeGateway) {
-            return (current as SwrGlanceRuntimeGateway).peekServiceGlance(
-              serviceId,
-            );
+            final data = await (current as SwrGlanceRuntimeGateway)
+                .peekServiceGlance(serviceId);
+            if (data != null) {
+              ref
+                  .read(thudoWidgetCoordinatorProvider.notifier)
+                  .recordServiceGlance(serviceId, data);
+            }
+            return data;
           }
           return null;
         },
@@ -1091,6 +1110,13 @@ class ThudoApp extends ConsumerWidget {
           if (serviceId == 'laundry') {
             ref.invalidate(preferredLaundryRoomsProvider);
             final (:location, :report) = await loadLaundryForHome(ref);
+            ref
+                .read(thudoWidgetCoordinatorProvider.notifier)
+                .recordLaundryReport(
+                  buildingName: location.buildingName,
+                  report: report,
+                  roomName: location.roomName,
+                );
             return ServiceGlanceData(
               headline: laundryMachineHeadline(report),
               detail:
@@ -1111,14 +1137,20 @@ class ThudoApp extends ConsumerWidget {
           }
           final current = gateway;
           if (current is SwrGlanceRuntimeGateway) {
-            return (current as SwrGlanceRuntimeGateway).refreshServiceGlance(
-              serviceId,
-            );
+            final data = await (current as SwrGlanceRuntimeGateway)
+                .refreshServiceGlance(serviceId);
+            ref
+                .read(thudoWidgetCoordinatorProvider.notifier)
+                .recordServiceGlance(serviceId, data);
+            return data;
           }
           if (current is HomepageGlanceRuntimeGateway) {
-            return (current as HomepageGlanceRuntimeGateway).loadServiceGlance(
-              serviceId,
-            );
+            final data = await (current as HomepageGlanceRuntimeGateway)
+                .loadServiceGlance(serviceId);
+            ref
+                .read(thudoWidgetCoordinatorProvider.notifier)
+                .recordServiceGlance(serviceId, data);
+            return data;
           }
           throw StateError('当前运行时不支持该服务摘要');
         },
@@ -5385,6 +5417,55 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
         const ServiceCloseButton(),
       ],
     );
+  }
+}
+
+Future<void> _hydrateWidgetsFromRuntimeCaches(WidgetRef ref) async {
+  CampusRuntimeGateway? gateway;
+  try {
+    gateway = ref.read(campusRuntimeProvider).value;
+  } on Object {
+    return;
+  }
+  if (gateway == null || !ref.context.mounted) return;
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  final coordinator = activeWidgetCoordinatorOrNull(container);
+  if (coordinator == null) return;
+
+  if (gateway case final SwrPolicyRuntimeGateway swr) {
+    try {
+      final schedule = validateSemesterSchedule(
+        await swr.loadSemesterScheduleWithPolicy(RuntimeReadPolicy.cacheOnly),
+      );
+      if (ref.context.mounted) {
+        coordinator.recordSemesterSchedule(schedule);
+      }
+    } on Object {
+      // Cache-only peek: miss is expected before first semester schedule read.
+    }
+    try {
+      final exams = await swr.loadRegistrarExamsWithPolicy(
+        RuntimeReadPolicy.cacheOnly,
+      );
+      if (ref.context.mounted) {
+        coordinator.recordExamReport(exams);
+      }
+    } on Object {
+      // Cache-only peek: miss is expected before first exam read.
+    }
+  }
+
+  if (gateway case final SwrGlanceRuntimeGateway glance) {
+    for (final serviceId in const ['campus_card', 'electricity']) {
+      try {
+        final data = await glance.peekServiceGlance(serviceId);
+        if (data != null && ref.context.mounted) {
+          coordinator.recordServiceGlance(serviceId, data);
+        }
+      } on Object {
+        // Cache-only peek: ignore cache misses.
+      }
+    }
   }
 }
 

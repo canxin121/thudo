@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
 import 'package:thudo/data/campus_runtime.dart';
+import 'package:thudo/data/experience_preferences.dart';
 import 'package:thudo/data/residence_preferences.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/widgets/thudo_widget_config_controller.dart';
@@ -16,12 +17,16 @@ import 'package:thudo/features/widgets/thudo_widget_sync_service.dart';
 import 'package:thudo/features/widgets/widget_center_dialog.dart';
 import 'package:thudo/features/widgets/widget_snapshot.dart';
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
+import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
 import 'package:thudo/src/rust/api/thos.dart' as thos_api;
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
 import 'package:thudo/state/overview_controller.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
 import 'package:thudo/state/thos_controller.dart';
+import 'package:thukit/laundry.dart' as laundry_sdk;
+import 'package:thukit/read.dart' as provenance;
+import 'package:thukit/registrar_calendar.dart' as registrar_sdk;
 import 'package:widgets_kit/widgets_kit.dart';
 
 class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
@@ -40,9 +45,14 @@ class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
   Uri? initialLaunchUri;
   Object? throwOnSave;
   Object? throwOnUpdate;
+  Completer<void>? setAppGroupGate;
+  Completer<void>? getWidgetDataGate;
 
   @override
   Future<bool?> setAppGroupId(String groupId) async {
+    if (setAppGroupGate != null) {
+      await setAppGroupGate!.future;
+    }
     appGroupIds.add(groupId);
     return true;
   }
@@ -72,6 +82,9 @@ class _FakeWidgetsKitAdapter implements ThudoWidgetsKitAdapter {
     T? defaultValue,
     String? appGroupId,
   }) async {
+    if (getWidgetDataGate != null) {
+      await getWidgetDataGate!.future;
+    }
     final value = storage[id];
     if (value == null) return defaultValue;
     return value as T?;
@@ -189,6 +202,15 @@ class _FakeAuthController extends CampusAuthController {
   }
 }
 
+class _PendingAuthController extends CampusAuthController {
+  _PendingAuthController(this._future);
+
+  final Future<CampusAuthState> _future;
+
+  @override
+  Future<CampusAuthState> build() => _future;
+}
+
 class _FakeOverviewController extends OverviewController {
   _FakeOverviewController(this._initial);
 
@@ -206,6 +228,15 @@ class _FakeOverviewController extends OverviewController {
   Future<void> refresh({bool force = true}) async {
     refreshCalls++;
   }
+}
+
+class _PendingOverviewController extends OverviewController {
+  _PendingOverviewController(this._future);
+
+  final Future<OverviewData> _future;
+
+  @override
+  Future<OverviewData> build() => _future;
 }
 
 class _FakeThosPendingController extends ThosPendingController {
@@ -740,6 +771,124 @@ void main() {
 
       await adapter.dispose();
     });
+
+    test('resolves macOS shared snapshot path for unsandboxed and sandboxed HOME', () {
+      final unsandboxed = ThudoWidgetSyncService.resolveDefaultMacOsSnapshotFile(
+        environment: const {'HOME': '/Users/tester'},
+        operatingSystem: 'macos',
+      );
+      expect(
+        unsandboxed?.path,
+        '/Users/tester/$kThudoMacOsWidgetSnapshotRelativePath',
+      );
+
+      final sandboxed = ThudoWidgetSyncService.resolveDefaultMacOsSnapshotFile(
+        environment: const {
+          'HOME': '/Users/tester/Library/Containers/io.github.canxin121.thudo/Data',
+        },
+        operatingSystem: 'macos',
+      );
+      expect(
+        sandboxed?.path,
+        '/Users/tester/$kThudoMacOsWidgetSnapshotRelativePath',
+      );
+
+      final linux = ThudoWidgetSyncService.resolveDefaultMacOsSnapshotFile(
+        environment: const {'HOME': '/home/tester'},
+        operatingSystem: 'linux',
+      );
+      expect(linux, isNull);
+    });
+
+    test('mirrors snapshot atomically to macOS shared file and reads back even when UserDefaults fails', () async {
+      final tempDir = await Directory.systemTemp.createTemp('thudo_widget_macos_');
+      addTearDown(() => tempDir.delete(recursive: true));
+      final sharedFile = File(
+        '${tempDir.path}/widget/$kThudoMacOsWidgetSnapshotFileName',
+      );
+
+      final adapter = _FakeWidgetsKitAdapter()
+        ..throwOnSave = PlatformException(code: 'cfprefsd_denied');
+      final now = DateTime.utc(2026, 12, 14, 3, 30);
+      final service = ThudoWidgetSyncService(
+        adapter: adapter,
+        clock: () => now,
+        platformResolver: () => TargetPlatform.macOS,
+        isWebOverride: false,
+        macOsSharedFileResolver: () async => sharedFile,
+      );
+
+      final snapshot = _sampleSnapshot(now);
+      final saved = await service.pushSnapshot(snapshot);
+      expect(saved, true);
+      expect(await sharedFile.exists(), true);
+      expect(adapter.updatedWidgets.length, 10);
+
+      // Verify WidgetKit-compatible JSON was written without stray temp files.
+      final siblings = await sharedFile.parent.list().toList();
+      expect(siblings.length, 1);
+      final loaded = await service.loadSavedSnapshot();
+      expect(loaded, isNotNull);
+      expect(loaded!.authState, ThudoWidgetAuthState.authenticated);
+      expect(loaded.schedule.events.length, snapshot.schedule.events.length);
+
+      // Newer adapter snapshot wins when both sources exist.
+      final newerAdapterSnapshot = snapshot.copyWith(
+        generatedAtMs: now.add(const Duration(minutes: 5)).millisecondsSinceEpoch,
+        semesterLabel: '2026-2027-2',
+      );
+      adapter.storage[kThudoWidgetSnapshotKey] = newerAdapterSnapshot.encode();
+      final preferred = await service.loadSavedSnapshot();
+      expect(preferred?.semesterLabel, '2026-2027-2');
+
+      // Sign-out scrubs the shared file while preserving config.
+      const keptConfig = ThudoWidgetConfig(themeStyle: 'tsinghua_purple');
+      adapter.storage.clear();
+      final cleared = await service.clearForSignedOut(
+        now: now.add(const Duration(minutes: 10)),
+        config: keptConfig,
+      );
+      expect(cleared, true);
+      final afterClear = ThudoWidgetSnapshot.tryDecode(
+        await sharedFile.readAsString(),
+      );
+      expect(afterClear?.authState, ThudoWidgetAuthState.signedOut);
+      expect(afterClear?.schedule.events, isEmpty);
+      expect(afterClear?.config, keptConfig);
+
+      await adapter.dispose();
+    });
+
+    test('concurrent initialize calls await setAppGroupId before saving', () async {
+      final gate = Completer<void>();
+      final adapter = _FakeWidgetsKitAdapter()..setAppGroupGate = gate;
+      final now = DateTime.utc(2026, 12, 14, 3, 30);
+      final service = ThudoWidgetSyncService(
+        adapter: adapter,
+        clock: () => now,
+        platformResolver: () => TargetPlatform.macOS,
+        isWebOverride: false,
+      );
+
+      final firstInit = service.initialize();
+      var saveFinishedBeforeGroupId = false;
+      final concurrentPush = service.pushSnapshot(_sampleSnapshot(now)).then((_) {
+        if (adapter.appGroupIds.isEmpty) {
+          saveFinishedBeforeGroupId = true;
+        }
+      });
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(adapter.storage, isEmpty);
+
+      gate.complete();
+      await Future.wait([firstInit, concurrentPush]);
+      expect(saveFinishedBeforeGroupId, false);
+      expect(adapter.appGroupIds, [kThudoWidgetAppGroupId]);
+      expect(adapter.storage[kThudoWidgetSnapshotKey], isNotNull);
+
+      await adapter.dispose();
+    });
   });
 
   group('ThudoWidgetCoordinator', () {
@@ -899,6 +1048,694 @@ void main() {
       expect(signedOutState.snapshot.campusStatus.thosPendingCount, isNull);
       expect(signedOutState.snapshot.config.themeStyle, 'dark');
       expect(signedOutState.snapshot.config.electricityLowThreshold, 30.0);
+    });
+
+    test('pushes immediately when already authenticated on startup and writes macOS shared file', () async {
+      final tempDir = await Directory.systemTemp.createTemp('thudo_coord_init_');
+      addTearDown(() => tempDir.delete(recursive: true));
+      final sharedFile = File(
+        '${tempDir.path}/widget/$kThudoMacOsWidgetSnapshotFileName',
+      );
+      final adapter = _FakeWidgetsKitAdapter();
+      final configStore = _MemoryWidgetConfigStore();
+      final appSettingsStore = _MemoryAppSettingsStore();
+      final residenceStore = _MemoryResidenceStore();
+      final now = DateTime.utc(2026, 12, 14, 2, 0);
+
+      final fakeAuth = _FakeAuthController(
+        const CampusAuthState(
+          phase: CampusAuthPhase.authenticated,
+          username: '2024010001',
+        ),
+      );
+      final fakeOverview = _FakeOverviewController(
+        OverviewData(
+          source: OverviewSource.live,
+          generatedAt: now,
+          date: '2026-12-14',
+          semesterLabel: '2026-2027-1',
+          currentWeek: 14,
+          weekCount: 16,
+          courses: const [
+            Course(
+              startTime: '09:50',
+              endTime: '11:25',
+              title: '编译原理',
+              location: '六教 6A101',
+              accent: Color(0xFF6A1B7A),
+            ),
+          ],
+          todos: [
+            TodoItem(
+              title: '实验报告',
+              dueLabel: '今天 23:59',
+              dueAtUtc: now.add(const Duration(hours: 6)),
+            ),
+          ],
+          pendingTodoCount: 1,
+        ),
+      );
+      final fakeThos = _FakeThosPendingController(
+        thos_api.ThosPendingDto(
+          items: const [],
+          reportedTodoCount: 0,
+          complete: true,
+          generatedAt: now.toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          thudoWidgetClockProvider.overrideWithValue(() => now),
+          thudoWidgetConfigStoreProvider.overrideWithValue(configStore),
+          appSettingsStoreProvider.overrideWithValue(appSettingsStore),
+          residencePreferencesStoreProvider.overrideWithValue(residenceStore),
+          thudoWidgetSyncServiceProvider.overrideWithValue(
+            ThudoWidgetSyncService(
+              adapter: adapter,
+              clock: () => now,
+              platformResolver: () => TargetPlatform.macOS,
+              isWebOverride: false,
+              macOsSharedFileResolver: () async => sharedFile,
+            ),
+          ),
+          campusAuthProvider.overrideWith(() => fakeAuth),
+          overviewProvider.overrideWith(() => fakeOverview),
+          thosPendingProvider.overrideWith(() => fakeThos),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await adapter.dispose();
+      });
+
+      await container.read(campusAuthProvider.future);
+      await container.read(overviewProvider.future);
+      await container.read(thosPendingProvider.future);
+      // Reading coordinator when auth is already authenticated must flush right away.
+      container.read(thudoWidgetCoordinatorProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(await sharedFile.exists(), true);
+      final diskSnapshot = ThudoWidgetSnapshot.tryDecode(
+        await sharedFile.readAsString(),
+      );
+      expect(diskSnapshot?.authState, ThudoWidgetAuthState.authenticated);
+      expect(diskSnapshot?.schedule.events.length, 1);
+      expect(diskSnapshot?.schedule.events.first.title, '编译原理');
+      expect(diskSnapshot?.todos.pendingCount, 1);
+    });
+
+    test('slow bootstrap loadSavedSnapshot does not clobber authenticated state or live overview', () async {
+      final getGate = Completer<void>();
+      final adapter = _FakeWidgetsKitAdapter()..getWidgetDataGate = getGate;
+      final now = DateTime.utc(2026, 12, 14, 2, 0);
+      // Disk holds a stale signed_out snapshot from before login.
+      adapter.storage[kThudoWidgetSnapshotKey] = ThudoWidgetSnapshot.empty(
+        now: now.subtract(const Duration(minutes: 10)),
+        authState: ThudoWidgetAuthState.signedOut,
+      ).encode();
+
+      final authCompleter = Completer<CampusAuthState>();
+      final fakeOverview = _FakeOverviewController(const OverviewData());
+      final fakeThos = _FakeThosPendingController(
+        thos_api.ThosPendingDto(
+          items: const [],
+          reportedTodoCount: 0,
+          complete: true,
+          generatedAt: now.toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          thudoWidgetClockProvider.overrideWithValue(() => now),
+          thudoWidgetConfigStoreProvider.overrideWithValue(
+            _MemoryWidgetConfigStore(),
+          ),
+          appSettingsStoreProvider.overrideWithValue(_MemoryAppSettingsStore()),
+          residencePreferencesStoreProvider.overrideWithValue(
+            _MemoryResidenceStore(),
+          ),
+          thudoWidgetSyncServiceProvider.overrideWithValue(
+            ThudoWidgetSyncService(
+              adapter: adapter,
+              clock: () => now,
+              platformResolver: () => TargetPlatform.macOS,
+              isWebOverride: false,
+            ),
+          ),
+          campusAuthProvider.overrideWith(
+            () => _PendingAuthController(authCompleter.future),
+          ),
+          overviewProvider.overrideWith(() => fakeOverview),
+          thosPendingProvider.overrideWith(() => fakeThos),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await adapter.dispose();
+      });
+
+      // Start coordinator while campusAuthProvider is still AsyncLoading.
+      container.read(thudoWidgetCoordinatorProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      // Auth finishes and overview arrives BEFORE loadSavedSnapshot returns.
+      authCompleter.complete(
+        const CampusAuthState(
+          phase: CampusAuthPhase.authenticated,
+          username: '2024010001',
+        ),
+      );
+      await container.read(campusAuthProvider.future);
+      fakeOverview.emit(
+        OverviewData(
+          source: OverviewSource.live,
+          generatedAt: now,
+          date: '2026-12-14',
+          semesterLabel: '2026-2027-1',
+          currentWeek: 14,
+          weekCount: 16,
+          courses: const [
+            Course(
+              startTime: '13:30',
+              endTime: '15:05',
+              title: '计算机系统结构',
+              location: '三教 3102',
+              accent: Color(0xFF187A55),
+            ),
+          ],
+          todos: [
+            TodoItem(
+              title: '体系结构作业',
+              dueLabel: '明天 23:59',
+              dueAtUtc: now.add(const Duration(hours: 20)),
+            ),
+          ],
+          pendingTodoCount: 1,
+        ),
+      );
+
+      // Now unblock loadSavedSnapshot (which resolves to the stale signed_out snapshot).
+      getGate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      final state = container.read(thudoWidgetCoordinatorProvider);
+      expect(state.snapshot.authState, ThudoWidgetAuthState.authenticated);
+      expect(state.snapshot.accountLabel, '2024010001');
+      expect(state.snapshot.schedule.events.length, 1);
+      expect(state.snapshot.schedule.events.first.title, '计算机系统结构');
+      expect(state.snapshot.todos.pendingCount, 1);
+    });
+
+    test('coalesces empty startup auth push while overview is loading and flushes once when overview arrives', () async {
+      final adapter = _FakeWidgetsKitAdapter();
+      final now = DateTime.utc(2026, 12, 14, 4, 0); // 12:00 UTC+8
+      final overviewCompleter = Completer<OverviewData>();
+      final fakeAuth = _FakeAuthController(
+        const CampusAuthState(
+          phase: CampusAuthPhase.authenticated,
+          username: '2024010001',
+        ),
+      );
+      final fakeThos = _FakeThosPendingController(
+        thos_api.ThosPendingDto(
+          items: const [],
+          reportedTodoCount: 0,
+          complete: true,
+          generatedAt: now.toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          thudoWidgetClockProvider.overrideWithValue(() => now),
+          thudoWidgetConfigStoreProvider.overrideWithValue(
+            _MemoryWidgetConfigStore(),
+          ),
+          appSettingsStoreProvider.overrideWithValue(_MemoryAppSettingsStore()),
+          residencePreferencesStoreProvider.overrideWithValue(
+            _MemoryResidenceStore(),
+          ),
+          thudoWidgetSyncServiceProvider.overrideWithValue(
+            ThudoWidgetSyncService(
+              adapter: adapter,
+              clock: () => now,
+              platformResolver: () => TargetPlatform.macOS,
+              isWebOverride: false,
+            ),
+          ),
+          campusAuthProvider.overrideWith(() => fakeAuth),
+          overviewProvider.overrideWith(
+            () => _PendingOverviewController(overviewCompleter.future),
+          ),
+          thosPendingProvider.overrideWith(() => fakeThos),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await adapter.dispose();
+      });
+
+      await container.read(campusAuthProvider.future);
+      container.read(thudoWidgetCoordinatorProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+
+      // Must NOT have burned a premature empty-schedule reload while overview is still loading.
+      expect(adapter.updatedWidgets, isEmpty);
+
+      // As soon as overview resolves, coordinator pushes IMMEDIATELY in one reload.
+      overviewCompleter.complete(
+        OverviewData(
+          source: OverviewSource.live,
+          generatedAt: now,
+          date: '2026-12-14',
+          semesterLabel: '2026-2027-1',
+          courses: const [
+            Course(
+              startTime: '15:20',
+              endTime: '16:55',
+              title: '中国式现代化的理论与实践',
+              location: '一教205',
+              accent: Color(0xFF8D5524),
+            ),
+          ],
+          todos: [
+            TodoItem(
+              title: '第四次作业',
+              dueLabel: '12月17日 23:59',
+              dueAtUtc: now.add(const Duration(days: 3)),
+            ),
+          ],
+          pendingTodoCount: 1,
+        ),
+      );
+      await container.read(overviewProvider.future);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(adapter.updatedWidgets.length, 10); // Exactly 1 push * 10 widgets
+      final pushed = ThudoWidgetSnapshot.tryDecode(
+        adapter.storage[kThudoWidgetSnapshotKey] as String?,
+      );
+      expect(pushed?.authState, ThudoWidgetAuthState.authenticated);
+      expect(pushed?.schedule.source, ThudoWidgetDataSource.live);
+      expect(pushed?.schedule.events.length, 1);
+      expect(pushed?.schedule.events.first.title, '中国式现代化的理论与实践');
+
+      // Redundant flushNow without content change is deduplicated; syncNow forces a push.
+      await container.read(thudoWidgetCoordinatorProvider.notifier).flushNow();
+      expect(adapter.updatedWidgets.length, 10);
+      await container.read(thudoWidgetCoordinatorProvider.notifier).syncNow();
+      expect(adapter.updatedWidgets.length, 20);
+    });
+
+    test('ingests SDK semester schedule, exam reports, laundry, service glances, and learn announcements', () async {
+      final adapter = _FakeWidgetsKitAdapter();
+      final now = DateTime.utc(2026, 12, 14, 4, 0); // 2026-12-14 12:00 UTC+8
+      final fakeAuth = _FakeAuthController(
+        const CampusAuthState(
+          phase: CampusAuthPhase.authenticated,
+          username: '2024010001',
+        ),
+      );
+      final fakeOverview = _FakeOverviewController(const OverviewData());
+      final fakeThos = _FakeThosPendingController(
+        thos_api.ThosPendingDto(
+          items: const [],
+          reportedTodoCount: 0,
+          complete: true,
+          generatedAt: now.toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          thudoWidgetClockProvider.overrideWithValue(() => now),
+          thudoWidgetConfigStoreProvider.overrideWithValue(
+            _MemoryWidgetConfigStore(),
+          ),
+          appSettingsStoreProvider.overrideWithValue(_MemoryAppSettingsStore()),
+          residencePreferencesStoreProvider.overrideWithValue(
+            _MemoryResidenceStore(),
+          ),
+          thudoWidgetSyncServiceProvider.overrideWithValue(
+            ThudoWidgetSyncService(
+              adapter: adapter,
+              clock: () => now,
+              platformResolver: () => TargetPlatform.macOS,
+              isWebOverride: false,
+            ),
+          ),
+          campusAuthProvider.overrideWith(() => fakeAuth),
+          overviewProvider.overrideWith(() => fakeOverview),
+          thosPendingProvider.overrideWith(() => fakeThos),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await adapter.dispose();
+      });
+
+      await container.read(campusAuthProvider.future);
+      final notifier = container.read(thudoWidgetCoordinatorProvider.notifier);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // 1. SDK SemesterSchedule populates today + tomorrow + week progress.
+      notifier.recordSdkSemesterSchedule(
+        provenance.ReadResult<registrar_sdk.SemesterSchedule>(
+          data: registrar_sdk.SemesterSchedule(
+            semester: '2026-2027-1',
+            stage: registrar_sdk.AcademicStage.undergraduate,
+            firstDay: '2026-09-14',
+            lastDay: '2027-01-03',
+            weekCount: 16,
+            currentWeek: 14,
+            events: [
+              registrar_sdk.ScheduleEvent(
+                title: '中国式现代化的理论与实践',
+                kind: registrar_sdk.ScheduleEventKind.course,
+                startsAtUtc: DateTime.utc(2026, 12, 14, 7, 20), // 15:20 +08
+                endsAtUtc: DateTime.utc(2026, 12, 14, 8, 55), // 16:55 +08
+                isAllDay: false,
+                location: '一教205',
+                description: null,
+              ),
+              registrar_sdk.ScheduleEvent(
+                title: '软件需求工程',
+                kind: registrar_sdk.ScheduleEventKind.course,
+                startsAtUtc: DateTime.utc(2026, 12, 15, 1, 50), // tomorrow 09:50 +08
+                endsAtUtc: DateTime.utc(2026, 12, 15, 3, 25),
+                isAllDay: false,
+                location: '六教 6A301',
+                description: null,
+              ),
+            ],
+          ),
+          metadata: provenance.ReadMetadata(
+            source: provenance.ReadSource.live,
+            freshness: provenance.CacheFreshness.notApplicable,
+            coverage: provenance.ReadCoverage.complete,
+            observedAt: now,
+          ),
+        ),
+      );
+
+      // 2. Exam report merges January next-year exam without wiping courses.
+      notifier.recordExamReport(
+        runtime_api.CampusExamReportDto(
+          stage: 'undergraduate',
+          examCount: 1,
+          generatedAt: now.toIso8601String(),
+          source: 'live',
+          status: 'ready',
+          exams: const [
+            runtime_api.CampusExamDto(
+              courseCode: '30240013',
+              courseSequence: '0',
+              courseName: '软件需求工程',
+              examMonth: 1,
+              examDay: 5,
+              examWeekday: '二',
+              examSession: '上午 08:30-10:30',
+              scheduleRaw: '1月5日 上午 08:30-10:30',
+              location: '六教 6C300',
+            ),
+          ],
+        ),
+      );
+
+      // 3. Laundry report classifies washers vs dryers & computes soonest ETA.
+      notifier.recordLaundryReport(
+        buildingName: '南区24号楼',
+        report: laundry_sdk.LaundryRoomsReport(
+          provider: 'combined',
+          failedCategories: const [],
+          fetchedAt: now,
+          rooms: [
+            laundry_sdk.LaundryRoom(
+              name: '1层',
+              machines: [
+                laundry_sdk.LaundryMachine(
+                  name: '1号波轮洗衣机',
+                  kind: '洗衣机',
+                  room: '1层',
+                  status: laundry_sdk.LaundryStatus.working,
+                  etaMinutes: 14,
+                ),
+                laundry_sdk.LaundryMachine(
+                  name: '2号滚筒烘干机',
+                  kind: '烘干机',
+                  room: '1层',
+                  status: laundry_sdk.LaundryStatus.idle,
+                  etaMinutes: null,
+                ),
+                laundry_sdk.LaundryMachine(
+                  name: '3号洗鞋机',
+                  kind: '洗鞋机',
+                  room: '1层',
+                  status: laundry_sdk.LaundryStatus.idle,
+                  etaMinutes: null,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      // 4. Service glance cards feed campus card, electricity, and TUNet balance.
+      notifier.recordServiceGlance(
+        'campus_card',
+        ServiceGlanceData(
+          headline: '¥142.80',
+          detail: '校园卡余额',
+          source: 'live',
+          status: 'ready',
+          generatedAt: now.toIso8601String(),
+          visualSpec: const GlanceThresholdBarSpec(
+            value: 142.8,
+            maxValue: 100.0,
+            warningThreshold: 20.0,
+            isWarning: false,
+          ),
+        ),
+      );
+      notifier.recordServiceGlance(
+        'electricity',
+        ServiceGlanceData(
+          headline: '18.50元',
+          detail: '电费偏低',
+          source: 'live',
+          status: 'ready',
+          generatedAt: now.toIso8601String(),
+          visualSpec: const GlanceThresholdBarSpec(
+            value: 18.5,
+            maxValue: 100.0,
+            warningThreshold: 20.0,
+            isWarning: true,
+          ),
+        ),
+      );
+      notifier.recordServiceGlance(
+        'usereg',
+        ServiceGlanceData(
+          headline: '余额 48.20 元',
+          detail: '已用 26.4 GB · 2 台在线',
+          source: 'live',
+          status: 'ready',
+          generatedAt: now.toIso8601String(),
+          visualSpec: const GlanceThresholdBarSpec(
+            value: 48.2,
+            maxValue: 50.0,
+            warningThreshold: 10.0,
+            isWarning: false,
+          ),
+        ),
+      );
+
+      // 5. Learn announcements feed unread count and items.
+      notifier.recordLearnAnnouncements(
+        courseName: '软件需求工程',
+        announcements: [
+          runtime_api.LearnAnnouncementDto(
+            courseId: 'c-1',
+            announcementId: 'a-1',
+            title: '期末答辩分组安排',
+            publishedAt: now.toIso8601String(),
+            read: false,
+            expired: false,
+          ),
+        ],
+      );
+
+      final snap = container.read(thudoWidgetCoordinatorProvider).snapshot;
+      expect(snap.currentWeek, 14);
+      expect(snap.weekCount, 16);
+      expect(snap.semesterFirstDayMs, isNotNull);
+      expect(snap.semesterLastDayMs, isNotNull);
+      expect(snap.schedule.events.length, 3); // 2 courses + 1 exam
+      expect(snap.schedule.events.where((e) => e.kind == 'exam').single.title, '软件需求工程');
+      expect(snap.laundry.buildingName, '南区24号楼');
+      expect(snap.laundry.freeWashers, 0);
+      expect(snap.laundry.totalWashers, 1);
+      expect(snap.laundry.freeDryers, 1);
+      expect(snap.laundry.totalDryers, 1);
+      expect(snap.laundry.soonestFreeMinutes, 14);
+      expect(snap.campusStatus.campusCardBalanceNum, 142.8);
+      expect(snap.campusStatus.electricityRemainNum, 18.5);
+      expect(snap.campusStatus.electricityLow, true);
+      expect(snap.tunet.balanceYuan, 48.2);
+      expect(snap.tunet.usedGb, 26.4);
+      expect(snap.tunet.onlineDevices, 2);
+      expect(snap.learnUpdates.unreadCount, 1);
+      expect(snap.learnUpdates.items.single.title, '期末答辩分组安排');
+    });
+
+    test('excludes overdue and completed todos from widget snapshot and pendingCount', () async {
+      final adapter = _FakeWidgetsKitAdapter();
+      final configStore = _MemoryWidgetConfigStore();
+      final appSettingsStore = _MemoryAppSettingsStore();
+      final residenceStore = _MemoryResidenceStore();
+      final now = DateTime.utc(2026, 12, 14, 7, 30); // 15:30 Beijing time
+
+      final fakeAuth = _FakeAuthController(
+        const CampusAuthState(
+          phase: CampusAuthPhase.authenticated,
+          username: '2024010001',
+        ),
+      );
+      final fakeOverview = _FakeOverviewController(
+        OverviewData(
+          source: OverviewSource.live,
+          generatedAt: now,
+          date: '2026-12-14',
+          pendingTodoCount: 5, // Raw backend count includes 2 overdue items.
+          todos: [
+            TodoItem(
+              title: '过期作业 A',
+              dueLabel: '10月20日 23:59',
+              dueAtUtc: DateTime.utc(2026, 10, 20, 15, 59),
+              description: '历史课程',
+            ),
+            TodoItem(
+              title: '期中报告',
+              dueLabel: '12月20日 23:59',
+              dueAtUtc: DateTime.utc(2026, 12, 20, 15, 59),
+              description: '中国式现代化',
+            ),
+            TodoItem(
+              title: '过期作业 B',
+              dueLabel: '11月15日 23:59',
+              dueAtUtc: DateTime.utc(2026, 11, 15, 15, 59),
+              description: '历史课程',
+            ),
+            TodoItem(
+              title: '第四次作业',
+              dueLabel: '12月17日 23:59',
+              dueAtUtc: DateTime.utc(2026, 12, 17, 15, 59),
+              description: '课程: 三维空间计算基础',
+            ),
+            const TodoItem(
+              title: '未设截止日期自定义待办',
+              dueLabel: '待确认',
+              dueAtUtc: null,
+              description: '自定义',
+            ),
+            TodoItem(
+              title: '已完成作业',
+              dueLabel: '12月18日 23:59',
+              dueAtUtc: DateTime.utc(2026, 12, 18, 15, 59),
+              isCompleted: true,
+            ),
+          ],
+        ),
+      );
+      final fakeThos = _FakeThosPendingController(
+        thos_api.ThosPendingDto(
+          items: const [],
+          reportedTodoCount: 0,
+          complete: true,
+          generatedAt: now.toIso8601String(),
+          source: 'live',
+          status: 'ready',
+        ),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          thudoWidgetClockProvider.overrideWithValue(() => now),
+          thudoWidgetConfigStoreProvider.overrideWithValue(configStore),
+          appSettingsStoreProvider.overrideWithValue(appSettingsStore),
+          residencePreferencesStoreProvider.overrideWithValue(residenceStore),
+          thudoWidgetSyncServiceProvider.overrideWithValue(
+            ThudoWidgetSyncService(
+              adapter: adapter,
+              clock: () => now,
+              platformResolver: () => TargetPlatform.macOS,
+              isWebOverride: false,
+            ),
+          ),
+          campusAuthProvider.overrideWith(() => fakeAuth),
+          overviewProvider.overrideWith(() => fakeOverview),
+          thosPendingProvider.overrideWith(() => fakeThos),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await adapter.dispose();
+      });
+
+      await container.read(campusAuthProvider.future);
+      await container.read(thosPendingProvider.future);
+      container.read(thudoWidgetCoordinatorProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final snap = container.read(thudoWidgetCoordinatorProvider).snapshot;
+      expect(snap.todos.source, ThudoWidgetDataSource.live);
+      expect(snap.todos.pendingCount, 3);
+      expect(
+        snap.todos.items.map((e) => e.title).toList(),
+        ['第四次作业', '期中报告', '未设截止日期自定义待办'],
+      );
+      expect(snap.todos.items.first.description, '三维空间计算基础');
+
+      // When only overdue todos remain, widget snapshot reports 0 active todos.
+      fakeOverview.emit(
+        OverviewData(
+          source: OverviewSource.live,
+          generatedAt: now.add(const Duration(minutes: 5)),
+          date: '2026-12-14',
+          pendingTodoCount: 2,
+          todos: [
+            TodoItem(
+              title: '过期作业 A',
+              dueLabel: '10月20日 23:59',
+              dueAtUtc: DateTime.utc(2026, 10, 20, 15, 59),
+            ),
+            TodoItem(
+              title: '过期作业 B',
+              dueLabel: '11月15日 23:59',
+              dueAtUtc: DateTime.utc(2026, 11, 15, 15, 59),
+            ),
+          ],
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final afterOverdueOnly =
+          container.read(thudoWidgetCoordinatorProvider).snapshot;
+      expect(afterOverdueOnly.todos.source, ThudoWidgetDataSource.live);
+      expect(afterOverdueOnly.todos.fetchedAtMs, greaterThan(0));
+      expect(afterOverdueOnly.todos.pendingCount, 0);
+      expect(afterOverdueOnly.todos.items, isEmpty);
     });
   });
 

@@ -1449,6 +1449,15 @@ class _WidgetPreviewCard extends StatelessWidget {
 
     switch (kind) {
       case ThudoWidgetKind.schedule:
+        if (snapshot.schedule.fetchedAtMs <= 0 ||
+            snapshot.schedule.source == ThudoWidgetDataSource.unavailable) {
+          return Text(
+            '正在同步课表，稍后自动刷新',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: palette.mutedForeground,
+            ),
+          );
+        }
         final upcoming = snapshot.schedule.events
             .where((e) => e.endsAtMs > nowMs && e.kind != 'exam')
             .take(3)
@@ -1478,28 +1487,47 @@ class _WidgetPreviewCard extends StatelessWidget {
         );
 
       case ThudoWidgetKind.todos:
-        final pending = snapshot.todos.items
-            .where((t) => !t.isCompleted)
+        if (snapshot.todos.fetchedAtMs <= 0 ||
+            snapshot.todos.source == ThudoWidgetDataSource.unavailable) {
+          return Text(
+            '正在同步待办 DDL，稍后自动刷新',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: palette.mutedForeground,
+            ),
+          );
+        }
+        final upcomingItems = snapshot.todos.items
+            .where((t) => !t.isCompleted && (!t.hasDeadline || t.dueAtMs > nowMs))
+            .toList()
+          ..sort((a, b) {
+            if (a.hasDeadline != b.hasDeadline) {
+              return a.hasDeadline ? -1 : 1;
+            }
+            return a.dueAtMs.compareTo(b.dueAtMs);
+          });
+        final overdueCountTotal = snapshot.todos.items
+            .where((t) => !t.isCompleted && t.hasDeadline && t.dueAtMs <= nowMs)
+            .length;
+        final pending = upcomingItems
             .take(previewSize == 'large' ? 5 : (previewSize == 'small' ? 2 : 3))
             .toList();
         if (pending.isEmpty) {
           return Text(
-            snapshot.todos.pendingCount > 0
-                ? '还有 ${snapshot.todos.pendingCount} 项待办待同步'
-                : '当前没有未完成待办',
+            overdueCountTotal > 0
+                ? '暂无未过期待办（另有 $overdueCountTotal 项已过期）'
+                : (snapshot.todos.pendingCount > 0
+                      ? '还有 ${snapshot.todos.pendingCount} 项待办待同步'
+                      : '当前没有未完成待办'),
             style: theme.textTheme.bodySmall?.copyWith(
               color: palette.mutedForeground,
             ),
           );
         }
         final urgentCutoffMs = nowMs + config.ddlUrgentHours * 3600 * 1000;
-        var overdueCount = 0.0;
         var urgentCount = 0.0;
         var upcomingCount = 0.0;
-        for (final t in pending) {
-          if (t.hasDeadline && t.dueAtMs <= nowMs) {
-            overdueCount += 1;
-          } else if (t.hasDeadline && t.dueAtMs <= urgentCutoffMs) {
+        for (final t in upcomingItems) {
+          if (t.hasDeadline && t.dueAtMs <= urgentCutoffMs) {
             urgentCount += 1;
           } else {
             upcomingCount += 1;
@@ -1510,7 +1538,6 @@ class _WidgetPreviewCard extends StatelessWidget {
           children: [
             _StudioSegmentedBar(
               segments: [
-                (overdueCount, tokens.danger),
                 (urgentCount, tokens.warning),
                 (upcomingCount, palette.accent),
               ],
@@ -1586,6 +1613,16 @@ class _WidgetPreviewCard extends StatelessWidget {
                   ? ' · 电费 ••••'
                   : ' · 电费 ${snapshot.campusStatus.electricityRemain!.toStringAsFixed(1)} 度')
             : '';
+        final upcomingCount = snapshot.todos.items
+            .where((t) => !t.isCompleted && (!t.hasDeadline || t.dueAtMs > nowMs))
+            .length;
+        final expiredSinceSync = snapshot.todos.items
+            .where((t) => !t.isCompleted && t.hasDeadline && t.dueAtMs <= nowMs)
+            .length;
+        final adjustedPending = snapshot.todos.pendingCount - expiredSinceSync;
+        final activeTodoCount = upcomingCount > adjustedPending
+            ? upcomingCount
+            : (adjustedPending > 0 ? adjustedPending : 0);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1611,7 +1648,7 @@ class _WidgetPreviewCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '待办 ${snapshot.todos.pendingCount} 项$cardLabel$elecLabel',
+              '待办 $activeTodoCount 项$cardLabel$elecLabel',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -1896,10 +1933,12 @@ class _WidgetPreviewCard extends StatelessWidget {
                 ],
               ],
             ),
-            if (laundry.soonestFreeMinutes != null) ...[
+            if (laundry.freeWashers == 0 &&
+                laundry.soonestFreeMinutes != null &&
+                laundry.soonestFreeMinutes! > 0) ...[
               const SizedBox(height: 4),
               Text(
-                '最快约 ${laundry.soonestFreeMinutes} 分钟后空闲',
+                '全部使用中 · 约 ${laundry.soonestFreeMinutes}m 后空闲',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: palette.mutedForeground,
                 ),
@@ -2172,10 +2211,15 @@ class _WidgetPreviewCard extends StatelessWidget {
   String _formatExamCountdown(int startsAtMs, int nowMs) {
     final diffMs = startsAtMs - nowMs;
     if (diffMs <= 0) return '进行中';
-    final hours = diffMs ~/ (3600 * 1000);
-    if (hours < 24) return '$hours 小时后';
+    final totalMinutes = (diffMs / (60 * 1000)).ceil();
+    if (totalMinutes < 60) return '${totalMinutes}m后';
+    final hours = totalMinutes ~/ 60;
+    final mins = totalMinutes % 60;
+    if (hours < 24) {
+      return mins == 0 ? '${hours}h后' : '${hours}h${mins}m后';
+    }
     final days = (hours / 24).ceil();
-    return '还有 $days 天';
+    return '$days天后';
   }
 }
 
