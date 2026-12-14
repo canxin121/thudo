@@ -968,8 +968,7 @@ class ThudoApp extends ConsumerWidget {
             }
             throw UnsupportedError('当前组件不支持网络自助');
           }),
-          initialUsername:
-              continuation.useregUsername ?? session.username ?? '',
+          initialUsername: continuation.useregUsername ?? '',
           initialCaptcha: continuation.useregCaptcha,
           onSessionChanged: () => ref.invalidate(campusAccountSessionsProvider),
           onFinished: (status) => ref
@@ -2195,10 +2194,7 @@ class ThudoApp extends ConsumerWidget {
         }
       }
     }
-    final initialUsername =
-        sessions?.selfService.username ??
-        ref.read(campusAuthProvider).value?.username?.trim() ??
-        '';
+    final initialUsername = sessions?.selfService.username?.trim() ?? '';
     final status = await showServicePage<CampusRuntimeStatus>(
       context: context,
       builder: (_) => UseregLoginPage(
@@ -4125,7 +4121,10 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
       if (mounted) {
         setState(() {
           _catalog = catalog;
-          _catalogError = catalog.channelError;
+          // Upstream INFO channel directory endpoint is permanently 404;
+          // channels are already derived gracefully from latest news items,
+          // so suppress the permanent partial-degradation banner in the UI.
+          _catalogError = null;
         });
       }
     } on Object catch (error) {

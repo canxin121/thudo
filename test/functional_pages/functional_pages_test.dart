@@ -1309,7 +1309,7 @@ void main() {
     await _app(tester, gateway, size: const Size(390, 844));
     expect(
       find.byKey(const ValueKey('info-news-catalog-error')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(const ValueKey('info-news-source-filter')),
@@ -1326,25 +1326,26 @@ void main() {
     expect(gateway.listFilters.last, ('unit_1', null));
     expect(tester.takeException(), isNull);
   });
-  testWidgets('news observed channels remain selectable with partial warning', (
-    tester,
-  ) async {
-    final gateway = _NewsCatalogFixtureGateway()
-      ..partialCatalog = true
-      ..partialObservedChannels = true;
-    await _app(tester, gateway, size: const Size(390, 844));
-    expect(find.textContaining('仅显示最新新闻中已发现的栏目'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('info-news-catalog-error')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('info-news-channel-filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('通知公告').last);
-    await tester.pumpAndSettle();
-    expect(gateway.listFilters.last, (null, 'LM_1'));
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'news observed channels remain selectable without permanent 404 warning',
+    (tester) async {
+      final gateway = _NewsCatalogFixtureGateway()
+        ..partialCatalog = true
+        ..partialObservedChannels = true;
+      await _app(tester, gateway, size: const Size(390, 844));
+      expect(find.textContaining('仅显示最新新闻中已发现的栏目'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('info-news-catalog-error')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('info-news-channel-filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('通知公告').last);
+      await tester.pumpAndSettle();
+      expect(gateway.listFilters.last, (null, 'LM_1'));
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     'news favorites retry and subscriptions use read-only live data',
     (tester) async {

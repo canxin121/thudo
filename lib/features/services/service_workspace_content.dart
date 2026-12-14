@@ -6291,7 +6291,10 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
       if (mounted) {
         setState(() {
           _catalog = catalog;
-          _catalogError = catalog.channelError;
+          // Upstream INFO channel directory endpoint is permanently 404;
+          // channels are already derived gracefully from latest news items,
+          // so suppress the permanent partial-degradation banner in the UI.
+          _catalogError = null;
         });
       }
     } on Object catch (error) {

@@ -183,6 +183,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
     setState(() {
       _loadingCaptcha = true;
       _error = null;
+      _captcha = null;
       _code.clear();
     });
     try {
@@ -328,7 +329,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                             child: Text(
                               widget.initialCaptcha != null && _pending
                                   ? '校园账号已登录，输入图片验证码即可完成网络自助登录。'
-                                  : '请使用校园网络账号；如果与学号不同，请修改。',
+                                  : '请使用校园网络自助账号登录（非学号）。',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                                 height: 1.45,
@@ -343,6 +344,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                       controller: _username,
                       enabled: !_busy,
                       label: const Text('网络自助账号'),
+                      hint: '输入网络自助账号（非学号）',
                     ),
                     const SizedBox(height: ThudoSpacing.sm),
                     ThudoTextField(
@@ -378,7 +380,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                             semanticsLabel: _pending ? '点击刷新验证码' : '点击获取验证码',
                             onTap: _busy ? null : _getImage,
                             child: Container(
-                              height: 68,
+                              height: 80,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: tokens.surfaceSunken,
@@ -388,78 +390,55 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                                       .withValues(alpha: 0.75),
                                 ),
                               ),
-                                child: ThudoAnimatedSwitcher(
-                                  duration: ThudoMotion.fast,
-                                  alignment: Alignment.center,
-                                  child: _captcha != null
-                                      ? Stack(
-                                          key: ValueKey<String>(
-                                            'usereg-captcha-$_captchaVersion',
-                                          ),
-                                          fit: StackFit.expand,
-                                          alignment: Alignment.center,
-                                          children: [
-                                            Center(
-                                              child: ClipRRect(
-                                                borderRadius: ThudoRadius.small,
-                                                child: Image.memory(
-                                                  _captcha!.bytes,
-                                                  fit: BoxFit.contain,
-                                                  gaplessPlayback: true,
-                                                ),
-                                              ),
-                                            ),
-                                            if (_loadingCaptcha)
-                                              Positioned.fill(
-                                                child: Container(
-                                                  decoration: BoxDecoration(
-                                                    color: theme
-                                                        .colorScheme
-                                                        .surface
-                                                        .withValues(
-                                                          alpha: 0.68,
-                                                        ),
-                                                    borderRadius:
-                                                        ThudoRadius.medium,
-                                                  ),
-                                                  alignment: Alignment.center,
-                                                  child:
-                                                      const ThudoActivityIndicator(
-                                                        size: 18,
-                                                        label: '正在刷新验证码',
-                                                      ),
-                                                ),
-                                              ),
-                                          ],
-                                        )
-                                      : _loadingCaptcha
-                                      ? const Row(
-                                          key: ValueKey<String>(
-                                            'usereg-captcha-loading',
-                                          ),
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            ThudoActivityIndicator(
-                                              size: 16,
-                                              label: '正在获取验证码',
-                                            ),
-                                            SizedBox(width: ThudoSpacing.xs),
-                                            Text('正在获取验证码…'),
-                                          ],
-                                        )
-                                      : Text(
-                                          _pending ? '点击刷新验证码' : '点击获取验证码',
-                                          key: const ValueKey<String>(
-                                            'usereg-captcha-empty',
-                                          ),
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: theme
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
+                              child: _captcha != null
+                                  ? ThudoAnimatedSwitcher(
+                                      duration: ThudoMotion.fast,
+                                      alignment: Alignment.center,
+                                      child: Padding(
+                                        key: ValueKey<String>(
+                                          'usereg-captcha-$_captchaVersion',
                                         ),
-                                ),
+                                        padding: const EdgeInsets.all(4),
+                                        child: ClipRRect(
+                                          borderRadius: ThudoRadius.small,
+                                          child: Image.memory(
+                                            _captcha!.bytes,
+                                            width: double.infinity,
+                                            height: double.infinity,
+                                            fit: BoxFit.contain,
+                                            filterQuality: FilterQuality.medium,
+                                            gaplessPlayback: true,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : _loadingCaptcha
+                                  ? const Row(
+                                      key: ValueKey<String>(
+                                        'usereg-captcha-loading',
+                                      ),
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ThudoActivityIndicator(
+                                          size: 16,
+                                          label: '正在获取验证码',
+                                        ),
+                                        SizedBox(width: ThudoSpacing.xs),
+                                        Text('正在获取验证码…'),
+                                      ],
+                                    )
+                                  : Text(
+                                      _pending ? '点击刷新验证码' : '点击获取验证码',
+                                      key: const ValueKey<String>(
+                                        'usereg-captcha-empty',
+                                      ),
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
                             ),
                           ),
                         ),
