@@ -407,10 +407,11 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
     ];
     final stageLabel = _academicStageLabel(report.stage);
     final switcherButton = _foruiButton(
-        context,
+      context,
       key: const ValueKey('registrar-grades-semester-switcher'),
       variant: FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
+      expand: true,
       onPress: _pickSemester,
       prefix: const Icon(Icons.calendar_month_outlined, size: 16),
       child: Text(
@@ -428,14 +429,9 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?provenance,
-          Row(
-            children: [
-              Expanded(
-                child: const _RegistrarQuickActionsBar(actions: gradeShortcuts),
-              ),
-              const SizedBox(width: 8),
-              switcherButton,
-            ],
+          _RegistrarQuickActionsBar(
+            actions: gradeShortcuts,
+            trailingActions: [switcherButton],
           ),
           const SizedBox(height: 12),
           Expanded(
@@ -485,13 +481,12 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
                 context,
               ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: _RegistrarQuickActionsBar(actions: gradeShortcuts),
-            ),
-            const SizedBox(width: 8),
-            switcherButton,
           ],
+        ),
+        const SizedBox(height: 8),
+        _RegistrarQuickActionsBar(
+          actions: gradeShortcuts,
+          trailingActions: [switcherButton],
         ),
         const SizedBox(height: 8),
         _RegistrarGpaDashboard(
@@ -645,49 +640,51 @@ class _RegistrarScheduleReportViewState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?provenance,
-        Row(
+        Center(
+          child: Text(
+            _dayOffset == 0
+                ? '今天 · ${_formatDateLabel(selectedDate)}'
+                : _formatDateLabel(selectedDate),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ThudoEqualRow(
+          spacing: 8,
+          runSpacing: 8,
+          minItemWidth: 88,
           children: [
             _foruiButton(
               context,
               key: const ValueKey('registrar-schedule-prev-day'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
+              expand: true,
               onPress: () => setState(() => _dayOffset--),
               prefix: const Icon(Icons.chevron_left_rounded, size: 16),
               child: const Text('前一天'),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Center(
-                child: Text(
-                  _dayOffset == 0
-                      ? '今天 · ${_formatDateLabel(selectedDate)}'
-                      : _formatDateLabel(selectedDate),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-            if (_dayOffset != 0) ...[
+            if (_dayOffset != 0)
               _foruiButton(
                 context,
                 key: const ValueKey('registrar-schedule-today'),
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
+                expand: true,
                 onPress: () => setState(() => _dayOffset = 0),
                 child: const Text('今天'),
               ),
-              const SizedBox(width: 6),
-            ],
             _foruiButton(
               context,
               key: const ValueKey('registrar-schedule-next-day'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
+              expand: true,
               onPress: () => setState(() => _dayOffset++),
               child: const Text('后一天'),
             ),
@@ -973,10 +970,11 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
       error: report.error,
     );
     final switcherButton = _foruiButton(
-        context,
+      context,
       key: const ValueKey('registrar-exams-semester-switcher'),
       variant: FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
+      expand: true,
       onPress: _pickSemester,
       prefix: const Icon(Icons.calendar_month_outlined, size: 16),
       child: Text(
@@ -990,22 +988,14 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
       key: const ValueKey('registrar-exam-course-lookup-button'),
       variant: FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
+      expand: true,
       onPress: _openExamCourseLookup,
       prefix: const Icon(Icons.search_rounded, size: 16),
       child: const Text('单课考试查询'),
     );
-    final headerRow = Row(
-      children: [
-        const Expanded(
-          child: _RegistrarQuickActionsBar(
-            actions: RegistrarExamReportView._examShortcuts,
-          ),
-        ),
-        const SizedBox(width: 8),
-        courseLookupButton,
-        const SizedBox(width: 8),
-        switcherButton,
-      ],
+    final headerRow = _RegistrarQuickActionsBar(
+      actions: RegistrarExamReportView._examShortcuts,
+      trailingActions: [courseLookupButton, switcherButton],
     );
 
     if (report.exams.isEmpty) {
@@ -1063,35 +1053,44 @@ class _RegistrarQuickAction {
 }
 
 class _RegistrarQuickActionsBar extends StatelessWidget {
-  const _RegistrarQuickActionsBar({required this.actions});
+  const _RegistrarQuickActionsBar({
+    required this.actions,
+    this.trailingActions = const [],
+  });
 
   final List<_RegistrarQuickAction> actions;
+  final List<Widget> trailingActions;
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            _foruiButton(
+    return ThudoEqualRow(
+      spacing: 8,
+      runSpacing: 8,
+      minItemWidth: 132,
+      maxColumns: 4,
+      children: [
+        for (final action in actions)
+          _foruiButton(
+            context,
+            key: ValueKey<String>(action.keyName),
+            variant: FButtonVariant.outline,
+            size: FButtonSizeVariant.sm,
+            expand: true,
+            onPress: () => openAuthenticatedWebView(
               context,
-              key: ValueKey<String>(actions[i].keyName),
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              onPress: () => openAuthenticatedWebView(
-                context,
-                title: actions[i].label,
-                url: actions[i].url,
-                subtitle: '教务服务 · 免登录直达',
-              ),
-              prefix: Icon(actions[i].icon, size: 16),
-              child: Text(actions[i].label),
+              title: action.label,
+              url: action.url,
+              subtitle: '教务服务 · 免登录直达',
             ),
-          ],
-        ],
-      ),
+            prefix: Icon(action.icon, size: 16),
+            child: Text(
+              action.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ...trailingActions,
+      ],
     );
   }
 }
@@ -1687,16 +1686,17 @@ class RegistrarUnsupportedPage extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 20),
-                  Wrap(
+                  ThudoEqualRow(
                     spacing: 10,
                     runSpacing: 10,
-                    alignment: WrapAlignment.center,
+                    minItemWidth: 130,
                     children: [
                       _foruiButton(
                         context,
                         key: const ValueKey('registrar-unsupported-open-web'),
                         variant: FButtonVariant.primary,
                         size: FButtonSizeVariant.sm,
+                        expand: true,
                         onPress: () => openAuthenticatedWebView(
                           context,
                           title: '网页版教务 · ${capability.title}',
@@ -1714,6 +1714,7 @@ class RegistrarUnsupportedPage extends StatelessWidget {
                         key: const ValueKey('registrar-unsupported-back'),
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        expand: true,
                         onPress:
                             onBack ?? () => Navigator.of(context).maybePop(),
                         prefix: const Icon(Icons.arrow_back_rounded, size: 16),
@@ -1911,6 +1912,7 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
+  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -1919,7 +1921,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,
@@ -2073,38 +2075,35 @@ class _RegistrarExamCourseLookupDialogState
                 ),
               ),
               const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < quickCandidates.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      ThudoFilterPill(
-                        key: ValueKey(
-                          'registrar-exam-course-quick-${quickCandidates[i].code}-${quickCandidates[i].seq}',
-                        ),
-                        label:
-                            '${quickCandidates[i].name} (${quickCandidates[i].code}-${quickCandidates[i].seq})',
-                        selected:
-                            _courseCodeController.text.trim() ==
-                                quickCandidates[i].code &&
-                            _courseSequenceController.text.trim() ==
-                                quickCandidates[i].seq,
-                        onPressed: _loading
-                            ? null
-                            : () {
-                                setState(() {
-                                  _courseCodeController.text =
-                                      quickCandidates[i].code;
-                                  _courseSequenceController.text =
-                                      quickCandidates[i].seq;
-                                  _errorText = null;
-                                });
-                              },
+              ThudoEqualRow(
+                spacing: 6,
+                runSpacing: 6,
+                minItemWidth: 150,
+                maxColumns: 2,
+                children: [
+                  for (final candidate in quickCandidates)
+                    ThudoFilterPill(
+                      key: ValueKey(
+                        'registrar-exam-course-quick-${candidate.code}-${candidate.seq}',
                       ),
-                    ],
-                  ],
-                ),
+                      label:
+                          '${candidate.name} (${candidate.code}-${candidate.seq})',
+                      selected:
+                          _courseCodeController.text.trim() == candidate.code &&
+                          _courseSequenceController.text.trim() ==
+                              candidate.seq,
+                      expand: true,
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _courseCodeController.text = candidate.code;
+                                _courseSequenceController.text = candidate.seq;
+                                _errorText = null;
+                              });
+                            },
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: 10),

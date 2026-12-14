@@ -422,24 +422,27 @@ class _ReservesTab extends ConsumerWidget {
                       const SizedBox(height: 10),
                     ],
                     if (hasPrev || hasNext)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                      ThudoEqualRow(
+                        spacing: 8,
+                        runSpacing: 8,
+                        minItemWidth: 110,
                         children: [
                           _foruiButton(
                             context,
                             variant: FButtonVariant.outline,
                             size: FButtonSizeVariant.sm,
-                                                        onPress: hasPrev
+                            expand: true,
+                            onPress: hasPrev
                                 ? () => submit(result.page - 1)
                                 : null,
                             child: const Text('上一页'),
                           ),
-                          const SizedBox(width: 8),
                           _foruiButton(
                             context,
                             variant: FButtonVariant.outline,
                             size: FButtonSizeVariant.sm,
-                                                        onPress: hasNext
+                            expand: true,
+                            onPress: hasNext
                                 ? () => submit(result.page + 1)
                                 : null,
                             child: const Text('下一页'),
@@ -1209,75 +1212,70 @@ class _LibraryRoomKindCard extends ConsumerWidget {
       leadingAccentColor: tokens.success,
       padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Wrap(
-            alignment: WrapAlignment.spaceBetween,
+            spacing: 6,
+            runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                kind.kindName,
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              ThudoStatusPill(
+                icon: Icons.meeting_room_outlined,
+                label: '${kind.rooms.length} 间',
+                tone: ThudoStatusTone.primary,
+                compact: true,
+              ),
+              if (kindFloor != null)
+                ThudoStatusPill(
+                  icon: Icons.layers_outlined,
+                  label: kindFloor,
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ThudoEqualRow(
             spacing: 8,
             runSpacing: 8,
+            minItemWidth: 130,
             children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    kind.kindName,
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  ThudoStatusPill(
-                    icon: Icons.meeting_room_outlined,
-                    label: '${kind.rooms.length} 间',
-                    tone: ThudoStatusTone.primary,
-                    compact: true,
-                  ),
-                  if (kindFloor != null)
-                    ThudoStatusPill(
-                      icon: Icons.layers_outlined,
-                      label: kindFloor,
-                      tone: ThudoStatusTone.neutral,
-                      compact: true,
-                    ),
-                ],
+              _foruiButton(
+                context,
+                key: ValueKey('library-room-native-reserve-${kind.kindId}'),
+                variant: FButtonVariant.secondary,
+                size: FButtonSizeVariant.sm,
+                expand: true,
+                onPress: kind.rooms.isEmpty
+                    ? null
+                    : () => _openNativeReserve(context, ref),
+                prefix: const Icon(Icons.event_available_outlined, size: 16),
+                child: const Text('原生预约'),
               ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  _foruiButton(
-                    context,
-                    key: ValueKey('library-room-native-reserve-${kind.kindId}'),
-                    variant: FButtonVariant.secondary,
-                    size: FButtonSizeVariant.sm,
-                    onPress: kind.rooms.isEmpty
-                        ? null
-                        : () => _openNativeReserve(context, ref),
-                    prefix: const Icon(Icons.event_available_outlined, size: 16),
-                    child: const Text('原生预约'),
-                  ),
-                  _foruiButton(
-                    context,
-                    key: ValueKey('library-room-web-reserve-${kind.kindId}'),
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    onPress: () => openAuthenticatedWebView(
-                      context,
-                      title: '研讨间预约 · ${kind.kindName}',
-                      url: CampusWebViewRegistry.seminarRoomBookingUrl,
-                      subtitle: '免登录安全预约页',
-                      onClosed: () {
-                        ref.invalidate(libraryRoomRecordsProvider);
-                        ref.invalidate(libraryRoomCatalogProvider);
-                      },
-                    ),
-                    prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
-                    child: const Text('在浏览器中预约'),
-                  ),
-                ],
+              _foruiButton(
+                context,
+                key: ValueKey('library-room-web-reserve-${kind.kindId}'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                expand: true,
+                onPress: () => openAuthenticatedWebView(
+                  context,
+                  title: '研讨间预约 · ${kind.kindName}',
+                  url: CampusWebViewRegistry.seminarRoomBookingUrl,
+                  subtitle: '免登录安全预约页',
+                  onClosed: () {
+                    ref.invalidate(libraryRoomRecordsProvider);
+                    ref.invalidate(libraryRoomCatalogProvider);
+                  },
+                ),
+                prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+                child: const Text('在浏览器中预约'),
               ),
             ],
           ),
@@ -1839,45 +1837,42 @@ class _WaterOrderingGuideCard extends StatelessWidget {
       leadingAccentColor: colors.primary,
       padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    color: colors.primary,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text('订水指引', style: textTheme.titleMedium),
-                  const SizedBox(width: 8),
-                  const ThudoStatusPill(
-                    icon: Icons.local_shipping_outlined,
-                    label: '配送说明',
-                    tone: ThudoStatusTone.info,
-                    compact: true,
-                  ),
-                ],
+              Icon(
+                Icons.info_outline_rounded,
+                color: colors.primary,
+                size: 20,
               ),
-              if (hasCopyableInfo)
-                _foruiButton(
-                  context,
-                  key: const ValueKey('dorm-water-copy-info'),
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => _copyInfo(context),
-                  prefix: const Icon(Icons.copy_rounded, size: 16),
-                  child: const Text('复制配送信息'),
-                ),
+              const SizedBox(width: 8),
+              Text('订水指引', style: textTheme.titleMedium),
+              const SizedBox(width: 8),
+              const ThudoStatusPill(
+                icon: Icons.local_shipping_outlined,
+                label: '配送说明',
+                tone: ThudoStatusTone.info,
+                compact: true,
+              ),
             ],
           ),
+          if (hasCopyableInfo) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: _foruiButton(
+                context,
+                key: const ValueKey('dorm-water-copy-info'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                expand: true,
+                onPress: () => _copyInfo(context),
+                prefix: const Icon(Icons.copy_rounded, size: 16),
+                child: const Text('复制配送信息'),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -2580,23 +2575,26 @@ class _LibraryRoomReserveDialogState
                 ],
               ),
               const SizedBox(height: 8),
-              Wrap(
+              Text(
+                '快捷日期',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: ThudoColors.of(context).muted,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ThudoEqualRow(
                 spacing: 6,
                 runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
+                minItemWidth: 80,
+                maxColumns: 4,
                 children: [
-                  Text(
-                    '快捷日期',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: ThudoColors.of(context).muted,
-                    ),
-                  ),
                   for (final option in quickDates)
                     ThudoFilterPill(
                       key: ValueKey('library-room-date-${option.keyId}'),
                       label: option.label,
                       selected: _formatDate(_selectedDate) ==
                           _formatDate(option.date),
+                      expand: true,
                       onPressed: _submitting
                           ? null
                           : () => setState(() => _selectedDate = option.date),
@@ -2604,28 +2602,31 @@ class _LibraryRoomReserveDialogState
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
+              Text(
+                '快捷时长',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: ThudoColors.of(context).muted,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ThudoEqualRow(
+                spacing: 6,
+                runSpacing: 6,
+                minItemWidth: 80,
+                maxColumns: 3,
                 children: [
-                  Text(
-                    '快捷时长',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: ThudoColors.of(context).muted,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  for (final hours in const [1, 2, 3]) ...[
+                  for (final hours in const [1, 2, 3])
                     ThudoFilterPill(
                       key: ValueKey('library-room-duration-${hours}h'),
                       label: '$hours 小时',
                       selected:
                           _slotMinutes(_endTime) - _slotMinutes(_beginTime) ==
                           hours * 60,
+                      expand: true,
                       onPressed: _submitting
                           ? null
                           : () => _applyDurationHours(hours),
                     ),
-                    const SizedBox(width: 6),
-                  ],
                 ],
               ),
               const SizedBox(height: 10),
@@ -2797,6 +2798,7 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
+  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -2805,7 +2807,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

@@ -562,32 +562,32 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
             ],
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final filter in _PhonebookCategoryFilter.values) ...[
-                  ThudoFilterPill(
-                    key: ValueKey<String>('phonebook_filter_${filter.name}'),
-                    label: filter.label,
-                    selected:
-                        _activeKeyword.isEmpty && _selectedCategory == filter,
-                    onPressed: () {
-                      if (_activeKeyword.isNotEmpty) {
-                        _clearSearch();
-                      }
-                      if (_selectedTopUnit != null) {
-                        _backToTopUnits();
-                      }
-                      setState(() {
-                        _selectedCategory = filter;
-                      });
-                    },
-                  ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
+          ThudoEqualRow(
+            spacing: 6,
+            runSpacing: 6,
+            minItemWidth: 96,
+            maxColumns: 6,
+            children: [
+              for (final filter in _PhonebookCategoryFilter.values)
+                ThudoFilterPill(
+                  key: ValueKey<String>('phonebook_filter_${filter.name}'),
+                  label: filter.label,
+                  selected:
+                      _activeKeyword.isEmpty && _selectedCategory == filter,
+                  expand: true,
+                  onPressed: () {
+                    if (_activeKeyword.isNotEmpty) {
+                      _clearSearch();
+                    }
+                    if (_selectedTopUnit != null) {
+                      _backToTopUnits();
+                    }
+                    setState(() {
+                      _selectedCategory = filter;
+                    });
+                  },
+                ),
+            ],
           ),
           if (showLocalFilterBanner) ...[
             const SizedBox(height: 6),
@@ -727,14 +727,17 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
           ),
           if (rawQuery.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Center(
-              child: ThudoButton(
-                variant: FButtonVariant.primary,
-                size: FButtonSizeVariant.sm,
-                prefix: const Icon(Icons.search_rounded, size: 15),
-                onPress: _submitSearch,
-                child: Text('全局搜索“$rawQuery”'),
-              ),
+            ThudoEqualRow(
+              children: [
+                ThudoButton(
+                  variant: FButtonVariant.primary,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.max,
+                  prefix: const Icon(Icons.search_rounded, size: 15),
+                  onPress: _submitSearch,
+                  child: Text('全局搜索“$rawQuery”'),
+                ),
+              ],
             ),
           ],
         ],
@@ -895,14 +898,17 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
             subtitle: '可点击下方按钮在全校别名中检索',
           ),
           const SizedBox(height: 8),
-          Center(
-            child: ThudoButton(
-              variant: FButtonVariant.primary,
-              size: FButtonSizeVariant.sm,
-              prefix: const Icon(Icons.search_rounded, size: 15),
-              onPress: _submitSearch,
-              child: Text('全局搜索“$rawQuery”'),
-            ),
+          ThudoEqualRow(
+            children: [
+              ThudoButton(
+                variant: FButtonVariant.primary,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
+                prefix: const Icon(Icons.search_rounded, size: 15),
+                onPress: _submitSearch,
+                child: Text('全局搜索“$rawQuery”'),
+              ),
+            ],
           ),
         ] else
           for (final sub in visibleSubUnits) ...[
@@ -1438,14 +1444,16 @@ class _PhonebookErrorCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 14),
-          Wrap(
+          ThudoEqualRow(
             spacing: 10,
             runSpacing: 8,
-            alignment: WrapAlignment.center,
+            minItemWidth: 120,
+            maxColumns: 2,
             children: [
               ThudoButton(
                 variant: FButtonVariant.primary,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
                 onPress: onRetry,
                 prefix: const Icon(Icons.refresh_rounded, size: 16),
                 child: const Text('重试'),
@@ -1453,6 +1461,7 @@ class _PhonebookErrorCard extends StatelessWidget {
               ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
                 onPress: onOpenWebView,
                 prefix: const Icon(Icons.open_in_browser_rounded, size: 16),
                 child: const Text('网页版查看'),

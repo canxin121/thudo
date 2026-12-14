@@ -1271,15 +1271,19 @@ class _AssessmentListViewState extends ConsumerState<_AssessmentListView> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  ThudoFilterPill(
-                    key: const ValueKey('assessment-only-pending-toggle'),
-                    label: '仅看待评教 ($pendingCount)',
-                    selected: _onlyPending,
-                    onPressed: () =>
-                        setState(() => _onlyPending = !_onlyPending),
-                  ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ThudoFilterPill(
+                  key: const ValueKey('assessment-only-pending-toggle'),
+                  label: '仅看待评教 ($pendingCount)',
+                  selected: _onlyPending,
+                  expand: true,
+                  onPressed: () =>
+                      setState(() => _onlyPending = !_onlyPending),
+                ),
               ),
               const SizedBox(height: 14),
               ThudoSegmentedBar(
@@ -1741,15 +1745,17 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
                               ),
                             ],
                           ),
-                          Wrap(
+                          ThudoEqualRow(
                             spacing: 8,
                             runSpacing: 6,
+                            minItemWidth: 130,
                             children: [
                               _foruiButton(
                                 context,
                                 key: const ValueKey('assessment-fill-all-max'),
                                 variant: FButtonVariant.primary,
                                 size: FButtonSizeVariant.sm,
+                                expand: true,
                                 onPress: _submitting ? null : _fillAllMaxScore,
                                 prefix: const Icon(
                                   Icons.auto_awesome_rounded,
@@ -1762,6 +1768,7 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
                                 key: const ValueKey('assessment-reset-scores'),
                                 variant: FButtonVariant.outline,
                                 size: FButtonSizeVariant.sm,
+                                expand: true,
                                 onPress: _submitting ? null : _resetAllScores,
                                 child: const Text('清空/重置'),
                               ),
@@ -1931,15 +1938,19 @@ class _ScorePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return ThudoEqualRow(
       spacing: 6,
       runSpacing: 6,
+      minItemWidth: 48,
       children: [
         for (var score = AssessmentClient.minScore;
             score <= AssessmentClient.maxScore;
             score++)
           ChoiceChip(
-            label: Text('$score'),
+            label: SizedBox(
+              width: double.infinity,
+              child: Text('$score', textAlign: TextAlign.center),
+            ),
             selected: value == score,
             onSelected: enabled ? (_) => onChanged(score) : null,
           ),
@@ -1990,30 +2001,37 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ThudoFilterPill(
-                label: '我的成绩',
-                selected: _modeIndex == 0,
-                onPressed: () => setState(() => _modeIndex = 0),
-              ),
-              const SizedBox(width: 8),
-              ThudoFilterPill(
-                label: '课程给分查询',
-                selected: _modeIndex == 1,
-                onPressed: () => setState(() => _modeIndex = 1),
-              ),
-              const Spacer(),
-              if (_modeIndex == 0)
-                Flexible(
-                  child: Text(
-                    '自动加载本人成绩单',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: textTheme.bodySmall?.copyWith(color: colors.muted),
+              ThudoEqualRow(
+                spacing: 8,
+                runSpacing: 8,
+                minItemWidth: 120,
+                children: [
+                  ThudoFilterPill(
+                    label: '我的成绩',
+                    selected: _modeIndex == 0,
+                    expand: true,
+                    onPressed: () => setState(() => _modeIndex = 0),
                   ),
+                  ThudoFilterPill(
+                    label: '课程给分查询',
+                    selected: _modeIndex == 1,
+                    expand: true,
+                    onPressed: () => setState(() => _modeIndex = 1),
+                  ),
+                ],
+              ),
+              if (_modeIndex == 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '自动加载本人成绩单',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
                 ),
+              ],
             ],
           ),
         ),
@@ -2183,14 +2201,16 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                   ),
                   if (semesters.length > 1) ...[
                     const SizedBox(height: 12),
-                    Wrap(
+                    ThudoEqualRow(
                       spacing: 8,
                       runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                      minItemWidth: 96,
+                      maxColumns: 4,
                       children: [
                         ThudoFilterPill(
                           label: '全部学期',
                           selected: activeSemester == null,
+                          expand: true,
                           onPressed: () =>
                               setState(() => _selectedSemester = null),
                         ),
@@ -2198,6 +2218,7 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                           ThudoFilterPill(
                             label: sem,
                             selected: activeSemester == sem,
+                            expand: true,
                             onPressed: () =>
                                 setState(() => _selectedSemester = sem),
                           ),
@@ -2328,61 +2349,60 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final course in filteredMyCourses.take(20)) ...[
+                  ThudoEqualRow(
+                    spacing: 8,
+                    runSpacing: 8,
+                    minItemWidth: 150,
+                    maxColumns: 3,
+                    children: [
+                      for (final course in filteredMyCourses.take(20))
+                        ThudoFilterPill(
+                          label: courseIdByName[course.courseName] != null
+                              ? '${course.courseName} (${courseIdByName[course.courseName]})'
+                              : course.courseName,
+                          selected:
+                              _quickSelectedGrade?.courseName ==
+                                  course.courseName &&
+                              _quickSelectedGrade?.semester ==
+                                  course.semester,
+                          expand: true,
+                          onPressed: () {
+                            final matchedId =
+                                courseIdByName[course.courseName];
+                            if (matchedId != null && matchedId.isNotEmpty) {
+                              _courseIdController.text = matchedId;
+                              setState(() {
+                                _lookupFilter = matchedId;
+                                _quickSelectedGrade = course;
+                              });
+                              ref
+                                  .read(thosCourseScoreProvider.notifier)
+                                  .lookup(matchedId);
+                            } else {
+                              setState(() => _quickSelectedGrade = course);
+                            }
+                          },
+                        ),
+                      for (final item in filteredPlanCourses.take(15))
+                        if (!filteredMyCourses.any(
+                          (c) => c.courseName == item.name,
+                        ))
                           ThudoFilterPill(
-                            label: courseIdByName[course.courseName] != null
-                                ? '${course.courseName} (${courseIdByName[course.courseName]})'
-                                : course.courseName,
+                            label: '${item.name} (${item.courseId})',
                             selected:
-                                _quickSelectedGrade?.courseName ==
-                                    course.courseName &&
-                                _quickSelectedGrade?.semester ==
-                                    course.semester,
+                                _courseIdController.text.trim() ==
+                                item.courseId,
+                            expand: true,
                             onPressed: () {
-                              final matchedId =
-                                  courseIdByName[course.courseName];
-                              if (matchedId != null && matchedId.isNotEmpty) {
-                                _courseIdController.text = matchedId;
-                                setState(() {
-                                  _lookupFilter = matchedId;
-                                  _quickSelectedGrade = course;
-                                });
-                                ref
-                                    .read(thosCourseScoreProvider.notifier)
-                                    .lookup(matchedId);
-                              } else {
-                                setState(() => _quickSelectedGrade = course);
-                              }
+                              _courseIdController.text = item.courseId;
+                              setState(() {
+                                _lookupFilter = item.courseId;
+                                _quickSelectedGrade = null;
+                              });
+                              _submitLookup();
                             },
                           ),
-                          const SizedBox(width: 8),
-                        ],
-                        for (final item in filteredPlanCourses.take(15))
-                          if (!filteredMyCourses.any(
-                            (c) => c.courseName == item.name,
-                          )) ...[
-                            ThudoFilterPill(
-                              label: '${item.name} (${item.courseId})',
-                              selected:
-                                  _courseIdController.text.trim() ==
-                                  item.courseId,
-                              onPressed: () {
-                                _courseIdController.text = item.courseId;
-                                setState(() {
-                                  _lookupFilter = item.courseId;
-                                  _quickSelectedGrade = null;
-                                });
-                                _submitLookup();
-                              },
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                      ],
-                    ),
+                    ],
                   ),
                 ],
               ],
@@ -3252,29 +3272,28 @@ class _GraduateFullPlanDialogState
                             setState(() => _searchQuery = value),
                       ),
                       const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
+                      ThudoEqualRow(
+                        spacing: 6,
+                        runSpacing: 6,
+                        minItemWidth: 88,
+                        maxColumns: 4,
+                        children: [
+                          ThudoFilterPill(
+                            label: '全部',
+                            selected: _selectedKind == null,
+                            expand: true,
+                            onPressed: () =>
+                                setState(() => _selectedKind = null),
+                          ),
+                          for (final kind in rust_program.CourseSetKind.values)
                             ThudoFilterPill(
-                              label: '全部',
-                              selected: _selectedKind == null,
+                              label: _kindLabel(kind),
+                              selected: _selectedKind == kind,
+                              expand: true,
                               onPressed: () =>
-                                  setState(() => _selectedKind = null),
+                                  setState(() => _selectedKind = kind),
                             ),
-                            const SizedBox(width: 6),
-                            for (final kind
-                                in rust_program.CourseSetKind.values) ...[
-                              ThudoFilterPill(
-                                label: _kindLabel(kind),
-                                selected: _selectedKind == kind,
-                                onPressed: () =>
-                                    setState(() => _selectedKind = kind),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                          ],
-                        ),
+                        ],
                       ),
                       const SizedBox(height: 10),
                       Expanded(
@@ -3405,6 +3424,7 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
+  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -3413,7 +3433,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,
@@ -3608,57 +3628,55 @@ class _GraduateProgressAndSelfPrintPageState
               data: (overview) => _GraduateProgressSections(overview: overview),
             ),
             const SizedBox(height: 22),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
+            Text(
+              '自助打印记录',
+              style: textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ThudoEqualRow(
+              spacing: 8,
               runSpacing: 8,
+              minItemWidth: 110,
+              maxColumns: 3,
               children: [
-                Text(
-                  '自助打印记录',
-                  style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                _foruiButton(
+                  context,
+                  key: const ValueKey('self-print-kind-transcript'),
+                  variant: _selectedPrintKind == 'transcript'
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  expand: true,
+                  onPress: () =>
+                      setState(() => _selectedPrintKind = 'transcript'),
+                  child: const Text('成绩单记录'),
                 ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _foruiButton(
-                      context,
-                      key: const ValueKey('self-print-kind-transcript'),
-                      variant: _selectedPrintKind == 'transcript'
-                          ? FButtonVariant.primary
-                          : FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () =>
-                          setState(() => _selectedPrintKind = 'transcript'),
-                      child: const Text('成绩单记录'),
-                    ),
-                    _foruiButton(
-                      context,
-                      key: const ValueKey('self-print-kind-enrollment'),
-                      variant: _selectedPrintKind == 'enrollment'
-                          ? FButtonVariant.primary
-                          : FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () =>
-                          setState(() => _selectedPrintKind = 'enrollment'),
-                      child: const Text('在学证明记录'),
-                    ),
-                    _foruiButton(
-                      context,
-                      key: const ValueKey('self-print-kind-english-transcript'),
-                      variant: isEnglishTab
-                          ? FButtonVariant.primary
-                          : FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () => setState(
-                        () => _selectedPrintKind = 'english_transcript',
-                      ),
-                      child: const Text('英文成绩单'),
-                    ),
-                  ],
+                _foruiButton(
+                  context,
+                  key: const ValueKey('self-print-kind-enrollment'),
+                  variant: _selectedPrintKind == 'enrollment'
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  expand: true,
+                  onPress: () =>
+                      setState(() => _selectedPrintKind = 'enrollment'),
+                  child: const Text('在学证明记录'),
+                ),
+                _foruiButton(
+                  context,
+                  key: const ValueKey('self-print-kind-english-transcript'),
+                  variant: isEnglishTab
+                      ? FButtonVariant.primary
+                      : FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  expand: true,
+                  onPress: () => setState(
+                    () => _selectedPrintKind = 'english_transcript',
+                  ),
+                  child: const Text('英文成绩单'),
                 ),
               ],
             ),
@@ -4803,14 +4821,18 @@ class _ZhjwStudentPhotoBodyState extends State<_ZhjwStudentPhotoBody> {
             ],
           ),
           const SizedBox(height: 12),
-          _foruiButton(
-            context,
-            key: const ValueKey('zhjw-photo-load-button'),
-            variant: FButtonVariant.outline,
-            size: FButtonSizeVariant.sm,
-            onPress: () => setState(() => _revealed = true),
-            prefix: const Icon(Icons.visibility_outlined, size: 16),
-            child: const Text('加载证件照预览'),
+          SizedBox(
+            width: double.infinity,
+            child: _foruiButton(
+              context,
+              key: const ValueKey('zhjw-photo-load-button'),
+              variant: FButtonVariant.outline,
+              size: FButtonSizeVariant.sm,
+              expand: true,
+              onPress: () => setState(() => _revealed = true),
+              prefix: const Icon(Icons.visibility_outlined, size: 16),
+              child: const Text('加载证件照预览'),
+            ),
           ),
         ],
       );
@@ -4919,15 +4941,17 @@ class _ZhjwStudentPhotoPreview extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Wrap(
+                      ThudoEqualRow(
                         spacing: 8,
                         runSpacing: 8,
+                        minItemWidth: 120,
                         children: [
                           _foruiButton(
                             context,
                             key: const ValueKey('zhjw-photo-hide-button'),
                             variant: FButtonVariant.outline,
                             size: FButtonSizeVariant.sm,
+                            expand: true,
                             onPress: onHide,
                             prefix: const Icon(
                               Icons.visibility_off_outlined,
@@ -4939,6 +4963,7 @@ class _ZhjwStudentPhotoPreview extends ConsumerWidget {
                             context,
                             variant: FButtonVariant.ghost,
                             size: FButtonSizeVariant.sm,
+                            expand: true,
                             onPress: () =>
                                 ref.invalidate(zhjwStudentPhotoBytesProvider),
                             prefix: const Icon(Icons.refresh_rounded, size: 16),

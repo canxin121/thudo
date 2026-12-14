@@ -337,31 +337,30 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
               ),
               const SizedBox(height: 8),
               if (groupLabels.length > 1) ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const ClampingScrollPhysics(),
-                  child: Row(
-                    children: [
+                ThudoEqualRow(
+                  spacing: 6,
+                  runSpacing: 6,
+                  minItemWidth: 110,
+                  maxColumns: 6,
+                  children: [
+                    ThudoFilterPill(
+                      label: '全部 (${filteredEntries.length})',
+                      selected: effectiveSelectedGroup == null,
+                      expand: true,
+                      onPressed: () => setState(() => _selectedGroup = null),
+                    ),
+                    for (final label in groupLabels)
                       ThudoFilterPill(
-                        label: '全部 (${filteredEntries.length})',
-                        selected: effectiveSelectedGroup == null,
-                        onPressed: () => setState(() => _selectedGroup = null),
+                        label: '$label (${grouped[label]?.length ?? 0})',
+                        selected: effectiveSelectedGroup == label,
+                        expand: true,
+                        onPressed: () => setState(() {
+                          _selectedGroup = effectiveSelectedGroup == label
+                              ? null
+                              : label;
+                        }),
                       ),
-                      const SizedBox(width: 6),
-                      for (final label in groupLabels) ...[
-                        ThudoFilterPill(
-                          label: '$label (${grouped[label]?.length ?? 0})',
-                          selected: effectiveSelectedGroup == label,
-                          onPressed: () => setState(() {
-                            _selectedGroup = effectiveSelectedGroup == label
-                                ? null
-                                : label;
-                          }),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                    ],
-                  ),
+                  ],
                 ),
                 const SizedBox(height: 10),
               ],

@@ -147,24 +147,24 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                     ),
                     if (units.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      SingleChildScrollView(
+                      ThudoEqualRow(
                         key: const Key('info_department_unit_chips'),
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final unit in units.take(24)) ...[
-                              ThudoFilterPill(
-                                key: Key('info_department_unit_${unit.code}'),
-                                label: unit.name.isNotEmpty
-                                    ? unit.name
-                                    : unit.code,
-                                selected: _activeCode == unit.code,
-                                onPressed: () => _selectCode(unit.code),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                          ],
-                        ),
+                        spacing: 6,
+                        runSpacing: 6,
+                        minItemWidth: 120,
+                        maxColumns: 6,
+                        children: [
+                          for (final unit in units.take(24))
+                            ThudoFilterPill(
+                              key: Key('info_department_unit_${unit.code}'),
+                              label: unit.name.isNotEmpty
+                                  ? unit.name
+                                  : unit.code,
+                              selected: _activeCode == unit.code,
+                              expand: true,
+                              onPressed: () => _selectCode(unit.code),
+                            ),
+                        ],
                       ),
                     ],
                   ],
@@ -316,19 +316,27 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                 ],
                 if (deptUrl.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  ThudoButton(
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress: () => unawaited(
-                      openAuthenticatedWebView(
-                        context,
-                        title: deptName.isNotEmpty ? deptName : _activeCode,
-                        url: deptUrl,
-                        subtitle: 'INFO 部门子站',
+                  ThudoEqualRow(
+                    children: [
+                      ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.max,
+                        onPress: () => unawaited(
+                          openAuthenticatedWebView(
+                            context,
+                            title: deptName.isNotEmpty ? deptName : _activeCode,
+                            url: deptUrl,
+                            subtitle: 'INFO 部门子站',
+                          ),
+                        ),
+                        prefix: const Icon(
+                          Icons.open_in_browser_rounded,
+                          size: 15,
+                        ),
+                        child: const Text('在内置浏览器中打开部门主页'),
                       ),
-                    ),
-                    prefix: const Icon(Icons.open_in_browser_rounded, size: 15),
-                    child: const Text('在内置浏览器中打开部门主页'),
+                    ],
                   ),
                 ],
               ],

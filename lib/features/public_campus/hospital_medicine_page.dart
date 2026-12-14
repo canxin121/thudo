@@ -419,69 +419,78 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
             ],
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final category in HospitalMedicineCategory.values) ...[
-                  ThudoFilterPill(
-                    key: ValueKey<String>(
-                      'hospital_category_${category.wireValue}',
-                    ),
-                    label: category.label,
-                    selected: _selectedCategory == category,
-                    onPressed: () => _selectCategory(category),
+          ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 6,
+            minItemWidth: 90,
+            maxColumns: 3,
+            children: [
+              for (final category in HospitalMedicineCategory.values)
+                ThudoFilterPill(
+                  key: ValueKey<String>(
+                    'hospital_category_${category.wireValue}',
                   ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
+                  label: category.label,
+                  selected: _selectedCategory == category,
+                  expand: true,
+                  onPressed: () => _selectCategory(category),
+                ),
+            ],
           ),
           if (!_hasSearched) ...[
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  Text(
-                    '常用查询：',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.muted,
-                    ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  '常用查询：',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.muted,
                   ),
-                  const SizedBox(width: 4),
-                  for (final kw in _quickMedicineKeywords) ...[
-                    Material(
-                      color: colors.surfaceSubtle,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        side: BorderSide(
-                          color: colors.border.withValues(alpha: 0.85),
-                          width: 0.75,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => _applyQuickKeyword(kw),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: ThudoEqualRow(
+                    spacing: 6,
+                    runSpacing: 6,
+                    minItemWidth: 72,
+                    maxColumns: 4,
+                    children: [
+                      for (final kw in _quickMedicineKeywords)
+                        Material(
+                          color: colors.surfaceSubtle,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            side: BorderSide(
+                              color: colors.border.withValues(alpha: 0.85),
+                              width: 0.75,
+                            ),
                           ),
-                          child: Text(
-                            kw,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.ink,
-                              fontWeight: FontWeight.w500,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => _applyQuickKeyword(kw),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              child: Text(
+                                kw,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.ink,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                ],
-              ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ] else if (!_loading) ...[
             const SizedBox(height: 7),
@@ -562,22 +571,28 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
           const SizedBox(height: 8),
         ],
         const SizedBox(height: 4),
-        Center(
-          child: _hasMore
-              ? ThudoButton(
-                  key: const Key('hospital_medicine_load_more'),
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  onPress: _loadingMore ? null : () => _runSearch(reset: false),
-                  prefix: _loadingMore
-                      ? const ThudoActivityIndicator(size: 16)
-                      : const Icon(Icons.expand_more_rounded, size: 18),
-                  child: Text(_loadingMore ? '正在加载更多…' : '加载更多'),
-                )
-              : Text(
-                  '已显示全部查询结果',
-                  style: Theme.of(
-                    context,
+        if (_hasMore)
+          ThudoEqualRow(
+            children: [
+              ThudoButton(
+                key: const Key('hospital_medicine_load_more'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.max,
+                onPress: _loadingMore ? null : () => _runSearch(reset: false),
+                prefix: _loadingMore
+                    ? const ThudoActivityIndicator(size: 16)
+                    : const Icon(Icons.expand_more_rounded, size: 18),
+                child: Text(_loadingMore ? '正在加载更多…' : '加载更多'),
+              ),
+            ],
+          )
+        else
+          Center(
+            child: Text(
+              '已显示全部查询结果',
+              style: Theme.of(
+                context,
                   ).textTheme.bodySmall?.copyWith(color: colors.muted),
                 ),
         ),

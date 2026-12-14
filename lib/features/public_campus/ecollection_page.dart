@@ -469,42 +469,41 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
                       )
                     else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
+                      ThudoEqualRow(
+                        spacing: 8,
+                        runSpacing: 6,
+                        minItemWidth: 130,
+                        maxColumns: 6,
+                        children: [
+                          ThudoFilterPill(
+                            label: '全部学科',
+                            selected: _selectedJournalSubjectId == null,
+                            expand: true,
+                            onPressed: () {
+                              setState(
+                                () => _selectedJournalSubjectId = null,
+                              );
+                              unawaited(_loadJournals(pageNum: 1));
+                            },
+                          ),
+                          for (final subject in _journalSubjects)
                             ThudoFilterPill(
-                              label: '全部学科',
-                              selected: _selectedJournalSubjectId == null,
+                              label: subject.count != null
+                                  ? '${subject.name} (${subject.count})'
+                                  : subject.name,
+                              selected: _selectedJournalSubjectId == subject.id,
+                              expand: true,
                               onPressed: () {
-                                setState(
-                                  () => _selectedJournalSubjectId = null,
-                                );
+                                setState(() {
+                                  _selectedJournalSubjectId =
+                                      _selectedJournalSubjectId == subject.id
+                                      ? null
+                                      : subject.id;
+                                });
                                 unawaited(_loadJournals(pageNum: 1));
                               },
                             ),
-                            const SizedBox(width: 8),
-                            for (final subject in _journalSubjects) ...[
-                              ThudoFilterPill(
-                                label: subject.count != null
-                                    ? '${subject.name} (${subject.count})'
-                                    : subject.name,
-                                selected:
-                                    _selectedJournalSubjectId == subject.id,
-                                onPressed: () {
-                                  setState(() {
-                                    _selectedJournalSubjectId =
-                                        _selectedJournalSubjectId == subject.id
-                                        ? null
-                                        : subject.id;
-                                  });
-                                  unawaited(_loadJournals(pageNum: 1));
-                                },
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                          ],
-                        ),
+                        ],
                       ),
                   ],
                   if (!_loadingJournals && _journalsError == null) ...[
@@ -645,41 +644,41 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
                       )
                     else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
+                      ThudoEqualRow(
+                        spacing: 8,
+                        runSpacing: 6,
+                        minItemWidth: 130,
+                        maxColumns: 6,
+                        children: [
+                          ThudoFilterPill(
+                            label: '全部类型',
+                            selected: _selectedDatabaseTypeId == null,
+                            expand: true,
+                            onPressed: () {
+                              setState(
+                                () => _selectedDatabaseTypeId = null,
+                              );
+                              unawaited(_loadDatabases(pageNum: 1));
+                            },
+                          ),
+                          for (final type in _databaseTypes)
                             ThudoFilterPill(
-                              label: '全部类型',
-                              selected: _selectedDatabaseTypeId == null,
+                              label: type.count != null
+                                  ? '${type.name} (${type.count})'
+                                  : type.name,
+                              selected: _selectedDatabaseTypeId == type.id,
+                              expand: true,
                               onPressed: () {
-                                setState(
-                                  () => _selectedDatabaseTypeId = null,
-                                );
+                                setState(() {
+                                  _selectedDatabaseTypeId =
+                                      _selectedDatabaseTypeId == type.id
+                                      ? null
+                                      : type.id;
+                                });
                                 unawaited(_loadDatabases(pageNum: 1));
                               },
                             ),
-                            const SizedBox(width: 8),
-                            for (final type in _databaseTypes) ...[
-                              ThudoFilterPill(
-                                label: type.count != null
-                                    ? '${type.name} (${type.count})'
-                                    : type.name,
-                                selected: _selectedDatabaseTypeId == type.id,
-                                onPressed: () {
-                                  setState(() {
-                                    _selectedDatabaseTypeId =
-                                        _selectedDatabaseTypeId == type.id
-                                        ? null
-                                        : type.id;
-                                  });
-                                  unawaited(_loadDatabases(pageNum: 1));
-                                },
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                          ],
-                        ),
+                        ],
                       ),
                   ],
                   if (!_loadingDatabases && _databasesError == null) ...[
@@ -759,30 +758,26 @@ class _LetterQuickBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const ClampingScrollPhysics(),
-      child: Row(
-        children: [
+    return ThudoEqualRow(
+      spacing: 4,
+      runSpacing: 4,
+      minItemWidth: 36,
+      children: [
+        _LetterCapsule(
+          key: Key('${keyPrefix}_ALL'),
+          label: '全部',
+          selected: selectedLetter == null,
+          isWide: true,
+          onTap: () => onSelect(null),
+        ),
+        for (final letter in _alphabetLetters)
           _LetterCapsule(
-            key: Key('${keyPrefix}_ALL'),
-            label: '全部',
-            selected: selectedLetter == null,
-            isWide: true,
-            onTap: () => onSelect(null),
+            key: Key('${keyPrefix}_$letter'),
+            label: letter,
+            selected: selectedLetter == letter,
+            onTap: () => onSelect(selectedLetter == letter ? null : letter),
           ),
-          const SizedBox(width: 4),
-          for (final letter in _alphabetLetters) ...[
-            _LetterCapsule(
-              key: Key('${keyPrefix}_$letter'),
-              label: letter,
-              selected: selectedLetter == letter,
-              onTap: () => onSelect(selectedLetter == letter ? null : letter),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ],
-      ),
+      ],
     );
   }
 }
@@ -1113,14 +1108,17 @@ class _DatabaseCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          Wrap(
+          ThudoEqualRow(
             spacing: 8,
             runSpacing: 6,
+            minItemWidth: 100,
+            maxColumns: 2,
             children: [
               ThudoButton(
                 key: Key('db_detail_${database.mmsid}'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.max,
                 prefix: const Icon(Icons.info_outline_rounded, size: 14),
                 onPress: onViewDetail,
                 child: const Text('简介'),
@@ -1130,6 +1128,7 @@ class _DatabaseCard extends StatelessWidget {
                   key: Key('db_open_${database.mmsid}'),
                   variant: FButtonVariant.primary,
                   size: FButtonSizeVariant.xs,
+                  mainAxisSize: MainAxisSize.max,
                   prefix: const Icon(Icons.open_in_new_rounded, size: 14),
                   onPress: onOpen,
                   child: const Text('访问'),
@@ -1415,49 +1414,52 @@ class _PaginationBar extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: Center(
-        child: ThudoSurface(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ThudoButton(
+      child: ThudoSurface(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.max,
                 prefix: const Icon(Icons.chevron_left_rounded, size: 15),
                 onPress: pageNum > 1 ? () => onPageChanged(pageNum - 1) : null,
                 child: const Text('上一页'),
               ),
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 10),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '$pageNum / $totalPages',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.ink,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+            ),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: colors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$pageNum / $totalPages',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              ThudoButton(
+            ),
+            Expanded(
+              child: ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.xs,
+                mainAxisSize: MainAxisSize.max,
                 suffix: const Icon(Icons.chevron_right_rounded, size: 15),
                 onPress: pageNum < totalPages
                     ? () => onPageChanged(pageNum + 1)
                     : null,
                 child: const Text('下一页'),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

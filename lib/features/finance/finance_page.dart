@@ -324,38 +324,40 @@ class _GraduateIncomeBody extends StatelessWidget {
     final formattedBegin = _formatFinanceDisplayDate(currentBegin);
     final formattedEnd = _formatFinanceDisplayDate(currentEnd);
 
-    final rangeBar = SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          ThudoFilterPill(
-            label: '近一年',
-            selected: isLastYear,
-            onPressed: () => onSelectRange(lastYearBegin, todayEnd),
-          ),
-          const SizedBox(width: 8),
-          ThudoFilterPill(
-            label: '${now.year} 年',
-            selected: isThisYear,
-            onPressed: () => onSelectRange(thisYearBegin, todayEnd),
-          ),
-          const SizedBox(width: 8),
-          ThudoFilterPill(
-            label: '${now.year - 1} 年',
-            selected: isLastCalendar,
-            onPressed: () => onSelectRange(lastCalendarBegin, lastCalendarEnd),
-          ),
-          const SizedBox(width: 8),
-          ThudoFilterPill(
-            key: const ValueKey('graduate-income-custom-range'),
-            label: isCustomRange
-                ? '自定义：$formattedBegin ~ $formattedEnd'
-                : '自定义范围',
-            selected: isCustomRange,
-            onPressed: () => _pickCustomRange(context, now),
-          ),
-        ],
-      ),
+    final rangeBar = ThudoEqualRow(
+      spacing: 8,
+      runSpacing: 8,
+      minItemWidth: 92,
+      maxColumns: 4,
+      children: [
+        ThudoFilterPill(
+          label: '近一年',
+          selected: isLastYear,
+          expand: true,
+          onPressed: () => onSelectRange(lastYearBegin, todayEnd),
+        ),
+        ThudoFilterPill(
+          label: '${now.year} 年',
+          selected: isThisYear,
+          expand: true,
+          onPressed: () => onSelectRange(thisYearBegin, todayEnd),
+        ),
+        ThudoFilterPill(
+          label: '${now.year - 1} 年',
+          selected: isLastCalendar,
+          expand: true,
+          onPressed: () => onSelectRange(lastCalendarBegin, lastCalendarEnd),
+        ),
+        ThudoFilterPill(
+          key: const ValueKey('graduate-income-custom-range'),
+          label: isCustomRange
+              ? '自定义：$formattedBegin ~ $formattedEnd'
+              : '自定义范围',
+          selected: isCustomRange,
+          expand: true,
+          onPressed: () => _pickCustomRange(context, now),
+        ),
+      ],
     );
 
     if (page.isEmpty) {
@@ -669,25 +671,28 @@ class _BankLedgerBody extends StatelessWidget {
     final colors = ThudoColors.of(context);
     final theme = Theme.of(context);
 
-    final switcher = SegmentedButton<bank_sdk.BankLedger>(
-      segments: const [
-        ButtonSegment(
-          value: bank_sdk.BankLedger.main,
-          label: Text('银行代发'),
-          icon: Icon(Icons.account_balance_outlined),
-        ),
-        ButtonSegment(
-          value: bank_sdk.BankLedger.foundation,
-          label: Text('基金会代发'),
-          icon: Icon(Icons.volunteer_activism_outlined),
-        ),
-      ],
-      selected: {selectedLedger},
-      onSelectionChanged: (selection) {
-        if (selection.isNotEmpty) {
-          onSelectLedger(selection.first);
-        }
-      },
+    final switcher = SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<bank_sdk.BankLedger>(
+        segments: const [
+          ButtonSegment(
+            value: bank_sdk.BankLedger.main,
+            label: Text('银行代发'),
+            icon: Icon(Icons.account_balance_outlined),
+          ),
+          ButtonSegment(
+            value: bank_sdk.BankLedger.foundation,
+            label: Text('基金会代发'),
+            icon: Icon(Icons.volunteer_activism_outlined),
+          ),
+        ],
+        selected: {selectedLedger},
+        onSelectionChanged: (selection) {
+          if (selection.isNotEmpty) {
+            onSelectLedger(selection.first);
+          }
+        },
+      ),
     );
 
     if (ledger.isEmpty) {
@@ -1458,19 +1463,21 @@ class _InvoiceListBody extends StatelessWidget {
         if (totalPages > 1) ...[
           const SizedBox(height: 6),
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _foruiButton(
-                context,
-                variant: FButtonVariant.outline,
-                onPress: currentPage > 1
-                    ? () => onLoadPage(currentPage - 1)
-                    : null,
-                prefix: const Icon(Icons.chevron_left_rounded, size: 16),
-                child: const Text('上一页'),
+              Expanded(
+                child: _foruiButton(
+                  context,
+                  variant: FButtonVariant.outline,
+                  expand: true,
+                  onPress: currentPage > 1
+                      ? () => onLoadPage(currentPage - 1)
+                      : null,
+                  prefix: const Icon(Icons.chevron_left_rounded, size: 16),
+                  child: const Text('上一页'),
+                ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(
                   '第 $currentPage / $totalPages 页',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -1478,14 +1485,17 @@ class _InvoiceListBody extends StatelessWidget {
                   ),
                 ),
               ),
-              _foruiButton(
-                context,
-                variant: FButtonVariant.outline,
-                onPress: currentPage < totalPages
-                    ? () => onLoadPage(currentPage + 1)
-                    : null,
-                prefix: const Icon(Icons.chevron_right_rounded, size: 16),
-                child: const Text('下一页'),
+              Expanded(
+                child: _foruiButton(
+                  context,
+                  variant: FButtonVariant.outline,
+                  expand: true,
+                  onPress: currentPage < totalPages
+                      ? () => onLoadPage(currentPage + 1)
+                      : null,
+                  prefix: const Icon(Icons.chevron_right_rounded, size: 16),
+                  child: const Text('下一页'),
+                ),
               ),
             ],
           ),
@@ -1628,15 +1638,16 @@ class _InvoiceRecordCard extends StatelessWidget {
           ),
           if (hasReference) ...[
             const SizedBox(height: 7),
-            Wrap(
+            ThudoEqualRow(
               spacing: 8,
               runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              minItemWidth: 130,
               children: [
                 _foruiButton(
                   context,
                   key: ValueKey<String>('invoice-download-pdf-$recordKey'),
                   variant: FButtonVariant.secondary,
+                  expand: true,
                   onPress: downloading ? null : onDownloadPdf,
                   prefix: downloading
                       ? const ThudoActivityIndicator(size: 14)
@@ -1647,6 +1658,7 @@ class _InvoiceRecordCard extends StatelessWidget {
                   context,
                   key: ValueKey<String>('invoice-open-webview-$recordKey'),
                   variant: FButtonVariant.outline,
+                  expand: true,
                   onPress: onOpenWebView,
                   prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
                   child: const Text('在浏览器中查看'),
@@ -1656,22 +1668,24 @@ class _InvoiceRecordCard extends StatelessWidget {
           ],
           if (savedPdf != null) ...[
             const SizedBox(height: 8),
-            Wrap(
+            Text(
+              '已保存 PDF（${_formatBytes(savedPdf!.bytesWritten)}）',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.primary,
+                fontFeatures: _tabularFigures,
+              ),
+            ),
+            const SizedBox(height: 6),
+            ThudoEqualRow(
               spacing: 8,
               runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              minItemWidth: 120,
               children: [
-                Text(
-                  '已保存 PDF（${_formatBytes(savedPdf!.bytesWritten)}）',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.primary,
-                    fontFeatures: _tabularFigures,
-                  ),
-                ),
                 _foruiButton(
                   context,
                   key: ValueKey<String>('invoice-open-pdf-$recordKey'),
                   variant: FButtonVariant.secondary,
+                  expand: true,
                   onPress: onOpenSavedPdf,
                   prefix: const Icon(Icons.open_in_new_rounded, size: 16),
                   child: const Text('打开 PDF'),
@@ -1680,6 +1694,7 @@ class _InvoiceRecordCard extends StatelessWidget {
                   context,
                   key: ValueKey<String>('invoice-copy-path-$recordKey'),
                   variant: FButtonVariant.outline,
+                  expand: true,
                   onPress: onCopySavedPdfPath,
                   prefix: const Icon(Icons.copy_rounded, size: 16),
                   child: const Text('复制路径'),
@@ -1954,13 +1969,15 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            Wrap(
+                            ThudoEqualRow(
                               spacing: 8,
                               runSpacing: 6,
+                              minItemWidth: 110,
                               children: [
                                 _foruiButton(
                                   context,
                                   variant: FButtonVariant.secondary,
+                                  expand: true,
                                   onPress: _openSavedDocument,
                                   prefix: const Icon(
                                     Icons.open_in_new_rounded,
@@ -1971,6 +1988,7 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
                                 _foruiButton(
                                   context,
                                   variant: FButtonVariant.ghost,
+                                  expand: true,
                                   onPress: _copySavedPath,
                                   prefix: const Icon(
                                     Icons.copy_rounded,
@@ -1982,15 +2000,19 @@ class _InvoiceDetailDialogState extends ConsumerState<_InvoiceDetailDialog> {
                             ),
                           ] else ...[
                             const SizedBox(height: 8),
-                            _foruiButton(
-                              context,
-                              variant: FButtonVariant.secondary,
-                              onPress: () => _saveDocumentToDisk(_document!),
-                              prefix: const Icon(
-                                Icons.save_alt_rounded,
-                                size: 14,
+                            SizedBox(
+                              width: double.infinity,
+                              child: _foruiButton(
+                                context,
+                                variant: FButtonVariant.secondary,
+                                expand: true,
+                                onPress: () => _saveDocumentToDisk(_document!),
+                                prefix: const Icon(
+                                  Icons.save_alt_rounded,
+                                  size: 14,
+                                ),
+                                child: const Text('保存到本地'),
                               ),
-                              child: const Text('保存到本地'),
                             ),
                           ],
                         ],
@@ -2863,6 +2885,7 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
+  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -2871,7 +2894,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,
@@ -3026,9 +3049,10 @@ class _BankExtendedQueriesTabState
                   ),
                 ),
                 const SizedBox(height: 10),
-                Wrap(
+                ThudoEqualRow(
                   spacing: 8,
                   runSpacing: 8,
+                  minItemWidth: 140,
                   children: [
                     _foruiButton(
                       context,
@@ -3036,6 +3060,7 @@ class _BankExtendedQueriesTabState
                         'finance-extended-pay-tuition-dorm',
                       ),
                       variant: FButtonVariant.primary,
+                      expand: true,
                       onPress: () => _openCanonicalPaymentPortal(
                         flowKey: CampusWebViewRegistry.flowTuitionAndDormPayment,
                         title: '学费与住宿费缴纳',
@@ -3051,6 +3076,7 @@ class _BankExtendedQueriesTabState
                         'finance-extended-pay-fee-hall',
                       ),
                       variant: FButtonVariant.outline,
+                      expand: true,
                       onPress: () => _openCanonicalPaymentPortal(
                         flowKey: CampusWebViewRegistry.flowElectronicFeeHall,
                         title: '电子收费大厅',
@@ -3065,20 +3091,20 @@ class _BankExtendedQueriesTabState
             ),
           ),
           const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final item in _ExtendedFinanceFilter.values) ...[
-                  ThudoFilterPill(
-                    label: item.label,
-                    selected: _filter == item,
-                    onPressed: () => setState(() => _filter = item),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
+          ThudoEqualRow(
+            spacing: 6,
+            runSpacing: 6,
+            minItemWidth: 96,
+            maxColumns: 4,
+            children: [
+              for (final item in _ExtendedFinanceFilter.values)
+                ThudoFilterPill(
+                  label: item.label,
+                  selected: _filter == item,
+                  expand: true,
+                  onPressed: () => setState(() => _filter = item),
+                ),
+            ],
           ),
           const SizedBox(height: 12),
           if (_show(_ExtendedFinanceFilter.tuition)) ...[
@@ -3512,9 +3538,11 @@ class _BankExtendedQueriesTabState
           const SizedBox(height: 8),
         ],
         if (links.isNotEmpty)
-          Wrap(
+          ThudoEqualRow(
             spacing: 8,
             runSpacing: 8,
+            minItemWidth: 140,
+            maxColumns: 3,
             children: [
               for (final link in links)
                 if (_asString(link['label']) != null &&
@@ -3522,12 +3550,17 @@ class _BankExtendedQueriesTabState
                   _foruiButton(
                     context,
                     variant: FButtonVariant.outline,
+                    expand: true,
                     onPress: () => _openDirectPortal(
                       title: _asString(link['label'])!,
                       url: _asString(link['href'])!,
                     ),
                     prefix: const Icon(Icons.open_in_new_rounded, size: 14),
-                    child: Text(_asString(link['label'])!),
+                    child: Text(
+                      _asString(link['label'])!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
             ],
           ),

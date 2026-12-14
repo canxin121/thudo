@@ -276,35 +276,36 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
           ],
         ),
         const SizedBox(height: 10),
-        Row(
+        Text(
+          serverItems != null
+              ? '服务端检索结果：${serverItems.length}${_serverReportedTotal != null && _serverReportedTotal! > serverItems.length ? ' / 共 $_serverReportedTotal' : ''} 项'
+              : '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项服务 · '
+                    '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 8),
+        ThudoEqualRow(
+          spacing: 8,
+          runSpacing: 8,
+          minItemWidth: 130,
           children: [
-            Expanded(
-              child: Text(
-                serverItems != null
-                    ? '服务端检索结果：${serverItems.length}${_serverReportedTotal != null && _serverReportedTotal! > serverItems.length ? ' / 共 $_serverReportedTotal' : ''} 项'
-                    : '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项服务 · '
-                          '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            if (serverItems != null) ...[
-              const SizedBox(width: 8),
+            if (serverItems != null)
               _foruiButton(
                 context,
                 key: const ValueKey('thos-services-clear-server-search'),
-                variant: FButtonVariant.ghost,
+                variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
+                expand: true,
                 onPress: _clearServerSearch,
                 child: const Text('恢复目录'),
               ),
-            ],
-            const SizedBox(width: 8),
             ThudoFilterPill(
               key: const ValueKey('thos-services-only-open-toggle'),
               label: '仅看当前开放办理 ($openCount)',
               selected: _onlyOpen,
+              expand: true,
               onPressed: () {
                 setState(() => _onlyOpen = !_onlyOpen);
                 if (_serverItems != null) {
@@ -481,6 +482,7 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
+  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -489,7 +491,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

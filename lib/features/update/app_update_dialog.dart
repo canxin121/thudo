@@ -654,6 +654,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
     final closeButton = ThudoButton(
       variant: FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
+      mainAxisSize: MainAxisSize.max,
       onPress: () => Navigator.of(context).maybePop(),
       child: const Text('关闭'),
     );
@@ -665,6 +666,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         ThudoButton(
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           prefix: const Icon(Icons.refresh_rounded, size: 16),
           onPress: () => unawaited(controller.checkForUpdates(manual: true)),
           child: const Text('重新检查'),
@@ -680,6 +682,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         ThudoButton(
           variant: FButtonVariant.destructive,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           prefix: const Icon(Icons.cancel_outlined, size: 16),
           onPress: () => controller.cancelDownload(),
           child: const Text('取消下载'),
@@ -691,6 +694,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         ThudoButton(
           variant: FButtonVariant.outline,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           prefix: const Icon(Icons.open_in_new_rounded, size: 16),
           onPress: () => unawaited(controller.openReleasePage()),
           child: const Text('前往 GitHub 下载'),
@@ -698,6 +702,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         ThudoButton(
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           prefix: const Icon(Icons.refresh_rounded, size: 16),
           onPress: () => unawaited(controller.checkForUpdates(manual: true)),
           child: const Text('重试'),
@@ -739,6 +744,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
           key: const ValueKey<String>('update-ignore-release-button'),
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           onPress: () => unawaited(_ignoreAndClose(context, controller)),
           child: const Text('忽略此版本'),
         ),
@@ -748,6 +754,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
           key: const ValueKey<String>('update-view-release-button'),
           variant: FButtonVariant.outline,
           size: FButtonSizeVariant.sm,
+          mainAxisSize: MainAxisSize.max,
           prefix: const Icon(Icons.open_in_new_rounded, size: 16),
           onPress: () => unawaited(controller.openReleasePage()),
           child: const Text('查看 Release 页面'),
@@ -756,6 +763,7 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
         key: const ValueKey<String>('update-primary-action-button'),
         variant: FButtonVariant.primary,
         size: FButtonSizeVariant.sm,
+        mainAxisSize: MainAxisSize.max,
         prefix: Icon(primaryIcon, size: 16),
         onPress: primaryAction,
         child: Text(primaryLabel),

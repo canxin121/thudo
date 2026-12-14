@@ -46,25 +46,25 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final entry in const [
-                        ('completed', '已办'),
-                        ('drafts', '草稿'),
-                        ('unread', '抄送待阅'),
-                        ('phases', '阶段性事项'),
-                      ]) ...[
-                        ThudoFilterPill(
-                          label: entry.$2,
-                          selected: _kind == entry.$1,
-                          onPressed: () => setState(() => _kind = entry.$1),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                    ],
-                  ),
+                ThudoEqualRow(
+                  spacing: 6,
+                  runSpacing: 6,
+                  minItemWidth: 96,
+                  maxColumns: 4,
+                  children: [
+                    for (final entry in const [
+                      ('completed', '已办'),
+                      ('drafts', '草稿'),
+                      ('unread', '抄送待阅'),
+                      ('phases', '阶段性事项'),
+                    ])
+                      ThudoFilterPill(
+                        label: entry.$2,
+                        selected: _kind == entry.$1,
+                        expand: true,
+                        onPressed: () => setState(() => _kind = entry.$1),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Expanded(child: _body(value)),
@@ -413,12 +413,13 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                 ),
               ],
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
+              SizedBox(
+                width: double.infinity,
                 child: _foruiButton(
                   context,
                   variant: FButtonVariant.secondary,
                   size: FButtonSizeVariant.sm,
+                  expand: true,
                   onPress: () => openAuthenticatedWebView(
                     context,
                     title: widget.task.title,
@@ -623,12 +624,13 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                               },
                             ),
                           const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerLeft,
+                          SizedBox(
+                            width: double.infinity,
                             child: _foruiButton(
                               context,
                               variant: FButtonVariant.ghost,
                               size: FButtonSizeVariant.sm,
+                              expand: true,
                               onPress: () => _requestSteps(true),
                               prefix: const Icon(Icons.refresh, size: 15),
                               child: const Text('刷新步骤'),
@@ -704,6 +706,7 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
+  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -712,7 +715,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,
