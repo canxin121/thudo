@@ -8,7 +8,6 @@ import 'package:thudo/data/service_catalog_repository.dart';
 
 import '../info_portal/info_department_page.dart';
 import '../info_portal/info_events_page.dart';
-import '../info_portal/info_news_page.dart';
 import '../info_portal/info_portal_directory_page.dart';
 import '../info_portal/info_service_hall_page.dart';
 import '../info_portal/info_workbench_page.dart';
@@ -22,6 +21,13 @@ import 'service_models.dart';
 import 'widgets/service_card.dart';
 import 'widgets/service_category_filter.dart';
 import 'widgets/service_state_views.dart';
+
+/// Peer services intentionally hidden from the Service Catalog grid because
+/// their capabilities are already integrated into a primary service entry.
+const Set<String> _hiddenCatalogServiceIds = <String>{
+  'sports_my_records',
+  'extra_discover_library_account',
+};
 
 class ServiceCatalogPage extends StatefulWidget {
   const ServiceCatalogPage({
@@ -145,7 +151,8 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
       // Deduplicate services already covered by a primary card or in-page tab:
       // - `extra_library_traffic` duplicates real-time headcount on `library`.
       // - `sports_my_records` is already a tab inside `SportsPage`.
-      if (rawService.id == 'sports_my_records') continue;
+      // - `extra_discover_library_account` is integrated inside `extra_discover`.
+      if (_hiddenCatalogServiceIds.contains(rawService.id)) continue;
       if (rawService.id == 'extra_library_traffic' && hasLibraryCard) continue;
       final service = rawService.id == 'sports_availability'
           ? ServiceItem(
@@ -1108,7 +1115,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
   _InfoPortalEnhancedEntry(
     id: 'directory',
     title: '应用导航与通讯录',
-    subtitle: '全量 308 项应用导航与院系服务电话查询',
+    subtitle: '全量 308 项应用导航与全站检索',
     icon: Icons.apps_outage_outlined,
     categories: const {
       ServiceCategory.campus,
@@ -1118,13 +1125,11 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
     keywords: const [
       '应用导航',
       '应用目录',
+      '全站检索',
       '通讯录',
-      '电话',
-      '黄页',
       '院系',
       '308',
       'directory',
-      'phone',
     ],
     pageBuilder: (_) => const InfoPortalDirectoryPage(),
   ),
@@ -1149,28 +1154,6 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
       'service hall',
     ],
     pageBuilder: (_) => const InfoServiceHallPage(),
-  ),
-  _InfoPortalEnhancedEntry(
-    id: 'info-news',
-    title: '校内通知与新闻',
-    subtitle: '信息门户通知公告、收藏与订阅管理',
-    icon: Icons.newspaper_outlined,
-    categories: const {
-      ServiceCategory.campus,
-      ServiceCategory.academics,
-      ServiceCategory.administration,
-    },
-    keywords: const [
-      '通知',
-      '公告',
-      '新闻',
-      '信息门户',
-      '订阅',
-      '收藏',
-      'info',
-      'news',
-    ],
-    pageBuilder: (_) => const ThuKitNewsPage(),
   ),
   _InfoPortalEnhancedEntry(
     id: 'department',
