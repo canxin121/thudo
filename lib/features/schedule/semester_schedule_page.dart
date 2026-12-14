@@ -1736,7 +1736,9 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
                       controller: _bodyVerticalController,
                       primary: false,
                       child: SizedBox(
-                        height: layout.height,
+                        height: (layout.height - timelineHeight).abs() < 0.01
+                            ? timelineHeight
+                            : layout.height,
                         child: Row(
                           children: [
                             SizedBox(
