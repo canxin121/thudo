@@ -136,13 +136,13 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    final filterControls = Wrap(
+    final filterControls = ThudoEqualRow(
       spacing: 10,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 6,
+      minItemWidth: 110,
+      maxColumns: 3,
       children: [
         Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               '年份',
@@ -151,36 +151,42 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
               ),
             ),
             const SizedBox(width: 6),
-            DropdownButton<int>(
-              key: const ValueKey<String>(
-                'school-calendar-year-dropdown',
-              ),
-              isDense: true,
-              underline: const SizedBox.shrink(),
-              value: selectedYear,
-              items: [
-                for (final year in years)
-                  DropdownMenuItem<int>(
-                    value: year,
-                    child: Text(
-                      '$year 学年',
-                      style: const TextStyle(
-                        fontFeatures: [FontFeature.tabularFigures()],
+            Expanded(
+              child: DropdownButton<int>(
+                key: const ValueKey<String>(
+                  'school-calendar-year-dropdown',
+                ),
+                isExpanded: true,
+                isDense: true,
+                underline: const SizedBox.shrink(),
+                value: selectedYear,
+                items: [
+                  for (final year in years)
+                    DropdownMenuItem<int>(
+                      value: year,
+                      child: Text(
+                        '$year 学年',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                  ),
-              ],
-              onChanged: _loading
-                  ? null
-                  : (value) {
-                      if (value != null && value != _year) {
-                        _choose(year: value);
-                      }
-                    },
+                ],
+                onChanged: _loading
+                    ? null
+                    : (value) {
+                        if (value != null && value != _year) {
+                          _choose(year: value);
+                        }
+                      },
+              ),
             ),
           ],
         ),
         DropdownButton<String>(
+          isExpanded: true,
           isDense: true,
           underline: const SizedBox.shrink(),
           value: _semester,
@@ -197,6 +203,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
                 },
         ),
         DropdownButton<String>(
+          isExpanded: true,
           isDense: true,
           underline: const SizedBox.shrink(),
           value: _language,
@@ -267,33 +274,14 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage> {
             ThudoSurface(
               tone: ThudoSurfaceTone.subtle,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth >= 680) {
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        filterControls,
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: zoomHint,
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      filterControls,
-                      const SizedBox(height: 4),
-                      zoomHint,
-                    ],
-                  );
-                },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  filterControls,
+                  const SizedBox(height: 4),
+                  zoomHint,
+                ],
               ),
             ),
             const SizedBox(height: 6),
@@ -523,16 +511,15 @@ class _SemesterSummaryCard extends StatelessWidget {
       ],
     );
 
-    final milestoneStrip = SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (var i = 0; i < milestones.length; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
-            _CalendarMilestoneChip(milestone: milestones[i]),
-          ],
-        ],
-      ),
+    final milestoneStrip = ThudoEqualRow(
+      spacing: 6,
+      runSpacing: 6,
+      minItemWidth: 120,
+      maxColumns: 4,
+      children: [
+        for (final milestone in milestones)
+          _CalendarMilestoneChip(milestone: milestone),
+      ],
     );
 
     return ThudoSurface(
@@ -550,17 +537,12 @@ class _SemesterSummaryCard extends StatelessWidget {
                   child: progressSummary,
                 ),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: milestoneStrip,
-                  ),
-                ),
+                Expanded(child: milestoneStrip),
               ],
             );
           }
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
               progressSummary,
@@ -644,13 +626,14 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
+  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

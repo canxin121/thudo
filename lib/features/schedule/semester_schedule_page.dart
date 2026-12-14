@@ -512,23 +512,27 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _foruiButton(
-                        dialogContext,
-                        key: const ValueKey<String>('schedule-ics-toggle-raw'),
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                        onPress: () =>
-                            setDialogState(() => showRaw = !showRaw),
-                        prefix: Icon(
-                          showRaw
-                              ? Icons.expand_less_rounded
-                              : Icons.code_rounded,
-                          size: 16,
+                    ThudoEqualRow(
+                      children: [
+                        _foruiButton(
+                          dialogContext,
+                          key: const ValueKey<String>(
+                            'schedule-ics-toggle-raw',
+                          ),
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          expand: true,
+                          onPress: () =>
+                              setDialogState(() => showRaw = !showRaw),
+                          prefix: Icon(
+                            showRaw
+                                ? Icons.expand_less_rounded
+                                : Icons.code_rounded,
+                            size: 16,
+                          ),
+                          child: Text(showRaw ? '收起 ICS 原文' : '查看 / 复制原文'),
                         ),
-                        child: Text(showRaw ? '收起 ICS 原文' : '查看 / 复制原文'),
-                      ),
+                      ],
                     ),
                       if (showRaw) ...[
                         const SizedBox(height: 6),
@@ -873,23 +877,26 @@ class _ScheduleError extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                 const SizedBox(height: 20),
-                Wrap(
-                  alignment: WrapAlignment.center,
+                ThudoEqualRow(
                   spacing: 10,
+                  runSpacing: 8,
+                  minItemWidth: 120,
                   children: [
                     if (!needsSession || onSessionExpired == null)
                       _foruiButton(
-        context,
+                        context,
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        expand: true,
                         onPress: onRetry,
                         child: const Text('重试'),
                       ),
                     if (needsSession && onSessionExpired != null)
                       _foruiButton(
-        context,
+                        context,
                         variant: FButtonVariant.primary,
                         size: FButtonSizeVariant.sm,
+                        expand: true,
                         onPress: onSessionExpired,
                         child: const Text('登录'),
                       ),
@@ -2761,15 +2768,17 @@ Future<void> _showEventDetails(
                 if ((isExam && onOpenExams != null) ||
                     (isCourseLike && onOpenLearnCourse != null)) ...[
                   const SizedBox(height: 16),
-                  Wrap(
+                  ThudoEqualRow(
                     spacing: 8,
                     runSpacing: 8,
+                    minItemWidth: 130,
                     children: [
                       if (isExam && onOpenExams != null)
                         _foruiButton(
-        context,
+                          context,
                           variant: FButtonVariant.primary,
                           size: FButtonSizeVariant.sm,
+                          expand: true,
                           onPress: () {
                             Navigator.of(sheetContext).pop();
                             onOpenExams();
@@ -2782,9 +2791,10 @@ Future<void> _showEventDetails(
                         ),
                       if (isCourseLike && onOpenLearnCourse != null) ...[
                         _foruiButton(
-        context,
+                          context,
                           variant: FButtonVariant.secondary,
                           size: FButtonSizeVariant.sm,
+                          expand: true,
                           onPress: () {
                             Navigator.of(sheetContext).pop();
                             onOpenLearnCourse(event, 'announcements');
@@ -2796,9 +2806,10 @@ Future<void> _showEventDetails(
                           child: const Text('网络学堂公告'),
                         ),
                         _foruiButton(
-        context,
+                          context,
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
+                          expand: true,
                           onPress: () {
                             Navigator.of(sheetContext).pop();
                             onOpenLearnCourse(event, 'homework');
@@ -2810,9 +2821,10 @@ Future<void> _showEventDetails(
                           child: const Text('课程作业'),
                         ),
                         _foruiButton(
-        context,
+                          context,
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
+                          expand: true,
                           onPress: () {
                             Navigator.of(sheetContext).pop();
                             onOpenLearnCourse(event, 'files');
@@ -2962,13 +2974,14 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
+  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

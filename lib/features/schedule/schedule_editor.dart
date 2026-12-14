@@ -416,14 +416,17 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                 ),
                 const SizedBox(height: 8),
                 if (!_customTimeMode) ...[
-                  Wrap(
+                  ThudoEqualRow(
                     spacing: 6,
                     runSpacing: 6,
+                    minItemWidth: 56,
+                    maxColumns: 7,
                     children: [
                       for (var day = 1; day <= 7; day++)
                         ThudoFilterPill(
                           label: _days[day - 1],
                           selected: _date.weekday == day,
+                          expand: true,
                           onPressed: _busy ? null : () => _selectWeekday(day),
                         ),
                     ],
@@ -489,9 +492,11 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
+                  ThudoEqualRow(
                     spacing: 6,
                     runSpacing: 6,
+                    minItemWidth: 74,
+                    maxColumns: 5,
                     children: [
                       for (final preset in const [
                         (1, 2, '1–2节'),
@@ -505,6 +510,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           selected:
                               _startPeriod == preset.$1 &&
                               _endPeriod == preset.$2,
+                          expand: true,
                           onPressed: _busy
                               ? null
                               : () => _applyPeriods(preset.$1, preset.$2),
@@ -523,6 +529,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                     context,
                     variant: FButtonVariant.outline,
                     size: FButtonSizeVariant.sm,
+                    expand: true,
                     prefix: const Icon(Icons.calendar_today, size: 16),
                     onPress: _busy
                         ? null
@@ -549,6 +556,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           context,
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
+                          expand: true,
                           onPress: _busy
                               ? null
                               : () async {
@@ -569,6 +577,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           context,
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
+                          expand: true,
                           onPress: _busy
                               ? null
                               : () async {
@@ -629,9 +638,11 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                               }),
                       ),
                       if (_repeat) ...[
-                        Wrap(
-                          spacing: 4,
-                          runSpacing: 4,
+                        ThudoEqualRow(
+                          spacing: 6,
+                          runSpacing: 6,
+                          minItemWidth: 64,
+                          maxColumns: 6,
                           children: [
                             for (final mode in [
                               '每周',
@@ -647,6 +658,7 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                                 ),
                                 variant: FButtonVariant.ghost,
                                 size: FButtonSizeVariant.sm,
+                                expand: true,
                                 onPress: _busy
                                     ? null
                                     : () => setState(() {
@@ -668,14 +680,17 @@ class _ScheduleEditorState extends State<_ScheduleEditor> {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Wrap(
+                        ThudoEqualRow(
                           spacing: 6,
                           runSpacing: 6,
+                          minItemWidth: 42,
+                          maxColumns: 8,
                           children: [
                             for (var week = 1; week <= weekCount; week++)
                               ThudoFilterPill(
                                 label: '$week',
                                 selected: _weeks.contains(week),
+                                expand: true,
                                 onPressed: _busy
                                     ? null
                                     : () => setState(() {
@@ -1199,9 +1214,10 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
               ),
               if (course != null) ...[
                 const SizedBox(height: 8),
-                Wrap(
+                ThudoEqualRow(
                   spacing: 8,
                   runSpacing: 8,
+                  minItemWidth: 120,
                   children: [
                     if (widget.runtime
                         case final LearnAnnouncementsRuntimeGateway gateway)
@@ -1209,6 +1225,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                         context,
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        expand: true,
                         prefix: const Icon(Icons.campaign_outlined, size: 16),
                         onPress: () => showServicePage(
                           context: context,
@@ -1226,6 +1243,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                         context,
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        expand: true,
                         prefix: const Icon(Icons.assignment_outlined, size: 16),
                         onPress: () => showServicePage(
                           context: context,
@@ -1243,6 +1261,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                         context,
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        expand: true,
                         prefix: const Icon(Icons.folder_outlined, size: 16),
                         onPress: () => showServicePage(
                           context: context,
@@ -1258,14 +1277,16 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                 ),
               ],
               const SizedBox(height: 18),
-              Wrap(
+              ThudoEqualRow(
                 spacing: 8,
                 runSpacing: 8,
+                minItemWidth: 110,
                 children: [
                   _foruiButton(
                     context,
                     variant: FButtonVariant.primary,
                     size: FButtonSizeVariant.sm,
+                    expand: true,
                     onPress: _busy
                         ? null
                         : () => editScheduleEvent(
@@ -1284,6 +1305,7 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                       context,
                       variant: FButtonVariant.ghost,
                       size: FButtonSizeVariant.sm,
+                      expand: true,
                       onPress: _busy ? null : () => _change('reset', 'single'),
                       child: const Text('恢复教务安排'),
                     ),
@@ -1308,11 +1330,15 @@ class _ScheduleDetailsState extends State<_ScheduleDetails> {
                     ],
                     triggerBuilder: (context, toggle) => Tooltip(
                       message: '删除安排',
-                      child: ThudoButton(
-                        variant: FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                        onPress: _busy ? null : toggle,
-                        child: const Text('删除'),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ThudoButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.max,
+                          onPress: _busy ? null : toggle,
+                          child: const Text('删除'),
+                        ),
                       ),
                     ),
                   ),
@@ -1524,21 +1550,35 @@ class _ScheduleManagerState extends State<_ScheduleManager> {
               onChanged: (value) => setState(() => _query = value),
             ),
             const SizedBox(height: 8),
-            Row(
+            ThudoEqualRow(
+              spacing: 8,
+              runSpacing: 8,
+              minItemWidth: 110,
+              maxColumns: 2,
               children: [
+                ThudoFilterPill(
+                  label: '当前安排 ${_workspace.schedule.events.length}',
+                  selected: !_removed,
+                  expand: true,
+                  onPressed: () => setState(() => _removed = false),
+                ),
                 ThudoFilterPill(
                   label: '已删除 ${_workspace.removedEvents.length}',
                   selected: _removed,
-                  onPressed: () => setState(() => _removed = !_removed),
-                ),
-                const Spacer(),
-                Text(
-                  '${groupKeys.length} 门课程 · ${events.length} 次安排',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  expand: true,
+                  onPressed: () => setState(() => _removed = true),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${groupKeys.length} 门课程 · ${events.length} 次安排',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             if (_message != null)
@@ -1725,13 +1765,14 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
+  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

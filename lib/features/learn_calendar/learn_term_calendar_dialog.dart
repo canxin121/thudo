@@ -564,13 +564,14 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
     required FButtonVariant variant,
     required VoidCallback? onPress,
     required Widget prefix,
+    bool expand = false,
     required Widget child,
   }) {
     final button = FButton(
       key: key,
       variant: variant,
       size: FButtonSizeVariant.sm,
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       onPress: onPress,
       prefix: prefix,
       child: child,
@@ -595,29 +596,41 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
       leadingAccentWidth: 3.5,
       padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
             children: [
               Icon(Icons.calendar_month_outlined, size: 16, color: scheme.primary),
-              Text(
-                '日历导出',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '日历导出',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               ThudoStatusPill(
                 label: '$termCount 个学期',
                 tone: ThudoStatusTone.primary,
                 compact: true,
               ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 8,
+            minItemWidth: 110,
+            children: [
               _foruiButton(
                 context,
                 key: const ValueKey<String>('learn-calendar-export-ics-button'),
                 variant: FButtonVariant.secondary,
+                expand: true,
                 onPress: _busy ? null : _exportToFile,
                 prefix: _busy
                     ? const ThudoActivityIndicator(size: 14)
@@ -628,6 +641,7 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
                 context,
                 key: const ValueKey<String>('learn-calendar-copy-ics-button'),
                 variant: FButtonVariant.outline,
+                expand: true,
                 onPress: _busy ? null : _copyToClipboard,
                 prefix: const Icon(Icons.copy_outlined, size: 15),
                 child: const Text('复制 .ics'),

@@ -439,6 +439,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
         key: const ValueKey<String>('learn-files-open-webview'),
         variant: FButtonVariant.outline,
         size: FButtonSizeVariant.sm,
+        expand: widget.embedded,
         onPress: () => openAuthenticatedWebView(
           context,
           title: '${widget.course.title} · 课程文件',
@@ -455,6 +456,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          expand: widget.embedded,
           onPress: _downloadingFileId == null ? _load : null,
           prefix: const Icon(Icons.refresh, size: 16),
           child: const Text('刷新资料'),
@@ -465,11 +467,11 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.embedded) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Wrap(spacing: 6, runSpacing: 4, children: actions),
-            ],
+          ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 6,
+            minItemWidth: 120,
+            children: actions,
           ),
           const SizedBox(height: 8),
         ] else ...[
@@ -561,45 +563,43 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
                   _newFilesCount > 0) ...[
                 if (_categoriesLoading || _categoryError != null)
                   const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      if (_newFilesCount > 0) ...[
+                ThudoEqualRow(
+                  spacing: 6,
+                  runSpacing: 6,
+                  minItemWidth: 100,
+                  maxColumns: 5,
+                  children: [
+                    if (_newFilesCount > 0)
+                      ThudoFilterPill(
+                        key: const ValueKey<String>(
+                          'learn-files-only-new-pill',
+                        ),
+                        label: '仅看新文件 ($_newFilesCount)',
+                        selected: _onlyNewFiles,
+                        expand: true,
+                        onPressed: () =>
+                            setState(() => _onlyNewFiles = !_onlyNewFiles),
+                      ),
+                    if (_categories != null &&
+                        _categories!.categories.isNotEmpty) ...[
+                      ThudoFilterPill(
+                        label: '全部',
+                        selected: _selectedCategory == null,
+                        expand: true,
+                        onPressed: () =>
+                            setState(() => _selectedCategory = null),
+                      ),
+                      for (final category in _categories!.categories)
                         ThudoFilterPill(
-                          key: const ValueKey<String>(
-                            'learn-files-only-new-pill',
-                          ),
-                          label: '仅看新文件 ($_newFilesCount)',
-                          selected: _onlyNewFiles,
+                          label: category.title,
+                          selected: _selectedCategory == category.selector,
+                          expand: true,
                           onPressed: () => setState(
-                            () => _onlyNewFiles = !_onlyNewFiles,
+                            () => _selectedCategory = category.selector,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                      ],
-                      if (_categories != null &&
-                          _categories!.categories.isNotEmpty) ...[
-                        ThudoFilterPill(
-                          label: '全部',
-                          selected: _selectedCategory == null,
-                          onPressed: () =>
-                              setState(() => _selectedCategory = null),
-                        ),
-                        const SizedBox(width: 6),
-                        for (final category in _categories!.categories) ...[
-                          ThudoFilterPill(
-                            label: category.title,
-                            selected: _selectedCategory == category.selector,
-                            onPressed: () => setState(
-                              () => _selectedCategory = category.selector,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                      ],
                     ],
-                  ),
+                  ],
                 ),
               ],
               const SizedBox(height: 6),
@@ -625,33 +625,45 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
               if (_downloadNotice != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(_downloadNotice!),
                       if (_lastSavedFilePath != null) ...[
-                        _foruiButton(
-                          context,
-                          key: const ValueKey<String>('learn-files-open-saved'),
-                          variant: FButtonVariant.secondary,
-                          size: FButtonSizeVariant.sm,
-                          onPress: _openSavedFile,
-                          prefix: const Icon(
-                            Icons.open_in_new_rounded,
-                            size: 16,
-                          ),
-                          child: const Text('打开文件'),
-                        ),
-                        _foruiButton(
-                          context,
-                          key: const ValueKey<String>('learn-files-copy-path'),
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          onPress: _copySavedPath,
-                          prefix: const Icon(Icons.copy_rounded, size: 16),
-                          child: const Text('复制路径'),
+                        const SizedBox(height: 8),
+                        ThudoEqualRow(
+                          spacing: 8,
+                          runSpacing: 6,
+                          minItemWidth: 120,
+                          children: [
+                            _foruiButton(
+                              context,
+                              key: const ValueKey<String>(
+                                'learn-files-open-saved',
+                              ),
+                              variant: FButtonVariant.secondary,
+                              size: FButtonSizeVariant.sm,
+                              expand: true,
+                              onPress: _openSavedFile,
+                              prefix: const Icon(
+                                Icons.open_in_new_rounded,
+                                size: 16,
+                              ),
+                              child: const Text('打开文件'),
+                            ),
+                            _foruiButton(
+                              context,
+                              key: const ValueKey<String>(
+                                'learn-files-copy-path',
+                              ),
+                              variant: FButtonVariant.outline,
+                              size: FButtonSizeVariant.sm,
+                              expand: true,
+                              onPress: _copySavedPath,
+                              prefix: const Icon(Icons.copy_rounded, size: 16),
+                              child: const Text('复制路径'),
+                            ),
+                          ],
                         ),
                       ],
                     ],
@@ -895,13 +907,14 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
+  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

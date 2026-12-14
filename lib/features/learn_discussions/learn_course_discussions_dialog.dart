@@ -404,6 +404,7 @@ class _LearnCourseDiscussionsDialogState
           context,
           variant: FButtonVariant.secondary,
           size: FButtonSizeVariant.sm,
+          expand: widget.embedded,
           onPress: _loading ? null : _openCreatePostDialog,
           prefix: const Icon(Icons.edit_note_outlined, size: 16),
           child: const Text('发起讨论'),
@@ -413,6 +414,7 @@ class _LearnCourseDiscussionsDialogState
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          expand: widget.embedded,
           onPress: () => _load(preserveSelection: _selected != null),
           prefix: const Icon(Icons.refresh, size: 16),
           child: const Text('刷新讨论'),
@@ -424,11 +426,11 @@ class _LearnCourseDiscussionsDialogState
       children: [
         if (widget.embedded) ...[
           if (actions.isNotEmpty) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Wrap(spacing: 6, runSpacing: 4, children: actions),
-              ],
+            ThudoEqualRow(
+              spacing: 8,
+              runSpacing: 6,
+              minItemWidth: 120,
+              children: actions,
             ),
             const SizedBox(height: 8),
           ],
@@ -525,14 +527,16 @@ class _LearnCourseDiscussionsDialogState
             ],
           ),
           const SizedBox(height: 8),
-          Wrap(
+          ThudoEqualRow(
             spacing: 8,
             runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            minItemWidth: 96,
+            maxColumns: 3,
             children: [
               ThudoFilterPill(
                 label: '最新回复',
                 selected: _sortMode == _DiscussionSortMode.latestReply,
+                expand: true,
                 onPressed: () => setState(
                   () => _sortMode = _DiscussionSortMode.latestReply,
                 ),
@@ -540,6 +544,7 @@ class _LearnCourseDiscussionsDialogState
               ThudoFilterPill(
                 label: '最新发布',
                 selected: _sortMode == _DiscussionSortMode.latestPublished,
+                expand: true,
                 onPressed: () => setState(
                   () => _sortMode = _DiscussionSortMode.latestPublished,
                 ),
@@ -547,6 +552,7 @@ class _LearnCourseDiscussionsDialogState
               ThudoFilterPill(
                 label: '最多回复',
                 selected: _sortMode == _DiscussionSortMode.mostReplies,
+                expand: true,
                 onPressed: () => setState(
                   () => _sortMode = _DiscussionSortMode.mostReplies,
                 ),
@@ -729,20 +735,22 @@ class _LearnCourseDiscussionsDialogState
       key: const ValueKey<String>('learn-discussion-detail-view'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: () => setState(() {
-              _selected = null;
-              _inlineReplyCtrl.clear();
-              _inlineReplyError = null;
-            }),
-            prefix: const Icon(Icons.arrow_back, size: 16),
-            child: const Text('返回讨论列表'),
-          ),
+        ThudoEqualRow(
+          children: [
+            _foruiButton(
+              context,
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              expand: true,
+              onPress: () => setState(() {
+                _selected = null;
+                _inlineReplyCtrl.clear();
+                _inlineReplyError = null;
+              }),
+              prefix: const Icon(Icons.arrow_back, size: 16),
+              child: const Text('返回讨论列表'),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         Expanded(
@@ -1256,13 +1264,14 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
+  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

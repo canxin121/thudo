@@ -735,29 +735,31 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       ],
     );
 
-    Widget buildFilterPills() => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          ThudoFilterPill(
-            label: '全部 (${_announcements.length})',
-            selected: _filter == 'all',
-            onPressed: () => setState(() => _filter = 'all'),
-          ),
-          const SizedBox(width: 6),
-          ThudoFilterPill(
-            label: '未读 ($unreadCount)',
-            selected: _filter == 'unread',
-            onPressed: () => setState(() => _filter = 'unread'),
-          ),
-          const SizedBox(width: 6),
-          ThudoFilterPill(
-            label: '重要 ($importantCount)',
-            selected: _filter == 'important',
-            onPressed: () => setState(() => _filter = 'important'),
-          ),
-        ],
-      ),
+    Widget buildFilterPills() => ThudoEqualRow(
+      spacing: 6,
+      runSpacing: 6,
+      minItemWidth: 88,
+      maxColumns: 3,
+      children: [
+        ThudoFilterPill(
+          label: '全部 (${_announcements.length})',
+          selected: _filter == 'all',
+          expand: true,
+          onPressed: () => setState(() => _filter = 'all'),
+        ),
+        ThudoFilterPill(
+          label: '未读 ($unreadCount)',
+          selected: _filter == 'unread',
+          expand: true,
+          onPressed: () => setState(() => _filter = 'unread'),
+        ),
+        ThudoFilterPill(
+          label: '重要 ($importantCount)',
+          selected: _filter == 'important',
+          expand: true,
+          onPressed: () => setState(() => _filter = 'important'),
+        ),
+      ],
     );
 
     final actionButtons = <Widget>[
@@ -766,6 +768,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          expand: widget.embedded,
           onPress: _isBusy
               ? null
               : () {
@@ -781,6 +784,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          expand: widget.embedded,
           onPress: _refreshing ? null : _retry,
           prefix: _refreshing
               ? const ThudoActivityIndicator(size: 16)
@@ -792,6 +796,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          expand: widget.embedded,
           onPress: _retry,
           child: const Text('重试'),
         ),
@@ -801,11 +806,11 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.embedded && actionButtons.isNotEmpty) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Wrap(spacing: 6, runSpacing: 4, children: actionButtons),
-            ],
+          ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 6,
+            minItemWidth: 120,
+            children: actionButtons,
           ),
           const SizedBox(height: 6),
         ],
@@ -857,9 +862,9 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(child: buildSearchRow()),
+                Expanded(flex: 3, child: buildSearchRow()),
                 const SizedBox(width: 8),
-                buildFilterPills(),
+                Expanded(flex: 2, child: buildFilterPills()),
               ],
             )
           else ...[
@@ -2247,10 +2252,8 @@ class _LearnAnnouncementDetailDialogState
           ),
           if (_downloadNotice != null) ...[
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   _downloadNotice!,
@@ -2259,27 +2262,40 @@ class _LearnAnnouncementDetailDialogState
                   ).textTheme.bodySmall?.copyWith(color: scheme.primary),
                 ),
                 if (_lastSavedAttachmentPath != null) ...[
-                  _foruiButton(
-        context,
-                    key: const ValueKey<String>(
-                      'learn-announcement-attachment-open',
-                    ),
-                    variant: FButtonVariant.secondary,
-                    size: FButtonSizeVariant.sm,
-                    onPress: _openSavedAttachment,
-                    prefix: const Icon(Icons.open_in_new_rounded, size: 16),
-                    child: const Text('打开文件'),
-                  ),
-                  _foruiButton(
-        context,
-                    key: const ValueKey<String>(
-                      'learn-announcement-attachment-copy-path',
-                    ),
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    onPress: _copySavedAttachmentPath,
-                    prefix: const Icon(Icons.copy_rounded, size: 16),
-                    child: const Text('复制路径'),
+                  const SizedBox(height: 8),
+                  ThudoEqualRow(
+                    spacing: 8,
+                    runSpacing: 6,
+                    minItemWidth: 120,
+                    children: [
+                      _foruiButton(
+                        context,
+                        key: const ValueKey<String>(
+                          'learn-announcement-attachment-open',
+                        ),
+                        variant: FButtonVariant.secondary,
+                        size: FButtonSizeVariant.sm,
+                        expand: true,
+                        onPress: _openSavedAttachment,
+                        prefix: const Icon(
+                          Icons.open_in_new_rounded,
+                          size: 16,
+                        ),
+                        child: const Text('打开文件'),
+                      ),
+                      _foruiButton(
+                        context,
+                        key: const ValueKey<String>(
+                          'learn-announcement-attachment-copy-path',
+                        ),
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        expand: true,
+                        onPress: _copySavedAttachmentPath,
+                        prefix: const Icon(Icons.copy_rounded, size: 16),
+                        child: const Text('复制路径'),
+                      ),
+                    ],
                   ),
                 ],
               ],
@@ -3182,13 +3198,14 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
+  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

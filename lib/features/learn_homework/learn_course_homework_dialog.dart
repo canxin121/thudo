@@ -328,6 +328,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         context,
         variant: FButtonVariant.outline,
         size: FButtonSizeVariant.sm,
+        expand: widget.embedded,
         onPress: () => openAuthenticatedWebView(
           context,
           title: '${widget.course.title} · 作业',
@@ -354,6 +355,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
+          expand: widget.embedded,
           onPress: _listLoading ? null : _loadList,
           prefix: _listLoading
               ? const ThudoActivityIndicator(size: 16)
@@ -368,6 +370,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             context,
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
+            expand: true,
             onPress: () => setState(() {
               _detailGeneration++;
               _selected = null;
@@ -385,12 +388,11 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                ?backButton,
-                const Spacer(),
-                Wrap(spacing: 6, runSpacing: 4, children: actions),
-              ],
+            ThudoEqualRow(
+              spacing: 8,
+              runSpacing: 6,
+              minItemWidth: 120,
+              children: [?backButton, ...actions],
             ),
             const SizedBox(height: 8),
             Expanded(child: _selected == null ? _listBody() : _detailBody()),
@@ -413,8 +415,10 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            if (backButton != null)
-              Align(alignment: Alignment.centerLeft, child: backButton),
+            if (backButton != null) ...[
+              ThudoEqualRow(children: [backButton]),
+              const SizedBox(height: 6),
+            ],
             Expanded(child: _selected == null ? _listBody() : _detailBody()),
           ],
         ),
@@ -470,35 +474,37 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
             ],
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ThudoFilterPill(
-                  label: '全部 (${list.items.length})',
-                  selected: _stateFilter == 'all',
-                  onPressed: () => setState(() => _stateFilter = 'all'),
-                ),
-                const SizedBox(width: 8),
-                ThudoFilterPill(
-                  label: '待提交 ($pendingCount)',
-                  selected: _stateFilter == 'pending',
-                  onPressed: () => setState(() => _stateFilter = 'pending'),
-                ),
-                const SizedBox(width: 8),
-                ThudoFilterPill(
-                  label: '已提交 ($submittedCount)',
-                  selected: _stateFilter == 'submitted',
-                  onPressed: () => setState(() => _stateFilter = 'submitted'),
-                ),
-                const SizedBox(width: 8),
-                ThudoFilterPill(
-                  label: '已批改 ($gradedCount)',
-                  selected: _stateFilter == 'graded',
-                  onPressed: () => setState(() => _stateFilter = 'graded'),
-                ),
-              ],
-            ),
+          ThudoEqualRow(
+            spacing: 8,
+            runSpacing: 6,
+            minItemWidth: 96,
+            maxColumns: 4,
+            children: [
+              ThudoFilterPill(
+                label: '全部 (${list.items.length})',
+                selected: _stateFilter == 'all',
+                expand: true,
+                onPressed: () => setState(() => _stateFilter = 'all'),
+              ),
+              ThudoFilterPill(
+                label: '待提交 ($pendingCount)',
+                selected: _stateFilter == 'pending',
+                expand: true,
+                onPressed: () => setState(() => _stateFilter = 'pending'),
+              ),
+              ThudoFilterPill(
+                label: '已提交 ($submittedCount)',
+                selected: _stateFilter == 'submitted',
+                expand: true,
+                onPressed: () => setState(() => _stateFilter = 'submitted'),
+              ),
+              ThudoFilterPill(
+                label: '已批改 ($gradedCount)',
+                selected: _stateFilter == 'graded',
+                expand: true,
+                onPressed: () => setState(() => _stateFilter = 'graded'),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
         ],
@@ -718,7 +724,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
           leadingAccentColor: stateStyle.accent,
           padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 item.title,
@@ -762,13 +768,18 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
                 ],
               ),
               const SizedBox(height: 12),
-              _foruiButton(
-                context,
-                variant: FButtonVariant.primary,
-                size: FButtonSizeVariant.sm,
-                onPress: () => openHomeworkWebView(),
-                prefix: const Icon(Icons.upload_file_outlined, size: 16),
-                child: const Text('在免登录学堂提交/查看'),
+              ThudoEqualRow(
+                children: [
+                  _foruiButton(
+                    context,
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.sm,
+                    expand: true,
+                    onPress: () => openHomeworkWebView(),
+                    prefix: const Icon(Icons.upload_file_outlined, size: 16),
+                    child: const Text('在免登录学堂提交/查看'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1101,13 +1112,14 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
+  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: MainAxisSize.min,
+    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,
