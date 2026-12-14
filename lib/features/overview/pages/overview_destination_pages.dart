@@ -216,6 +216,7 @@ class CoursesPage extends StatelessWidget {
                 errorMessage: coursesError ?? '请稍后再试',
                 onRetry: onRetry,
                 compact: false,
+                loadingVariant: OverviewLoadingVariant.grid,
               ),
             ),
     );
@@ -439,25 +440,38 @@ class _ResidencePreferencesCard extends StatelessWidget {
               ).textTheme.bodySmall?.copyWith(color: scheme.error),
             ),
           ],
-          if (!ready && error == null) ...[
-            const SizedBox(height: 12),
-            const LinearProgressIndicator(minHeight: 2),
-          ] else if (ready && error == null) ...[
-            const SizedBox(height: 10),
-            _ResidenceValueRow(
-              icon: Icons.apartment_outlined,
-              label: '常住位置',
-              value: dormitory?.label ?? '尚未选择宿舍楼',
-              isConfigured: dormitory != null,
+          if (error == null)
+            core.ThudoAnimatedSwitcher(
+              duration: core.ThudoMotion.normal,
+              child: !ready
+                  ? const KeyedSubtree(
+                      key: ValueKey('residence-prefs-loading'),
+                      child: _SettingsCardLoadingSkeleton(label: '正在读取宿舍位置设置'),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('residence-prefs-ready'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 10),
+                          _ResidenceValueRow(
+                            icon: Icons.apartment_outlined,
+                            label: '常住位置',
+                            value: dormitory?.label ?? '尚未选择宿舍楼',
+                            isConfigured: dormitory != null,
+                          ),
+                          const core.ThudoDivider(),
+                          _ResidenceValueRow(
+                            icon: Icons.local_laundry_service_outlined,
+                            label: '默认洗衣楼',
+                            value: laundry?.label ?? '尚未选择洗衣楼栋',
+                            isConfigured: laundry != null,
+                          ),
+                        ],
+                      ),
+                    ),
             ),
-            const core.ThudoDivider(),
-            _ResidenceValueRow(
-              icon: Icons.local_laundry_service_outlined,
-              label: '默认洗衣楼',
-              value: laundry?.label ?? '尚未选择洗衣楼栋',
-              isConfigured: laundry != null,
-            ),
-          ],
         ],
       ),
     );
@@ -581,88 +595,155 @@ class _HomePreferencesCard extends StatelessWidget {
                 context,
               ).textTheme.bodySmall?.copyWith(color: scheme.error),
             ),
-          ],
-          if (!hasSavedPreferences) ...[
             const SizedBox(height: 10),
             Text(
-              error == null
-                  ? '正在读取账号的首页设置…'
-                  : '已保存设置暂不可读。编辑器将从默认选项开始；保存后会写回此账户。',
+              '已保存设置暂不可读。编辑器将从默认选项开始；保存后会写回此账户。',
               style: Theme.of(
                 context,
               ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
-          if (hasSavedPreferences) ...[
-            const SizedBox(height: 12),
-            Text('首页模块', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 6),
-            if (visibleSections.isEmpty)
-              const Text('暂未启用首页模块')
-            else
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final label in visibleSections)
-                    _PreferenceChip(
-                      label: label,
-                      icon: Icons.dashboard_outlined,
-                      tone: core.ThudoStatusTone.primary,
+          if (error == null)
+            core.ThudoAnimatedSwitcher(
+              duration: core.ThudoMotion.normal,
+              child: !hasSavedPreferences
+                  ? const KeyedSubtree(
+                      key: ValueKey('home-prefs-loading'),
+                      child: _SettingsCardLoadingSkeleton(label: '正在读取首页设置'),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('home-prefs-ready'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 12),
+                          Text(
+                            '首页模块',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 6),
+                          if (visibleSections.isEmpty)
+                            const Text('暂未启用首页模块')
+                          else
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final label in visibleSections)
+                                  _PreferenceChip(
+                                    label: label,
+                                    icon: Icons.dashboard_outlined,
+                                    tone: core.ThudoStatusTone.primary,
+                                  ),
+                              ],
+                            ),
+                          const SizedBox(height: 10),
+                          Text(
+                            '常用服务',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 6),
+                          if (visibleServices.isEmpty)
+                            const Text('暂未选择常用服务')
+                          else
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final label in visibleServices)
+                                  _PreferenceChip(
+                                    label: label,
+                                    icon: Icons.bolt_outlined,
+                                    tone: core.ThudoStatusTone.info,
+                                  ),
+                              ],
+                            ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              _PreferenceChip(
+                                label: value.autoRefresh ? '按需自动更新' : '手动更新',
+                                icon: value.autoRefresh
+                                    ? Icons.sync_rounded
+                                    : Icons.sync_disabled_rounded,
+                                tone: value.autoRefresh
+                                    ? core.ThudoStatusTone.success
+                                    : core.ThudoStatusTone.neutral,
+                              ),
+                              _PreferenceChip(
+                                label: value.preload ? '自动获取摘要' : '仅显示已读摘要',
+                                icon: value.preload
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                tone: value.preload
+                                    ? core.ThudoStatusTone.primary
+                                    : core.ThudoStatusTone.neutral,
+                              ),
+                              _PreferenceChip(
+                                label: value.compact ? '紧凑布局' : '标准布局',
+                                icon: Icons.view_agenda_outlined,
+                                tone: core.ThudoStatusTone.neutral,
+                                variant: core.ThudoPillVariant.outlined,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                ],
-              ),
-            const SizedBox(height: 10),
-            Text('常用服务', style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 6),
-            if (visibleServices.isEmpty)
-              const Text('暂未选择常用服务')
-            else
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final label in visibleServices)
-                    _PreferenceChip(
-                      label: label,
-                      icon: Icons.bolt_outlined,
-                      tone: core.ThudoStatusTone.info,
-                    ),
-                ],
-              ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _PreferenceChip(
-                  label: value.autoRefresh ? '按需自动更新' : '手动更新',
-                  icon: value.autoRefresh
-                      ? Icons.sync_rounded
-                      : Icons.sync_disabled_rounded,
-                  tone: value.autoRefresh
-                      ? core.ThudoStatusTone.success
-                      : core.ThudoStatusTone.neutral,
-                ),
-                _PreferenceChip(
-                  label: value.preload ? '自动获取摘要' : '仅显示已读摘要',
-                  icon: value.preload
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  tone: value.preload
-                      ? core.ThudoStatusTone.primary
-                      : core.ThudoStatusTone.neutral,
-                ),
-                _PreferenceChip(
-                  label: value.compact ? '紧凑布局' : '标准布局',
-                  icon: Icons.view_agenda_outlined,
-                  tone: core.ThudoStatusTone.neutral,
-                  variant: core.ThudoPillVariant.outlined,
-                ),
-              ],
             ),
-          ],
         ],
+      ),
+    );
+  }
+}
+
+class _SettingsCardLoadingSkeleton extends StatelessWidget {
+  const _SettingsCardLoadingSkeleton({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: label,
+      child: const core.ThudoShimmerScope(
+        child: Padding(
+          padding: EdgeInsets.only(top: 12, bottom: 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  core.ThudoSkeletonBox(width: 18, height: 18, radius: 5),
+                  SizedBox(width: 8),
+                  core.ThudoSkeletonBox(width: 64, height: 12, radius: 4),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: core.ThudoSkeletonLine(widthFactor: 0.72, height: 12),
+                  ),
+                ],
+              ),
+              SizedBox(height: 12),
+              Row(
+                children: [
+                  core.ThudoSkeletonBox(width: 18, height: 18, radius: 5),
+                  SizedBox(width: 8),
+                  core.ThudoSkeletonBox(width: 64, height: 12, radius: 4),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: core.ThudoSkeletonLine(widthFactor: 0.56, height: 12),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

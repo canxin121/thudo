@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/core.dart'
     show
         ThudoActivityIndicator,
+        ThudoAnimatedReveal,
         ThudoCheckbox,
         ThudoIconButton,
+        ThudoMotion,
         ThudoPulseDot,
         ThudoStatusPill,
         ThudoStatusTone,
@@ -405,7 +407,10 @@ class _DailyCourseProgressBar extends StatelessWidget {
               height: 3.5,
               color: barColor.withValues(alpha: isDark ? 0.22 : 0.14),
               alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
+              child: AnimatedFractionallySizedBox(
+                duration: ThudoMotion.durationOf(context, ThudoMotion.slow),
+                curve: ThudoMotion.standard,
+                alignment: Alignment.centerLeft,
                 widthFactor: fraction,
                 child: ColoredBox(color: barColor),
               ),
@@ -661,7 +666,10 @@ class _CourseTile extends StatelessWidget {
                 height: 3,
                 color: accent.withValues(alpha: isDark ? 0.24 : 0.16),
                 alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
+                child: AnimatedFractionallySizedBox(
+                  duration: ThudoMotion.durationOf(context, ThudoMotion.slow),
+                  curve: ThudoMotion.standard,
+                  alignment: Alignment.centerLeft,
                   widthFactor: _elapsedProgress(course),
                   child: ColoredBox(color: accent),
                 ),
@@ -1237,6 +1245,7 @@ class _CampusServicesSectionState extends State<CampusServicesSection> {
               onRetry: widget.onRetry,
               compact: false,
               loadingRows: 2,
+              loadingVariant: OverviewLoadingVariant.grid,
             ),
           ),
         if (status != null && hasResolvedCards) ...[
@@ -1251,128 +1260,155 @@ class _CampusServicesSectionState extends State<CampusServicesSection> {
           ),
           const SizedBox(height: 10),
         ],
-        if (_editing) ...[
-          _ServicesEditGuideBanner(),
-          const SizedBox(height: 10),
-        ],
+        ThudoAnimatedReveal(
+          visible: _editing,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _ServicesEditGuideBanner(),
+          ),
+        ),
         if (hasResolvedCards || _editing)
           LayoutBuilder(
             builder: (context, constraints) {
               final veryNarrow = constraints.maxWidth < 380;
-              return ThudoCardGrid(
-                minColumns: veryNarrow ? 1 : 2,
-                minCardWidth: veryNarrow ? 240 : 220,
-                gap: 10,
-                equalHeights: true,
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (var index = 0; index < visibleIds.length; index++)
-                    if (visibleIds[index] == 'laundry')
-                      ServiceCard(
-                        key: const ValueKey('laundry'),
-                        service: laundryServiceItem,
-                        compact: true,
-                        editMode: _editing,
-                        onRemove: canRemove
-                            ? () => _removePin('laundry')
-                            : null,
-                        onMoveBackward: !_savingPins && index > 0
-                            ? () => _swapPins(
-                                visibleIds[index],
-                                visibleIds[index - 1],
-                              )
-                            : null,
-                        onMoveForward:
-                            !_savingPins && index < visibleIds.length - 1
-                            ? () => _swapPins(
-                                visibleIds[index],
-                                visibleIds[index + 1],
-                              )
-                            : null,
-                        onTap: widget.onLaundryTap,
-                        preview:
-                            widget.hasLaundryLocation &&
-                                widget.previewLoader != null
-                            ? ServiceGlancePreview(
-                                key: ValueKey((
-                                  'preview-laundry',
-                                  widget.laundryLocationKey,
-                                )),
-                                serviceId: 'laundry',
-                                load: widget.previewLoader!,
-                                peek: widget.peekPreviewLoader,
-                                refresh: widget.refreshPreviewLoader,
-                                enabled: widget.laundryPreviewEnabled,
-                                autoRefresh: widget.previewsAutoRefresh,
-                                disabledMessage: widget.previewDisabledMessage,
-                                refreshKey: widget.previewRefreshKey,
-                                refreshInterval: const Duration(minutes: 3),
-                              )
-                            : widget.hasLaundryLocation
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 10),
-                                child: Text(
-                                  '点开查看空闲设备',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              )
-                            : LaundryBindLocationChip(
-                                accent: serviceCategoryAccent(
-                                  context,
-                                  laundryServiceItem.category,
-                                ),
-                              ),
-                      )
-                    else if (serviceById[visibleIds[index]] case final service?)
-                      ServiceCard(
-                        key: ValueKey(service.id),
-                        service: service,
-                        compact: true,
-                        editMode: _editing,
-                        onRemove: canRemove
-                            ? () => _removePin(service.id)
-                            : null,
-                        onMoveBackward: !_savingPins && index > 0
-                            ? () => _swapPins(
-                                visibleIds[index],
-                                visibleIds[index - 1],
-                              )
-                            : null,
-                        onMoveForward:
-                            !_savingPins && index < visibleIds.length - 1
-                            ? () => _swapPins(
-                                visibleIds[index],
-                                visibleIds[index + 1],
-                              )
-                            : null,
-                        preview:
-                            widget.previewLoader != null &&
-                                serviceSupportsGlance(service)
-                            ? ServiceGlancePreview(
-                                key: ValueKey('preview-${service.id}'),
-                                serviceId: service.id,
-                                load: widget.previewLoader!,
-                                peek: widget.peekPreviewLoader,
-                                refresh: widget.refreshPreviewLoader,
-                                enabled: widget.previewsEnabled,
-                                accent: serviceCategoryAccent(
-                                  context,
-                                  service.category,
-                                ),
-                                autoRefresh: widget.previewsAutoRefresh,
-                                disabledMessage: widget.previewDisabledMessage,
-                                refreshKey: widget.previewRefreshKey,
-                              )
-                            : null,
-                        onTap: coreIds.contains(service.id)
-                            ? (widget.onCatalogServiceTap == null
-                                  ? null
-                                  : () => widget.onCatalogServiceTap!(service))
-                            : () => _openPeer(context, service),
+                  if (hasResolvedCards)
+                    ThudoCardGrid(
+                      minColumns: veryNarrow ? 1 : 2,
+                      minCardWidth: veryNarrow ? 240 : 220,
+                      gap: 10,
+                      equalHeights: true,
+                      children: [
+                        for (var index = 0; index < visibleIds.length; index++)
+                          if (visibleIds[index] == 'laundry')
+                            ServiceCard(
+                              key: const ValueKey('laundry'),
+                              service: laundryServiceItem,
+                              compact: true,
+                              editMode: _editing,
+                              onRemove: canRemove
+                                  ? () => _removePin('laundry')
+                                  : null,
+                              onMoveBackward: !_savingPins && index > 0
+                                  ? () => _swapPins(
+                                      visibleIds[index],
+                                      visibleIds[index - 1],
+                                    )
+                                  : null,
+                              onMoveForward:
+                                  !_savingPins && index < visibleIds.length - 1
+                                  ? () => _swapPins(
+                                      visibleIds[index],
+                                      visibleIds[index + 1],
+                                    )
+                                  : null,
+                              onTap: widget.onLaundryTap,
+                              preview:
+                                  widget.hasLaundryLocation &&
+                                      widget.previewLoader != null
+                                  ? ServiceGlancePreview(
+                                      key: ValueKey((
+                                        'preview-laundry',
+                                        widget.laundryLocationKey,
+                                      )),
+                                      serviceId: 'laundry',
+                                      load: widget.previewLoader!,
+                                      peek: widget.peekPreviewLoader,
+                                      refresh: widget.refreshPreviewLoader,
+                                      enabled: widget.laundryPreviewEnabled,
+                                      autoRefresh: widget.previewsAutoRefresh,
+                                      disabledMessage:
+                                          widget.previewDisabledMessage,
+                                      refreshKey: widget.previewRefreshKey,
+                                      refreshInterval: const Duration(
+                                        minutes: 3,
+                                      ),
+                                    )
+                                  : widget.hasLaundryLocation
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(top: 10),
+                                      child: Text(
+                                        '点开查看空闲设备',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                    )
+                                  : LaundryBindLocationChip(
+                                      accent: serviceCategoryAccent(
+                                        context,
+                                        laundryServiceItem.category,
+                                      ),
+                                    ),
+                            )
+                          else if (serviceById[visibleIds[index]]
+                              case final service?)
+                            ServiceCard(
+                              key: ValueKey(service.id),
+                              service: service,
+                              compact: true,
+                              editMode: _editing,
+                              onRemove: canRemove
+                                  ? () => _removePin(service.id)
+                                  : null,
+                              onMoveBackward: !_savingPins && index > 0
+                                  ? () => _swapPins(
+                                      visibleIds[index],
+                                      visibleIds[index - 1],
+                                    )
+                                  : null,
+                              onMoveForward:
+                                  !_savingPins && index < visibleIds.length - 1
+                                  ? () => _swapPins(
+                                      visibleIds[index],
+                                      visibleIds[index + 1],
+                                    )
+                                  : null,
+                              preview:
+                                  widget.previewLoader != null &&
+                                      serviceSupportsGlance(service)
+                                  ? ServiceGlancePreview(
+                                      key: ValueKey('preview-${service.id}'),
+                                      serviceId: service.id,
+                                      load: widget.previewLoader!,
+                                      peek: widget.peekPreviewLoader,
+                                      refresh: widget.refreshPreviewLoader,
+                                      enabled: widget.previewsEnabled,
+                                      accent: serviceCategoryAccent(
+                                        context,
+                                        service.category,
+                                      ),
+                                      autoRefresh: widget.previewsAutoRefresh,
+                                      disabledMessage:
+                                          widget.previewDisabledMessage,
+                                      refreshKey: widget.previewRefreshKey,
+                                    )
+                                  : null,
+                              onTap: coreIds.contains(service.id)
+                                  ? (widget.onCatalogServiceTap == null
+                                        ? null
+                                        : () => widget.onCatalogServiceTap!(
+                                            service,
+                                          ))
+                                  : () => _openPeer(context, service),
+                            ),
+                      ],
+                    ),
+                  if (canEditInline)
+                    ThudoAnimatedReveal(
+                      visible: _editing,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: hasResolvedCards ? 10 : 0,
+                        ),
+                        child: _AddServiceCardTile(
+                          key: const ValueKey('inline-add-service-card'),
+                          onTap: _savingPins ? null : _openInlineAddPicker,
+                        ),
                       ),
-                  if (_editing && canEditInline)
-                    _AddServiceCardTile(
-                      key: const ValueKey('inline-add-service-card'),
-                      onTap: _savingPins ? null : _openInlineAddPicker,
                     ),
                 ],
               );

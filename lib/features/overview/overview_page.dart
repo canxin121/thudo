@@ -2,7 +2,16 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/core.dart' show ThudoActivityIndicator, ThudoDialog, ThudoIconButton, ThudoMenuItem, ThudoPopoverMenu, showThudoDialog, thudoEnsureForuiTheme;
+import '../../core/core.dart'
+    show
+        ThudoActivityIndicator,
+        ThudoDialog,
+        ThudoIconButton,
+        ThudoMenuItem,
+        ThudoMotion,
+        ThudoPopoverMenu,
+        showThudoDialog,
+        thudoEnsureForuiTheme;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:intl/intl.dart';
@@ -593,83 +602,108 @@ class _OverviewPageState extends State<OverviewPage>
                             index < overviewDestinations.length;
                             index++
                           )
-                            TickerMode(
-                              enabled: index == visibleIndex,
-                              child: ExcludeFocus(
-                                excluding: index != visibleIndex,
-                                child: !_visited.contains(index)
-                                    ? const SizedBox.shrink()
-                                    : index == 0
-                                    ? _OverviewContent(
-                                        data: widget.data,
-                                        todosSection: widget.todosSection,
-                                        onRefreshOverview:
-                                            widget.onRefreshOverview,
-                                        onPullToRefresh: widget.onPullToRefresh,
-                                        onLoadServiceGlance:
-                                            widget.onLoadServiceGlance,
-                                        onPeekServiceGlance:
-                                            widget.onPeekServiceGlance,
-                                        onRefreshServiceGlance:
-                                            widget.onRefreshServiceGlance,
-                                        onOpenLaundry: widget.onOpenLaundry,
-                                        peerServices: _peerServices,
-                                        onPeerServiceTap:
-                                            widget.onPeerServiceTap,
-                                        preferences: widget.preferences,
-                                        residencePreferences:
-                                            widget.residencePreferences,
-                                        onCustomize:
-                                            widget.onSavePreferences != null &&
-                                                widget.preferencesReady
-                                            ? _customize
-                                            : null,
-                                        onUpdatePinnedServices:
-                                            widget.onSavePreferences != null &&
-                                                widget.preferencesReady
-                                            ? _updatePinnedServices
-                                            : null,
-                                        preferencesError:
-                                            widget.preferencesError,
-                                        preparationStatus: _preparationStatus,
-                                        cacheOnly: widget.cacheOnly,
-                                        recoveryNotice: widget.recoveryNotice,
-                                        onLogin: widget.onRequestLogin,
-                                        sectionErrors: sectionErrors,
-                                        todoCompletion: _todoCompletion,
-                                        // Todo completion has no Rust write capability.
-                                        // Keep the checkbox read-only until such a
-                                        // capability is exposed and verified.
-                                        onTodoChanged: null,
-                                        onRetry: widget.onRetry,
-                                        onNotifications: widget.onNotifications,
-                                        onSchedule:
-                                            widget.onSchedule ??
-                                            () => _selectDestination(1),
-                                        onCourseTap: widget.onCourseTap,
-                                        onTodos: widget.onTodos,
-                                        onServices:
-                                            widget.onServices ??
-                                            () => _selectDestination(3),
-                                        catalogServiceState:
-                                            _homepageServiceState,
-                                        hasServiceCatalogRepository:
-                                            widget.serviceCatalogRepository !=
-                                            null,
-                                        onCatalogServiceTap: (service) =>
-                                            _openServiceDetail(
-                                              context,
-                                              service,
-                                            ),
-                                        onServiceCatalogRetry:
-                                            _retryHomepageServices,
-                                        onLogout: widget.onLogout,
-                                      )
-                                    : _destinationPage(
-                                        context,
-                                        index,
-                                        sectionErrors,
-                                      ),
+                            AnimatedOpacity(
+                              opacity: index == visibleIndex ? 1.0 : 0.0,
+                              duration: ThudoMotion.durationOf(
+                                context,
+                                const Duration(milliseconds: 200),
+                              ),
+                              curve: ThudoMotion.standard,
+                              child: AnimatedSlide(
+                                offset: index == visibleIndex
+                                    ? Offset.zero
+                                    : const Offset(0, 0.012),
+                                duration: ThudoMotion.durationOf(
+                                  context,
+                                  const Duration(milliseconds: 200),
+                                ),
+                                curve: ThudoMotion.standard,
+                                child: TickerMode(
+                                  enabled: index == visibleIndex,
+                                  child: ExcludeFocus(
+                                    excluding: index != visibleIndex,
+                                    child: !_visited.contains(index)
+                                        ? const SizedBox.shrink()
+                                        : index == 0
+                                        ? _OverviewContent(
+                                            data: widget.data,
+                                            todosSection: widget.todosSection,
+                                            onRefreshOverview:
+                                                widget.onRefreshOverview,
+                                            onPullToRefresh:
+                                                widget.onPullToRefresh,
+                                            onLoadServiceGlance:
+                                                widget.onLoadServiceGlance,
+                                            onPeekServiceGlance:
+                                                widget.onPeekServiceGlance,
+                                            onRefreshServiceGlance:
+                                                widget.onRefreshServiceGlance,
+                                            onOpenLaundry: widget.onOpenLaundry,
+                                            peerServices: _peerServices,
+                                            onPeerServiceTap:
+                                                widget.onPeerServiceTap,
+                                            preferences: widget.preferences,
+                                            residencePreferences:
+                                                widget.residencePreferences,
+                                            onCustomize:
+                                                widget.onSavePreferences !=
+                                                        null &&
+                                                    widget.preferencesReady
+                                                ? _customize
+                                                : null,
+                                            onUpdatePinnedServices:
+                                                widget.onSavePreferences !=
+                                                        null &&
+                                                    widget.preferencesReady
+                                                ? _updatePinnedServices
+                                                : null,
+                                            preferencesError:
+                                                widget.preferencesError,
+                                            preparationStatus:
+                                                _preparationStatus,
+                                            cacheOnly: widget.cacheOnly,
+                                            recoveryNotice:
+                                                widget.recoveryNotice,
+                                            onLogin: widget.onRequestLogin,
+                                            sectionErrors: sectionErrors,
+                                            todoCompletion: _todoCompletion,
+                                            // Todo completion has no Rust write capability.
+                                            // Keep the checkbox read-only until such a
+                                            // capability is exposed and verified.
+                                            onTodoChanged: null,
+                                            onRetry: widget.onRetry,
+                                            onNotifications:
+                                                widget.onNotifications,
+                                            onSchedule:
+                                                widget.onSchedule ??
+                                                () => _selectDestination(1),
+                                            onCourseTap: widget.onCourseTap,
+                                            onTodos: widget.onTodos,
+                                            onServices:
+                                                widget.onServices ??
+                                                () => _selectDestination(3),
+                                            catalogServiceState:
+                                                _homepageServiceState,
+                                            hasServiceCatalogRepository:
+                                                widget
+                                                    .serviceCatalogRepository !=
+                                                null,
+                                            onCatalogServiceTap: (service) =>
+                                                _openServiceDetail(
+                                                  context,
+                                                  service,
+                                                ),
+                                            onServiceCatalogRetry:
+                                                _retryHomepageServices,
+                                            onLogout: widget.onLogout,
+                                          )
+                                        : _destinationPage(
+                                            context,
+                                            index,
+                                            sectionErrors,
+                                          ),
+                                  ),
+                                ),
                               ),
                             ),
                         ],
@@ -1272,12 +1306,21 @@ class _OverviewHeader extends StatelessWidget {
               ThudoIconButton(
                 tooltip: '更新概览',
                 onPressed: isLoading || data.isRefreshing ? null : onRefresh,
-                icon: data.isRefreshing
-                    ? const ThudoActivityIndicator(
-                        size: 20,
-                        label: '正在更新概览',
-                      )
-                    : const Icon(Icons.refresh_rounded),
+                icon: AnimatedSwitcher(
+                  duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+                  switchInCurve: ThudoMotion.standard,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: data.isRefreshing
+                      ? const ThudoActivityIndicator(
+                          key: ValueKey('overview-refresh-loading'),
+                          size: 20,
+                          label: '正在更新概览',
+                        )
+                      : const Icon(
+                          Icons.refresh_rounded,
+                          key: ValueKey('overview-refresh-icon'),
+                        ),
+                ),
               ),
               if (onCustomize != null)
                 if (showEditLabel)
@@ -1485,7 +1528,13 @@ class _WeekChip extends StatelessWidget {
                       height: 2.5,
                       color: scheme.primary.withValues(alpha: 0.16),
                       alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
+                      child: AnimatedFractionallySizedBox(
+                        duration: ThudoMotion.durationOf(
+                          context,
+                          ThudoMotion.slow,
+                        ),
+                        curve: ThudoMotion.standard,
+                        alignment: Alignment.centerLeft,
                         widthFactor: progress,
                         child: ColoredBox(color: scheme.primary),
                       ),

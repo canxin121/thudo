@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:thudo/core/app_brand.dart';
-import 'package:thudo/core/core.dart' show ThudoTappable;
+import 'package:thudo/core/core.dart' show ThudoMotion, ThudoTappable;
 
 import '../overview_theme.dart';
 import 'overview_components.dart';
@@ -184,7 +184,11 @@ class OverviewNavigationRail extends StatelessWidget {
                                 child: ThudoTappable(
                                   onTap: () => onSelected(index),
                                   child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 180),
+                                    duration: ThudoMotion.durationOf(
+                                      context,
+                                      ThudoMotion.normal,
+                                    ),
+                                    curve: ThudoMotion.standard,
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 9,
                                       horizontal: 4,
@@ -195,30 +199,74 @@ class OverviewNavigationRail extends StatelessWidget {
                                           : Colors.transparent,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
+                                    child: Stack(
+                                      alignment: Alignment.center,
                                       children: [
-                                        Icon(
-                                          selected
-                                              ? destination.selectedIcon
-                                              : destination.icon,
-                                          color: foreground,
-                                          size: 20,
+                                        Positioned(
+                                          left: 0,
+                                          child: AnimatedContainer(
+                                            duration: ThudoMotion.durationOf(
+                                              context,
+                                              ThudoMotion.normal,
+                                            ),
+                                            curve: ThudoMotion.standard,
+                                            width: 3,
+                                            height: selected ? 18 : 0,
+                                            decoration: BoxDecoration(
+                                              color: selected
+                                                  ? colors.primary
+                                                  : Colors.transparent,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                          ),
                                         ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          destination.label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: foreground,
-                                                fontWeight: selected
-                                                    ? FontWeight.w600
-                                                    : FontWeight.w500,
+                                        Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            AnimatedSwitcher(
+                                              duration: ThudoMotion.durationOf(
+                                                context,
+                                                ThudoMotion.fast,
                                               ),
+                                              switchInCurve:
+                                                  ThudoMotion.standard,
+                                              switchOutCurve:
+                                                  Curves.easeInCubic,
+                                              child: Icon(
+                                                selected
+                                                    ? destination.selectedIcon
+                                                    : destination.icon,
+                                                key: ValueKey(selected),
+                                                color: foreground,
+                                                size: 20,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            AnimatedDefaultTextStyle(
+                                              duration: ThudoMotion.durationOf(
+                                                context,
+                                                ThudoMotion.fast,
+                                              ),
+                                              curve: ThudoMotion.standard,
+                                              style:
+                                                  (Theme.of(
+                                                            context,
+                                                          ).textTheme.labelSmall ??
+                                                          const TextStyle())
+                                                      .copyWith(
+                                                        color: foreground,
+                                                        fontWeight: selected
+                                                            ? FontWeight.w600
+                                                            : FontWeight.w500,
+                                                      ),
+                                              child: Text(
+                                                destination.label,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
@@ -345,9 +393,8 @@ class _SidebarDestination extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = selected
-        ? ThudoColors.of(context).primary
-        : ThudoColors.of(context).muted;
+    final colors = ThudoColors.of(context);
+    final foreground = selected ? colors.primary : colors.muted;
 
     return Semantics(
       container: true,
@@ -364,27 +411,54 @@ class _SidebarDestination extends StatelessWidget {
           child: ThudoTappable(
             onTap: onTap,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+              duration: ThudoMotion.durationOf(context, ThudoMotion.normal),
+              curve: ThudoMotion.standard,
+              padding: const EdgeInsets.fromLTRB(6, 12, 13, 12),
               decoration: BoxDecoration(
-                color: selected
-                    ? ThudoColors.of(context).primarySoft
-                    : Colors.transparent,
+                color: selected ? colors.primarySoft : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 children: [
-                  Icon(
-                    selected ? destination.selectedIcon : destination.icon,
-                    color: foreground,
-                    size: 20,
+                  AnimatedContainer(
+                    duration: ThudoMotion.durationOf(
+                      context,
+                      ThudoMotion.normal,
+                    ),
+                    curve: ThudoMotion.standard,
+                    width: 3,
+                    height: selected ? 18 : 0,
+                    decoration: BoxDecoration(
+                      color: selected ? colors.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AnimatedSwitcher(
+                    duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+                    switchInCurve: ThudoMotion.standard,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: Icon(
+                      selected ? destination.selectedIcon : destination.icon,
+                      key: ValueKey(selected),
+                      color: foreground,
+                      size: 20,
+                    ),
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    destination.label,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleMedium?.copyWith(color: foreground),
+                  AnimatedDefaultTextStyle(
+                    duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+                    curve: ThudoMotion.standard,
+                    style:
+                        (Theme.of(context).textTheme.titleMedium ??
+                                const TextStyle())
+                            .copyWith(
+                              color: foreground,
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                    child: Text(destination.label),
                   ),
                 ],
               ),

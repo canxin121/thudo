@@ -1,7 +1,18 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/core.dart' show ThudoDialog, ThudoIconButton, ThudoSelect, ThudoSelectOption, ThudoTappable, ThudoTextField;
+import '../../../core/core.dart'
+    show
+        ThudoAnimatedReveal,
+        ThudoAnimatedSwitcher,
+        ThudoDialog,
+        ThudoFixedProgressSlot,
+        ThudoIconButton,
+        ThudoMotion,
+        ThudoSelect,
+        ThudoSelectOption,
+        ThudoTappable,
+        ThudoTextField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/residence_catalog.dart';
@@ -196,19 +207,22 @@ class _ResidenceSettingsDialogState
                         _error = null;
                       }),
                     ),
-                    if (!_sameLaundryAsDormitory) ...[
-                      const SizedBox(height: 8),
-                      ResidenceBuildingPicker(
-                        key: const ValueKey('separate-laundry-picker'),
-                        label: '洗衣',
-                        buildings: directory.buildings,
-                        selectedId: _laundryBuildingId,
-                        onChanged: (id) => setState(() {
-                          _laundryBuildingId = id;
-                          _error = null;
-                        }),
+                    ThudoAnimatedReveal(
+                      visible: !_sameLaundryAsDormitory,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: ResidenceBuildingPicker(
+                          key: const ValueKey('separate-laundry-picker'),
+                          label: '洗衣',
+                          buildings: directory.buildings,
+                          selectedId: _laundryBuildingId,
+                          onChanged: (id) => setState(() {
+                            _laundryBuildingId = id;
+                            _error = null;
+                          }),
+                        ),
                       ),
-                    ],
+                    ),
                   ],
                   if (widget.initialValue.dormitory != null &&
                       !_dormitoryChanged &&
@@ -217,11 +231,13 @@ class _ResidenceSettingsDialogState
                       padding: EdgeInsets.only(top: 8),
                       child: Text('原来的宿舍名称未匹配到楼栋，请重新选择。'),
                     ),
-                  if (loaded.isLoading)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 12),
-                      child: LinearProgressIndicator(minHeight: 2),
+                  Padding(
+                    padding: EdgeInsets.only(top: loaded.isLoading ? 10 : 2),
+                    child: ThudoFixedProgressSlot(
+                      active: loaded.isLoading,
+                      height: 2,
                     ),
+                  ),
                   if (!loaded.isLoading && missingDirectories.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -368,144 +384,177 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
                 ),
         ),
         const SizedBox(height: 10),
-        if (normalizedQuery.isNotEmpty) ...[
-          if (searchMatches.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Text(
-                '未找到匹配的楼栋',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          else
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 180),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: searchMatches.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 4),
-                itemBuilder: (context, index) {
-                  final building = searchMatches[index];
-                  final isSelected = building.id == widget.selectedId;
-                  return Material(
-                    color: isSelected
-                        ? scheme.primaryContainer.withValues(alpha: 0.45)
-                        : scheme.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(10),
-                    clipBehavior: Clip.antiAlias,
-                    child: ThudoTappable(
-                      onTap: () {
-                        setState(() {
-                          _area = building.area;
-                          _searchQuery = '';
-                          _searchController.clear();
-                        });
-                        widget.onChanged(building.id);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                building.name,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
+        ThudoAnimatedSwitcher(
+          duration: ThudoMotion.normal,
+          child: normalizedQuery.isNotEmpty
+              ? KeyedSubtree(
+                  key: ValueKey('search-${searchMatches.isEmpty}'),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (searchMatches.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            '未找到匹配的楼栋',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      else
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 180),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: searchMatches.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 4),
+                            itemBuilder: (context, index) {
+                              final building = searchMatches[index];
+                              final isSelected =
+                                  building.id == widget.selectedId;
+                              return Material(
+                                color: isSelected
+                                    ? scheme.primaryContainer.withValues(
+                                        alpha: 0.45,
+                                      )
+                                    : scheme.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(10),
+                                clipBehavior: Clip.antiAlias,
+                                child: ThudoTappable(
+                                  onTap: () {
+                                    setState(() {
+                                      _area = building.area;
+                                      _searchQuery = '';
+                                      _searchController.clear();
+                                    });
+                                    widget.onChanged(building.id);
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            building.name,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w500,
+                                                ),
+                                          ),
+                                        ),
+                                        Text(
+                                          building.area.label,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                        if (isSelected) ...[
+                                          const SizedBox(width: 6),
+                                          Icon(
+                                            Icons.check_rounded,
+                                            size: 16,
+                                            color: scheme.primary,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
                                 ),
+                              );
+                            },
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+                )
+              : KeyedSubtree(
+                  key: const ValueKey('select-dropdowns'),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ThudoSelect<ResidenceArea>(
+                        key: ValueKey('${widget.label}-area-${area?.name}'),
+                        value: area,
+                        label: '${widget.label}区域',
+                        hint: '选择区域',
+                        options: [
+                          for (final optionArea in ResidenceArea.values)
+                            if (widget.buildings.any(
+                              (b) => b.area == optionArea,
+                            ))
+                              ThudoSelectOption(
+                                value: optionArea,
+                                label: optionArea.label,
                               ),
-                            ),
-                            Text(
-                              building.area.label,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                        ],
+                        onChanged: (value) {
+                          setState(() => _area = value);
+                          widget.onChanged(null);
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      FormField<String>(
+                        key: ValueKey(
+                          '${widget.label}-building-field-${selected?.id}-$area',
+                        ),
+                        initialValue:
+                            selected?.area == area ? selected?.id : null,
+                        validator: (value) =>
+                            area != null && value == null ? '请选择楼栋' : null,
+                        builder: (field) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ThudoSelect<String>(
+                              key: ValueKey(
+                                '${widget.label}-building-${selected?.id}-$area',
                               ),
+                              value: selected?.area == area
+                                  ? selected?.id
+                                  : null,
+                              label: widget.label == '宿舍' ? '宿舍楼' : '洗衣楼栋',
+                              hint: area == null ? '先选择区域' : '选择楼栋',
+                              enabled: buildings.isNotEmpty,
+                              options: [
+                                for (final building in buildings)
+                                  ThudoSelectOption(
+                                    value: building.id,
+                                    label: building.name,
+                                  ),
+                              ],
+                              onChanged: buildings.isEmpty
+                                  ? null
+                                  : (value) {
+                                      field.didChange(value);
+                                      widget.onChanged(value);
+                                    },
                             ),
-                            if (isSelected) ...[
-                              const SizedBox(width: 6),
-                              Icon(
-                                Icons.check_rounded,
-                                size: 16,
-                                color: scheme.primary,
+                            if (field.hasError) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                field.errorText!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.error,
+                                ),
                               ),
                             ],
                           ],
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          const SizedBox(height: 8),
-        ] else ...[
-          ThudoSelect<ResidenceArea>(
-            key: ValueKey('${widget.label}-area-${area?.name}'),
-            value: area,
-            label: '${widget.label}区域',
-            hint: '选择区域',
-            options: [
-              for (final optionArea in ResidenceArea.values)
-                if (widget.buildings.any((b) => b.area == optionArea))
-                  ThudoSelectOption(
-                    value: optionArea,
-                    label: optionArea.label,
+                    ],
                   ),
-            ],
-            onChanged: (value) {
-              setState(() => _area = value);
-              widget.onChanged(null);
-            },
-          ),
-          const SizedBox(height: 14),
-          FormField<String>(
-            key: ValueKey(
-              '${widget.label}-building-field-${selected?.id}-$area',
-            ),
-            initialValue: selected?.area == area ? selected?.id : null,
-            validator: (value) => area != null && value == null ? '请选择楼栋' : null,
-            builder: (field) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ThudoSelect<String>(
-                  key: ValueKey('${widget.label}-building-${selected?.id}-$area'),
-                  value: selected?.area == area ? selected?.id : null,
-                  label: widget.label == '宿舍' ? '宿舍楼' : '洗衣楼栋',
-                  hint: area == null ? '先选择区域' : '选择楼栋',
-                  enabled: buildings.isNotEmpty,
-                  options: [
-                    for (final building in buildings)
-                      ThudoSelectOption(
-                        value: building.id,
-                        label: building.name,
-                      ),
-                  ],
-                  onChanged: buildings.isEmpty
-                      ? null
-                      : (value) {
-                          field.didChange(value);
-                          widget.onChanged(value);
-                        },
                 ),
-                if (field.hasError) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    field.errorText!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
+        ),
         if (widget.selectedId != null)
           SizedBox(
             width: double.infinity,

@@ -1,9 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
+import 'package:thudo/core/core.dart'
+    show
+        ThudoAnimatedSwitcher,
+        ThudoGlanceCardSkeleton,
+        ThudoMotion,
+        ThudoShimmerScope,
+        ThudoSkeletonBox,
+        ThudoSkeletonLine;
+
 import '../overview_theme.dart';
 
+export 'package:thudo/core/core.dart' show ThudoSkeletonBox;
+
 enum OverviewSectionStatus { loading, empty, error }
+
+enum OverviewLoadingVariant { rows, grid }
 
 class OverviewInlineEmptyState extends StatelessWidget {
   const OverviewInlineEmptyState({
@@ -137,31 +150,6 @@ class ThudoEmptyState extends StatelessWidget {
   }
 }
 
-class ThudoSkeletonBox extends StatelessWidget {
-  const ThudoSkeletonBox({
-    super.key,
-    this.width,
-    required this.height,
-    this.radius = ThudoMetrics.smallRadius,
-  });
-
-  final double? width;
-  final double height;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: ThudoColors.of(context).skeleton,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-  }
-}
-
 class OverviewSectionStateView extends StatelessWidget {
   const OverviewSectionStateView({
     super.key,
@@ -174,6 +162,7 @@ class OverviewSectionStateView extends StatelessWidget {
     this.onRetry,
     this.compact = true,
     this.loadingRows = 2,
+    this.loadingVariant = OverviewLoadingVariant.rows,
   });
 
   final OverviewSectionStatus status;
@@ -185,15 +174,20 @@ class OverviewSectionStateView extends StatelessWidget {
   final VoidCallback? onRetry;
   final bool compact;
   final int loadingRows;
+  final OverviewLoadingVariant loadingVariant;
 
   @override
   Widget build(BuildContext context) {
-    return switch (status) {
+    final content = switch (status) {
       OverviewSectionStatus.loading => Semantics(
         container: true,
         liveRegion: true,
         label: '正在加载',
-        child: _OverviewSectionLoading(compact: compact, rows: loadingRows),
+        child: _OverviewSectionLoading(
+          compact: compact,
+          rows: loadingRows,
+          variant: loadingVariant,
+        ),
       ),
       OverviewSectionStatus.empty => Semantics(
         container: true,
@@ -217,6 +211,16 @@ class OverviewSectionStateView extends StatelessWidget {
         ),
       ),
     };
+
+    return AnimatedSize(
+      duration: ThudoMotion.durationOf(context, ThudoMotion.normal),
+      curve: ThudoMotion.standard,
+      alignment: Alignment.topCenter,
+      child: ThudoAnimatedSwitcher(
+        duration: ThudoMotion.normal,
+        child: KeyedSubtree(key: ValueKey(status), child: content),
+      ),
+    );
   }
 }
 
@@ -225,38 +229,115 @@ String _resolvedErrorMessage(String message) {
 }
 
 class _OverviewSectionLoading extends StatelessWidget {
-  const _OverviewSectionLoading({required this.compact, required this.rows});
+  const _OverviewSectionLoading({
+    required this.compact,
+    required this.rows,
+    required this.variant,
+  });
 
   final bool compact;
   final int rows;
+  final OverviewLoadingVariant variant;
 
   @override
   Widget build(BuildContext context) {
-    final rowCount = rows < 1 ? 1 : rows;
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: compact ? 20 : 30),
-      child: Column(
-        children: [
-          for (var index = 0; index < rowCount; index++) ...[
-            const _OverviewLoadingRow(),
-            if (index != rowCount - 1) const SizedBox(height: 12),
-          ],
-        ],
+    final count = rows < 1 ? 1 : rows;
+    return ThudoShimmerScope(
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: compact ? 14 : 20),
+        child: switch (variant) {
+          OverviewLoadingVariant.rows => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var index = 0; index < count; index++) ...[
+                _OverviewLoadingRow(index: index),
+                if (index != count - 1) const SizedBox(height: 10),
+              ],
+            ],
+          ),
+          OverviewLoadingVariant.grid => LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 560 ? 2 : 1;
+              final itemCount = (count * cols).clamp(2, 4);
+              final cardWidth =
+                  (constraints.maxWidth - 10.0 * (cols - 1)) / cols;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (var index = 0; index < itemCount; index++)
+                    SizedBox(
+                      width: cardWidth,
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: ThudoColors.of(context).surface,
+                          borderRadius: BorderRadius.circular(
+                            ThudoMetrics.smallRadius,
+                          ),
+                          border: Border.all(
+                            color: ThudoColors.of(context).border,
+                          ),
+                        ),
+                        child: const ThudoGlanceCardSkeleton(compact: true),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        },
       ),
     );
   }
 }
 
 class _OverviewLoadingRow extends StatelessWidget {
-  const _OverviewLoadingRow();
+  const _OverviewLoadingRow({required this.index});
+
+  final int index;
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        ThudoSkeletonBox(width: 48, height: 16),
-        SizedBox(width: 14),
-        Expanded(child: ThudoSkeletonBox(height: 44)),
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ThudoSkeletonBox(width: 42, height: 12, radius: 4),
+            SizedBox(height: 5),
+            ThudoSkeletonBox(width: 34, height: 10, radius: 4),
+          ],
+        ),
+        const SizedBox(width: 12),
+        const ThudoSkeletonBox(width: 3, height: 38, radius: 2),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            decoration: BoxDecoration(
+              color: ThudoColors.of(context).background.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ThudoSkeletonLine(
+                  widthFactor: index.isEven ? 0.68 : 0.56,
+                  height: 13,
+                ),
+                const SizedBox(height: 7),
+                ThudoSkeletonLine(
+                  widthFactor: index.isEven ? 0.42 : 0.48,
+                  height: 10,
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -328,66 +409,68 @@ class OverviewLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final narrow = constraints.maxWidth < 820;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ThudoSkeletonBox(width: 112, height: 36),
-                      SizedBox(height: 12),
-                      ThudoSkeletonBox(width: 220, height: 16),
-                    ],
-                  ),
-                ),
-                if (!narrow) ...[
-                  const ThudoSkeletonBox(width: 42, height: 42, radius: 14),
-                  const SizedBox(width: 10),
-                  const ThudoSkeletonBox(width: 42, height: 42, radius: 14),
-                ],
-              ],
-            ),
-            const SizedBox(height: 28),
-            if (narrow)
-              const Column(
-                children: [
-                  _LoadingPanel(),
-                  SizedBox(height: 16),
-                  _LoadingPanel(),
-                ],
-              )
-            else
-              const Row(
+    return ThudoShimmerScope(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 820;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 7, child: _LoadingPanel()),
-                  SizedBox(width: 18),
-                  Expanded(flex: 5, child: _LoadingPanel()),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ThudoSkeletonBox(width: 112, height: 36),
+                        SizedBox(height: 12),
+                        ThudoSkeletonBox(width: 220, height: 16),
+                      ],
+                    ),
+                  ),
+                  if (!narrow) ...[
+                    const ThudoSkeletonBox(width: 42, height: 42, radius: 14),
+                    const SizedBox(width: 10),
+                    const ThudoSkeletonBox(width: 42, height: 42, radius: 14),
+                  ],
                 ],
               ),
-            const SizedBox(height: 28),
-            const ThudoSkeletonBox(width: 116, height: 24),
-            const SizedBox(height: 14),
-            const Wrap(
-              spacing: 14,
-              runSpacing: 14,
-              children: [
-                _LoadingServiceCard(),
-                _LoadingServiceCard(),
-                _LoadingServiceCard(),
-                _LoadingServiceCard(),
-              ],
-            ),
-          ],
-        );
-      },
+              const SizedBox(height: 28),
+              if (narrow)
+                const Column(
+                  children: [
+                    _LoadingPanel(),
+                    SizedBox(height: 16),
+                    _LoadingPanel(),
+                  ],
+                )
+              else
+                const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 7, child: _LoadingPanel()),
+                    SizedBox(width: 18),
+                    Expanded(flex: 5, child: _LoadingPanel()),
+                  ],
+                ),
+              const SizedBox(height: 28),
+              const ThudoSkeletonBox(width: 116, height: 24),
+              const SizedBox(height: 14),
+              const Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  _LoadingServiceCard(),
+                  _LoadingServiceCard(),
+                  _LoadingServiceCard(),
+                  _LoadingServiceCard(),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

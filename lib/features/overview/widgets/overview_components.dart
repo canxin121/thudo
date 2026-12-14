@@ -134,6 +134,8 @@ class ThudoSectionHeader extends StatelessWidget {
                   ? null
                   : ThudoCardHeaderIconButton(
                       tooltip: refreshTooltip,
+                      loading: refreshing,
+                      loadingLabel: '正在$refreshTooltip',
                       onPressed: refreshing ? null : onRefresh,
                       icon: const Icon(Icons.refresh_rounded, size: 16),
                     ),

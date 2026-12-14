@@ -7,14 +7,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/core.dart'
     show
+        ThudoActivityIndicator,
+        ThudoAnimatedSwitcher,
         ThudoBreakpoints,
         ThudoCheckbox,
+        ThudoCollapsibleSection,
         ThudoDialog,
         ThudoDivider,
         ThudoEqualRow,
+        ThudoExpandChevron,
         ThudoFilterPill,
+        ThudoFixedProgressSlot,
         ThudoIconButton,
+        ThudoListSkeleton,
         ThudoMenuItem,
+        ThudoMotion,
         ThudoPageScaffold,
         ThudoPopoverMenu,
         ThudoSegment,
@@ -981,6 +988,17 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
       CampusTodoSourceFilter.custom => '暂无自定义待办',
     };
 
+    final showInitialSkeleton =
+        (homeworkLoading || hallLoading) &&
+        customRows.isEmpty &&
+        homeworkRows.isEmpty &&
+        hallRows.isEmpty &&
+        visibleOverdueHomework.isEmpty &&
+        homeworkError == null &&
+        hallError == null;
+    final showSwrProgress =
+        !showInitialSkeleton && (refreshing || homeworkLoading || hallLoading);
+
     return ThudoSurface(
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -1010,21 +1028,42 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
             onAddCustomTodo: () =>
                 showCreateCustomTodoDialog(context, ref, now: widget.now),
           ),
-          if (homeworkLoading || hallLoading)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                semanticsLabel: '正在加载待办事项',
-              ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: ThudoFixedProgressSlot(
+              active: showSwrProgress,
+              height: 2.5,
+              borderRadius: BorderRadius.circular(99),
             ),
-          if (verifiedEmpty)
-            OverviewInlineEmptyState(
-              icon: Icons.task_alt,
-              message: emptyMessage,
-              accentColor: tokens.success,
-            )
-          else ...[
+          ),
+          ThudoAnimatedSwitcher(
+            duration: ThudoMotion.normal,
+            child: showInitialSkeleton
+                ? Semantics(
+                    key: ValueKey(('todos-loading', _filter)),
+                    container: true,
+                    liveRegion: true,
+                    label: '正在加载待办事项',
+                    child: const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: ThudoListSkeleton(itemCount: 3, dense: true),
+                    ),
+                  )
+                : verifiedEmpty
+                ? KeyedSubtree(
+                    key: ValueKey(('todos-empty', _filter)),
+                    child: OverviewInlineEmptyState(
+                      icon: Icons.task_alt,
+                      message: emptyMessage,
+                      accentColor: tokens.success,
+                    ),
+                  )
+                : KeyedSubtree(
+                    key: ValueKey(('todos-content', _filter)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
             if (allHomeworkOverdueOnly)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -1248,7 +1287,10 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
                 ),
               ];
             }(),
-          ],
+                      ],
+                    ),
+                  ),
+          ),
         ],
       ),
     );
@@ -1419,7 +1461,9 @@ class _FilterPill extends StatelessWidget {
       borderRadius: BorderRadius.circular(999),
       child: ThudoTappable(
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+          curve: ThudoMotion.standard,
           constraints: const BoxConstraints(minHeight: 30),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
@@ -1430,15 +1474,19 @@ class _FilterPill extends StatelessWidget {
           ),
           child: Center(
             heightFactor: 1,
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
+            child: AnimatedDefaultTextStyle(
+              duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+              curve: ThudoMotion.standard,
+              style: (theme.textTheme.labelSmall ?? const TextStyle()).copyWith(
                 color: selected
                     ? scheme.onSecondaryContainer
                     : scheme.onSurfaceVariant,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
@@ -1582,53 +1630,62 @@ class _CustomTodoRow extends StatelessWidget {
         ? null
         : DateFormat('M月d日 HH:mm').format(localDue);
 
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          item.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            decoration: item.completed ? TextDecoration.lineThrough : null,
-            color: item.completed ? colors.muted : theme.colorScheme.onSurface,
+    final body = AnimatedOpacity(
+      opacity: item.completed ? 0.62 : 1.0,
+      duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+      curve: ThudoMotion.standard,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AnimatedDefaultTextStyle(
+            duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+            curve: ThudoMotion.standard,
+            style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              decoration: item.completed ? TextDecoration.lineThrough : null,
+              color: item.completed ? colors.muted : theme.colorScheme.onSurface,
+            ),
+            child: Text(
+              item.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-        ),
-        if (item.note != null && item.note!.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            item.note!,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+          if (item.note != null && item.note!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              item.note!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.muted),
+            ),
+          ],
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _TodoSourcePill.custom(theme.colorScheme.secondary),
+              _TodoCountdownBadge(
+                dueAt: localDue,
+                now: referenceNow,
+                completed: item.completed,
+              ),
+              if (dueText != null)
+                Text(
+                  '截止 $dueText',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isOverdue ? colors.danger : colors.muted,
+                    fontWeight: isOverdue ? FontWeight.w600 : null,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
           ),
         ],
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _TodoSourcePill.custom(theme.colorScheme.secondary),
-            _TodoCountdownBadge(
-              dueAt: localDue,
-              now: referenceNow,
-              completed: item.completed,
-            ),
-            if (dueText != null)
-              Text(
-                '截止 $dueText',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: isOverdue ? colors.danger : colors.muted,
-                  fontWeight: isOverdue ? FontWeight.w600 : null,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-          ],
-        ),
-      ],
+      ),
     );
 
     return Padding(
@@ -1797,10 +1854,8 @@ class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
                         labelPrefix: '',
                       ),
                       const SizedBox(width: 6),
-                      Icon(
-                        _expanded
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
+                      ThudoExpandChevron(
+                        expanded: _expanded,
                         size: 20,
                         color: colors.muted,
                       ),
@@ -1809,8 +1864,9 @@ class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
                 ),
               ),
             ),
-            if (_expanded)
-              Padding(
+            ThudoCollapsibleSection(
+              expanded: _expanded,
+              child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1828,6 +1884,7 @@ class _OverdueHomeworkSectionState extends State<_OverdueHomeworkSection> {
                   ],
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -2194,20 +2251,39 @@ class CampusTodosPage extends ConsumerWidget {
             child: const Text('服务大厅'),
           ),
         ),
-        ThudoIconButton(
-          tooltip: '刷新待办事项',
-          onPressed:
-              overview.isLoading ||
-                  overview.value?.isRefreshing == true ||
-                  thos.isLoading
-              ? null
-              : () async {
-                  await Future.wait([
-                    ref.read(overviewProvider.notifier).refresh(),
-                    ref.read(thosPendingProvider.notifier).refresh(),
-                  ]);
-                },
-          icon: const Icon(Icons.refresh),
+        Builder(
+          builder: (context) {
+            final isRefreshing =
+                overview.isLoading ||
+                overview.value?.isRefreshing == true ||
+                thos.isLoading;
+            return ThudoIconButton(
+              tooltip: '刷新待办事项',
+              onPressed: isRefreshing
+                  ? null
+                  : () async {
+                      await Future.wait([
+                        ref.read(overviewProvider.notifier).refresh(),
+                        ref.read(thosPendingProvider.notifier).refresh(),
+                      ]);
+                    },
+              icon: AnimatedSwitcher(
+                duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+                switchInCurve: ThudoMotion.standard,
+                switchOutCurve: Curves.easeInCubic,
+                child: isRefreshing
+                    ? const ThudoActivityIndicator(
+                        key: ValueKey('campus-todos-refresh-loading'),
+                        size: 18,
+                        label: '正在刷新待办事项',
+                      )
+                    : const Icon(
+                        Icons.refresh,
+                        key: ValueKey('campus-todos-refresh-icon'),
+                      ),
+              ),
+            );
+          },
         ),
       ],
       child: ListView(

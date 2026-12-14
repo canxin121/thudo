@@ -675,17 +675,48 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: dialogMaxWidth,
-                    height: (_draft.pinnedServices.length * 64.0).clamp(
-                      64.0,
-                      2400.0,
-                    ),
-                    child: ReorderableListView.builder(
-                      physics: const NeverScrollableScrollPhysics(),
-                      buildDefaultDragHandles: false,
-                      itemCount: _draft.pinnedServices.length,
+                  ReorderableListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    itemCount: _draft.pinnedServices.length,
                     onReorderItem: _reorderPin,
+                    proxyDecorator: (child, index, animation) {
+                      return AnimatedBuilder(
+                        animation: animation,
+                        builder: (context, child) {
+                          final t = Curves.easeOutCubic.transform(
+                            animation.value,
+                          );
+                          final scale = 1.0 + 0.02 * t;
+                          return Transform.scale(
+                            scale: scale,
+                            child: Material(
+                              color: Colors.transparent,
+                              elevation: 6 * t,
+                              shadowColor: scheme.shadow.withValues(
+                                alpha: 0.24,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              child: DecoratedBox(
+                                position: DecorationPosition.foreground,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: scheme.primary.withValues(
+                                      alpha: 0.65 * t,
+                                    ),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: child,
+                              ),
+                            ),
+                          );
+                        },
+                        child: child,
+                      );
+                    },
                     itemBuilder: (context, index) {
                       final id = _draft.pinnedServices[index];
                       final option = optionById[id];
@@ -788,7 +819,6 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                         ),
                       );
                     },
-                    ),
                   ),
                   const SizedBox(height: 10),
                   SwitchListTile.adaptive(

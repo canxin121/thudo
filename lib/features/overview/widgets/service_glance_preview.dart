@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/core.dart'
     show
-        ThudoActivityIndicator,
+        ThudoAnimatedSwitcher,
         ThudoArcGauge,
         ThudoCardHeaderIconButton,
         ThudoDotMatrix,
+        ThudoGlanceCardSkeleton,
         ThudoMiniSparkline,
+        ThudoMotion,
         ThudoProgressRing,
         ThudoPulseDot,
         ThudoStatusPill,
@@ -499,29 +501,40 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     return Tooltip(
       message: tooltipMessage,
       waitDuration: const Duration(milliseconds: 300),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 5.5,
-            height: 5.5,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              statusText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 10.5,
-                height: 1.15,
-                color: textColor,
-                fontFeatures: const [FontFeature.tabularFigures()],
+      child: ThudoAnimatedSwitcher(
+        duration: ThudoMotion.fast,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          key: ValueKey((_loading, _failed, statusText)),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_loading)
+              ThudoPulseDot(color: dotColor, size: 6.0, animate: true)
+            else
+              Container(
+                width: 5.5,
+                height: 5.5,
+                decoration: BoxDecoration(
+                  color: dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                statusText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 10.5,
+                  height: 1.15,
+                  color: textColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -578,29 +591,33 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _syncCardWarning(cardHeader, isLowBalance);
 
     Widget buildBody() {
-      if (value == null && !_loading && !_failed) {
-        return Text(
-          widget.enabled ? '正在读取概况…' : widget.disabledMessage,
-          style: theme.textTheme.bodySmall,
-        );
-      }
-      if (_loading && value == null) {
-        return const Row(
-          children: [
-            ThudoActivityIndicator(size: 14, label: '正在读取概况'),
-            SizedBox(width: 8),
-            Text('读取中…'),
-          ],
+      if (value == null && !_failed) {
+        if (!widget.enabled && !_loading) {
+          return Text(
+            widget.disabledMessage,
+            key: ValueKey('glance-disabled-${widget.disabledMessage}'),
+            style: theme.textTheme.bodySmall,
+          );
+        }
+        return Semantics(
+          key: const ValueKey('glance-loading'),
+          container: true,
+          liveRegion: true,
+          label: '正在读取概况',
+          child: ThudoGlanceCardSkeleton(compact: cardHeader?.compact ?? false),
         );
       }
       if (_failed && value == null) {
+        final errorLabel =
+            _errorMessage?.contains('登录') == true ||
+                _errorMessage?.contains('会话') == true
+            ? '登录后查看'
+            : widget.serviceId == 'tunet'
+            ? '无法确认本机网络'
+            : '概况读取失败';
         return Text(
-          _errorMessage?.contains('登录') == true ||
-                  _errorMessage?.contains('会话') == true
-              ? '登录后查看'
-              : widget.serviceId == 'tunet'
-              ? '无法确认本机网络'
-              : '概况读取失败',
+          errorLabel,
+          key: ValueKey('glance-error-$errorLabel'),
           style: theme.textTheme.bodySmall,
         );
       }
@@ -611,6 +628,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           : value!.detail.trim();
 
       return _GlanceVisualBody(
+        key: ValueKey(('glance-data', value.headline, detailText, isLowBalance)),
         serviceId: widget.serviceId,
         headline: value.headline,
         detail: detailText,
@@ -619,6 +637,12 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         accent: accent,
       );
     }
+
+    final animatedBody = ThudoAnimatedSwitcher(
+      duration: ThudoMotion.normal,
+      alignment: Alignment.topLeft,
+      child: buildBody(),
+    );
 
     final refreshButton = _buildRefreshButton(context, value);
     final footer = _buildProvenanceFooter(
@@ -669,7 +693,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             ],
           ),
           const SizedBox(height: 10),
-          buildBody(),
+          animatedBody,
           if (footer != null) ...[
             const SizedBox(height: 8),
             footer,
@@ -688,7 +712,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
             Align(alignment: Alignment.centerRight, child: refreshButton),
             const SizedBox(height: 4),
           ],
-          buildBody(),
+          animatedBody,
           if (footer != null) ...[
             const SizedBox(height: 8),
             footer,
@@ -701,6 +725,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
 
 class _GlanceVisualBody extends StatelessWidget {
   const _GlanceVisualBody({
+    super.key,
     required this.serviceId,
     required this.headline,
     required this.detail,
@@ -1271,7 +1296,12 @@ class _GlanceThresholdGauge extends StatelessWidget {
                           alpha: 0.85,
                         ),
                       ),
-                      FractionallySizedBox(
+                      AnimatedFractionallySizedBox(
+                        duration: ThudoMotion.durationOf(
+                          context,
+                          ThudoMotion.slow,
+                        ),
+                        curve: ThudoMotion.standard,
                         alignment: Alignment.centerLeft,
                         widthFactor: ratio,
                         child: DecoratedBox(
@@ -1350,7 +1380,12 @@ class _GlanceMultiBarRow extends StatelessWidget {
                     ),
                   ),
                   if (item.ratio > 0)
-                    FractionallySizedBox(
+                    AnimatedFractionallySizedBox(
+                      duration: ThudoMotion.durationOf(
+                        context,
+                        ThudoMotion.slow,
+                      ),
+                      curve: ThudoMotion.standard,
                       alignment: Alignment.centerLeft,
                       widthFactor: item.ratio.clamp(0.05, 1.0),
                       child: DecoratedBox(
@@ -1478,7 +1513,9 @@ class _GlanceMicroBar extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             ColoredBox(color: trackColor),
-            FractionallySizedBox(
+            AnimatedFractionallySizedBox(
+              duration: ThudoMotion.durationOf(context, ThudoMotion.slow),
+              curve: ThudoMotion.standard,
               alignment: Alignment.centerLeft,
               widthFactor: ratio.clamp(0.05, 1.0),
               child: DecoratedBox(
