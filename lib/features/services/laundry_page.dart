@@ -219,9 +219,9 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                 children: [
-                  if (location.isLoading)
-                    const _LaundryLoadingCard(label: '正在读取已保存的位置…')
-                  else if (location.hasError)
+                  if (location.isLoading && !location.hasValue)
+                    const ThudoLaundryGridSkeleton()
+                  else if (location.hasError && !location.hasValue)
                     _LaundryErrorCard(
                       message: '已保存的位置暂时无法读取，请重试或重新设置默认楼栋。',
                       onRetry: () =>
@@ -229,16 +229,19 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                       onEditLocation: () => _editLocation(context, preferences),
                     )
                   else if (!preferences.hasLaundryBuilding) ...[
-                    if (_favorites.isNotEmpty) ...[
-                      _LaundryFavoritesBar(
-                        favorites: _favorites,
-                        activeBuilding: null,
-                        onSelect: (building) =>
-                            _selectBuilding(preferences, building),
-                        onRemove: _toggleFavorite,
+                    ThudoAnimatedReveal(
+                      visible: _favorites.isNotEmpty,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _LaundryFavoritesBar(
+                          favorites: _favorites,
+                          activeBuilding: null,
+                          onSelect: (building) =>
+                              _selectBuilding(preferences, building),
+                          onRemove: _toggleFavorite,
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                    ],
+                    ),
                     _LocationPrompt(
                       onTap: () => _editLocation(context, preferences),
                     ),
@@ -249,20 +252,29 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                       isFavorite: _isFavorite(currentBuilding),
                       onToggleFavorite: () => _toggleFavorite(currentBuilding),
                     ),
-                    if (_favorites.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      _LaundryFavoritesBar(
-                        favorites: _favorites,
-                        activeBuilding: currentBuilding,
-                        onSelect: (building) =>
-                            _selectBuilding(preferences, building),
-                        onRemove: _toggleFavorite,
+                    ThudoAnimatedReveal(
+                      visible: _favorites.isNotEmpty,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: _LaundryFavoritesBar(
+                          favorites: _favorites,
+                          activeBuilding: currentBuilding,
+                          onSelect: (building) =>
+                              _selectBuilding(preferences, building),
+                          onRemove: _toggleFavorite,
+                        ),
                       ),
-                    ],
-                    const SizedBox(height: 10),
+                    ),
+                    const SizedBox(height: 6),
+                    ThudoFixedProgressSlot(
+                      active: report.isLoading && report.hasValue,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    const SizedBox(height: 4),
                     report.when(
-                      loading: () =>
-                          const _LaundryLoadingCard(label: '正在读取这栋楼的设备状态…'),
+                      skipLoadingOnRefresh: true,
+                      skipLoadingOnReload: true,
+                      loading: () => const ThudoLaundryGridSkeleton(),
                       error: (error, _) => _LaundryErrorCard(
                         message: _laundryErrorMessage(error),
                         onRetry: () =>
@@ -274,12 +286,15 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                           ? _LocationPrompt(
                               onTap: () => _editLocation(context, preferences),
                             )
-                          : _LaundryReportView(
-                              buildingName: currentBuilding.buildingName,
-                              report: value,
-                              onlyIdle: _onlyIdle,
-                              onToggleOnlyIdle: (next) =>
-                                  setState(() => _onlyIdle = next),
+                          : ThudoStaleOverlay(
+                              stale: report.isLoading && report.hasValue,
+                              child: _LaundryReportView(
+                                buildingName: currentBuilding.buildingName,
+                                report: value,
+                                onlyIdle: _onlyIdle,
+                                onToggleOnlyIdle: (next) =>
+                                    setState(() => _onlyIdle = next),
+                              ),
                             ),
                     ),
                   ],
@@ -376,12 +391,20 @@ class _LaundryLocationHeader extends StatelessWidget {
             key: const ValueKey('laundry-favorite-toggle'),
             tooltip: isFavorite ? '取消收藏常用楼宇' : '收藏为常用楼宇',
             onPressed: onToggleFavorite,
-            icon: Icon(
-              isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
-              size: 19,
-              color: isFavorite
-                  ? colors.amber
-                  : theme.colorScheme.onSurfaceVariant,
+            icon: AnimatedSwitcher(
+              duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+              switchInCurve: ThudoMotion.spring,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: Icon(
+                isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+                key: ValueKey<bool>(isFavorite),
+                size: 19,
+                color: isFavorite
+                    ? colors.amber
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -561,7 +584,9 @@ class _LaundryBuildingsDialogState
         width: dialogWidth,
         height: dialogHeight,
         child: directoryAsync.when(
-          loading: () => const Center(child: ThudoActivityIndicator(size: 24)),
+          loading: () => const SingleChildScrollView(
+            child: ThudoListSkeleton(itemCount: 5, dense: true),
+          ),
           error: (_, _) {
             if (_favorites.isEmpty) {
               return const Center(child: Text('暂时无法读取楼宇目录'));
@@ -1283,7 +1308,9 @@ class _CompactLaundryTile extends StatelessWidget {
       sdk.LaundryStatus.unknown => '状态未知',
     };
 
-    return Container(
+    return AnimatedContainer(
+      duration: ThudoMotion.durationOf(context, ThudoMotion.normal),
+      curve: ThudoMotion.standard,
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
@@ -1366,12 +1393,33 @@ class _CompactLaundryTile extends StatelessWidget {
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 5,
-              backgroundColor: statusColor.withValues(alpha: 0.14),
-              valueColor: AlwaysStoppedAnimation<Color>(
-                isIdle ? statusColor.withValues(alpha: 0.65) : statusColor,
+            child: SizedBox(
+              height: 5,
+              width: double.infinity,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.14),
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedFractionallySizedBox(
+                    duration: ThudoMotion.durationOf(
+                      context,
+                      ThudoMotion.medium,
+                    ),
+                    curve: ThudoMotion.standard,
+                    widthFactor: progress.clamp(0.0, 1.0),
+                    heightFactor: 1.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: isIdle
+                            ? statusColor.withValues(alpha: 0.65)
+                            : statusColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -1426,24 +1474,6 @@ class _PartialLaundryNotice extends StatelessWidget {
           ],
         ),
       ),
-    ),
-  );
-}
-
-class _LaundryLoadingCard extends StatelessWidget {
-  const _LaundryLoadingCard({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => ThudoSurface(
-    padding: const EdgeInsets.all(28),
-    child: Column(
-      children: [
-        const ThudoActivityIndicator(size: 24),
-        const SizedBox(height: 14),
-        Text(label),
-      ],
     ),
   );
 }

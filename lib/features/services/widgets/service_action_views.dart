@@ -32,6 +32,7 @@ class ServiceActionDialog<T> extends StatefulWidget {
     this.width = 620,
     this.height,
     this.initialMessage,
+    this.loadingView,
   });
 
   final String title;
@@ -49,6 +50,7 @@ class ServiceActionDialog<T> extends StatefulWidget {
   final double width;
   final double? height;
   final String? initialMessage;
+  final Widget? loadingView;
 
   @override
   State<ServiceActionDialog<T>> createState() => _ServiceActionDialogState<T>();
@@ -192,7 +194,8 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
   Widget build(BuildContext context) {
     final state = _state;
     final content = switch (state.phase) {
-      ServiceRequestPhase.loading => const ServiceActionLoadingView(),
+      ServiceRequestPhase.loading =>
+        widget.loadingView ?? const ServiceActionLoadingView(),
       ServiceRequestPhase.empty => ServiceActionEmptyView(
         title: widget.emptyTitle,
         message: widget.emptyMessage,
@@ -214,12 +217,19 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
     final hasDisplayableContent =
         state.phase == ServiceRequestPhase.ready ||
         state.phase == ServiceRequestPhase.empty;
-    final body = hasDisplayableContent
-        ? RefreshIndicator(
-            onRefresh: () => _load(forceRefresh: true),
-            child: content,
-          )
-        : content;
+    final body = ThudoAnimatedSwitcher(
+      duration: ThudoMotion.normal,
+      alignment: Alignment.topCenter,
+      child: KeyedSubtree(
+        key: ValueKey<ServiceRequestPhase>(state.phase),
+        child: hasDisplayableContent
+            ? RefreshIndicator(
+                onRefresh: () => _load(forceRefresh: true),
+                child: content,
+              )
+            : content,
+      ),
+    );
     final scheme = Theme.of(context).colorScheme;
 
     final actions = <Widget>[
@@ -248,64 +258,64 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_refreshing && hasDisplayableContent)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: LinearProgressIndicator(
-                  minHeight: 2,
-                  semanticsLabel: '正在同步最新数据…',
-                ),
-              ),
-            if (_refreshError != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Material(
-                  color: scheme.errorContainer.withValues(alpha: 0.45),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    side: BorderSide(
-                      color: scheme.error.withValues(alpha: 0.28),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          size: 18,
-                          color: scheme.error,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _refreshError!,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: scheme.error),
+            ThudoFixedProgressSlot(
+              active: _refreshing && hasDisplayableContent,
+              height: 2,
+            ),
+            ThudoAnimatedReveal(
+              visible: _refreshError != null,
+              child: _refreshError == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 10),
+                      child: Material(
+                        color: scheme.errorContainer.withValues(alpha: 0.45),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(
+                            color: scheme.error.withValues(alpha: 0.28),
                           ),
                         ),
-                        ThudoButton(
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.sm,
-                          onPress: _inFlight
-                              ? null
-                              : () => _load(forceRefresh: true),
-                          child: const Text('重试'),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 18,
+                                color: scheme.error,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _refreshError!,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: scheme.error),
+                                ),
+                              ),
+                              ThudoButton(
+                                variant: FButtonVariant.ghost,
+                                size: FButtonSizeVariant.sm,
+                                onPress: _inFlight
+                                    ? null
+                                    : () => _load(forceRefresh: true),
+                                child: const Text('重试'),
+                              ),
+                              ThudoIconButton(
+                                tooltip: '关闭提示',
+                                onPressed: () =>
+                                    setState(() => _refreshError = null),
+                                icon: const Icon(Icons.close, size: 16),
+                              ),
+                            ],
+                          ),
                         ),
-                        ThudoIconButton(
-                          tooltip: '关闭提示',
-                          onPressed: () =>
-                              setState(() => _refreshError = null),
-                          icon: const Icon(Icons.close, size: 16),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
+            ),
             Expanded(child: body),
           ],
         ),

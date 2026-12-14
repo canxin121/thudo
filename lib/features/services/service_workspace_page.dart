@@ -164,7 +164,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     with WidgetsBindingObserver {
   ServiceItem? _service;
   late String _selected;
-  bool _loading = true;
+  late bool _loading = widget.initialService == null;
   bool _connecting = false;
   String? _error;
   int _generation = 0;
@@ -192,7 +192,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     _selected = _features.any((item) => item.key == initialFeature)
         ? initialFeature!
         : (_features.isEmpty ? '' : _features.first.key);
-    unawaited(_load());
+    unawaited(_load(quiet: widget.initialService != null));
   }
 
   @override
@@ -319,8 +319,11 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
-        // An unsuccessful background status refresh is not permission to
-        // keep the old reader actionable or to automatically replay it.
+        if (quiet && _service != null) {
+          return;
+        }
+        // An unsuccessful foreground status check is not permission to keep
+        // the old reader actionable or to automatically replay it.
         _feature = null;
         _error = '无法确认服务状态，请点击重试。';
       });
@@ -395,39 +398,57 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         .firstOrNull;
     Widget body;
     if (_loading || _connecting) {
-      body = ServiceActionLoadingView(
-        message: _connecting ? '正在连接服务…' : '正在确认服务状态…',
+      body = KeyedSubtree(
+        key: ValueKey('workspace-loading-$_connecting'),
+        child: ServiceActionLoadingView(
+          message: _connecting ? '正在连接服务…' : '正在确认服务状态…',
+        ),
       );
     } else if (_error != null) {
-      body = ServiceActionErrorView(
-        message: _error!,
-        onRetry: () => unawaited(_load(resetContent: true)),
-        onLogin: service == null ? null : () => unawaited(_connect()),
-        sessionExpired: service != null && !service.canRead,
+      body = KeyedSubtree(
+        key: const ValueKey('workspace-error'),
+        child: ServiceActionErrorView(
+          message: _error!,
+          onRetry: () => unawaited(_load(resetContent: true)),
+          onLogin: service == null ? null : () => unawaited(_connect()),
+          sessionExpired: service != null && !service.canRead,
+        ),
       );
     } else if (service == null || selected == null) {
-      body = const ServiceActionEmptyView(
-        title: '暂时无法查看',
-        message: '当前没有可用的数据入口，请稍后再试。',
+      body = const KeyedSubtree(
+        key: ValueKey('workspace-empty'),
+        child: ServiceActionEmptyView(
+          title: '暂时无法查看',
+          message: '当前没有可用的数据入口，请稍后再试。',
+        ),
       );
     } else if (service.availability == 'not_configured' ||
         service.availability == 'unsupported') {
-      body = ServiceActionEmptyView(
-        title: '${selected.title}尚未配置',
-        message: '此服务暂未开放，当前无法查看这项功能。',
+      body = KeyedSubtree(
+        key: ValueKey('workspace-unconfigured-${selected.key}'),
+        child: ServiceActionEmptyView(
+          title: '${selected.title}尚未配置',
+          message: '此服务暂未开放，当前无法查看这项功能。',
+        ),
       );
     } else if (!service.canRead) {
       final secondFactor = service.availability == 'requires_second_factor';
-      body = _WorkspaceConnectionCard(
-        service: service,
-        feature: selected,
-        secondFactor: secondFactor,
-        onConnect: () => unawaited(_connect()),
+      body = KeyedSubtree(
+        key: ValueKey('workspace-connect-${service.id}-$secondFactor'),
+        child: _WorkspaceConnectionCard(
+          service: service,
+          feature: selected,
+          secondFactor: secondFactor,
+          onConnect: () => unawaited(_connect()),
+        ),
       );
     } else if (!selected.isAuthorizedBy(service.capabilities)) {
-      body = ServiceActionEmptyView(
-        title: '当前账户未开放${selected.title}',
-        message: '当前账户暂时无法使用这项功能。',
+      body = KeyedSubtree(
+        key: ValueKey('workspace-unauthorized-${selected.key}'),
+        child: ServiceActionEmptyView(
+          title: '当前账户未开放${selected.title}',
+          message: '当前账户暂时无法使用这项功能。',
+        ),
       );
     } else {
       _feature ??= KeyedSubtree(
@@ -464,7 +485,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-                child: body,
+                child: ThudoAnimatedSwitcher(child: body),
               ),
             ),
           ],
@@ -540,13 +561,19 @@ class _WorkspaceFeatureTab extends StatelessWidget {
     final foreground = selected
         ? scheme.onPrimaryContainer
         : scheme.onSurfaceVariant;
+    final duration = ThudoMotion.durationOf(context, ThudoMotion.fast);
     return Semantics(
       button: true,
       selected: selected,
       label: feature.title,
-      child: Material(
-        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
-        borderRadius: ThudoRadius.pillRadius,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: ThudoMotion.standard,
+        decoration: BoxDecoration(
+          color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
+          borderRadius: ThudoRadius.pillRadius,
+        ),
+        clipBehavior: Clip.antiAlias,
         child: ThudoTappable(
           onTap: disabled ? null : onTap,
           child: Padding(
@@ -558,13 +585,19 @@ class _WorkspaceFeatureTab extends StatelessWidget {
                 Icon(feature.icon, size: 17, color: foreground),
                 const SizedBox(width: 7),
                 Flexible(
-                  child: Text(
-                    feature.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelLarge?.copyWith(color: foreground),
+                  child: AnimatedDefaultTextStyle(
+                    duration: duration,
+                    curve: ThudoMotion.standard,
+                    style:
+                        Theme.of(
+                          context,
+                        ).textTheme.labelLarge?.copyWith(color: foreground) ??
+                        TextStyle(color: foreground),
+                    child: Text(
+                      feature.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ],

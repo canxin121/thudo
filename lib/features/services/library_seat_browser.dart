@@ -202,10 +202,8 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       ],
                     ),
                   ],
-                  if (submitting) ...[
-                    const SizedBox(height: 12),
-                    const LinearProgressIndicator(minHeight: 2),
-                  ],
+                  const SizedBox(height: 8),
+                  ThudoFixedProgressSlot(active: submitting, height: 2),
                   if (actionError != null) ...[
                     const SizedBox(height: 10),
                     Text(
@@ -351,10 +349,8 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              Icon(
-                                filtersOpen
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
+                              ThudoExpandChevron(
+                                expanded: filtersOpen,
                                 size: 18,
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -391,8 +387,9 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                     ),
                 ],
               ),
-              if (filtersOpen)
-                Padding(
+              ThudoCollapsibleSection(
+                expanded: filtersOpen,
+                child: Padding(
                   padding: const EdgeInsets.only(top: 6, bottom: 8),
                   child: ThudoEqualRow(
                     spacing: 8,
@@ -402,7 +399,8 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                     children: widget.filters,
                   ),
                 ),
-              if (widget.loading) const LinearProgressIndicator(minHeight: 2),
+              ),
+              ThudoFixedProgressSlot(active: widget.loading, height: 2),
               if (widget.message != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -419,83 +417,100 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                     ],
                   ),
                 ),
+              if (widget.loading && !hasResult) ...[
+                const SizedBox(height: 8),
+                const ThudoGaugeWorkspaceSkeleton(listCount: 3),
+              ],
               if (hasResult) ...[
                 const SizedBox(height: 6),
-                _LibraryOccupancyGaugeCard(
-                  totalCount: all.length,
-                  availableCount: all.where((seat) => seat.isValid).length,
-                  socketAvailableCount: all
-                      .where(
-                        (seat) => seat.socket == LibrarySocketState.available,
-                      )
-                      .length,
-                  hasSocketReports: hasSocketReports,
-                  hasSocketError: widget.result?.socketError != null,
-                ),
-                const SizedBox(height: 8),
-                ThudoTextField(
-                  controller: _queryController,
-                  hint: '搜索座位号',
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  onChanged: (value) => setState(() => _query = value.trim()),
-                ),
-                const SizedBox(height: 8),
-                _LibraryQuickFilterBar(
-                  onlyAvailable: _onlyAvailable,
-                  onlyWithSocket: _onlyWithSocket,
-                  smartSort: _smartSort,
-                  matchedCount: seats.length,
-                  totalCount: all.length,
-                  socketAvailableCount: all
-                      .where(
-                        (seat) => seat.socket == LibrarySocketState.available,
-                      )
-                      .length,
-                  hasSocketReports: hasSocketReports,
-                  hasActiveFilter: hasActiveQuickFilter,
-                  onToggleAvailable: () =>
-                      setState(() => _onlyAvailable = !_onlyAvailable),
-                  onToggleSocket: () =>
-                      setState(() => _onlyWithSocket = !_onlyWithSocket),
-                  onToggleSmartSort: () =>
-                      setState(() => _smartSort = !_smartSort),
-                  onReset: _resetFilters,
-                ),
-                const SizedBox(height: 8),
-                if (seats.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          all.isEmpty ? '该时段没有座位' : '没有符合筛选条件的座位',
-                          textAlign: TextAlign.center,
-                        ),
-                        if (all.isNotEmpty &&
-                            (_onlyAvailable ||
-                                _onlyWithSocket ||
-                                _query.isNotEmpty)) ...[
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ThudoButton(
-                              key: const ValueKey('library-seat-reset-filters'),
-                              variant: FButtonVariant.secondary,
-                              size: FButtonSizeVariant.sm,
-                              mainAxisSize: MainAxisSize.max,
-                              onPress: _resetFilters,
-                              prefix: const Icon(
-                                Icons.filter_alt_off_outlined,
-                                size: 16,
+                ThudoStaleOverlay(
+                  stale: widget.loading,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _LibraryOccupancyGaugeCard(
+                        totalCount: all.length,
+                        availableCount: all.where((seat) => seat.isValid).length,
+                        socketAvailableCount: all
+                            .where(
+                              (seat) =>
+                                  seat.socket == LibrarySocketState.available,
+                            )
+                            .length,
+                        hasSocketReports: hasSocketReports,
+                        hasSocketError: widget.result?.socketError != null,
+                      ),
+                      const SizedBox(height: 8),
+                      ThudoTextField(
+                        controller: _queryController,
+                        hint: '搜索座位号',
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        onChanged: (value) =>
+                            setState(() => _query = value.trim()),
+                      ),
+                      const SizedBox(height: 8),
+                      _LibraryQuickFilterBar(
+                        onlyAvailable: _onlyAvailable,
+                        onlyWithSocket: _onlyWithSocket,
+                        smartSort: _smartSort,
+                        matchedCount: seats.length,
+                        totalCount: all.length,
+                        socketAvailableCount: all
+                            .where(
+                              (seat) =>
+                                  seat.socket == LibrarySocketState.available,
+                            )
+                            .length,
+                        hasSocketReports: hasSocketReports,
+                        hasActiveFilter: hasActiveQuickFilter,
+                        onToggleAvailable: () =>
+                            setState(() => _onlyAvailable = !_onlyAvailable),
+                        onToggleSocket: () =>
+                            setState(() => _onlyWithSocket = !_onlyWithSocket),
+                        onToggleSmartSort: () =>
+                            setState(() => _smartSort = !_smartSort),
+                        onReset: _resetFilters,
+                      ),
+                      const SizedBox(height: 8),
+                      if (seats.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                all.isEmpty ? '该时段没有座位' : '没有符合筛选条件的座位',
+                                textAlign: TextAlign.center,
                               ),
-                              child: const Text('重置筛选'),
-                            ),
+                              if (all.isNotEmpty &&
+                                  (_onlyAvailable ||
+                                      _onlyWithSocket ||
+                                      _query.isNotEmpty)) ...[
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ThudoButton(
+                                    key: const ValueKey(
+                                      'library-seat-reset-filters',
+                                    ),
+                                    variant: FButtonVariant.secondary,
+                                    size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.max,
+                                    onPress: _resetFilters,
+                                    prefix: const Icon(
+                                      Icons.filter_alt_off_outlined,
+                                      size: 16,
+                                    ),
+                                    child: const Text('重置筛选'),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
+                ),
               ],
             ],
           ),
@@ -806,7 +821,6 @@ class _LibraryOccupancyGaugeCard extends StatelessWidget {
     final occupancyRate = totalCount == 0
         ? 0.0
         : (occupiedCount / totalCount).clamp(0.0, 1.0);
-    final percent = (occupancyRate * 100).round();
 
     final (statusText, statusColor) = occupancyRate >= 0.80
         ? ('繁忙', tokens.danger)
@@ -816,136 +830,148 @@ class _LibraryOccupancyGaugeCard extends StatelessWidget {
 
     return ThudoSurface(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 58,
-            height: 38,
-            child: CustomPaint(
-              painter: _LibrarySemiGaugePainter(
-                progress: occupancyRate,
-                color: statusColor,
-                trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
-              ),
-              child: Align(
-                alignment: const Alignment(0, 0.85),
-                child: Text(
-                  '$percent%',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: occupancyRate),
+        duration: ThudoMotion.isTestBinding
+            ? Duration.zero
+            : ThudoMotion.durationOf(context, ThudoMotion.slow),
+        curve: ThudoMotion.standard,
+        builder: (context, animatedRate, _) {
+          final animatedPercent = (animatedRate * 100).round();
+          return Row(
+            children: [
+              SizedBox(
+                width: 58,
+                height: 38,
+                child: CustomPaint(
+                  painter: _LibrarySemiGaugePainter(
+                    progress: animatedRate,
                     color: statusColor,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                    trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                  child: Align(
+                    alignment: const Alignment(0, 0.85),
+                    child: Text(
+                      '$animatedPercent%',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: statusColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '$availableCount / $totalCount 座可用',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    if (hasSocketReports) ...[
-                      Icon(
-                        Icons.power_outlined,
-                        size: 13,
-                        color: tokens.warning,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        '$socketAvailableCount',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: tokens.warning,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    if (hasSocketError) ...[
-                      Tooltip(
-                        message: '插座信息暂未加载，可刷新重试',
-                        child: Icon(
-                          Icons.power_off_outlined,
-                          size: 16,
-                          color: scheme.onSurfaceVariant,
-                          semanticLabel: '插座信息暂未加载，可刷新重试',
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.13),
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(
-                          color: statusColor.withValues(alpha: 0.28),
-                        ),
-                      ),
-                      child: Text(
-                        '拥挤度 · $statusText',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: statusColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: SizedBox(
-                    height: 6,
-                    child: Stack(
-                      fit: StackFit.expand,
+                    Row(
                       children: [
-                        ColoredBox(
-                          color: scheme.surfaceContainerHighest,
+                        Expanded(
+                          child: Text(
+                            '$availableCount / $totalCount 座可用',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
                         ),
-                        FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: occupancyRate,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  tokens.success,
-                                  occupancyRate >= 0.55
-                                      ? tokens.warning
-                                      : tokens.success.withValues(
-                                          alpha: 0.72,
-                                        ),
-                                  if (occupancyRate >= 0.80) tokens.danger,
-                                ],
-                              ),
+                        if (hasSocketReports) ...[
+                          Icon(
+                            Icons.power_outlined,
+                            size: 13,
+                            color: tokens.warning,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            '$socketAvailableCount',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: tokens.warning,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        if (hasSocketError) ...[
+                          Tooltip(
+                            message: '插座信息暂未加载，可刷新重试',
+                            child: Icon(
+                              Icons.power_off_outlined,
+                              size: 16,
+                              color: scheme.onSurfaceVariant,
+                              semanticLabel: '插座信息暂未加载，可刷新重试',
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: statusColor.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Text(
+                            '拥挤度 · $statusText',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: statusColor,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: SizedBox(
+                        height: 6,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: scheme.surfaceContainerHighest),
+                            FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: animatedRate.clamp(0.0, 1.0),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      tokens.success,
+                                      occupancyRate >= 0.55
+                                          ? tokens.warning
+                                          : tokens.success.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                      if (occupancyRate >= 0.80) tokens.danger,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }

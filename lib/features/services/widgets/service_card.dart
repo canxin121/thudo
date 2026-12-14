@@ -470,25 +470,33 @@ class _ServiceCardState extends State<ServiceCard> {
       child: ValueListenableBuilder<bool>(
         valueListenable: _warningNotifier,
         builder: (context, hasWarning, child) {
-          final BorderSide? resolvedBorder;
+          final tokens = ThudoThemeExtension.of(context);
+          final isLight = theme.brightness == Brightness.light;
+          final Color borderColor;
+          final double borderWidth;
           if (editMode) {
-            resolvedBorder = BorderSide(
-              color: theme.colorScheme.primary.withValues(alpha: 0.45),
-              width: 1.2,
-            );
+            borderColor = theme.colorScheme.primary.withValues(alpha: 0.45);
+            borderWidth = 1.2;
           } else if (hasWarning) {
-            resolvedBorder = BorderSide(
-              color: theme.colorScheme.error.withValues(alpha: 0.55),
-              width: 1.2,
-            );
+            borderColor = theme.colorScheme.error.withValues(alpha: 0.55);
+            borderWidth = 1.2;
           } else {
-            resolvedBorder = null;
+            borderColor = tokens.border.withValues(alpha: isLight ? 0.75 : 0.90);
+            borderWidth = 1.0;
           }
-          return ThudoSurface(
-            onTap: editMode ? null : widget.onTap,
-            border: resolvedBorder,
-            padding: EdgeInsets.all(compact ? 10 : 12),
-            child: child!,
+          return AnimatedContainer(
+            duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+            curve: ThudoMotion.standard,
+            decoration: BoxDecoration(
+              borderRadius: ThudoRadius.large,
+              border: Border.all(color: borderColor, width: borderWidth),
+            ),
+            child: ThudoSurface(
+              onTap: editMode ? null : widget.onTap,
+              border: BorderSide.none,
+              padding: EdgeInsets.all(compact ? 10 : 12),
+              child: child!,
+            ),
           );
         },
         child: cardChild,

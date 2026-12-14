@@ -108,19 +108,21 @@ class _RegistrarGradesActionDialogState
   }
 
   Future<void> _handleSemesterChanged(String semester) async {
+    final normalized = semester.trim();
+    if (normalized == _selectedSemester) return;
     final container = _maybeRegistrarProviderContainer(context);
     if (container != null) {
-      await syncSemesterToRuntimeWithContainer(container, semester);
+      await syncSemesterToRuntimeWithContainer(container, normalized);
       await container
           .read(appSettingsProvider.notifier)
-          .setSelectedSemester(semester);
+          .setSelectedSemester(normalized);
     }
     if (!mounted) return;
     setState(() {
-      _selectedSemester = semester;
+      _selectedSemester = normalized;
       _reloadEpoch++;
     });
-    widget.onSemesterChanged?.call(semester);
+    widget.onSemesterChanged?.call(normalized);
   }
 
   @override
@@ -134,7 +136,7 @@ class _RegistrarGradesActionDialogState
       load: _reloadEpoch == 0
           ? widget.repository.loadGrades
           : widget.repository.refreshGrades,
-      peekCached: _reloadEpoch == 0 ? widget.repository.peekCachedGrades : null,
+      peekCached: widget.repository.peekCachedGrades,
       refresh: widget.repository.refreshGrades,
       errorMessage: registrarErrorMessage,
       onError: widget.onError,
@@ -248,19 +250,21 @@ class _RegistrarExamsActionDialogState
   }
 
   Future<void> _handleSemesterChanged(String semester) async {
+    final normalized = semester.trim();
+    if (normalized == _selectedSemester) return;
     final container = _maybeRegistrarProviderContainer(context);
     if (container != null) {
-      await syncSemesterToRuntimeWithContainer(container, semester);
+      await syncSemesterToRuntimeWithContainer(container, normalized);
       await container
           .read(appSettingsProvider.notifier)
-          .setSelectedSemester(semester);
+          .setSelectedSemester(normalized);
     }
     if (!mounted) return;
     setState(() {
-      _selectedSemester = semester;
+      _selectedSemester = normalized;
       _reloadEpoch++;
     });
-    widget.onSemesterChanged?.call(semester);
+    widget.onSemesterChanged?.call(normalized);
   }
 
   @override
@@ -278,7 +282,7 @@ class _RegistrarExamsActionDialogState
       load: _reloadEpoch == 0
           ? widget.repository.loadExams
           : widget.repository.refreshExams,
-      peekCached: _reloadEpoch == 0 ? widget.repository.peekCachedExams : null,
+      peekCached: widget.repository.peekCachedExams,
       refresh: widget.repository.refreshExams,
       errorMessage: registrarErrorMessage,
       onError: widget.onError,
@@ -554,6 +558,7 @@ class RegistrarScheduleReportView extends StatefulWidget {
 class _RegistrarScheduleReportViewState
     extends State<RegistrarScheduleReportView> {
   int _dayOffset = 0;
+  int _daySlideDirection = 1;
 
   DateTime _anchorDate() {
     final overview = widget.report.overview;
@@ -665,27 +670,37 @@ class _RegistrarScheduleReportViewState
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
               expand: true,
-              onPress: () => setState(() => _dayOffset--),
+              onPress: () => setState(() {
+                _daySlideDirection = -1;
+                _dayOffset--;
+              }),
               prefix: const Icon(Icons.chevron_left_rounded, size: 16),
               child: const Text('前一天'),
             ),
-            if (_dayOffset != 0)
-              _foruiButton(
-                context,
-                key: const ValueKey('registrar-schedule-today'),
-                variant: FButtonVariant.ghost,
-                size: FButtonSizeVariant.sm,
-                expand: true,
-                onPress: () => setState(() => _dayOffset = 0),
-                child: const Text('今天'),
-              ),
+            _foruiButton(
+              context,
+              key: const ValueKey('registrar-schedule-today'),
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              expand: true,
+              onPress: _dayOffset == 0
+                  ? null
+                  : () => setState(() {
+                      _daySlideDirection = _dayOffset > 0 ? -1 : 1;
+                      _dayOffset = 0;
+                    }),
+              child: const Text('今天'),
+            ),
             _foruiButton(
               context,
               key: const ValueKey('registrar-schedule-next-day'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
               expand: true,
-              onPress: () => setState(() => _dayOffset++),
+              onPress: () => setState(() {
+                _daySlideDirection = 1;
+                _dayOffset++;
+              }),
               child: const Text('后一天'),
             ),
           ],
@@ -722,15 +737,20 @@ class _RegistrarScheduleReportViewState
         ),
         const SizedBox(height: 10),
         Expanded(
-          child: records.isEmpty
-              ? Center(
-                  child: Text(
-                    _dayOffset == 0
-                        ? '今天没有课程或校园安排'
-                        : '${_formatDateLabel(selectedDate)} 暂无课程或校园安排',
-                  ),
-                )
-              : ListView.separated(
+          child: ThudoAnimatedSwitcher(
+            slideOffset: Offset(0.04 * _daySlideDirection, 0),
+            alignment: Alignment.topCenter,
+            child: SizedBox.expand(
+              key: ValueKey<int>(_dayOffset),
+              child: records.isEmpty
+                  ? Center(
+                      child: Text(
+                        _dayOffset == 0
+                            ? '今天没有课程或校园安排'
+                            : '${_formatDateLabel(selectedDate)} 暂无课程或校园安排',
+                      ),
+                    )
+                  : ListView.separated(
                   itemCount: records.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (_, index) {
@@ -855,6 +875,8 @@ class _RegistrarScheduleReportViewState
                     );
                   },
                 ),
+            ),
+          ),
         ),
       ],
     );
@@ -950,7 +972,7 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
     final initialTerm = _selectedSemester == _registrarAutoSemester
         ? _recentRegistrarSemesters(DateTime.now()).first
         : _selectedSemester;
-    await showDialog<void>(
+    await showThudoDialog<void>(
       context: context,
       builder: (_) => _RegistrarExamCourseLookupDialog(
         initialTerm: initialTerm,
@@ -1307,12 +1329,21 @@ class _RegistrarGpaDashboard extends StatelessWidget {
               SizedBox(
                 width: 74,
                 height: 54,
-                child: CustomPaint(
-                  painter: _RegistrarGpaArcPainter(
-                    progress: gpa == null ? 0.0 : (gpa! / 4.0).clamp(0.0, 1.0),
-                    accent: scheme.primary,
-                    secondary: tokens.success,
-                    trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(
+                    begin: 0.0,
+                    end: gpa == null ? 0.0 : (gpa! / 4.0).clamp(0.0, 1.0),
+                  ),
+                  duration: ThudoMotion.durationOf(context, ThudoMotion.slow),
+                  curve: ThudoMotion.standard,
+                  builder: (context, animatedProgress, child) => CustomPaint(
+                    painter: _RegistrarGpaArcPainter(
+                      progress: animatedProgress,
+                      accent: scheme.primary,
+                      secondary: tokens.success,
+                      trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                    child: child,
                   ),
                   child: Align(
                     alignment: const Alignment(0, 0.72),
@@ -2174,12 +2205,7 @@ class _RegistrarExamCourseLookupDialogState
           ],
           if (_loading) ...[
             const SizedBox(height: 14),
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+            const ThudoGaugeWorkspaceSkeleton(listCount: 2),
           ] else if (report != null) ...[
             const SizedBox(height: 14),
             if (report.exams.isEmpty)

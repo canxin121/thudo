@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/design_system/thudo_motion.dart';
 import '../../../core/design_system/thudo_radius.dart';
 import '../../../data/campus_clock.dart';
 
@@ -127,14 +128,22 @@ class ElectricityPaymentTrend extends StatelessWidget {
                 SizedBox(
                   height: 76,
                   width: double.infinity,
-                  child: CustomPaint(
-                    key: const ValueKey('electricity-payment-trend-plot'),
-                    painter: _ElectricityPaymentTrendPainter(
-                      points: values,
-                      minimum: minimum,
-                      maximum: maximum,
-                      gridColor: scheme.outlineVariant,
-                      lineColor: scheme.tertiary,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: ThudoMotion.isTestBinding
+                        ? Duration.zero
+                        : ThudoMotion.durationOf(context, ThudoMotion.slow),
+                    curve: ThudoMotion.standard,
+                    builder: (context, reveal, _) => CustomPaint(
+                      key: const ValueKey('electricity-payment-trend-plot'),
+                      painter: _ElectricityPaymentTrendPainter(
+                        points: values,
+                        minimum: minimum,
+                        maximum: maximum,
+                        gridColor: scheme.outlineVariant,
+                        lineColor: scheme.tertiary,
+                        revealProgress: reveal,
+                      ),
                     ),
                   ),
                 ),
@@ -231,6 +240,7 @@ class _ElectricityPaymentTrendPainter extends CustomPainter {
     required this.maximum,
     required this.gridColor,
     required this.lineColor,
+    this.revealProgress = 1.0,
   });
 
   final List<ElectricityPaymentTrendPoint> points;
@@ -238,6 +248,7 @@ class _ElectricityPaymentTrendPainter extends CustomPainter {
   final double maximum;
   final Color gridColor;
   final Color lineColor;
+  final double revealProgress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -288,6 +299,19 @@ class _ElectricityPaymentTrendPainter extends CustomPainter {
       }
     }
 
+    final clampedReveal = revealProgress.clamp(0.0, 1.0);
+    canvas.save();
+    if (clampedReveal < 1.0) {
+      canvas.clipRect(
+        Rect.fromLTRB(
+          0,
+          0,
+          chart.left + chart.width * clampedReveal + insetX,
+          size.height,
+        ),
+      );
+    }
+
     final fillPath = Path.from(linePath)
       ..lineTo(locations.last.dx, chart.bottom)
       ..lineTo(locations.first.dx, chart.bottom)
@@ -319,6 +343,7 @@ class _ElectricityPaymentTrendPainter extends CustomPainter {
         dotPaint,
       );
     }
+    canvas.restore();
   }
 
   @override
@@ -327,5 +352,6 @@ class _ElectricityPaymentTrendPainter extends CustomPainter {
       oldDelegate.minimum != minimum ||
       oldDelegate.maximum != maximum ||
       oldDelegate.gridColor != gridColor ||
-      oldDelegate.lineColor != lineColor;
+      oldDelegate.lineColor != lineColor ||
+      oldDelegate.revealProgress != revealProgress;
 }

@@ -84,6 +84,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
 
   late ServiceCategory? _selectedCategory = widget.initialCategory;
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
   String _searchQuery = '';
   late ServiceCatalogState _repositoryState = widget.state;
   var _loadGeneration = 0;
@@ -99,8 +100,25 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     }
   }
 
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    if (value.isEmpty) {
+      if (_searchQuery.isNotEmpty) {
+        setState(() => _searchQuery = '');
+      }
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      if (_searchQuery != value) {
+        setState(() => _searchQuery = value);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -295,22 +313,26 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                       onBack: widget.onBack,
                     ),
                     const SizedBox(height: ThudoSpacing.md),
-                    ThudoTextField(
-                      controller: _searchController,
-                      onChanged: (value) => setState(() => _searchQuery = value),
-                      textInputAction: TextInputAction.search,
-                      hint: '搜索校园服务、信息门户、选课、成绩单、访客报备、邮箱…',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      suffixIcon: _searchQuery.isEmpty
-                          ? null
-                          : ThudoIconButton(
-                              tooltip: '清空搜索',
-                              icon: const Icon(Icons.close_rounded, size: 18),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _searchController,
+                      builder: (context, textValue, _) => ThudoTextField(
+                        controller: _searchController,
+                        onChanged: _onSearchChanged,
+                        textInputAction: TextInputAction.search,
+                        hint: '搜索校园服务、信息门户、选课、成绩单、访客报备、邮箱…',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        suffixIcon: textValue.text.isEmpty
+                            ? null
+                            : ThudoIconButton(
+                                tooltip: '清空搜索',
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () {
+                                  _searchDebounce?.cancel();
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              ),
+                      ),
                     ),
                     if (query.isEmpty &&
                         selectedCategory == null &&
@@ -337,60 +359,85 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                         onRetry: _retryCallback,
                       )
                     else ...[
-                      if (backendState is ServiceCatalogLoadingState) ...[
-                        const _CatalogStatusNotice.loading(
-                          message: '正在同步核心校园服务…',
-                        ),
-                        const SizedBox(height: ThudoSpacing.sm),
-                      ] else if (backendState case ServiceCatalogErrorState(
-                        :final message,
-                      )) ...[
-                        _CatalogStatusNotice.error(
-                          message: message.trim().isEmpty
-                              ? '部分核心校园服务暂时不可用'
-                              : message,
-                          onRetry: _retryCallback,
-                        ),
-                        const SizedBox(height: ThudoSpacing.sm),
-                      ],
-                      if (filteredServices.isEmpty &&
-                          !hasMatchingPortalServices &&
-                          !hasMatchingCommonEntries)
-                        _StateSurface(
-                          child: ServiceEmptyState(
-                            title: widget.filteredEmptyTitle,
-                            message: query.isNotEmpty
-                                ? '换个关键词或分类试试'
-                                : widget.filteredEmptyMessage,
-                          ),
-                        )
-                      else ...[
-                        if (glanceEntries.isNotEmpty)
-                          _LiveGlanceGrid(
-                            entries: glanceEntries,
-                            tapHandlerFor: (service) =>
-                                _tapHandlerFor(service, peerIds),
-                          ),
-                        if (staticServices.isNotEmpty ||
-                            hasMatchingCommonEntries ||
-                            hasMatchingPortalServices) ...[
-                          if (glanceEntries.isNotEmpty)
-                            const SizedBox(height: ThudoSpacing.sm),
-                          _UnifiedServiceTilesGrid(
-                            key: const ValueKey<String>(
-                              'info-portal-services-section',
+                      ThudoAnimatedReveal(
+                        visible:
+                            backendState is ServiceCatalogLoadingState ||
+                            backendState is ServiceCatalogErrorState,
+                        child: switch (backendState) {
+                          ServiceCatalogLoadingState() => const Padding(
+                            padding: EdgeInsets.only(bottom: ThudoSpacing.sm),
+                            child: _CatalogStatusNotice.loading(
+                              message: '正在同步核心校园服务…',
                             ),
-                            services: staticServices,
-                            enhancedEntries: matchingCommonEntries,
-                            portalEntries: matchingPortalServices,
-                            isFiltered:
-                                selectedCategory != null || query.isNotEmpty,
-                            tapHandlerFor: (service) =>
-                                _tapHandlerFor(service, peerIds),
-                            onOpenPortal: widget.onPortalServiceTap,
                           ),
-                        ],
-                      ],
+                          ServiceCatalogErrorState(:final message) => Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: ThudoSpacing.sm,
+                            ),
+                            child: _CatalogStatusNotice.error(
+                              message: message.trim().isEmpty
+                                  ? '部分核心校园服务暂时不可用'
+                                  : message,
+                              onRetry: _retryCallback,
+                            ),
+                          ),
+                          _ => const SizedBox.shrink(),
+                        },
+                      ),
+                      ThudoAnimatedSwitcher(
+                        child:
+                            filteredServices.isEmpty &&
+                                !hasMatchingPortalServices &&
+                                !hasMatchingCommonEntries
+                            ? KeyedSubtree(
+                                key: const ValueKey<String>(
+                                  'catalog-filtered-empty',
+                                ),
+                                child: _StateSurface(
+                                  child: ServiceEmptyState(
+                                    title: widget.filteredEmptyTitle,
+                                    message: query.isNotEmpty
+                                        ? '换个关键词或分类试试'
+                                        : widget.filteredEmptyMessage,
+                                  ),
+                                ),
+                              )
+                            : Column(
+                                key: ValueKey<String>(
+                                  'catalog-grid-${selectedCategory?.name ?? 'all'}',
+                                ),
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (glanceEntries.isNotEmpty)
+                                    _LiveGlanceGrid(
+                                      entries: glanceEntries,
+                                      tapHandlerFor: (service) =>
+                                          _tapHandlerFor(service, peerIds),
+                                    ),
+                                  if (staticServices.isNotEmpty ||
+                                      hasMatchingCommonEntries ||
+                                      hasMatchingPortalServices) ...[
+                                    if (glanceEntries.isNotEmpty)
+                                      const SizedBox(height: ThudoSpacing.sm),
+                                    _UnifiedServiceTilesGrid(
+                                      key: const ValueKey<String>(
+                                        'info-portal-services-section',
+                                      ),
+                                      services: staticServices,
+                                      enhancedEntries: matchingCommonEntries,
+                                      portalEntries: matchingPortalServices,
+                                      isFiltered:
+                                          selectedCategory != null ||
+                                          query.isNotEmpty,
+                                      tapHandlerFor: (service) =>
+                                          _tapHandlerFor(service, peerIds),
+                                      onOpenPortal: widget.onPortalServiceTap,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                      ),
                     ],
                     if (services.isEmpty && hasMatchingPortalServices) ...[
                       const SizedBox(height: ThudoSpacing.md),
@@ -617,24 +664,21 @@ class _CatalogStatusNotice extends StatelessWidget {
             ),
           ),
           if (onRetry != null)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onRetry,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  child: Text(
-                    '重试',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: hasForuiTheme(context)
-                          ? FTheme.of(context).colors.primary
-                          : scheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
+            ThudoTappable(
+              onTap: onRetry,
+              semanticsLabel: '重试',
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Text(
+                  '重试',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: hasForuiTheme(context)
+                        ? FTheme.of(context).colors.primary
+                        : scheme.primary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -728,7 +772,7 @@ class _RecentServiceChip extends StatelessWidget {
         side: BorderSide(color: borderColor, width: 0.9),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: ThudoTappable(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -866,64 +910,71 @@ class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final maxWidth = constraints.maxWidth.isFinite
-                ? constraints.maxWidth
-                : MediaQuery.sizeOf(context).width;
-            final allowTwoColumns = maxWidth >= 280;
-            final gap = ThudoSpacing.sm;
-            final visibleCount =
-                widget.services.length +
-                widget.enhancedEntries.length +
-                visiblePortalEntries.length;
-            final columns = ((maxWidth + gap) / (230 + gap))
-                .floor()
-                .clamp(allowTwoColumns ? 2 : 1, 4)
-                .clamp(1, visibleCount == 0 ? 1 : visibleCount);
-            final estimatedCardWidth = columns <= 1
-                ? maxWidth
-                : (maxWidth - gap * (columns - 1)) / columns;
-            final compact = estimatedCardWidth < 210;
+        AnimatedSize(
+          duration: ThudoMotion.durationOf(context, ThudoMotion.medium),
+          curve: ThudoMotion.standard,
+          alignment: Alignment.topCenter,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final maxWidth = constraints.maxWidth.isFinite
+                  ? constraints.maxWidth
+                  : MediaQuery.sizeOf(context).width;
+              final allowTwoColumns = maxWidth >= 280;
+              final gap = ThudoSpacing.sm;
+              final visibleCount =
+                  widget.services.length +
+                  widget.enhancedEntries.length +
+                  visiblePortalEntries.length;
+              final columns = ((maxWidth + gap) / (230 + gap))
+                  .floor()
+                  .clamp(allowTwoColumns ? 2 : 1, 4)
+                  .clamp(1, visibleCount == 0 ? 1 : visibleCount);
+              final estimatedCardWidth = columns <= 1
+                  ? maxWidth
+                  : (maxWidth - gap * (columns - 1)) / columns;
+              final compact = estimatedCardWidth < 210;
 
-            return ThudoCardGrid(
-              minCardWidth: 230,
-              minColumns: allowTwoColumns ? 2 : 1,
-              maxColumns: 4,
-              gap: gap,
-              equalHeights: true,
-              perRowHeights: true,
-              children: [
-                for (final service in widget.services)
-                  ServiceCard(
-                    key: ValueKey(service.id),
-                    service: service,
-                    compact: compact,
-                    dense: true,
-                    onTap: widget.tapHandlerFor(service),
-                  ),
-                for (final entry in widget.enhancedEntries)
-                  _CompactNativeBentoTile(
-                    key: ValueKey<String>('${entry.keyPrefix}${entry.id}'),
-                    icon: entry.icon,
-                    accent: _domainAccentForEntry(context, entry),
-                    title: entry.title,
-                    subtitle: entry.subtitle,
-                    compact: compact,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: entry.pageBuilder),
+              return ThudoCardGrid(
+                minCardWidth: 230,
+                minColumns: allowTwoColumns ? 2 : 1,
+                maxColumns: 4,
+                gap: gap,
+                equalHeights: true,
+                perRowHeights: true,
+                children: [
+                  for (final service in widget.services)
+                    ServiceCard(
+                      key: ValueKey(service.id),
+                      service: service,
+                      compact: compact,
+                      dense: true,
+                      onTap: widget.tapHandlerFor(service),
                     ),
-                  ),
-                for (final spec in visiblePortalEntries)
-                  _LinkedPortalServiceTile(
-                    key: ValueKey<String>('portal-service-${spec.destinationId}'),
-                    spec: spec,
-                    compact: compact,
-                    onTap: () => _handleOpenPortal(spec),
-                  ),
-              ],
-            );
-          },
+                  for (final entry in widget.enhancedEntries)
+                    _CompactNativeBentoTile(
+                      key: ValueKey<String>('${entry.keyPrefix}${entry.id}'),
+                      icon: entry.icon,
+                      accent: _domainAccentForEntry(context, entry),
+                      title: entry.title,
+                      subtitle: entry.subtitle,
+                      compact: compact,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: entry.pageBuilder),
+                      ),
+                    ),
+                  for (final spec in visiblePortalEntries)
+                    _LinkedPortalServiceTile(
+                      key: ValueKey<String>(
+                        'portal-service-${spec.destinationId}',
+                      ),
+                      spec: spec,
+                      compact: compact,
+                      onTap: () => _handleOpenPortal(spec),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
         if (!widget.isFiltered && hiddenCount > 0) ...[
           const SizedBox(height: 10),
@@ -933,12 +984,7 @@ class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
               mainAxisSize: MainAxisSize.max,
-              prefix: Icon(
-                isExpanded
-                    ? Icons.expand_less_rounded
-                    : Icons.expand_more_rounded,
-                size: 16,
-              ),
+              prefix: ThudoExpandChevron(expanded: isExpanded, size: 16),
               onPress: () => setState(() => _expanded = !_expanded),
               child: Text(
                 isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
@@ -1323,7 +1369,7 @@ class _LinkedPortalServiceTile extends StatelessWidget {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: ThudoTappable(
           onTap: onTap,
           child: Padding(
             padding: compact

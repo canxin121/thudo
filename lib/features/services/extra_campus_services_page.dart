@@ -584,11 +584,8 @@ class _PublicCampusServicePageState
     PublicCampusServiceKind.career => _buildCareerBody(context),
     PublicCampusServiceKind.discover => _buildDiscoverBody(context),
     PublicCampusServiceKind.bus => _buildBusBody(context),
-    PublicCampusServiceKind.campusExtras => ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      children: [
-        CampusExtrasOverviewSection(key: _campusExtrasKey),
-      ],
+    PublicCampusServiceKind.campusExtras => CampusExtrasOverviewSection(
+      key: _campusExtrasKey,
     ),
   };
 
@@ -1912,7 +1909,12 @@ class _ShuttleRouteStopBar extends StatelessWidget {
                             height: 2,
                             color: scheme.primary.withValues(alpha: 0.35),
                           ),
-                        Container(
+                        AnimatedContainer(
+                          duration: ThudoMotion.durationOf(
+                            context,
+                            ThudoMotion.fast,
+                          ),
+                          curve: ThudoMotion.standard,
                           width: dotSize,
                           height: dotSize,
                           decoration: BoxDecoration(
@@ -1952,7 +1954,12 @@ class _ShuttleRouteStopBar extends StatelessWidget {
                     const SizedBox(height: 5),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 92),
-                      child: Container(
+                      child: AnimatedContainer(
+                        duration: ThudoMotion.durationOf(
+                          context,
+                          ThudoMotion.fast,
+                        ),
+                        curve: ThudoMotion.standard,
                         padding: isMatched
                             ? const EdgeInsets.symmetric(
                                 horizontal: 6,
@@ -1964,7 +1971,10 @@ class _ShuttleRouteStopBar extends StatelessWidget {
                                 color: scheme.primaryContainer,
                                 borderRadius: BorderRadius.circular(6),
                               )
-                            : null,
+                            : BoxDecoration(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
                         child: Text(
                           stops[i],
                           textAlign: TextAlign.center,
@@ -2083,16 +2093,15 @@ class _ExtraCompactStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (loading) {
+      return const ThudoListSkeleton(itemCount: 3, dense: true);
+    }
     final scheme = Theme.of(context).colorScheme;
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          if (loading) ...[
-            const ThudoActivityIndicator(size: 15, label: '正在加载'),
-            const SizedBox(width: 10),
-          ],
           Expanded(
             child: Text(
               text,
@@ -3873,29 +3882,29 @@ class _DiscoverLibraryAccountDialogState
             size: FButtonSizeVariant.sm,
             onPress: () =>
                 setState(() => _historyExpanded = !_historyExpanded),
-            prefix: Icon(
-              _historyExpanded
-                  ? Icons.expand_less_rounded
-                  : Icons.expand_more_rounded,
-              size: 16,
-            ),
+            prefix: ThudoExpandChevron(expanded: _historyExpanded, size: 16),
             child: Text(_historyExpanded ? '收起' : '展开'),
           ),
         ],
       ),
-      if (_historyExpanded) ...[
-        const SizedBox(height: 8),
-        if (_historyLoading && _historyResult == null)
-          const _ExtraCompactStatus(loading: true, text: '正在加载借阅历史…')
-        else if (_historyError != null && items.isEmpty)
-          _ExtraCompactError(
-            text: _historyError!,
-            onRetry: () => unawaited(_loadHistory()),
-          )
-        else if (items.isEmpty)
-          const _ExtraCompactStatus(text: '暂无历史借阅记录')
-        else
-          for (var i = 0; i < items.length; i++) ...[
+      ThudoCollapsibleSection(
+        expanded: _historyExpanded,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_historyLoading && _historyResult == null)
+                const ThudoListSkeleton(itemCount: 3, dense: true)
+              else if (_historyError != null && items.isEmpty)
+                _ExtraCompactError(
+                  text: _historyError!,
+                  onRetry: () => unawaited(_loadHistory()),
+                )
+              else if (items.isEmpty)
+                const _ExtraCompactStatus(text: '暂无历史借阅记录')
+              else
+                for (var i = 0; i < items.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
             Builder(
               builder: (context) {
@@ -3976,7 +3985,10 @@ class _DiscoverLibraryAccountDialogState
               },
             ),
           ],
-      ],
+            ],
+          ),
+        ),
+      ),
     ];
   }
 
@@ -4860,43 +4872,55 @@ class _CareerJobPostTabsSectionState
           title: '招聘信息分类精选',
           trailing: _loading ? '加载中' : '${visiblePosts.length} 条',
         ),
-        const SizedBox(height: 8),
-        if (_loading)
-          const _ExtraCompactStatus(loading: true, text: '正在加载招聘分类信息…')
-        else if (_error != null)
+        const SizedBox(height: 6),
+        ThudoFixedProgressSlot(
+          active: _loading && _posts.isNotEmpty,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        const SizedBox(height: 4),
+        if (_loading && _posts.isEmpty)
+          const ThudoListSkeleton(itemCount: 4, dense: true)
+        else if (_error != null && _posts.isEmpty)
           _ExtraCompactError(
             text: '招聘分类加载失败：$_error',
             onRetry: _loadTabs,
           )
         else if (_posts.isEmpty)
           const _ExtraCompactStatus(text: '暂无招聘分类信息')
-        else ...[
-          if (categories.isNotEmpty) ...[
-            ThudoEqualRow(
-              spacing: 6,
-              runSpacing: 6,
-              minItemWidth: 96,
+        else
+          ThudoStaleOverlay(
+            stale: _loading && _posts.isNotEmpty,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ThudoFilterPill(
-                  label: '全部 (${_posts.length})',
-                  selected: _selectedCategory == null,
-                  expand: true,
-                  onPressed: () => setState(() => _selectedCategory = null),
-                ),
-                for (final cat in categories)
-                  ThudoFilterPill(
-                    label: cat,
-                    selected: _selectedCategory == cat,
-                    expand: true,
-                    onPressed: () => setState(() {
-                      _selectedCategory = _selectedCategory == cat ? null : cat;
-                    }),
+                if (categories.isNotEmpty) ...[
+                  ThudoEqualRow(
+                    spacing: 6,
+                    runSpacing: 6,
+                    minItemWidth: 96,
+                    children: [
+                      ThudoFilterPill(
+                        label: '全部 (${_posts.length})',
+                        selected: _selectedCategory == null,
+                        expand: true,
+                        onPressed: () =>
+                            setState(() => _selectedCategory = null),
+                      ),
+                      for (final cat in categories)
+                        ThudoFilterPill(
+                          label: cat,
+                          selected: _selectedCategory == cat,
+                          expand: true,
+                          onPressed: () => setState(() {
+                            _selectedCategory =
+                                _selectedCategory == cat ? null : cat;
+                          }),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
-          for (var i = 0; i < visiblePosts.length; i++) ...[
+                  const SizedBox(height: 8),
+                ],
+                for (var i = 0; i < visiblePosts.length; i++) ...[
             if (i > 0) const SizedBox(height: 6),
             Builder(
               builder: (context) {
@@ -4956,7 +4980,9 @@ class _CareerJobPostTabsSectionState
               },
             ),
           ],
-        ],
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -5077,9 +5103,8 @@ class _CareerJobPostDetailDialogState
       body: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: _loading
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ? const SingleChildScrollView(
+                child: ThudoDetailDialogSkeleton(minHeight: 200, lineCount: 5),
               )
             : _error != null
             ? Column(
@@ -5365,6 +5390,7 @@ class CampusExtrasOverviewSectionState
           icon: Icons.public_rounded,
           title: '校外电子资源导航',
           loading: _loadingEresources,
+          hasData: _eresources != null,
           error: _eresourcesError,
           onRetry: _loadEresources,
           child: _buildEresourcesContent(context, _eresources),
@@ -5376,6 +5402,7 @@ class CampusExtrasOverviewSectionState
           icon: Icons.gavel_rounded,
           title: '清华大学规章制度检索',
           loading: _loadingRegulations,
+          hasData: _regulations != null,
           error: _regulationsError,
           onRetry: _loadRegulations,
           child: _buildRegulationsContent(context, _regulations),
@@ -5387,6 +5414,7 @@ class CampusExtrasOverviewSectionState
           icon: Icons.meeting_room_outlined,
           title: '教学楼研讨间概览',
           loading: _loadingStudyRooms,
+          hasData: _studyRooms != null,
           error: _studyRoomsError,
           onRetry: _loadStudyRooms,
           child: _buildStudyRoomsContent(context, _studyRooms),
@@ -5398,6 +5426,7 @@ class CampusExtrasOverviewSectionState
           icon: Icons.folder_shared_outlined,
           title: '人事档案去向查询',
           loading: _loadingArchive,
+          hasData: _archive != null,
           error: _archiveError,
           onRetry: _loadArchive,
           child: _buildArchiveContent(context, _archive),
@@ -5412,6 +5441,7 @@ class CampusExtrasOverviewSectionState
     required IconData icon,
     required String title,
     required bool loading,
+    required bool hasData,
     required Object? error,
     required Future<void> Function() onRetry,
     required Widget child,
@@ -5439,13 +5469,18 @@ class CampusExtrasOverviewSectionState
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          if (loading)
-            const _ExtraCompactStatus(loading: true, text: '正在加载…')
-          else if (error != null)
+          const SizedBox(height: 6),
+          ThudoFixedProgressSlot(
+            active: loading && hasData,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 4),
+          if (loading && !hasData)
+            const ThudoListSkeleton(itemCount: 3, dense: true)
+          else if (error != null && !hasData)
             _ExtraCompactError(text: '加载失败：$error', onRetry: onRetry)
           else
-            child,
+            ThudoStaleOverlay(stale: loading && hasData, child: child),
         ],
       ),
     );

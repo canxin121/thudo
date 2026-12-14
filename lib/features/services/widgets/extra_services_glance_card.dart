@@ -421,15 +421,22 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
               ],
             ),
             const SizedBox(height: 12),
-            if (_hasAnyMetric)
-              _buildBentoKpiGrid(context)
-            else
-              Text(
-                '新清华学堂 · 宣讲会 · 图书馆馆情 · 水木搜索 · 校园班车 · 云盘',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: muted),
-              ),
+            ThudoAnimatedSwitcher(
+              child: _hasAnyMetric
+                  ? KeyedSubtree(
+                      key: const ValueKey<String>('extra-glance-kpis'),
+                      child: _buildBentoKpiGrid(context),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey<String>('extra-glance-placeholder'),
+                      child: Text(
+                        '新清华学堂 · 宣讲会 · 图书馆馆情 · 水木搜索 · 校园班车 · 云盘',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                      ),
+                    ),
+            ),
           ],
         ),
       ),
@@ -643,7 +650,9 @@ class _MiniOccupancyBar extends StatelessWidget {
               ColoredBox(
                 color: scheme.outlineVariant.withValues(alpha: 0.35),
               ),
-              FractionallySizedBox(
+              AnimatedFractionallySizedBox(
+                duration: ThudoMotion.durationOf(context, ThudoMotion.slow),
+                curve: ThudoMotion.standard,
                 alignment: Alignment.centerLeft,
                 widthFactor: ratio.clamp(0.06, 1.0),
                 child: DecoratedBox(

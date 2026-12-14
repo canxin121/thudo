@@ -731,10 +731,8 @@ class _WorkspaceNetworkStatusCard extends StatelessWidget {
             ),
           ],
         ),
-        if (busy) ...[
-          const SizedBox(height: 14),
-          const LinearProgressIndicator(),
-        ],
+        const SizedBox(height: 10),
+        ThudoFixedProgressSlot(active: busy),
         if (errorMessage case final message?) ...[
           const SizedBox(height: 12),
           Text(
@@ -1007,35 +1005,6 @@ class _WorkspaceRefreshErrorBanner extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _WorkspaceSectionLoadingCard extends StatelessWidget {
-  const _WorkspaceSectionLoadingCard({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ThudoSurface(
-      tone: ThudoSurfaceTone.subtle,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          const ThudoActivityIndicator(size: 16, label: '正在加载'),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1580,25 +1549,32 @@ class ElectricityMeterGauge extends StatelessWidget {
               SizedBox(
                 width: 84,
                 height: 84,
-                child: CustomPaint(
-                  painter: _ElectricityMeterArcPainter(
-                    progress: progress,
-                    accent: accent,
-                    trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
-                  ),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.bolt_rounded, size: 22, color: accent),
-                        Text(
-                          '${(progress * 100).round()}%',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: accent,
-                            fontWeight: FontWeight.w800,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0.0, end: progress),
+                  duration: ThudoMotion.isTestBinding
+                      ? Duration.zero
+                      : ThudoMotion.durationOf(context, ThudoMotion.slow),
+                  curve: ThudoMotion.standard,
+                  builder: (context, animatedProgress, _) => CustomPaint(
+                    painter: _ElectricityMeterArcPainter(
+                      progress: animatedProgress,
+                      accent: accent,
+                      trackColor: scheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.bolt_rounded, size: 22, color: accent),
+                          Text(
+                            '${(animatedProgress * 100).round()}%',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: accent,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

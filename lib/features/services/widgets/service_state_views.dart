@@ -186,12 +186,14 @@ class ServiceLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThudoCardGrid(
-      gap: serviceCardGridGap,
-      children: [
-        for (var index = 0; index < (itemCount < 1 ? 1 : itemCount); index++)
-          const ServiceCardSkeleton(),
-      ],
+    return ThudoShimmerScope(
+      child: ThudoCardGrid(
+        gap: serviceCardGridGap,
+        children: [
+          for (var index = 0; index < (itemCount < 1 ? 1 : itemCount); index++)
+            const ServiceCardSkeleton(),
+        ],
+      ),
     );
   }
 }
@@ -239,15 +241,7 @@ class ServiceSkeletonBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ThudoThemeExtension.of(context);
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: tokens.surfaceSunken,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
+    return ThudoSkeletonBox(width: width, height: height, radius: radius);
   }
 }
 
@@ -256,44 +250,46 @@ class ServiceDetailLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ThudoSurface(
-          padding: ThudoSpacing.card,
-          child: const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ServiceSkeletonBox(width: 64, height: 64, radius: 18),
-              SizedBox(width: ThudoSpacing.lg),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ServiceSkeletonBox(width: 160, height: 22),
-                    SizedBox(height: ThudoSpacing.sm),
-                    ServiceSkeletonBox(width: 220, height: 16),
-                  ],
+    return ThudoShimmerScope(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ThudoSurface(
+            padding: ThudoSpacing.card,
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ServiceSkeletonBox(width: 64, height: 64, radius: 18),
+                SizedBox(width: ThudoSpacing.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ServiceSkeletonBox(width: 160, height: 22),
+                      SizedBox(height: ThudoSpacing.sm),
+                      ServiceSkeletonBox(width: 220, height: 16),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: ThudoSpacing.lg),
-        ThudoSurface(
-          padding: ThudoSpacing.card,
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ServiceSkeletonBox(width: 100, height: 18),
-              SizedBox(height: ThudoSpacing.lg),
-              ServiceSkeletonBox(height: 16),
-              SizedBox(height: ThudoSpacing.sm),
-              ServiceSkeletonBox(width: 260, height: 16),
-            ],
+          const SizedBox(height: ThudoSpacing.lg),
+          ThudoSurface(
+            padding: ThudoSpacing.card,
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ServiceSkeletonBox(width: 100, height: 18),
+                SizedBox(height: ThudoSpacing.lg),
+                ServiceSkeletonBox(height: 16),
+                SizedBox(height: ThudoSpacing.sm),
+                ServiceSkeletonBox(width: 260, height: 16),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -355,13 +355,16 @@ class _ReservesTab extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
+            ThudoFixedProgressSlot(
+              active: searchState.isLoading && searchState.hasValue,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            const SizedBox(height: 6),
             searchState.when(
-              loading: () => const _StatusCard(
-                icon: Icons.hourglass_top_rounded,
-                title: '正在检索馆藏教参…',
-                loading: true,
-              ),
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const ThudoListSkeleton(itemCount: 4),
               error: (error, _) => _ErrorCard(
                 message: campusLifeExtraErrorMessage(error),
                 onRetry: controller.retry,
@@ -714,15 +717,10 @@ class _ReserveBookDetailSheetState
         const SizedBox(height: 8),
         Expanded(
           child: detailAsync.when(
-            loading: () => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const ThudoActivityIndicator(),
-                  const SizedBox(height: 12),
-                  Text('正在读取《${widget.bookTitle}》章节目录…'),
-                ],
-              ),
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
+            loading: () => const SingleChildScrollView(
+              child: ThudoDetailDialogSkeleton(minHeight: 220, lineCount: 6),
             ),
             error: (error, _) => Center(
               child: _ErrorCard(
@@ -907,14 +905,19 @@ class _LibraryRoomTab extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
             children: [
+              ThudoFixedProgressSlot(
+                active:
+                    (recordsAsync.isLoading && recordsAsync.hasValue) ||
+                    (catalogAsync.isLoading && catalogAsync.hasValue),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              const SizedBox(height: 6),
               Text('我的预约记录', style: textTheme.titleMedium),
               const SizedBox(height: 10),
               recordsAsync.when(
-                loading: () => const _StatusCard(
-                  icon: Icons.event_note_outlined,
-                  title: '正在读取研讨间预约记录…',
-                  loading: true,
-                ),
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
+                loading: () => const ThudoListSkeleton(itemCount: 2),
                 error: (error, _) => _ErrorCard(
                   message: campusLifeExtraErrorMessage(error),
                   onRetry: () => ref.invalidate(libraryRoomRecordsProvider),
@@ -927,13 +930,16 @@ class _LibraryRoomTab extends ConsumerWidget {
                       subtitle: '下拉可刷新最新预约状态。',
                     );
                   }
-                  return Column(
-                    children: [
-                      for (final record in records) ...[
-                        _LibraryRoomRecordCard(record: record),
-                        const SizedBox(height: 10),
+                  return ThudoStaleOverlay(
+                    stale: recordsAsync.isLoading && recordsAsync.hasValue,
+                    child: Column(
+                      children: [
+                        for (final record in records) ...[
+                          _LibraryRoomRecordCard(record: record),
+                          const SizedBox(height: 10),
+                        ],
                       ],
-                    ],
+                    ),
                   );
                 },
               ),
@@ -954,11 +960,9 @@ class _LibraryRoomTab extends ConsumerWidget {
               ),
               const SizedBox(height: 10),
               catalogAsync.when(
-                loading: () => const _StatusCard(
-                  icon: Icons.meeting_room_outlined,
-                  title: '正在读取研讨间目录…',
-                  loading: true,
-                ),
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
+                loading: () => const ThudoListSkeleton(itemCount: 4),
                 error: (error, _) => _ErrorCard(
                   message: campusLifeExtraErrorMessage(error),
                   onRetry: () => ref.invalidate(libraryRoomCatalogProvider),
@@ -1540,12 +1544,18 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
+            ThudoFixedProgressSlot(
+              active: userAsync.isLoading && userAsync.hasValue,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            const SizedBox(height: 6),
             userAsync.when(
-              loading: () => const _StatusCard(
-                icon: Icons.water_drop_outlined,
-                title: '正在查询配送信息…',
-                loading: true,
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const ThudoMetricGridSkeleton(
+                metricCount: 2,
+                listItemCount: 1,
               ),
               error: (error, _) => _ErrorCard(
                 message: campusLifeExtraErrorMessage(error),
@@ -1760,12 +1770,18 @@ class _WaterTabState extends ConsumerState<_WaterTab> {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
+            ThudoFixedProgressSlot(
+              active: brandsAsync.isLoading && brandsAsync.hasValue,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            const SizedBox(height: 4),
             brandsAsync.when(
-              loading: () => const _StatusCard(
-                icon: Icons.water_outlined,
-                title: '正在读取水品列表…',
-                loading: true,
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const ThudoMetricGridSkeleton(
+                metricCount: 3,
+                listItemCount: 0,
               ),
               error: (error, _) => _ErrorCard(
                 message: campusLifeExtraErrorMessage(error),
@@ -2011,67 +2027,84 @@ class _WaterBrandCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return SizedBox(
       width: 196,
-      child: ThudoSurface(
+      child: AnimatedContainer(
         key: ValueKey('water-brand-card-${brand.key}'),
-        onTap: onTap,
-        radius: 14,
-        tone: selected ? ThudoSurfaceTone.subtle : ThudoSurfaceTone.raised,
-        borderColor: selected ? colors.primary : colors.border,
-        leadingAccentColor: selected ? colors.primary : colors.borderStrong,
-        leadingAccentWidth: 3,
-        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: selected
-                    ? colors.primary.withValues(alpha: 0.14)
-                    : colors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.water_drop_rounded,
-                size: 18,
-                color: selected ? colors.primary : colors.muted,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+        duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+        curve: ThudoMotion.standard,
+        decoration: BoxDecoration(
+          color: selected ? colors.surfaceSubtle : colors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? colors.primary : colors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+              child: Row(
                 children: [
-                  Text(
-                    brand.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.ink,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  AnimatedContainer(
+                    duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+                    curve: ThudoMotion.standard,
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? colors.primary.withValues(alpha: 0.14)
+                          : colors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.water_drop_rounded,
+                      size: 18,
+                      color: selected ? colors.primary : colors.muted,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  ThudoStatusPill(
-                    label: selected ? '已选常用水品' : '点击选择',
-                    tone: selected
-                        ? ThudoStatusTone.primary
-                        : ThudoStatusTone.neutral,
-                    compact: true,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          brand.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.ink,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        ThudoStatusPill(
+                          label: selected ? '已选常用水品' : '点击选择',
+                          tone: selected
+                              ? ThudoStatusTone.primary
+                              : ThudoStatusTone.neutral,
+                          compact: true,
+                        ),
+                      ],
+                    ),
                   ),
+                  if (selected) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: colors.primary,
+                    ),
+                  ],
                 ],
               ),
             ),
-            if (selected) ...[
-              const SizedBox(width: 4),
-              Icon(
-                Icons.check_circle_rounded,
-                size: 16,
-                color: colors.primary,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -2083,13 +2116,11 @@ class _StatusCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -2098,10 +2129,7 @@ class _StatusCard extends StatelessWidget {
       padding: const EdgeInsets.all(22),
       child: Column(
         children: [
-          if (loading)
-            const ThudoActivityIndicator(size: 28)
-          else
-            Icon(icon, size: 30, color: colors.muted),
+          Icon(icon, size: 30, color: colors.muted),
           const SizedBox(height: 10),
           Text(
             title,
@@ -2291,11 +2319,11 @@ class _LibraryRoomCancelDialogState
           onPress: _submitting ? null : () => Navigator.of(context).pop(false),
           child: const Text('返回'),
         ),
-        _foruiButton(
-          context,
+        ThudoButton(
           key: const ValueKey('library-room-cancel-confirm'),
           variant: FButtonVariant.destructive,
           size: FButtonSizeVariant.sm,
+          loading: _submitting,
           onPress: _submitting ? null : _submitCancel,
           child: const Text('确认取消'),
         ),
@@ -2779,12 +2807,12 @@ class _LibraryRoomReserveDialogState
                     onPress: _submitting ? null : () => Navigator.of(context).pop(false),
           child: const Text('取消'),
         ),
-        _foruiButton(
-          context,
+        ThudoButton(
           key: const ValueKey('library-room-reserve-confirm'),
           variant: FButtonVariant.primary,
           size: FButtonSizeVariant.sm,
-                    onPress: _submitting ? null : _submit,
+          loading: _submitting,
+          onPress: _submitting ? null : _submit,
           child: const Text('提交预约'),
         ),
       ],
@@ -2867,13 +2895,16 @@ class _ClassroomApplicationsTab extends ConsumerWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
+              ThudoFixedProgressSlot(
+                active: appsAsync.isLoading && appsAsync.hasValue,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              const SizedBox(height: 4),
               appsAsync.when(
-                loading: () => const _StatusCard(
-                  icon: Icons.meeting_room_outlined,
-                  title: '正在读取教室借用申请…',
-                  loading: true,
-                ),
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
+                loading: () => const ThudoListSkeleton(itemCount: 4),
                 error: (error, _) => _ErrorCard(
                   message: campusLifeExtraErrorMessage(error),
                   onRetry: () => ref.invalidate(classroomMyApplicationsProvider),
@@ -3048,13 +3079,16 @@ class _HistoryEvaluationsTab extends ConsumerWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
+              ThudoFixedProgressSlot(
+                active: evalAsync.isLoading && evalAsync.hasValue,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              const SizedBox(height: 4),
               evalAsync.when(
-                loading: () => const _StatusCard(
-                  icon: Icons.rate_review_outlined,
-                  title: '正在读取历史评教记录…',
-                  loading: true,
-                ),
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
+                loading: () => const ThudoListSkeleton(itemCount: 4),
                 error: (error, _) => _ErrorCard(
                   message: campusLifeExtraErrorMessage(error),
                   onRetry: () =>

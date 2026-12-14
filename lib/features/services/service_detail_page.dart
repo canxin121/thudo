@@ -95,21 +95,31 @@ class _DetailStateContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Widget child;
     if (state is ServiceDetailLoadingState) {
-      return const ServiceDetailLoadingView();
-    }
-    if (state case ServiceDetailErrorState(:final message)) {
-      return _StateSurface(
-        leadingAccentColor: ThudoThemeExtension.of(context).danger,
-        child: ServiceErrorState(
-          message: message.trim().isEmpty ? '请稍后再试' : message,
-          onRetry: onRetry,
+      child = const KeyedSubtree(
+        key: ValueKey<String>('detail-loading'),
+        child: ServiceDetailLoadingView(),
+      );
+    } else if (state case ServiceDetailErrorState(:final message)) {
+      child = KeyedSubtree(
+        key: const ValueKey<String>('detail-error'),
+        child: _StateSurface(
+          leadingAccentColor: ThudoThemeExtension.of(context).danger,
+          child: ServiceErrorState(
+            message: message.trim().isEmpty ? '请稍后再试' : message,
+            onRetry: onRetry,
+          ),
         ),
       );
+    } else {
+      final ready = state as ServiceDetailReadyState;
+      child = KeyedSubtree(
+        key: ValueKey<String>('detail-ready-${ready.data.service.id}'),
+        child: _ServiceDetailContent(data: ready.data, onAction: onAction),
+      );
     }
-
-    final ready = state as ServiceDetailReadyState;
-    return _ServiceDetailContent(data: ready.data, onAction: onAction);
+    return ThudoAnimatedSwitcher(child: child);
   }
 }
 

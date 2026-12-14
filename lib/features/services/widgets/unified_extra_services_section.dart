@@ -480,34 +480,45 @@ class _InfoPortalServicesSectionState extends State<InfoPortalServicesSection> {
           ],
         ),
         const SizedBox(height: ThudoSpacing.md),
-        if (entries.isEmpty)
-          ThudoSurface(
-            tone: ThudoSurfaceTone.subtle,
-            padding: const EdgeInsets.symmetric(
-              horizontal: ThudoSpacing.md,
-              vertical: ThudoSpacing.md,
-            ),
-            child: Text(
-              '当前分类下暂无匹配的门户入口，可切换到“全部”查看其余结果',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          )
-        else
-          ThudoCardGrid(
-            minCardWidth: 230,
-            gap: ThudoSpacing.sm,
-            equalHeights: true,
-            children: [
-              for (final spec in entries)
-                _InfoPortalServiceTile(
-                  key: ValueKey<String>('portal-service-${spec.destinationId}'),
-                  spec: spec,
-                  onTap: () => _handleOpen(spec),
+        ThudoAnimatedSwitcher(
+          child: entries.isEmpty
+              ? KeyedSubtree(
+                  key: const ValueKey<String>('portal-services-empty'),
+                  child: ThudoSurface(
+                    tone: ThudoSurfaceTone.subtle,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: ThudoSpacing.md,
+                      vertical: ThudoSpacing.md,
+                    ),
+                    child: Text(
+                      '当前分类下暂无匹配的门户入口，可切换到“全部”查看其余结果',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                )
+              : KeyedSubtree(
+                  key: ValueKey<String>(
+                    'portal-services-${activeGroup?.name ?? 'all'}-${entries.length}',
+                  ),
+                  child: ThudoCardGrid(
+                    minCardWidth: 230,
+                    gap: ThudoSpacing.sm,
+                    equalHeights: true,
+                    children: [
+                      for (final spec in entries)
+                        _InfoPortalServiceTile(
+                          key: ValueKey<String>(
+                            'portal-service-${spec.destinationId}',
+                          ),
+                          spec: spec,
+                          onTap: () => _handleOpen(spec),
+                        ),
+                    ],
+                  ),
                 ),
-            ],
-          ),
+        ),
       ],
     );
   }

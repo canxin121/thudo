@@ -254,13 +254,23 @@ class _ProgramCompletionTab extends ConsumerWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
         children: [
+          ThudoFixedProgressSlot(
+            active: asyncCompletion.isLoading && asyncCompletion.hasValue,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 6),
           asyncCompletion.when(
-            loading: () => const _LoadingCard(label: '正在读取培养方案完成情况…'),
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
+            loading: () => const ThudoGaugeWorkspaceSkeleton(listCount: 3),
             error: (error, _) => _ErrorCard(
               message: academicExtraErrorMessage(error),
               onRetry: () => ref.invalidate(programCompletionProvider),
             ),
-            data: (completion) => _ProgramCompletionView(completion: completion),
+            data: (completion) => ThudoStaleOverlay(
+              stale: asyncCompletion.isLoading && asyncCompletion.hasValue,
+              child: _ProgramCompletionView(completion: completion),
+            ),
           ),
         ],
       ),
@@ -832,13 +842,23 @@ class _PhysicalExamTab extends ConsumerWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
         children: [
+          ThudoFixedProgressSlot(
+            active: asyncReport.isLoading && asyncReport.hasValue,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 6),
           asyncReport.when(
-            loading: () => const _LoadingCard(label: '正在读取体测成绩…'),
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
+            loading: () => const ThudoGaugeWorkspaceSkeleton(listCount: 3),
             error: (error, _) => _ErrorCard(
               message: academicExtraErrorMessage(error),
               onRetry: () => ref.invalidate(physicalExamProvider),
             ),
-            data: (report) => _PhysicalExamView(report: report),
+            data: (report) => ThudoStaleOverlay(
+              stale: asyncReport.isLoading && asyncReport.hasValue,
+              child: _PhysicalExamView(report: report),
+            ),
           ),
         ],
       ),
@@ -1157,13 +1177,23 @@ class _AssessmentTab extends ConsumerWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
         children: [
+          ThudoFixedProgressSlot(
+            active: asyncList.isLoading && asyncList.hasValue,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 6),
           asyncList.when(
-            loading: () => const _LoadingCard(label: '正在读取课程评教列表…'),
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
+            loading: () => const ThudoListSkeleton(itemCount: 4),
             error: (error, _) => _ErrorCard(
               message: academicExtraErrorMessage(error),
               onRetry: () => ref.invalidate(assessmentListProvider),
             ),
-            data: (list) => _AssessmentListView(list: list),
+            data: (list) => ThudoStaleOverlay(
+              stale: asyncList.isLoading && asyncList.hasValue,
+              child: _AssessmentListView(list: list),
+            ),
           ),
         ],
       ),
@@ -1376,16 +1406,14 @@ class _AssessmentListViewState extends ConsumerState<_AssessmentListView> {
     WidgetRef ref,
     AssessmentItem item,
   ) async {
-    final submitted = await showDialog<bool>(
+    final submitted = await showThudoDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _AssessmentFormDialog(item: item),
     );
     if (submitted == true && context.mounted) {
       ref.invalidate(assessmentListProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已提交「${item.name}」的评教')),
-      );
+      showThudoToast(context, '已提交「${item.name}」的评教');
     }
   }
 }
@@ -1652,21 +1680,14 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
     final maxedItems = _maxScoreItems;
     final allMaxed = totalItems > 0 && maxedItems == totalItems;
 
-    return AlertDialog(
+    return ThudoDialog(
+      constraints: BoxConstraints(minWidth: 300, maxWidth: dialogWidth + 40),
       title: Text(widget.item.name),
-      content: SizedBox(
+      body: SizedBox(
         width: dialogWidth,
         child: _loading
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ThudoActivityIndicator(),
-                    SizedBox(height: 12),
-                    Text('正在加载评教问卷…'),
-                  ],
-                ),
+            ? const SingleChildScrollView(
+                child: ThudoDetailDialogSkeleton(minHeight: 220, lineCount: 5),
               )
             : _loadError != null
             ? Column(
@@ -1858,10 +1879,10 @@ class _AssessmentFormDialogState extends ConsumerState<_AssessmentFormDialog> {
           child: const Text('取消'),
         ),
         if (!_loading && _loadError == null && _form != null)
-          _foruiButton(
-            context,
+          ThudoButton(
             variant: FButtonVariant.primary,
             size: FButtonSizeVariant.sm,
+            loading: _submitting,
             onPress: _submitting ? null : _submit,
             child: Text(_submitting ? '提交中…' : '提交评教'),
           ),
@@ -2055,8 +2076,16 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
         children: [
+          ThudoFixedProgressSlot(
+            active: asyncGrades.isLoading && asyncGrades.hasValue,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 6),
           asyncGrades.when(
-            loading: () => const _LoadingCard(label: '正在加载我的成绩单…'),
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
+            loading: () =>
+                const ThudoMetricGridSkeleton(metricCount: 3, listItemCount: 4),
             error: (error, _) => _ErrorCard(
               message: registrarFailureMessage(error),
               onRetry: () => ref.read(thuKitGradesProvider.notifier).refresh(),
@@ -2412,9 +2441,17 @@ class _CourseScoreTabState extends ConsumerState<_CourseScoreTab> {
             const SizedBox(height: 12),
             _MyGradeCourseCard(course: _quickSelectedGrade!),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          ThudoFixedProgressSlot(
+            active: asyncScore.isLoading && asyncScore.hasValue,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 6),
           asyncScore.when(
-            loading: () => const _LoadingCard(label: '正在查询课程成绩…'),
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
+            loading: () =>
+                const ThudoMetricGridSkeleton(metricCount: 3, listItemCount: 1),
             error: (error, _) => _ErrorCard(
               message: academicExtraErrorMessage(error),
               onRetry: _submitLookup,
@@ -2780,26 +2817,6 @@ _resolvePhysicalScoreTier(BuildContext context, double? score) {
     return (tone: ThudoStatusTone.danger, color: tokens.danger);
   }
   return (tone: ThudoStatusTone.primary, color: colors.primary);
-}
-
-class _LoadingCard extends StatelessWidget {
-  const _LoadingCard({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return ThudoSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-      child: Column(
-        children: [
-          const ThudoActivityIndicator(),
-          const SizedBox(height: 14),
-          Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      ),
-    );
-  }
 }
 
 class _EmptyCard extends StatelessWidget {
@@ -3527,20 +3544,15 @@ class _GraduateProgressAndSelfPrintPageState
         }
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            savedPath != null && savedPath.isNotEmpty
-                ? '已保存电子成绩单 PDF：$savedPath'
-                : '已下载电子成绩单 PDF（${bytes.length} 字节）',
-          ),
-        ),
+      showThudoToast(
+        context,
+        savedPath != null && savedPath.isNotEmpty
+            ? '已保存电子成绩单 PDF：$savedPath'
+            : '已下载电子成绩单 PDF（${bytes.length} 字节）',
       );
     } on Object catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(infoPortalFailureMessage(error))),
-      );
+      showThudoToast(context, infoPortalFailureMessage(error), isError: true);
     } finally {
       if (mounted) {
         setState(() => _downloadingSqids.remove(sqid));
@@ -3611,7 +3623,19 @@ class _GraduateProgressAndSelfPrintPageState
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 12),
+            ThudoFixedProgressSlot(
+              active:
+                  (progressAsync.isLoading && progressAsync.hasValue) ||
+                  (englishTranscriptAsync != null &&
+                      englishTranscriptAsync.isLoading &&
+                      englishTranscriptAsync.hasValue) ||
+                  (printAsync != null &&
+                      printAsync.isLoading &&
+                      printAsync.hasValue),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            const SizedBox(height: 6),
             Text(
               '培养环节总览',
               style: textTheme.titleMedium?.copyWith(
@@ -3620,12 +3644,20 @@ class _GraduateProgressAndSelfPrintPageState
             ),
             const SizedBox(height: 10),
             progressAsync.when(
-              loading: () => const _LoadingCard(label: '正在读取研究生培养环节总览…'),
+              skipLoadingOnRefresh: true,
+              skipLoadingOnReload: true,
+              loading: () => const ThudoMetricGridSkeleton(
+                metricCount: 3,
+                listItemCount: 3,
+              ),
               error: (error, _) => _ErrorCard(
                 message: infoPortalFailureMessage(error),
                 onRetry: () => ref.invalidate(infoGraduateProgressProvider),
               ),
-              data: (overview) => _GraduateProgressSections(overview: overview),
+              data: (overview) => ThudoStaleOverlay(
+                stale: progressAsync.isLoading && progressAsync.hasValue,
+                child: _GraduateProgressSections(overview: overview),
+              ),
             ),
             const SizedBox(height: 22),
             Text(
@@ -3683,29 +3715,42 @@ class _GraduateProgressAndSelfPrintPageState
             const SizedBox(height: 10),
             if (isEnglishTab)
               englishTranscriptAsync!.when(
-                loading: () => const _LoadingCard(label: '正在读取英文成绩单…'),
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
+                loading: () => const ThudoListSkeleton(itemCount: 3),
                 error: (error, _) => _ErrorCard(
                   message: infoPortalFailureMessage(error),
                   onRetry: () =>
                       ref.invalidate(infoGraduateEnglishTranscriptProvider),
                 ),
-                data: (transcript) =>
-                    _GraduateEnglishTranscriptSection(transcript: transcript),
+                data: (transcript) => ThudoStaleOverlay(
+                  stale:
+                      englishTranscriptAsync.isLoading &&
+                      englishTranscriptAsync.hasValue,
+                  child: _GraduateEnglishTranscriptSection(
+                    transcript: transcript,
+                  ),
+                ),
               )
             else
               printAsync!.when(
-                loading: () => const _LoadingCard(label: '正在读取自助打印记录…'),
+                skipLoadingOnRefresh: true,
+                skipLoadingOnReload: true,
+                loading: () => const ThudoListSkeleton(itemCount: 3),
                 error: (error, _) => _ErrorCard(
                   message: infoPortalFailureMessage(error),
                   onRetry: () => ref.invalidate(
                     infoSelfPrintApplicationsProvider(_selectedPrintKind),
                   ),
                 ),
-                data: (records) => _SelfPrintRecordsList(
-                  kind: _selectedPrintKind,
-                  records: records,
-                  downloadingIds: _downloadingSqids,
-                  onDownloadPdf: _downloadTranscriptPdf,
+                data: (records) => ThudoStaleOverlay(
+                  stale: printAsync.isLoading && printAsync.hasValue,
+                  child: _SelfPrintRecordsList(
+                    kind: _selectedPrintKind,
+                    records: records,
+                    downloadingIds: _downloadingSqids,
+                    onDownloadPdf: _downloadTranscriptPdf,
+                  ),
                 ),
               ),
           ],
@@ -4153,23 +4198,15 @@ class _SelfPrintRecordsList extends StatelessWidget {
                         record.id.trim().isNotEmpty &&
                         onDownloadPdf != null) ...[
                       const SizedBox(width: 8),
-                      _foruiButton(
-                        context,
+                      ThudoButton(
                         key: ValueKey('self-print-download-pdf-${record.id}'),
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.xs,
+                        loading: downloadingIds.contains(record.id.trim()),
                         onPress: downloadingIds.contains(record.id.trim())
                             ? null
                             : () => onDownloadPdf!(record),
-                        prefix: downloadingIds.contains(record.id.trim())
-                            ? const SizedBox(
-                                width: 13,
-                                height: 13,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.download_rounded, size: 14),
+                        prefix: const Icon(Icons.download_rounded, size: 14),
                         child: Text(
                           downloadingIds.contains(record.id.trim())
                               ? '下载中…'
@@ -4414,6 +4451,7 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           icon: Icons.fact_check_outlined,
           title: '全部已修成绩',
           subtitle: '查看教务系统全部已修课程与学分绩点汇总',
+          defaultExpandOnWide: true,
           onRefresh: (ref) => ref.invalidate(zhjwAllCompletedGradesProvider),
           bodyBuilder: (_) => const _ZhjwAllCompletedGradesBody(),
         ),
@@ -4423,6 +4461,7 @@ class _ZhjwAcademicServicesTab extends StatelessWidget {
           icon: Icons.badge_outlined,
           title: '学籍基本信息',
           subtitle: '学号、院系、专业、导师及在籍状态',
+          defaultExpandOnWide: true,
           onRefresh: (ref) => ref.invalidate(zhjwStudentStatusInfoProvider),
           bodyBuilder: (_) => const _ZhjwStudentStatusInfoBody(),
         ),
@@ -4480,6 +4519,7 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
           icon: Icons.rate_review_outlined,
           title: '学位论文评阅结果',
           subtitle: '查看论文送审进度、盲审评分与评阅结论',
+          defaultExpandOnWide: true,
           onRefresh: (ref) => ref.invalidate(zhjwThesisReviewStatusProvider),
           bodyBuilder: (_) => const _ZhjwThesisReviewStatusBody(),
         ),
@@ -4489,6 +4529,7 @@ class _ZhjwThesisGraduationTab extends StatelessWidget {
           icon: Icons.record_voice_over_outlined,
           title: '论文答辩信息',
           subtitle: '答辩时间地点、答辩委员会与最终结果',
+          defaultExpandOnWide: true,
           onRefresh: (ref) => ref.invalidate(zhjwThesisDefenseInfoProvider),
           bodyBuilder: (_) => const _ZhjwThesisDefenseInfoBody(),
         ),
@@ -4525,6 +4566,7 @@ class _ZhjwExpandableCard extends ConsumerStatefulWidget {
     required this.subtitle,
     required this.bodyBuilder,
     this.onRefresh,
+    this.defaultExpandOnWide = false,
   });
 
   final Key headerKey;
@@ -4533,6 +4575,7 @@ class _ZhjwExpandableCard extends ConsumerStatefulWidget {
   final String subtitle;
   final WidgetBuilder bodyBuilder;
   final void Function(WidgetRef ref)? onRefresh;
+  final bool defaultExpandOnWide;
 
   @override
   ConsumerState<_ZhjwExpandableCard> createState() =>
@@ -4548,7 +4591,8 @@ class _ZhjwExpandableCardState extends ConsumerState<_ZhjwExpandableCard> {
     super.didChangeDependencies();
     if (!_initializedExpansion) {
       _initializedExpansion = true;
-      _expanded = MediaQuery.sizeOf(context).width >= 960;
+      _expanded =
+          widget.defaultExpandOnWide && MediaQuery.sizeOf(context).width >= 960;
     }
   }
 
@@ -4604,23 +4648,26 @@ class _ZhjwExpandableCardState extends ConsumerState<_ZhjwExpandableCard> {
                       onPressed: () => widget.onRefresh!(ref),
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                     ),
-                  Icon(
-                    _expanded
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    color: colors.muted,
-                  ),
+                  ThudoExpandChevron(expanded: _expanded, color: colors.muted),
                 ],
               ),
             ),
           ),
-          if (_expanded) ...[
-            Divider(height: 1, color: colors.border),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-              child: widget.bodyBuilder(context),
-            ),
-          ],
+          ThudoCollapsibleSection(
+            expanded: _expanded,
+            child: _expanded
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Divider(height: 1, color: colors.border),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                        child: widget.bodyBuilder(context),
+                      ),
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
         ],
       ),
     );
@@ -4637,6 +4684,8 @@ class _ZhjwAllCompletedGradesBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取全部已修成绩…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -4746,6 +4795,8 @@ class _ZhjwStudentStatusInfoBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(zhjwStudentStatusInfoProvider);
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取学籍基本信息…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -4804,48 +4855,61 @@ class _ZhjwStudentPhotoBodyState extends State<_ZhjwStudentPhotoBody> {
     final colors = ThudoColors.of(context);
     final textTheme = Theme.of(context).textTheme;
 
-    if (!_revealed) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.lock_outline_rounded, size: 18, color: colors.muted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '为保护个人隐私，学籍证件照默认隐藏，仅在您手动点击后按需加载。',
-                  style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                ),
+    return AnimatedSize(
+      duration: ThudoMotion.durationOf(context, ThudoMotion.normal),
+      curve: ThudoMotion.standard,
+      alignment: Alignment.topCenter,
+      child: ThudoAnimatedSwitcher(
+        child: !_revealed
+            ? Column(
+                key: const ValueKey('zhjw-photo-locked'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: 18,
+                        color: colors.muted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '为保护个人隐私，学籍证件照默认隐藏，仅在您手动点击后按需加载。',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: _foruiButton(
+                      context,
+                      key: const ValueKey('zhjw-photo-load-button'),
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      expand: true,
+                      onPress: () => setState(() => _revealed = true),
+                      prefix: const Icon(Icons.visibility_outlined, size: 16),
+                      child: const Text('加载证件照预览'),
+                    ),
+                  ),
+                ],
+              )
+            : _ZhjwStudentPhotoPreview(
+                key: const ValueKey('zhjw-photo-preview'),
+                onHide: () => setState(() => _revealed = false),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: _foruiButton(
-              context,
-              key: const ValueKey('zhjw-photo-load-button'),
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              expand: true,
-              onPress: () => setState(() => _revealed = true),
-              prefix: const Icon(Icons.visibility_outlined, size: 16),
-              child: const Text('加载证件照预览'),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return _ZhjwStudentPhotoPreview(
-      onHide: () => setState(() => _revealed = false),
+      ),
     );
   }
 }
 
 class _ZhjwStudentPhotoPreview extends ConsumerWidget {
-  const _ZhjwStudentPhotoPreview({required this.onHide});
+  const _ZhjwStudentPhotoPreview({super.key, required this.onHide});
 
   final VoidCallback onHide;
 
@@ -4856,6 +4920,8 @@ class _ZhjwStudentPhotoPreview extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在安全加载学籍证件照…'),
       error: (err, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4910,6 +4976,11 @@ class _ZhjwStudentPhotoPreview extends ConsumerWidget {
                       file.bytes,
                       key: const ValueKey('zhjw-photo-image'),
                       fit: BoxFit.cover,
+                      frameBuilder: thudoImageFrameBuilder(
+                        placeholder: Container(
+                          color: colors.muted.withValues(alpha: 0.1),
+                        ),
+                      ),
                       errorBuilder: (_, _, _) => Center(
                         child: Icon(
                           Icons.portrait_outlined,
@@ -4993,6 +5064,8 @@ class _ZhjwOpenOfficeHoursBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取教师开放交流时间…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -5095,6 +5168,8 @@ class _ZhjwCetTicketInfoBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取四六级准考证信息…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -5206,6 +5281,8 @@ class _ZhjwMajorTrainingPlanBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取本专业培养方案…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -5319,6 +5396,8 @@ class _ZhjwThesisReviewStatusBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取学位论文评阅结果…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -5452,6 +5531,8 @@ class _ZhjwThesisDefenseInfoBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取论文答辩信息…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -5535,6 +5616,8 @@ class _ZhjwGraduationPreApplyBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取毕业预申请核对进度…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -5627,6 +5710,8 @@ class _ZhjwGraduationClearanceBody extends ConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return async.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => const _ZhjwLoadingInline(label: '正在读取毕业离校各部门办理进度…'),
       error: (err, _) => _ZhjwErrorInline(
         message: academicExtraErrorMessage(err),
@@ -5778,18 +5863,7 @@ class _ZhjwLoadingInline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          const ThudoActivityIndicator(size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ),
-        ],
-      ),
-    );
+    return const ThudoListSkeleton(itemCount: 3, dense: true);
   }
 }
 

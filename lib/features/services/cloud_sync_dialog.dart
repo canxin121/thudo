@@ -612,7 +612,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
           ThudoPulseDot(
             color: pulseColor,
             size: 7,
-            animate: isSyncing || isConnected,
+            animate: isSyncing,
           ),
           const SizedBox(width: 6),
           Icon(Icons.cloud_sync_outlined, size: 20, color: scheme.primary),
@@ -717,34 +717,33 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
             ),
       body: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxBodyHeight),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_error != null) ...[
-              ThudoAlertBanner(
-                destructive: true,
-                icon: const Icon(Icons.error_outline_rounded, size: 18),
-                title: const Text('同步状态检查异常'),
-                subtitle: Text(_error!),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (_loading && _diff == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 36),
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ThudoActivityIndicator(size: 24, label: '正在对比本地与云盘文件'),
-                      SizedBox(height: 10),
-                      Text('正在对比本地与清华云盘文件…'),
-                    ],
-                  ),
+        child: AnimatedSize(
+          duration: ThudoMotion.durationOf(context, ThudoMotion.normal),
+          curve: ThudoMotion.standard,
+          alignment: Alignment.topCenter,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ...[
+                ThudoAlertBanner(
+                  destructive: true,
+                  icon: const Icon(Icons.error_outline_rounded, size: 18),
+                  title: const Text('同步状态检查异常'),
+                  subtitle: Text(_error!),
                 ),
-              )
-            else if (files.isEmpty)
+                const SizedBox(height: 8),
+              ],
+              if (_loading && _diff == null)
+                const Flexible(
+                  child: SingleChildScrollView(
+                    child: ThudoDetailDialogSkeleton(
+                      minHeight: 200,
+                      lineCount: 5,
+                    ),
+                  ),
+                )
+              else if (files.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 child: Center(
@@ -876,6 +875,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
               ),
           ],
         ],
+      ),
       ),
       ),
       actions: [
@@ -1118,12 +1118,7 @@ class _CloudSyncFileCard extends StatelessWidget {
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
                 onPress: onToggleExpanded,
-                prefix: Icon(
-                  expanded
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
-                  size: 16,
-                ),
+                prefix: ThudoExpandChevron(expanded: expanded, size: 16),
                 child: Text(
                   expanded
                       ? '收起差异'
@@ -1131,15 +1126,18 @@ class _CloudSyncFileCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (expanded) ...[
-              const SizedBox(height: 4),
-              _CloudSyncDiffPreview(
-                key: ValueKey<String>(
-                  'cloud-sync-diff-preview-${file.relativePath}',
+            ThudoCollapsibleSection(
+              expanded: expanded,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: _CloudSyncDiffPreview(
+                  key: ValueKey<String>(
+                    'cloud-sync-diff-preview-${file.relativePath}',
+                  ),
+                  lines: file.diffLines,
                 ),
-                lines: file.diffLines,
               ),
-            ],
+            ),
           ],
         ],
       ),

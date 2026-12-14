@@ -210,7 +210,6 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
       _loadingActivities = true;
       _loadingMoreActivities = false;
       _activitiesError = null;
-      _activities = const [];
       _activitiesPage = 1;
       _hasMoreActivities = false;
       _totalActivities = BigInt.zero;
@@ -352,12 +351,28 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_userInfo != null) ...[
-                _buildUserInfoBanner(theme, _userInfo!),
-                const SizedBox(height: 12),
-              ],
+              ThudoAnimatedReveal(
+                visible: _userInfo != null,
+                child: _userInfo == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildUserInfoBanner(theme, _userInfo!),
+                      ),
+              ),
+              ThudoFixedProgressSlot(
+                active:
+                    (_loadingCourses && _courses.isNotEmpty) ||
+                    (_loadingActivities && _activities.isNotEmpty),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              const SizedBox(height: 6),
               Expanded(
-                child: wide
+                child: _loadingCourses && _courses.isEmpty
+                    ? const SingleChildScrollView(
+                        child: ThudoSplitPaneSkeleton(wideBreakpoint: 760),
+                      )
+                    : wide
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -371,9 +386,28 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                           ),
                         ],
                       )
-                    : (_selectedCourse == null
-                          ? _buildCoursePane(theme)
-                          : _buildActivityPane(theme, showBack: true)),
+                    : ThudoAnimatedSwitcher(
+                        slideOffset: _selectedCourse == null
+                            ? const Offset(-0.04, 0)
+                            : const Offset(0.04, 0),
+                        alignment: Alignment.topCenter,
+                        child: _selectedCourse == null
+                            ? SizedBox.expand(
+                                key: const ValueKey<String>(
+                                  'yuketang-course-pane',
+                                ),
+                                child: _buildCoursePane(theme),
+                              )
+                            : SizedBox.expand(
+                                key: ValueKey<String>(
+                                  'yuketang-activity-pane-${_selectedCourse!.classroomId}',
+                                ),
+                                child: _buildActivityPane(
+                                  theme,
+                                  showBack: true,
+                                ),
+                              ),
+                      ),
               ),
             ],
           ),
@@ -459,9 +493,11 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: _loadingCourses
-                ? const Center(child: ThudoActivityIndicator(size: 24))
-                : _coursesError != null
+            child: _loadingCourses && _courses.isEmpty
+                ? const SingleChildScrollView(
+                    child: ThudoListSkeleton(itemCount: 5, dense: true),
+                  )
+                : _coursesError != null && _courses.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -481,7 +517,9 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                   )
                 : _courses.isEmpty
                 ? const Center(child: Text('暂无荷塘雨课堂课程'))
-                : ListView.separated(
+                : ThudoStaleOverlay(
+                    stale: _loadingCourses,
+                    child: ListView.separated(
                     itemCount: _courses.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
@@ -570,6 +608,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         ),
                       );
                     },
+                  ),
                   ),
           ),
         ],
@@ -769,9 +808,11 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                 ],
                 const SizedBox(height: 12),
                 Expanded(
-                  child: _loadingActivities
-                      ? const Center(child: ThudoActivityIndicator(size: 24))
-                      : _activitiesError != null
+                  child: _loadingActivities && _activities.isEmpty
+                      ? const SingleChildScrollView(
+                          child: ThudoListSkeleton(itemCount: 5),
+                        )
+                      : _activitiesError != null && _activities.isEmpty
                       ? Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -798,7 +839,9 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         )
                       : _activities.isEmpty
                       ? const Center(child: Text('该课程暂无课堂活动'))
-                      : Builder(
+                      : ThudoStaleOverlay(
+                          stale: _loadingActivities,
+                          child: Builder(
                           builder: (context) {
                             final visibleActivities = _filteredActivities;
                             if (visibleActivities.isEmpty) {
@@ -856,8 +899,12 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                     _activityKindVisual(context, activity.kind);
                                 final statusText =
                                     (activity.status ?? '').trim();
-                                final (statusAccent, statusTone, isLive) =
-                                    _activityStatusVisual(context, statusText);
+                                final (
+                                  statusAccent,
+                                  statusTone,
+                                  showDot,
+                                  shouldPulse,
+                                ) = _activityStatusVisual(context, statusText);
                                 final createdAt =
                                     (activity.createdAt ?? '').trim();
                                 final deadline =
@@ -867,7 +914,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                 return ThudoSurface(
                                   radius: 12,
                                   tone: ThudoSurfaceTone.subtle,
-                                  leadingAccentColor: isLive
+                                  leadingAccentColor: showDot
                                       ? statusAccent
                                       : kindAccent,
                                   padding: const EdgeInsets.fromLTRB(
@@ -892,10 +939,11 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                               crossAxisAlignment:
                                                   CrossAxisAlignment.center,
                                               children: [
-                                                if (isLive) ...[
+                                                if (showDot) ...[
                                                   ThudoPulseDot(
                                                     color: statusAccent,
                                                     size: 6.5,
+                                                    animate: shouldPulse,
                                                   ),
                                                   const SizedBox(width: 4),
                                                 ],
@@ -937,7 +985,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                                   ThudoStatusPill(
                                                     label: statusText,
                                                     tone: statusTone,
-                                                    variant: isLive
+                                                    variant: showDot
                                                         ? ThudoPillVariant.solid
                                                         : ThudoPillVariant
                                                               .tonal,
@@ -1043,9 +1091,10 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                                   ),
                                 );
                               },
-                              ),
-                            );
-                          },
+                                ),
+                              );
+                            },
+                          ),
                         ),
                 ),
               ],
@@ -1236,9 +1285,8 @@ class _YuketangActivityDetailDialogState
         child: SizedBox(
           width: dialogWidth,
           child: _loading
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: ThudoActivityIndicator(size: 24)),
+            ? const SingleChildScrollView(
+                child: ThudoDetailDialogSkeleton(minHeight: 220, lineCount: 5),
               )
             : _error != null
             ? Text(_error!)
@@ -1274,12 +1322,16 @@ class _YuketangActivityDetailDialogState
                     ),
                     const SizedBox(height: 12),
                     if (_replay != null) ..._buildReplayContent(theme, _replay!),
-                    if (_loadingLessonPresentation ||
-                        _lessonPresentation != null ||
-                        _lessonPresentationError != null) ...[
-                      const SizedBox(height: 16),
-                      _buildLessonPresentationSection(theme),
-                    ],
+                    ThudoAnimatedReveal(
+                      visible:
+                          _loadingLessonPresentation ||
+                          _lessonPresentation != null ||
+                          _lessonPresentationError != null,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: _buildLessonPresentationSection(theme),
+                      ),
+                    ),
                     if (_presentation != null)
                       ..._buildPresentationContent(theme, _presentation!),
                     if (_card != null) ..._buildCardContent(theme, _card!),
@@ -1373,13 +1425,7 @@ class _YuketangActivityDetailDialogState
           Text('单节课件详情', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
           if (_loadingLessonPresentation)
-            const Row(
-              children: [
-                ThudoActivityIndicator(size: 14, label: '正在加载单节课件'),
-                SizedBox(width: 8),
-                Text('正在加载单节课件…'),
-              ],
-            )
+            const ThudoDetailDialogSkeleton(minHeight: 110, lineCount: 3)
           else if (_lessonPresentation != null)
             ..._buildPresentationContent(theme, _lessonPresentation!)
           else if (_lessonPresentationError != null) ...[
@@ -1638,7 +1684,7 @@ String? _normalizeError(String? error) {
   };
 }
 
-(Color, ThudoStatusTone, bool) _activityStatusVisual(
+(Color, ThudoStatusTone, bool, bool) _activityStatusVisual(
   BuildContext context,
   String status,
 ) {
@@ -1646,7 +1692,7 @@ String? _normalizeError(String? error) {
   final tokens = ThudoThemeExtension.of(context);
   final lower = status.trim().toLowerCase();
   if (lower.isEmpty) {
-    return (scheme.onSurfaceVariant, ThudoStatusTone.neutral, false);
+    return (scheme.onSurfaceVariant, ThudoStatusTone.neutral, false, false);
   }
   if (lower.contains('进行中') ||
       lower.contains('上课中') ||
@@ -1654,7 +1700,7 @@ String? _normalizeError(String? error) {
       lower.contains('live') ||
       lower.contains('ongoing') ||
       lower.contains('in_progress')) {
-    return (tokens.danger, ThudoStatusTone.danger, true);
+    return (tokens.danger, ThudoStatusTone.danger, true, true);
   }
   if (lower.contains('未读') ||
       lower.contains('未完成') ||
@@ -1663,7 +1709,7 @@ String? _normalizeError(String? error) {
       lower.contains('unread') ||
       lower.contains('active') ||
       lower.contains('open')) {
-    return (tokens.warning, ThudoStatusTone.warning, true);
+    return (tokens.warning, ThudoStatusTone.warning, true, false);
   }
   if (lower.contains('已完成') ||
       lower.contains('已提交') ||
@@ -1672,9 +1718,9 @@ String? _normalizeError(String? error) {
       lower.contains('done') ||
       lower.contains('submitted') ||
       lower.contains('completed')) {
-    return (tokens.success, ThudoStatusTone.success, false);
+    return (tokens.success, ThudoStatusTone.success, false, false);
   }
-  return (scheme.onSurfaceVariant, ThudoStatusTone.neutral, false);
+  return (scheme.onSurfaceVariant, ThudoStatusTone.neutral, false, false);
 }
 
 String _activityKindLabel(String kind) => switch (kind.toLowerCase()) {

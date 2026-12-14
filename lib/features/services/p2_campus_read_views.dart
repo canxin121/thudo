@@ -531,34 +531,46 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
       body: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
-        child: _loading
-            ? const Center(child: ThudoActivityIndicator(size: 24))
-            : _error != null && _links.isEmpty
-            ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 10),
-                    ThudoButton(
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      onPress: () => unawaited(_loadLinks()),
-                      child: const Text('重试'),
-                    ),
-                  ],
-                ),
-              )
-            : _links.isEmpty
-            ? Center(
-                child: Text(
-                  '暂无已创建的分享外链（新增或删除外链请前往网页端管理）。',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              )
-            : ListView.separated(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ThudoFixedProgressSlot(
+              active: _loading && _links.isNotEmpty,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            Expanded(
+              child: _loading && _links.isEmpty
+                  ? const SingleChildScrollView(
+                      child: ThudoListSkeleton(itemCount: 4, dense: true),
+                    )
+                  : _error != null && _links.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_error!, textAlign: TextAlign.center),
+                          const SizedBox(height: 10),
+                          ThudoButton(
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => unawaited(_loadLinks()),
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      ),
+                    )
+                  : _links.isEmpty
+                  ? Center(
+                      child: Text(
+                        '暂无已创建的分享外链（新增或删除外链请前往网页端管理）。',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : ThudoStaleOverlay(
+                      stale: _loading && _links.isNotEmpty,
+                      child: ListView.separated(
                 itemCount: _links.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
@@ -675,6 +687,10 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
                   );
                 },
               ),
+                    ),
+            ),
+          ],
+        ),
       ),
       actions: [
         ThudoIconButton(
@@ -1401,14 +1417,25 @@ class _CloudLibrariesBrowserCardState
               ),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
+          ThudoFixedProgressSlot(
+            active:
+                (_searchActive && _searching && _searchHits.isNotEmpty) ||
+                (!_searchActive &&
+                    _selectedRepo == null &&
+                    _loading &&
+                    _libraries.isNotEmpty) ||
+                (!_searchActive &&
+                    _selectedRepo != null &&
+                    _dirLoading &&
+                    _entries.isNotEmpty),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 4),
           if (_searchActive) ...[
-            if (_searching)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: ThudoActivityIndicator(size: 24)),
-              )
-            else if (_searchError != null)
+            if (_searching && _searchHits.isEmpty)
+              const ThudoListSkeleton(itemCount: 4, dense: true)
+            else if (_searchError != null && _searchHits.isEmpty)
               Text(_searchError!, style: TextStyle(color: scheme.error))
             else if (_searchHits.isEmpty)
               Text(
@@ -1418,7 +1445,9 @@ class _CloudLibrariesBrowserCardState
                 ),
               )
             else
-              Column(
+              ThudoStaleOverlay(
+                stale: _searching,
+                child: Column(
                 children: [
                   for (var i = 0; i < _searchHits.length; i++) ...[
                     if (i > 0) const SizedBox(height: 8),
@@ -1520,13 +1549,11 @@ class _CloudLibrariesBrowserCardState
                   ],
                 ],
               ),
+              ),
           ] else if (_selectedRepo == null) ...[
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: ThudoActivityIndicator(size: 24)),
-              )
-            else if (_error != null)
+            if (_loading && _libraries.isEmpty)
+              const ThudoListSkeleton(itemCount: 4, dense: true)
+            else if (_error != null && _libraries.isEmpty)
               Text(_error!, style: TextStyle(color: scheme.onSurfaceVariant))
             else if (_libraries.isEmpty)
               Text(
@@ -1536,7 +1563,9 @@ class _CloudLibrariesBrowserCardState
                 ),
               )
             else
-              Column(
+              ThudoStaleOverlay(
+                stale: _loading,
+                child: Column(
                 children: [
                   for (var i = 0; i < _libraries.length; i++) ...[
                     if (i > 0) const SizedBox(height: 8),
@@ -1631,13 +1660,11 @@ class _CloudLibrariesBrowserCardState
                   ],
                 ],
               ),
+              ),
           ] else ...[
-            if (_dirLoading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: ThudoActivityIndicator(size: 24)),
-              )
-            else if (_dirError != null)
+            if (_dirLoading && _entries.isEmpty)
+              const ThudoListSkeleton(itemCount: 5, dense: true)
+            else if (_dirError != null && _entries.isEmpty)
               Text(_dirError!, style: TextStyle(color: scheme.error))
             else if (_entries.isEmpty)
               Text(
@@ -1647,7 +1674,9 @@ class _CloudLibrariesBrowserCardState
                 ),
               )
             else
-              Column(
+              ThudoStaleOverlay(
+                stale: _dirLoading,
+                child: Column(
                 children: [
                   for (var i = 0; i < _entries.length; i++) ...[
                     if (i > 0) const SizedBox(height: 8),
@@ -1759,6 +1788,7 @@ class _CloudLibrariesBrowserCardState
                     ),
                   ],
                 ],
+              ),
               ),
           ],
         ],
@@ -2168,13 +2198,15 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
               ],
             ],
           ),
-          const SizedBox(height: 10),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Center(child: ThudoActivityIndicator(size: 24)),
-            )
-          else if (_error != null)
+          const SizedBox(height: 6),
+          ThudoFixedProgressSlot(
+            active: _loading && _jobs.isNotEmpty,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          const SizedBox(height: 4),
+          if (_loading && _jobs.isEmpty)
+            const ThudoListSkeleton(itemCount: 5, dense: true)
+          else if (_error != null && _jobs.isEmpty)
             Text(_error!, style: TextStyle(color: scheme.onSurfaceVariant))
           else if (_jobs.isEmpty)
             Text(
@@ -2186,7 +2218,9 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
               ),
             )
           else
-            Column(
+            ThudoStaleOverlay(
+              stale: _loading,
+              child: Column(
               children: [
                 for (var i = 0; i < _jobs.length; i++) ...[
                   if (i > 0) const SizedBox(height: 8),
@@ -2286,6 +2320,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
                   ),
                 ],
               ],
+            ),
             ),
         ],
       ),
@@ -2437,9 +2472,8 @@ class _HallEventDetailDialogState
         child: SizedBox(
           width: dialogWidth,
           child: _loading
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: ThudoActivityIndicator(size: 24)),
+            ? const SingleChildScrollView(
+                child: ThudoDetailDialogSkeleton(minHeight: 220, lineCount: 5),
               )
             : _error != null
             ? Column(
@@ -2490,6 +2524,11 @@ class _HallEventDetailDialogState
                                   child: Image.network(
                                     posterUrl,
                                     fit: BoxFit.cover,
+                                    frameBuilder: thudoImageFrameBuilder(
+                                      placeholder: Container(
+                                        color: scheme.surfaceContainerHighest,
+                                      ),
+                                    ),
                                     errorBuilder: (_, _, _) => Container(
                                       color: scheme.primaryContainer
                                           .withValues(alpha: 0.45),
@@ -3172,8 +3211,10 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    if (_loadingMessages) {
-      return const Center(child: ThudoActivityIndicator(size: 24));
+    if (_loadingMessages && _messages.isEmpty) {
+      return const SingleChildScrollView(
+        child: ThudoListSkeleton(itemCount: 5, dense: true),
+      );
     }
     if (filteredMessages.isEmpty) {
       return Center(
@@ -3185,7 +3226,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         ),
       );
     }
-    return ListView.separated(
+    return ThudoStaleOverlay(
+      stale: _loadingMessages,
+      child: ListView.separated(
       itemCount: filteredMessages.length,
       separatorBuilder: (_, _) => SizedBox(height: splitMode ? 6 : 8),
       itemBuilder: (context, i) {
@@ -3232,7 +3275,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                     Row(
                       children: [
                         if (msg.unread) ...[
-                          ThudoPulseDot(color: scheme.primary, size: 6),
+                          ThudoPulseDot(
+                            color: scheme.primary,
+                            size: 6,
+                            animate: false,
+                          ),
                           const SizedBox(width: 4),
                         ],
                         Expanded(
@@ -3334,6 +3381,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
           ),
         );
       },
+    ),
     );
   }
 
@@ -3345,7 +3393,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     if (_loadingDetail) {
-      return const Center(child: ThudoActivityIndicator(size: 24));
+      return const SingleChildScrollView(
+        child: ThudoDetailDialogSkeleton(minHeight: 240, lineCount: 6),
+      );
     }
     final detail = _detail;
     if (detail == null) {
@@ -3453,7 +3503,11 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                     Row(
                       children: [
                         if (isUnread) ...[
-                          ThudoPulseDot(color: scheme.primary, size: 6),
+                          ThudoPulseDot(
+                            color: scheme.primary,
+                            size: 6,
+                            animate: false,
+                          ),
                           const SizedBox(width: 4),
                         ],
                         Expanded(
@@ -3677,8 +3731,10 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       body: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
-        child: _loadingFolders
-            ? const Center(child: ThudoActivityIndicator(size: 24))
+        child: _loadingFolders && _folders.isEmpty
+            ? const SingleChildScrollView(
+                child: ThudoSplitPaneSkeleton(wideBreakpoint: 760),
+              )
             : _error != null
             ? Center(
                 child: Column(
@@ -3731,7 +3787,14 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                     const SizedBox(height: 10),
                     _buildMailSearchAndFilterBar(context, compact: false),
                   ],
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
+                  ThudoFixedProgressSlot(
+                    active:
+                        (_loadingFolders && _folders.isNotEmpty) ||
+                        (_loadingMessages && _messages.isNotEmpty),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  const SizedBox(height: 4),
                   Expanded(
                     child: useSplitPane
                         ? Row(
@@ -3779,16 +3842,32 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                               ),
                             ],
                           )
-                        : _detail != null || _loadingDetail
-                        ? _buildMailDetailPane(
-                            context,
-                            detailSummary: detailSummary,
-                            showBackButton: true,
-                          )
-                        : _buildMailListPane(
-                            context,
-                            filteredMessages: filteredMessages,
-                            splitMode: false,
+                        : ThudoAnimatedSwitcher(
+                            slideOffset: (_detail != null || _loadingDetail)
+                                ? const Offset(0.04, 0)
+                                : const Offset(-0.04, 0),
+                            alignment: Alignment.topCenter,
+                            child: _detail != null || _loadingDetail
+                                ? SizedBox.expand(
+                                    key: ValueKey<String>(
+                                      'mail-detail-${_detail?.id ?? "loading"}',
+                                    ),
+                                    child: _buildMailDetailPane(
+                                      context,
+                                      detailSummary: detailSummary,
+                                      showBackButton: true,
+                                    ),
+                                  )
+                                : SizedBox.expand(
+                                    key: const ValueKey<String>(
+                                      'mail-list-pane',
+                                    ),
+                                    child: _buildMailListPane(
+                                      context,
+                                      filteredMessages: filteredMessages,
+                                      splitMode: false,
+                                    ),
+                                  ),
                           ),
                   ),
                 ],

@@ -323,6 +323,10 @@ Widget _workspaceFeature(
           : null;
       return ServiceActionDialog<LearnCourseList>(
         title: '我的课程',
+        loadingView: const SingleChildScrollView(
+          padding: EdgeInsets.all(16),
+          child: ThudoSplitPaneSkeleton(),
+        ),
         load: () async {
           final learn = gateway as LearnAnnouncementsRuntimeGateway;
           final payload = learn is LearnCourseListRuntimeGateway
@@ -944,6 +948,7 @@ class LearnCourseDetailPage extends StatefulWidget {
 
 class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
   late LearnCourseDetailTab _activeTab;
+  final Set<LearnCourseDetailTab> _mountedTabs = <LearnCourseDetailTab>{};
 
   List<LearnCourseDetailTab> get _availableTabs => [
     if (widget.announcementsBuilder != null) LearnCourseDetailTab.announcements,
@@ -959,15 +964,20 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
     _activeTab = tabs.contains(widget.initialTab)
         ? widget.initialTab
         : (tabs.isNotEmpty ? tabs.first : LearnCourseDetailTab.announcements);
+    _mountedTabs.add(_activeTab);
   }
 
   @override
   void didUpdateWidget(covariant LearnCourseDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.course.courseId != widget.course.courseId) {
+      _mountedTabs.clear();
+    }
     final tabs = _availableTabs;
     if (tabs.isNotEmpty && !tabs.contains(_activeTab)) {
       _activeTab = tabs.first;
     }
+    _mountedTabs.add(_activeTab);
   }
 
   Widget _buildTabContent(LearnCourseDetailTab tab) {
@@ -1074,7 +1084,10 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
                         key: ValueKey('course-detail-tab-${tab.name}'),
                         tab: tab,
                         selected: tab == activeTab,
-                        onTap: () => setState(() => _activeTab = tab),
+                        onTap: () => setState(() {
+                          _activeTab = tab;
+                          _mountedTabs.add(tab);
+                        }),
                       ),
                   ],
                 ),
@@ -1089,7 +1102,15 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
           Expanded(
             child: tabs.isEmpty
                 ? const Center(child: Text('暂无可用的课程内容'))
-                : _buildTabContent(activeTab),
+                : IndexedStack(
+                    index: tabs.indexOf(activeTab).clamp(0, tabs.length - 1),
+                    children: [
+                      for (final tab in tabs)
+                        _mountedTabs.contains(tab)
+                            ? _buildTabContent(tab)
+                            : const SizedBox.shrink(),
+                    ],
+                  ),
           ),
         ],
       ),
@@ -1153,6 +1174,8 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
   String _query = '';
   String? _selectedCourseId;
   LearnCourseDetailTab _activeTab = LearnCourseDetailTab.homework;
+  final Map<String, Set<LearnCourseDetailTab>> _mountedTabsByCourse =
+      <String, Set<LearnCourseDetailTab>>{};
 
   List<LearnCourseDetailTab> get _availableTabs => [
     if (widget.homeworkBuilder != null) LearnCourseDetailTab.homework,
@@ -1443,7 +1466,32 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                 height: 1,
                 color: scheme.outlineVariant.withValues(alpha: 0.5),
               ),
-              Expanded(child: _buildDetailContent(selectedCourse, activeTab)),
+              Expanded(
+                child: ThudoAnimatedSwitcher(
+                  child: KeyedSubtree(
+                    key: ValueKey('course-detail-pane-${selectedCourse.courseId}'),
+                    child: Builder(
+                      builder: (context) {
+                        final mountedSet = _mountedTabsByCourse.putIfAbsent(
+                          selectedCourse.courseId,
+                          () => <LearnCourseDetailTab>{},
+                        )..add(activeTab);
+                        return IndexedStack(
+                          index: tabs
+                              .indexOf(activeTab)
+                              .clamp(0, tabs.length - 1),
+                          children: [
+                            for (final tab in tabs)
+                              mountedSet.contains(tab)
+                                  ? _buildDetailContent(selectedCourse, tab)
+                                  : const SizedBox.shrink(),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1555,7 +1603,8 @@ class _MasterCourseListItem extends StatelessWidget {
         onTap: onTap,
         borderRadius: ThudoRadius.medium,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+          curve: ThudoMotion.standard,
           decoration: BoxDecoration(
             color: selected
                 ? scheme.primary.withValues(alpha: 0.11)
@@ -1642,7 +1691,8 @@ class LearnCourseDetailTabChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(7),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+          curve: ThudoMotion.standard,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: selected ? scheme.surface : Colors.transparent,
@@ -2224,7 +2274,10 @@ class _WorkspaceElectricityOverviewState
 
   Widget _buildBody(BuildContext context) {
     if (_allLoading) {
-      return const ServiceActionLoadingView(message: '正在读取宿舍电费…');
+      return const SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: 16),
+        child: ThudoGaugeWorkspaceSkeleton(listCount: 3),
+      );
     }
     if (_allSessionExpired) {
       final message =
@@ -2255,7 +2308,7 @@ class _WorkspaceElectricityOverviewState
                 ),
               ),
             if (_remainder.isLoading)
-              const _WorkspaceSectionLoadingCard(label: '正在读取电费余额…')
+              const ThudoGaugeWorkspaceSkeleton(listCount: 0)
             else if (_remainder.phase == ServiceRequestPhase.error)
               _WorkspaceSectionErrorCard(
                 message: _remainder.error ?? '电费余额读取失败',
@@ -2309,7 +2362,7 @@ class _WorkspaceElectricityOverviewState
                 ),
               ),
             if (_history.isLoading)
-              const _WorkspaceSectionLoadingCard(label: '正在读取缴费记录…')
+              const ThudoListSkeleton(itemCount: 3, dense: true)
             else if (_history.phase == ServiceRequestPhase.error)
               _WorkspaceSectionErrorCard(
                 message: _history.error ?? '缴费记录读取失败',
@@ -2341,14 +2394,10 @@ class _WorkspaceElectricityOverviewState
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_anyRefreshing && _hasAnyDisplayable)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                semanticsLabel: '正在同步最新数据…',
-              ),
-            ),
+          ThudoFixedProgressSlot(
+            active: _anyRefreshing && _hasAnyDisplayable,
+            height: 2,
+          ),
           Expanded(child: _buildBody(context)),
         ],
       ),
@@ -2596,17 +2645,11 @@ class _WorkspaceCampusCardOverviewState
       }
     }
 
-    if (widget.canReadBalance) {
-      await _loadBalance(forceRefresh: balanceCached);
-      if (!mounted) return;
-      if (_balance.phase == ServiceRequestPhase.error &&
-          _balance.sessionExpired) {
-        return;
-      }
-    }
-    if (widget.canReadTransactions) {
-      await _loadTransactions(forceRefresh: txCached);
-    }
+    await Future.wait<void>([
+      if (widget.canReadBalance) _loadBalance(forceRefresh: balanceCached),
+      if (widget.canReadTransactions)
+        _loadTransactions(forceRefresh: txCached),
+    ]);
   }
 
   Future<void> _refreshAll({
@@ -2853,7 +2896,7 @@ class _WorkspaceCampusCardOverviewState
         // Cache miss for the newly chosen range; proceed with live read.
       }
     }
-    await _loadTransactions(forceRefresh: hadCache, resetExisting: !hadCache);
+    await _loadTransactions(forceRefresh: hadCache, resetExisting: false);
   }
 
   Future<void> _chooseRange() async {
@@ -2903,7 +2946,7 @@ class _WorkspaceCampusCardOverviewState
 
   Widget _buildBalanceSection(BuildContext context) {
     if (_balance.isLoading) {
-      return const _WorkspaceSectionLoadingCard(label: '正在读取校园卡余额…');
+      return const ThudoGaugeWorkspaceSkeleton(listCount: 0);
     }
     if (_balance.phase == ServiceRequestPhase.error) {
       return _WorkspaceSectionErrorCard(
@@ -3078,7 +3121,10 @@ class _WorkspaceCampusCardOverviewState
 
   Widget _buildBody(BuildContext context) {
     if (_allLoading) {
-      return const ServiceActionLoadingView(message: '正在读取校园卡信息…');
+      return const SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: 16),
+        child: ThudoGaugeWorkspaceSkeleton(listCount: 3),
+      );
     }
     if (_allSessionExpired) {
       final message =
@@ -3248,7 +3294,7 @@ class _WorkspaceCampusCardOverviewState
                 ),
               ),
             if (_transactions.isLoading)
-              const _WorkspaceSectionLoadingCard(label: '正在读取交易明细…')
+              const ThudoListSkeleton(itemCount: 4, dense: true)
             else if (_transactions.phase == ServiceRequestPhase.error)
               _WorkspaceSectionErrorCard(
                 message: _transactions.error ?? '交易明细读取失败',
@@ -3256,20 +3302,27 @@ class _WorkspaceCampusCardOverviewState
                 onRetry: () => _loadTransactions(forceRefresh: true),
                 onLogin: () => recoverServiceSession(context, widget.recover),
               )
-            else if (_transactions.value case final data?) ...[
-              if (data.source != null && data.status != null)
-                _WorkspaceProvenanceNotice(
-                  source: data.source!,
-                  status: data.status!,
-                  prefix: '校园卡流水',
-                  generatedAt: data.generatedAt,
-                  error: data.error,
+            else if (_transactions.value case final data?)
+              ThudoStaleOverlay(
+                stale: _transactions.refreshing,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (data.source != null && data.status != null)
+                      _WorkspaceProvenanceNotice(
+                        source: data.source!,
+                        status: data.status!,
+                        prefix: '校园卡流水',
+                        generatedAt: data.generatedAt,
+                        error: data.error,
+                      ),
+                    ..._buildFilteredCampusCardTransactionWidgets(
+                      context,
+                      data.report,
+                    ),
+                  ],
                 ),
-              ..._buildFilteredCampusCardTransactionWidgets(
-                context,
-                data.report,
               ),
-            ],
           ],
         ],
       ),
@@ -3283,14 +3336,10 @@ class _WorkspaceCampusCardOverviewState
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_anyRefreshing && _hasAnyDisplayable)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                semanticsLabel: '正在同步最新数据…',
-              ),
-            ),
+          ThudoFixedProgressSlot(
+            active: _anyRefreshing && _hasAnyDisplayable,
+            height: 2,
+          ),
           Expanded(child: _buildBody(context)),
         ],
       ),
@@ -3723,7 +3772,9 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
         ),
       );
     } else if (widget.canReadBalance && _balance.isLoading) {
-      widgets.add(const _WorkspaceSectionLoadingCard(label: '正在读取用量与余额…'));
+      widgets.add(
+        const ThudoMetricGridSkeleton(metricCount: 3, listItemCount: 0),
+      );
     } else if (widget.canReadBalance &&
         _balance.phase == ServiceRequestPhase.error) {
       widgets.add(
@@ -3786,10 +3837,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
               () => _devices = _devices.copyWith(clearRefreshError: true),
             ),
           ),
-        if (_disconnecting) ...[
-          const LinearProgressIndicator(),
-          const SizedBox(height: 10),
-        ],
+        ThudoFixedProgressSlot(active: _disconnecting),
         if (_disconnectError case final message?) ...[
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -3800,7 +3848,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
           ),
         ],
         if (_devices.isLoading)
-          const _WorkspaceSectionLoadingCard(label: '正在读取在线设备…')
+          const ThudoListSkeleton(itemCount: 3, dense: true)
         else if (_devices.phase == ServiceRequestPhase.error)
           _WorkspaceSectionErrorCard(
             message: _devices.error ?? '在线设备读取失败',
@@ -3842,7 +3890,11 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
                     children: [
                       Row(
                         children: [
-                          ThudoPulseDot(color: tokens.success, size: 8),
+                          ThudoPulseDot(
+                            color: tokens.success,
+                            size: 8,
+                            animate: false,
+                          ),
                           const SizedBox(width: 8),
                           Icon(
                             Icons.devices_other_outlined,
@@ -3951,7 +4003,7 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
             ),
           ),
         if (widget.canReadAccount && _account.isLoading && bal == null)
-          const _WorkspaceSectionLoadingCard(label: '正在读取账户信息…')
+          const ThudoListSkeleton(itemCount: 2, dense: true)
         else if (widget.canReadAccount &&
             _account.phase == ServiceRequestPhase.error)
           _WorkspaceSectionErrorCard(
@@ -4000,7 +4052,10 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
 
   Widget _buildBody(BuildContext context) {
     if (_allLoading) {
-      return const ServiceActionLoadingView(message: '正在读取网络自助信息…');
+      return const SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: 16),
+        child: ThudoListSkeleton(itemCount: 4),
+      );
     }
     if (_allSessionExpired) {
       final message =
@@ -4057,14 +4112,10 @@ class _WorkspaceUseregOverviewState extends State<_WorkspaceUseregOverview> {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_anyRefreshing && _hasAnyDisplayable)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                semanticsLabel: '正在同步最新数据…',
-              ),
-            ),
+          ThudoFixedProgressSlot(
+            active: _anyRefreshing && _hasAnyDisplayable,
+            height: 2,
+          ),
           Expanded(child: _buildBody(context)),
         ],
       ),
@@ -4337,7 +4388,7 @@ class _WorkspaceRegistrarOverviewState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     if (_exams.isLoading) {
-      return const _WorkspaceSectionLoadingCard(label: '正在读取考试安排…');
+      return const ThudoListSkeleton(itemCount: 2, dense: true);
     }
     if (_exams.phase == ServiceRequestPhase.error) {
       return Column(
@@ -4462,6 +4513,10 @@ class _WorkspaceRegistrarOverviewState
                       ThudoButton(
                         variant: FButtonVariant.ghost,
                         size: FButtonSizeVariant.sm,
+                        suffix: ThudoExpandChevron(
+                          expanded: _examsExpanded,
+                          size: 16,
+                        ),
                         onPress: () =>
                             setState(() => _examsExpanded = !_examsExpanded),
                         child: Text(_examsExpanded ? '收起' : '展开全部'),
@@ -4475,12 +4530,25 @@ class _WorkspaceRegistrarOverviewState
           const SizedBox(height: 10),
           for (
             var index = 0;
-            index < (_examsExpanded ? exams.length : 2.clamp(0, exams.length));
+            index < (exams.length < 2 ? exams.length : 2);
             index++
           ) ...[
             if (index > 0) const SizedBox(height: 9),
             RegistrarExamCard(exam: exams[index]),
           ],
+          if (exams.length > 2)
+            ThudoCollapsibleSection(
+              expanded: _examsExpanded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 2; index < exams.length; index++) ...[
+                    const SizedBox(height: 9),
+                    RegistrarExamCard(exam: exams[index]),
+                  ],
+                ],
+              ),
+            ),
         ],
       ],
     );
@@ -4490,7 +4558,7 @@ class _WorkspaceRegistrarOverviewState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     if (_grades.isLoading) {
-      return const [_WorkspaceSectionLoadingCard(label: '正在读取成绩…')];
+      return const [ThudoGaugeWorkspaceSkeleton(listCount: 3)];
     }
     if (_grades.phase == ServiceRequestPhase.error) {
       return [
@@ -4781,7 +4849,10 @@ class _WorkspaceRegistrarOverviewState
 
   Widget _buildBody(BuildContext context) {
     if (_allLoading) {
-      return const ServiceActionLoadingView(message: '正在读取教务信息…');
+      return const SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: 16),
+        child: ThudoGaugeWorkspaceSkeleton(listCount: 4),
+      );
     }
     if (_allSessionExpired) {
       final message =
@@ -4816,14 +4887,10 @@ class _WorkspaceRegistrarOverviewState
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_anyRefreshing && _hasAnyDisplayable)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: LinearProgressIndicator(
-                minHeight: 2,
-                semanticsLabel: '正在同步最新数据…',
-              ),
-            ),
+          ThudoFixedProgressSlot(
+            active: _anyRefreshing && _hasAnyDisplayable,
+            height: 2,
+          ),
           Expanded(child: _buildBody(context)),
         ],
       ),
@@ -5306,8 +5373,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       _segments = const [];
       _selectedSegment = null;
       _segmentResult = null;
-      _availability = null;
-      _seatResult = null;
       _segmentResponseReceived = false;
       _errorMessage = null;
       _errorScope = 'floor';
@@ -5321,6 +5386,10 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       setState(() {
         _floors = List<_LibraryAreaChoice>.unmodifiable(floors);
         _selectedFloor = floors.firstOrNull;
+        if (floors.isEmpty) {
+          _availability = null;
+          _seatResult = null;
+        }
       });
     } on Object catch (error) {
       if (mounted) {
@@ -5346,8 +5415,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       _segments = const [];
       _selectedSegment = null;
       _segmentResult = null;
-      _availability = null;
-      _seatResult = null;
       _segmentResponseReceived = false;
       _errorMessage = null;
       _errorScope = 'section';
@@ -5362,6 +5429,10 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       setState(() {
         _choices = List<_LibraryAreaChoice>.unmodifiable(sections);
         _selectedArea = sections.firstOrNull;
+        if (sections.isEmpty) {
+          _availability = null;
+          _seatResult = null;
+        }
       });
     } on Object catch (error) {
       if (mounted) {
@@ -5385,8 +5456,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       _segments = const [];
       _selectedSegment = null;
       _segmentResult = null;
-      _availability = null;
-      _seatResult = null;
       _segmentResponseReceived = false;
       _errorMessage = null;
     });
@@ -5419,6 +5488,10 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
           _segmentResult = segmentResult;
           _segments = List<LibraryDaySegment>.unmodifiable(segments);
           _selectedSegment = segments.isEmpty ? null : segments.first;
+          if (segments.isEmpty) {
+            _availability = null;
+            _seatResult = null;
+          }
           _segmentResponseReceived = true;
           _errorScope = 'segments';
         });
@@ -5451,8 +5524,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
     }
     setState(() {
       _isBusy = true;
-      _availability = null;
-      _seatResult = null;
       _socketStatuses = null;
       _socketsError = null;
       _errorScope = 'seats';
@@ -5470,7 +5541,10 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
               endTime: segment.endTime,
             );
         if (mounted) {
-          setState(() => _seatResult = result);
+          setState(() {
+            _seatResult = result;
+            _availability = null;
+          });
           seatsLoaded = true;
         }
       } else {
@@ -5482,7 +5556,10 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
           endTime: segment.endTime,
         );
         if (mounted) {
-          setState(() => _availability = result);
+          setState(() {
+            _availability = result;
+            _seatResult = null;
+          });
           seatsLoaded = true;
         }
       }
@@ -5979,12 +6056,19 @@ class _LibraryMyReservationsDialogState
       body: SizedBox(
         width: 480,
         height: 360,
-        child: _loading
-            ? const Center(child: ThudoActivityIndicator(size: 24))
+        child: _loading && _reservations == null
+            ? const SingleChildScrollView(
+                child: ThudoListSkeleton(itemCount: 3, dense: true),
+              )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  ThudoFixedProgressSlot(
+                    active: _loading && _reservations != null,
+                    height: 2,
+                  ),
                   if (_error != null) ...[
+                    const SizedBox(height: 6),
                     Text(
                       _error!,
                       style: TextStyle(
@@ -5994,9 +6078,11 @@ class _LibraryMyReservationsDialogState
                     const SizedBox(height: 10),
                   ],
                   Expanded(
-                    child: items.isEmpty
-                        ? const Center(child: Text('暂无座位预约记录'))
-                        : ListView.separated(
+                    child: ThudoStaleOverlay(
+                      stale: _loading && _reservations != null,
+                      child: items.isEmpty
+                          ? const Center(child: Text('暂无座位预约记录'))
+                          : ListView.separated(
                             itemCount: items.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 10),
@@ -6065,6 +6151,7 @@ class _LibraryMyReservationsDialogState
                               );
                             },
                           ),
+                    ),
                   ),
                 ],
               ),
@@ -6235,7 +6322,6 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
     setState(() {
       _isBusy = true;
       _errorMessage = null;
-      _page = null;
       _pageNumber = page;
       _activeKeyword = normalizedKeyword;
     });
@@ -6274,7 +6360,6 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
       widget.onRequestError?.call(error);
       if (!mounted) return;
       setState(() {
-        _page = null;
         _errorMessage = _serviceActionErrorMessage(error);
         _isBusy = false;
       });
@@ -6294,11 +6379,6 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
       _view = view;
       _isBusy = true;
       _personalError = null;
-      if (view == _InfoNewsView.favorites) {
-        _favorites = null;
-      } else {
-        _subscriptions = null;
-      }
     });
     try {
       if (view == _InfoNewsView.favorites) {
@@ -6336,12 +6416,13 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
     final gateway = _gateway;
     if (gateway is! InfoNewsPersonalRuntimeGateway) return;
     final personalGateway = gateway as InfoNewsPersonalRuntimeGateway;
+    final switchingSelector = _subscriptionSelector != selector;
     setState(() {
       _view = _InfoNewsView.subscriptionFeed;
       _subscriptionSelector = selector;
       _subscriptionTitle = title;
       _subscriptionPageNumber = page;
-      _subscriptionPage = null;
+      if (switchingSelector) _subscriptionPage = null;
       _personalError = null;
       _isBusy = true;
     });
@@ -6474,10 +6555,8 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('确认删除订阅「${rule.title}」？'),
-                  if (submitting) ...[
-                    const SizedBox(height: 12),
-                    const LinearProgressIndicator(minHeight: 2),
-                  ],
+                  const SizedBox(height: 10),
+                  ThudoFixedProgressSlot(active: submitting, height: 2),
                   if (errorText != null) ...[
                     const SizedBox(height: 10),
                     Text(
@@ -6514,230 +6593,26 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   }
 
   Future<void> _openDetail(InfoNewsItem item) async {
-    if (_isBusy) return;
-    setState(() {
-      _isBusy = true;
-      _errorMessage = null;
-    });
-    try {
-      final gateway = _gateway;
-      if (gateway == null) {
-        await _initialize();
-        return;
-      }
-      InfoNewsDetail? legacyDetail;
-      InfoNewsDetailResult? sourceAwareDetail;
-      if (gateway case final InfoNewsDetailResultRuntimeGateway sourceAware) {
-        sourceAwareDetail = await sourceAware.loadInfoNewsDetailResult(
-          articleId: item.id,
-        );
-      } else {
-        legacyDetail = await gateway.loadInfoNewsDetail(articleId: item.id);
-      }
-      final detailTitle = _trimmedText(
-        sourceAwareDetail?.title ?? legacyDetail?.title ?? item.title,
-      );
-      final contentHtml = _trimmedText(
-        sourceAwareDetail?.contentHtml ?? legacyDetail?.contentHtml ?? '',
-      );
-      final summary = _trimmedText(
-        sourceAwareDetail?.summary ?? legacyDetail?.summary ?? '',
-      );
-      final attachments =
-          sourceAwareDetail?.attachments ??
-          legacyDetail?.attachments ??
-          const [];
-      final rawDetailContent = contentHtml.isEmpty ? summary : contentHtml;
-      final cleanedContent = _cleanInfoHtmlContent(rawDetailContent);
-      final content = cleanedContent.isNotEmpty
-          ? cleanedContent
-          : _plainInfoContent(rawDetailContent);
-      if (content.isEmpty) {
-        throw StateError('INFO 新闻详情正文未确认');
-      }
-      if (!mounted) return;
-      final articleUrl = item.link.trim();
-      var detailFavorited = _isFavorited(item);
-      await showServicePage<void>(
-        context: context,
-        builder: (detailContext) {
-          return StatefulBuilder(
-            builder: (context, setDetailState) {
-              return ServiceFeatureFrame(
-                title: Text(detailTitle.isEmpty ? item.title : detailTitle),
-                content: SizedBox(
-                  width: 680,
-                  height: 480,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ThudoSurface(
-                          tone: ThudoSurfaceTone.subtle,
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (_trimmedText(item.source).isNotEmpty)
-                                _WorkspaceStatusPill(
-                                  label: _trimmedText(item.source),
-                                  icon: Icons.account_balance_outlined,
-                                ),
-                              if (_trimmedText(item.channel).isNotEmpty)
-                                _WorkspaceStatusPill(
-                                  label: _trimmedText(item.channel),
-                                  icon: Icons.tag_outlined,
-                                ),
-                              if (_trimmedText(item.publishedAt).isNotEmpty)
-                                _WorkspaceStatusPill(
-                                  label: _shortDate(item.publishedAt),
-                                  icon: Icons.schedule_outlined,
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        SelectableText(
-                          content,
-                          style: Theme.of(
-                            detailContext,
-                          ).textTheme.bodyMedium?.copyWith(height: 1.65),
-                        ),
-                        if (attachments.isNotEmpty) ...[
-                          const SizedBox(height: 20),
-                          Text(
-                            '附件（${attachments.length}）',
-                            style: Theme.of(
-                              detailContext,
-                            ).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          for (final attachment in attachments)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: ThudoSurface(
-                                tone: ThudoSurfaceTone.subtle,
-                                padding: EdgeInsets.zero,
-                                child: ThudoTappable(
-                                  onTap: () {
-                                    final targetUrl = articleUrl.isNotEmpty
-                                        ? articleUrl
-                                        : 'https://info.tsinghua.edu.cn/';
-                                    unawaited(
-                                      openAuthenticatedWebView(
-                                        detailContext,
-                                        title: attachment.name.isNotEmpty
-                                            ? attachment.name
-                                            : detailTitle,
-                                        url: targetUrl,
-                                        subtitle: 'INFO 原文页（下载附件）',
-                                      ),
-                                    );
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 13,
-                                      vertical: 12,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.attach_file_outlined,
-                                          size: 19,
-                                          color: Theme.of(
-                                            detailContext,
-                                          ).colorScheme.primary,
-                                        ),
-                                        const SizedBox(width: 9),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                attachment.name,
-                                                style: Theme.of(detailContext)
-                                                    .textTheme
-                                                    .bodyMedium
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                    ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                articleUrl.isNotEmpty
-                                                    ? '点击直达原文页面下载附件'
-                                                    : '点击前往 INFO 门户查看附件',
-                                                style: Theme.of(detailContext)
-                                                    .textTheme
-                                                    .labelSmall
-                                                    ?.copyWith(
-                                                      color: Theme.of(
-                                                        detailContext,
-                                                      )
-                                                          .colorScheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Icon(
-                                          Icons.open_in_new_rounded,
-                                          size: 16,
-                                          color: Theme.of(
-                                            detailContext,
-                                          ).colorScheme.primary,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  if (_mutationGateway != null)
-                    ThudoIconButton(
-                      key: ValueKey('info-detail-favorite-${item.id}'),
-                      tooltip: detailFavorited ? '取消收藏' : '收藏',
-                      icon: Icon(
-                        detailFavorited
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        color: detailFavorited
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                      ),
-                      onPressed: () async {
-                        final updated = await _toggleFavorite(item);
-                        if (updated != null && detailContext.mounted) {
-                          setDetailState(() => detailFavorited = updated);
-                        }
-                      },
-                    ),
-                  const ServiceCloseButton(),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } on Object catch (error) {
-      widget.onRequestError?.call(error);
-      if (mounted) {
-        setState(() => _errorMessage = _serviceActionErrorMessage(error));
-      }
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
+    var gateway = _gateway;
+    if (gateway == null) {
+      await _initialize();
+      gateway = _gateway;
+      if (gateway == null || !mounted) return;
     }
+    final activeGateway = gateway;
+    await showServicePage<void>(
+      context: context,
+      builder: (_) => _InfoNewsDetailPage(
+        item: item,
+        gateway: activeGateway,
+        initialFavorited: _isFavorited(item),
+        onToggleFavorite: _mutationGateway == null
+            ? null
+            : () => _toggleFavorite(item),
+        onRequestError: widget.onRequestError,
+        cleanHtml: _cleanInfoHtmlContent,
+      ),
+    );
   }
 
   Widget _buildNewsItemRow(InfoNewsItem item) {
@@ -7013,11 +6888,15 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
           ),
           const SizedBox(height: 12),
         ],
+        ThudoFixedProgressSlot(active: _isBusy, height: 2),
+        const SizedBox(height: 6),
         Expanded(
-          child: _isBusy
-              ? const Center(child: ThudoActivityIndicator(size: 24))
-              : _view == _InfoNewsView.subscriptionFeed
-              ? subscriptionPage == null
+          child: _view == _InfoNewsView.subscriptionFeed
+              ? (_isBusy && subscriptionPage == null)
+                    ? const SingleChildScrollView(
+                        child: ThudoNewsFeedSkeleton(itemCount: 4),
+                      )
+                    : subscriptionPage == null
                     ? Center(
                         child: ThudoButton(
                           variant: FButtonVariant.secondary,
@@ -7034,19 +6913,28 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           child: const Text('重试订阅新闻'),
                         ),
                       )
-                    : subscriptionPage.empty
-                    ? const Center(child: Text('本页没有订阅新闻'))
-                    : ListView.separated(
-                        key: const ValueKey<String>(
-                          'info-subscription-feed-list',
-                        ),
-                        itemCount: subscriptionPage.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
-                        itemBuilder: (_, index) =>
-                            _buildNewsItemRow(subscriptionPage.items[index]),
+                    : ThudoStaleOverlay(
+                        stale: _isBusy,
+                        child: subscriptionPage.empty
+                            ? const Center(child: Text('本页没有订阅新闻'))
+                            : ListView.separated(
+                                key: const ValueKey<String>(
+                                  'info-subscription-feed-list',
+                                ),
+                                itemCount: subscriptionPage.items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 9),
+                                itemBuilder: (_, index) => _buildNewsItemRow(
+                                  subscriptionPage.items[index],
+                                ),
+                              ),
                       )
               : _view == _InfoNewsView.favorites
-              ? favorites == null
+              ? (_isBusy && favorites == null)
+                    ? const SingleChildScrollView(
+                        child: ThudoNewsFeedSkeleton(itemCount: 4),
+                      )
+                    : favorites == null
                     ? Center(
                         child: ThudoButton(
                           variant: FButtonVariant.secondary,
@@ -7055,15 +6943,25 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           child: const Text('重试收藏'),
                         ),
                       )
-                    : favorites.empty
-                    ? const Center(child: Text('暂无收藏新闻'))
-                    : ListView.separated(
-                        key: const ValueKey<String>('info-favorites-list'),
-                        itemCount: favorites.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
-                        itemBuilder: (_, index) =>
-                            _buildNewsItemRow(favorites.items[index]),
+                    : ThudoStaleOverlay(
+                        stale: _isBusy,
+                        child: favorites.empty
+                            ? const Center(child: Text('暂无收藏新闻'))
+                            : ListView.separated(
+                                key: const ValueKey<String>(
+                                  'info-favorites-list',
+                                ),
+                                itemCount: favorites.items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 9),
+                                itemBuilder: (_, index) =>
+                                    _buildNewsItemRow(favorites.items[index]),
+                              ),
                       )
+              : (_isBusy && subscriptions == null)
+              ? const SingleChildScrollView(
+                  child: ThudoListSkeleton(itemCount: 4),
+                )
               : subscriptions == null
               ? Center(
                   child: ThudoButton(
@@ -7073,9 +6971,11 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                     child: const Text('重试订阅'),
                   ),
                 )
-              : subscriptions.rules.isEmpty
-              ? const Center(child: Text('暂无新闻订阅规则'))
-              : ListView.separated(
+              : ThudoStaleOverlay(
+                  stale: _isBusy,
+                  child: subscriptions.rules.isEmpty
+                      ? const Center(child: Text('暂无新闻订阅规则'))
+                      : ListView.separated(
                   key: const ValueKey<String>('info-subscriptions-list'),
                   itemCount: subscriptions.rules.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 9),
@@ -7168,6 +7068,7 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                     );
                   },
                 ),
+              ),
         ),
       ],
     );
@@ -7342,9 +7243,13 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                 ),
                 const SizedBox(height: 10),
               ],
+              ThudoFixedProgressSlot(active: _isBusy, height: 2),
+              const SizedBox(height: 6),
               Expanded(
-                child: _isBusy
-                    ? const Center(child: ThudoActivityIndicator(size: 24))
+                child: (_isBusy && page == null)
+                    ? const SingleChildScrollView(
+                        child: ThudoNewsFeedSkeleton(itemCount: 5),
+                      )
                     : page == null
                     ? Center(
                         child: ThudoButton(
@@ -7362,14 +7267,18 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           child: const Text('重试'),
                         ),
                       )
-                    : page.empty
-                    ? const Center(child: Text('本页没有新闻'))
-                    : ListView.separated(
-                        key: const ValueKey<String>('info-news-list'),
-                        itemCount: page.items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
-                        itemBuilder: (_, index) =>
-                            _buildNewsItemRow(page.items[index]),
+                    : ThudoStaleOverlay(
+                        stale: _isBusy,
+                        child: page.empty
+                            ? const Center(child: Text('本页没有新闻'))
+                            : ListView.separated(
+                                key: const ValueKey<String>('info-news-list'),
+                                itemCount: page.items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 9),
+                                itemBuilder: (_, index) =>
+                                    _buildNewsItemRow(page.items[index]),
+                              ),
                       ),
               ),
               if (page != null && (_pageNumber > 1 || !page.empty)) ...[
@@ -7460,6 +7369,294 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
   }
 }
 
+
+class _InfoNewsDetailPage extends StatefulWidget {
+  const _InfoNewsDetailPage({
+    required this.item,
+    required this.gateway,
+    required this.initialFavorited,
+    required this.cleanHtml,
+    this.onToggleFavorite,
+    this.onRequestError,
+  });
+
+  final InfoNewsItem item;
+  final InfoNewsRuntimeGateway gateway;
+  final bool initialFavorited;
+  final String Function(String rawHtml) cleanHtml;
+  final Future<bool?> Function()? onToggleFavorite;
+  final void Function(Object error)? onRequestError;
+
+  @override
+  State<_InfoNewsDetailPage> createState() => _InfoNewsDetailPageState();
+}
+
+class _InfoNewsDetailPageState extends State<_InfoNewsDetailPage> {
+  late bool _favorited = widget.initialFavorited;
+  late String _detailTitle = _trimmedText(widget.item.title);
+  String? _content;
+  List<dynamic> _attachments = const [];
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_loadDetail);
+  }
+
+  Future<void> _loadDetail() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final gateway = widget.gateway;
+      InfoNewsDetail? legacyDetail;
+      InfoNewsDetailResult? sourceAwareDetail;
+      if (gateway case final InfoNewsDetailResultRuntimeGateway sourceAware) {
+        sourceAwareDetail = await sourceAware.loadInfoNewsDetailResult(
+          articleId: widget.item.id,
+        );
+      } else {
+        legacyDetail = await gateway.loadInfoNewsDetail(
+          articleId: widget.item.id,
+        );
+      }
+      final title = _trimmedText(
+        sourceAwareDetail?.title ?? legacyDetail?.title ?? widget.item.title,
+      );
+      final contentHtml = _trimmedText(
+        sourceAwareDetail?.contentHtml ?? legacyDetail?.contentHtml ?? '',
+      );
+      final summary = _trimmedText(
+        sourceAwareDetail?.summary ?? legacyDetail?.summary ?? '',
+      );
+      final attachments =
+          sourceAwareDetail?.attachments ??
+          legacyDetail?.attachments ??
+          const [];
+      final rawDetailContent = contentHtml.isEmpty ? summary : contentHtml;
+      final cleanedContent = widget.cleanHtml(rawDetailContent);
+      final content = cleanedContent.isNotEmpty
+          ? cleanedContent
+          : _plainInfoContent(rawDetailContent);
+      if (content.isEmpty) {
+        throw StateError('INFO 新闻详情正文未确认');
+      }
+      if (!mounted) return;
+      setState(() {
+        _detailTitle = title.isEmpty ? widget.item.title : title;
+        _content = content;
+        _attachments = attachments;
+        _loading = false;
+        _error = null;
+      });
+    } on Object catch (error) {
+      widget.onRequestError?.call(error);
+      if (!mounted) return;
+      setState(() {
+        _error = _serviceActionErrorMessage(error);
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final articleUrl = item.link.trim();
+    final titleText = _detailTitle.isEmpty ? item.title : _detailTitle;
+    return ServiceFeatureFrame(
+      title: Text(titleText),
+      content: SizedBox(
+        width: 680,
+        height: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ThudoSurface(
+                tone: ThudoSurfaceTone.subtle,
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_trimmedText(item.source).isNotEmpty)
+                      _WorkspaceStatusPill(
+                        label: _trimmedText(item.source),
+                        icon: Icons.account_balance_outlined,
+                      ),
+                    if (_trimmedText(item.channel).isNotEmpty)
+                      _WorkspaceStatusPill(
+                        label: _trimmedText(item.channel),
+                        icon: Icons.tag_outlined,
+                      ),
+                    if (_trimmedText(item.publishedAt).isNotEmpty)
+                      _WorkspaceStatusPill(
+                        label: _shortDate(item.publishedAt),
+                        icon: Icons.schedule_outlined,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              ThudoAnimatedSwitcher(
+                child: _loading
+                    ? const KeyedSubtree(
+                        key: ValueKey('info-detail-loading'),
+                        child: ThudoDetailDialogSkeleton(
+                          minHeight: 240,
+                          lineCount: 6,
+                        ),
+                      )
+                    : _error != null
+                    ? KeyedSubtree(
+                        key: const ValueKey('info-detail-error'),
+                        child: ServiceActionErrorView(
+                          message: _error!,
+                          sessionExpired: isServiceSessionProblem(_error!),
+                          onRetry: _loadDetail,
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey('info-detail-ready'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SelectableText(
+                              _content ?? '',
+                              style: Theme.of(
+                                context,
+                              ).textTheme.bodyMedium?.copyWith(height: 1.65),
+                            ),
+                            if (_attachments.isNotEmpty) ...[
+                              const SizedBox(height: 20),
+                              Text(
+                                '附件（${_attachments.length}）',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              for (final attachment in _attachments)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: ThudoSurface(
+                                    tone: ThudoSurfaceTone.subtle,
+                                    padding: EdgeInsets.zero,
+                                    child: ThudoTappable(
+                                      onTap: () {
+                                        final targetUrl = articleUrl.isNotEmpty
+                                            ? articleUrl
+                                            : 'https://info.tsinghua.edu.cn/';
+                                        final name =
+                                            (attachment.name as String? ?? '')
+                                                .trim();
+                                        unawaited(
+                                          openAuthenticatedWebView(
+                                            context,
+                                            title: name.isNotEmpty
+                                                ? name
+                                                : titleText,
+                                            url: targetUrl,
+                                            subtitle: 'INFO 原文页（下载附件）',
+                                          ),
+                                        );
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 13,
+                                          vertical: 12,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.attach_file_outlined,
+                                              size: 19,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.primary,
+                                            ),
+                                            const SizedBox(width: 9),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    '${attachment.name}',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodyMedium
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                        ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    articleUrl.isNotEmpty
+                                                        ? '点击直达原文页面下载附件'
+                                                        : '点击前往 INFO 门户查看附件',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .labelSmall
+                                                        ?.copyWith(
+                                                          color: Theme.of(
+                                                            context,
+                                                          )
+                                                              .colorScheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Icon(
+                                              Icons.open_in_new_rounded,
+                                              size: 16,
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.primary,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        if (widget.onToggleFavorite != null)
+          ThudoIconButton(
+            key: ValueKey('info-detail-favorite-${item.id}'),
+            tooltip: _favorited ? '取消收藏' : '收藏',
+            icon: Icon(
+              _favorited ? Icons.star_rounded : Icons.star_border_rounded,
+              color: _favorited ? Theme.of(context).colorScheme.primary : null,
+            ),
+            onPressed: () async {
+              final updated = await widget.onToggleFavorite!();
+              if (updated != null && mounted) {
+                setState(() => _favorited = updated);
+              }
+            },
+          ),
+        const ServiceCloseButton(),
+      ],
+    );
+  }
+}
 
 class _AddInfoSubscriptionDialog extends StatefulWidget {
   const _AddInfoSubscriptionDialog({
@@ -7580,10 +7777,8 @@ class _AddInfoSubscriptionDialogState
               enabled: !_submitting,
               label: const Text('关键词（可选）'),
             ),
-            if (_submitting) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(minHeight: 2),
-            ],
+            const SizedBox(height: 10),
+            ThudoFixedProgressSlot(active: _submitting, height: 2),
             if (_errorText != null) ...[
               const SizedBox(height: 10),
               Text(
@@ -7794,7 +7989,6 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
         _selectedWeek ?? (building.weekNumber > 0 ? building.weekNumber : 1);
     setState(() {
       _isBusy = true;
-      _result = null;
       _errorMessage = null;
       _stateResponseReceived = false;
     });
@@ -8541,10 +8735,8 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                                     _expandedRooms.add(classroom.name);
                                   }
                                 }),
-                                suffix: Icon(
-                                  isExpanded
-                                      ? Icons.expand_less_rounded
-                                      : Icons.expand_more_rounded,
+                                suffix: ThudoExpandChevron(
+                                  expanded: isExpanded,
                                   size: 16,
                                 ),
                                 child: Text(isExpanded ? '收起本周' : '本周状态'),
@@ -8558,17 +8750,23 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                             now: now,
                             currentPeriod: currentPeriod,
                           ),
-                          if (isExpanded) ...[
-                            const SizedBox(height: 8),
-                            const ThudoDivider(),
-                            const SizedBox(height: 8),
-                            _buildWeeklyHeatmapMatrix(
-                              context,
-                              classroom: classroom,
-                              now: now,
-                              currentPeriod: currentPeriod,
+                          ThudoCollapsibleSection(
+                            expanded: isExpanded,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const SizedBox(height: 8),
+                                const ThudoDivider(),
+                                const SizedBox(height: 8),
+                                _buildWeeklyHeatmapMatrix(
+                                  context,
+                                  classroom: classroom,
+                                  now: now,
+                                  currentPeriod: currentPeriod,
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ],
                       ),
                     );
@@ -8583,7 +8781,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
   Widget build(BuildContext context) {
     final result = _result;
     final body = !_buildingsResponseReceived && _errorMessage == null
-        ? const ServiceActionLoadingView(message: '正在读取教室楼栋…')
+        ? const SingleChildScrollView(child: ThudoClassroomMatrixSkeleton())
         : !_buildingsResponseReceived
         ? ServiceActionErrorView(
             message: _errorMessage ?? '教室楼栋暂时无法显示，请重试',
@@ -8652,11 +8850,15 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
+              ThudoFixedProgressSlot(active: _isBusy, height: 2),
+              const SizedBox(height: 6),
               Expanded(
                 child: _isBusy && result == null
-                    ? const ServiceActionLoadingView(message: '正在读取教室空闲状态…')
-                    : _errorMessage != null
+                    ? const SingleChildScrollView(
+                        child: ThudoClassroomMatrixSkeleton(),
+                      )
+                    : _errorMessage != null && result == null
                     ? ServiceActionErrorView(
                         message: _errorMessage!,
                         sessionExpired: isServiceSessionProblem(_errorMessage!),
@@ -8667,7 +8869,10 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                         title: '尚未读取教室状态',
                         message: '选择楼栋和周次后即可查看实时空闲状态',
                       )
-                    : _stateContent(result),
+                    : ThudoStaleOverlay(
+                        stale: _isBusy,
+                        child: _stateContent(result),
+                      ),
               ),
             ],
           );
