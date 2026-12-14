@@ -95,7 +95,17 @@ class _CampusLifeExtraPrefs {
     _cachedWaterDeliveryNo = trimmed;
     await _writeKey('water_delivery_no', trimmed);
   }
+
+  static void clearMemoryCache() {
+    _cachedAccNo = null;
+    _cachedWaterDeliveryNo = null;
+  }
 }
+
+/// Clears in-memory campus life convenience preferences (e.g. during full local
+/// data reset).
+void clearCampusLifeExtraPrefsMemoryCache() =>
+    _CampusLifeExtraPrefs.clearMemoryCache();
 
 class ReservesPage extends ConsumerStatefulWidget {
   const ReservesPage({super.key});

@@ -33,7 +33,7 @@ void showThudoToast(
     return;
   }
   final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) {
+  if (messenger == null || Scaffold.maybeOf(context) == null) {
     return;
   }
   final text = description == null ? title : '$title：$description';

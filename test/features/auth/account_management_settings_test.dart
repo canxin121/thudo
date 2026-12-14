@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/data/app_data_reset.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/auth/account_management_panel.dart';
 import 'package:thudo/state/app_settings_controller.dart';
@@ -213,5 +214,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'reset all local data button prompts for confirmation before resetting',
+      (tester) async {
+        final runtime = _SettingsRuntimeFixture();
+        final store = _MemoryAppSettingsStore();
+        var resetCalls = 0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              campusRuntimeProvider.overrideWith((ref) async => runtime),
+              appSettingsStoreProvider.overrideWithValue(store),
+            ],
+            child: MaterialApp(
+              theme: ThudoTheme.light(),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: AccountManagementPanel(
+                      onIdentityLogin: () {},
+                      onSelfServiceLogin: () async {},
+                      onResetLocalData: () async {
+                        resetCalls++;
+                        return const AppDataResetReport(
+                          clearedDirectoriesCount: 2,
+                          deletedEntriesCount: 6,
+                          widgetStorageCleared: true,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final resetButton = find.byKey(
+          const ValueKey<String>('settings-reset-all-data-button'),
+        );
+        expect(resetButton, findsOneWidget);
+        await tester.ensureVisible(resetButton);
+        await tester.tap(resetButton);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('cancel-reset-local-data')));
+        await tester.pumpAndSettle();
+        expect(resetCalls, 0);
+
+        await tester.ensureVisible(resetButton);
+        await tester.tap(resetButton);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('confirm-reset-local-data')),
+        );
+        await tester.pumpAndSettle();
+        expect(resetCalls, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

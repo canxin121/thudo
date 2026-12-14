@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
 import '../../core/core.dart';
+import '../../data/app_data_reset.dart';
+import 'reset_local_data_dialog.dart';
 
 enum NetworkLoginEntryResult { handled, campusLoginRequired }
 
@@ -17,6 +19,7 @@ class LoginPage extends StatefulWidget {
     this.isServiceReady = true,
     this.onRetry,
     this.onOpenNetworkLogin,
+    this.onResetLocalData,
   });
 
   final Future<void> Function(
@@ -36,6 +39,7 @@ class LoginPage extends StatefulWidget {
   final bool isServiceReady;
   final VoidCallback? onRetry;
   final Future<NetworkLoginEntryResult> Function()? onOpenNetworkLogin;
+  final Future<AppDataResetReport> Function()? onResetLocalData;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -46,6 +50,7 @@ class _LoginPageState extends State<LoginPage> {
   late final TextEditingController _passwordController;
   final _formKey = GlobalKey<FormState>();
   bool _openingNetworkLogin = false;
+  bool _resettingLocalData = false;
   bool _networkNeedsCampusLogin = false;
   bool _trustDevice = false;
   bool _obscurePassword = true;
@@ -55,9 +60,12 @@ class _LoginPageState extends State<LoginPage> {
   bool _stageInferencePending = false;
   String? _stageInferenceMessage;
   String? _validationError;
+  String? _resetNotice;
+  bool _resetNoticeIsError = false;
   int _inferenceGeneration = 0;
 
-  bool get _busy => widget.isSubmitting || _openingNetworkLogin;
+  bool get _busy =>
+      widget.isSubmitting || _openingNetworkLogin || _resettingLocalData;
 
   @override
   void initState() {
@@ -155,6 +163,54 @@ class _LoginPageState extends State<LoginPage> {
       });
     } finally {
       if (mounted) setState(() => _openingNetworkLogin = false);
+    }
+  }
+
+  Future<void> _resetLocalData() async {
+    final reset = widget.onResetLocalData;
+    if (reset == null || _busy) {
+      return;
+    }
+    final confirmed = await confirmResetLocalAppDataDialog(context);
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _resettingLocalData = true;
+      _validationError = null;
+      _resetNotice = null;
+      _resetNoticeIsError = false;
+    });
+    try {
+      final report = await reset();
+      if (!mounted) return;
+      _passwordController.clear();
+      if (report.isComplete) {
+        _usernameController.clear();
+        _inferenceGeneration++;
+        _inferredGraduate = null;
+        _selectedGraduate = null;
+        _stageManuallySelected = false;
+        _stageInferencePending = false;
+        _stageInferenceMessage = null;
+      }
+      setState(() {
+        _resetNotice = report.summaryMessage;
+        _resetNoticeIsError = !report.isComplete;
+      });
+      showThudoToast(
+        context,
+        report.summaryMessage,
+        isError: !report.isComplete,
+      );
+    } on Object {
+      if (!mounted) return;
+      const message = '清除本地数据失败，请检查应用数据目录权限后重试';
+      setState(() {
+        _resetNotice = message;
+        _resetNoticeIsError = true;
+      });
+      showThudoToast(context, message, isError: true);
+    } finally {
+      if (mounted) setState(() => _resettingLocalData = false);
     }
   }
 
@@ -390,6 +446,14 @@ class _LoginPageState extends State<LoginPage> {
                               const SizedBox(height: ThudoSpacing.md),
                               _AuthMessage(message: widget.errorMessage!),
                             ],
+                            if (_resetNotice case final notice?) ...[
+                              const SizedBox(height: ThudoSpacing.md),
+                              _AuthMessage(
+                                key: const ValueKey('login-reset-notice'),
+                                message: notice,
+                                isError: _resetNoticeIsError,
+                              ),
+                            ],
                             if (_validationError case final message?) ...[
                               const SizedBox(height: ThudoSpacing.md),
                               _AuthMessage(
@@ -542,14 +606,48 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                             ],
-                            if (widget.onRetry != null) ...[
+                            if (widget.onRetry != null ||
+                                widget.onResetLocalData != null) ...[
                               const SizedBox(height: ThudoSpacing.sm),
                               Center(
-                                child: FButton(
-                                  variant: FButtonVariant.ghost,
-                                  size: FButtonSizeVariant.sm,
-                                  onPress: _busy ? null : widget.onRetry,
-                                  child: const Text('重试连接'),
+                                child: Wrap(
+                                  alignment: WrapAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    if (widget.onRetry != null)
+                                      FButton(
+                                        variant: FButtonVariant.ghost,
+                                        size: FButtonSizeVariant.sm,
+                                        onPress: _busy ? null : widget.onRetry,
+                                        child: const Text('重试连接'),
+                                      ),
+                                    if (widget.onResetLocalData != null)
+                                      FButton(
+                                        key: const ValueKey(
+                                          'login-reset-local-data',
+                                        ),
+                                        variant: widget.onRetry != null
+                                            ? FButtonVariant.outline
+                                            : FButtonVariant.ghost,
+                                        size: FButtonSizeVariant.sm,
+                                        onPress: _busy ? null : _resetLocalData,
+                                        prefix: _resettingLocalData
+                                            ? const ThudoActivityIndicator(
+                                                size: 14,
+                                                label: '正在清除本地数据',
+                                              )
+                                            : const Icon(
+                                                Icons.restore_rounded,
+                                                size: 15,
+                                              ),
+                                        child: Text(
+                                          _resettingLocalData
+                                              ? '正在清除数据…'
+                                              : '清除本地数据并恢复',
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -571,14 +669,20 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 class _AuthMessage extends StatelessWidget {
-  const _AuthMessage({super.key, required this.message});
+  const _AuthMessage({
+    super.key,
+    required this.message,
+    this.isError = true,
+  });
 
   final String message;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = ThudoThemeExtension.of(context);
+    final accent = isError ? colors.danger : colors.success;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -586,9 +690,9 @@ class _AuthMessage extends StatelessWidget {
         vertical: 10,
       ),
       decoration: BoxDecoration(
-        color: colors.danger.withValues(alpha: 0.08),
+        color: accent.withValues(alpha: 0.08),
         borderRadius: ThudoRadius.medium,
-        border: Border.all(color: colors.danger.withValues(alpha: 0.22)),
+        border: Border.all(color: accent.withValues(alpha: 0.22)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -596,9 +700,11 @@ class _AuthMessage extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 1),
             child: Icon(
-              Icons.error_outline_rounded,
+              isError
+                  ? Icons.error_outline_rounded
+                  : Icons.check_circle_outline_rounded,
               size: 16,
-              color: colors.danger,
+              color: accent,
             ),
           ),
           const SizedBox(width: ThudoSpacing.xs),
@@ -606,7 +712,7 @@ class _AuthMessage extends StatelessWidget {
             child: Text(
               message,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.danger,
+                color: accent,
                 height: 1.4,
               ),
             ),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
 import 'core/core.dart';
+import 'data/app_data_reset.dart';
 import 'data/campus_runtime.dart';
 import 'data/campus_clock.dart';
 import 'data/experience_preferences.dart';
@@ -875,6 +876,16 @@ class ThudoApp extends ConsumerWidget {
     );
   }
 
+  Future<AppDataResetReport> _resetAllLocalData(WidgetRef ref) {
+    return resetAllLocalAppData(
+      ref,
+      onAfterInvalidate: () {
+        ref.read(_campusLoginContinuationProvider).pending = null;
+        ref.invalidate(serviceCatalogRepositoryProvider);
+      },
+    );
+  }
+
   Widget _homeForAuthentication(
     BuildContext context,
     WidgetRef ref,
@@ -883,6 +894,7 @@ class ThudoApp extends ConsumerWidget {
     if (authentication.isLoading || authentication.hasError) {
       return LoginPage(
         onOpenNetworkLogin: () => _openNetworkLoginFromLoginPage(ref),
+        onResetLocalData: () => _resetAllLocalData(ref),
         isConnecting: authentication.isLoading,
         isServiceReady: false,
         errorMessage: authentication.hasError
@@ -995,6 +1007,7 @@ class ThudoApp extends ConsumerWidget {
               ref.read(campusAuthProvider.notifier).requestLogin(),
           onSelfServiceLogin: () =>
               _showUseregLoginDialog(_navigatorKey.currentContext!, ref),
+          onResetLocalData: () => _resetAllLocalData(ref),
         ),
         key: ValueKey('account-shell:${session.username}:$cacheOnly'),
         overview: overview,
@@ -1170,6 +1183,7 @@ class ThudoApp extends ConsumerWidget {
 
     return LoginPage(
       onOpenNetworkLogin: () => _openNetworkLoginFromLoginPage(ref),
+      onResetLocalData: () => _resetAllLocalData(ref),
       initialUsername: session.username,
       errorMessage: session.phase == CampusAuthPhase.expired
           ? (session.error ?? '统一认证已过期，请重新登录')

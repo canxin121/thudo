@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/data/app_data_reset.dart';
 import 'package:thudo/features/auth/login_page.dart';
 
 Widget _host(Widget child) {
@@ -263,4 +264,51 @@ void main() {
 
     expect(find.text('自动推断：本科生，可根据需要手动修改'), findsOneWidget);
   });
+
+  testWidgets(
+    'reset local data action stays enabled when service is unavailable and requires confirmation',
+    (tester) async {
+      var resetCalls = 0;
+      await tester.pumpWidget(
+        _host(
+          LoginPage(
+            isServiceReady: false,
+            errorMessage: 'THUdo 本地缓存目录配置异常，可尝试清除本地数据并恢复后重试',
+            onRetry: () {},
+            onResetLocalData: () async {
+              resetCalls++;
+              return const AppDataResetReport(
+                clearedDirectoriesCount: 2,
+                deletedEntriesCount: 5,
+                widgetStorageCleared: true,
+              );
+            },
+            onSubmit: (_, _, _, _, _, _) async {},
+          ),
+        ),
+      );
+
+      final resetButton = find.byKey(const ValueKey('login-reset-local-data'));
+      expect(resetButton, findsOneWidget);
+      await tester.ensureVisible(resetButton);
+      await tester.tap(resetButton);
+      await tester.pumpAndSettle();
+
+      // Confirmation dialog opens; cancel must not trigger reset.
+      expect(find.text('清除全部本地数据并恢复'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('cancel-reset-local-data')));
+      await tester.pumpAndSettle();
+      expect(resetCalls, 0);
+
+      // Re-open and confirm triggers reset and displays recovery notice.
+      await tester.ensureVisible(resetButton);
+      await tester.tap(resetButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-reset-local-data')));
+      await tester.pumpAndSettle();
+
+      expect(resetCalls, 1);
+      expect(find.byKey(const ValueKey('login-reset-notice')), findsOneWidget);
+    },
+  );
 }

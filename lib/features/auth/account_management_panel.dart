@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/app_data_reset.dart';
 import '../../data/campus_runtime.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
@@ -15,6 +16,7 @@ import '../overview/widgets/overview_components.dart'
 import '../services/cloud_sync_dialog.dart';
 import '../update/app_update_dialog.dart';
 import '../widgets/widget_center_dialog.dart';
+import 'reset_local_data_dialog.dart';
 
 class AccountManagementPanel extends ConsumerStatefulWidget {
   const AccountManagementPanel({
@@ -22,10 +24,12 @@ class AccountManagementPanel extends ConsumerStatefulWidget {
     required this.onIdentityLogin,
     required this.onSelfServiceLogin,
     this.onSessionsChanged,
+    this.onResetLocalData,
     this.showHeader = true,
   });
   final VoidCallback onIdentityLogin;
   final VoidCallback? onSessionsChanged;
+  final Future<AppDataResetReport> Function()? onResetLocalData;
   final bool showHeader;
   final Future<void> Function() onSelfServiceLogin;
 
@@ -38,6 +42,7 @@ class _AccountManagementPanelState
     extends ConsumerState<AccountManagementPanel> {
   bool _busy = false;
   bool _clearingCache = false;
+  bool _resettingAllData = false;
   String? _error;
   String? _statusNotice;
   String? _inferredForUsername;
@@ -138,6 +143,36 @@ class _AccountManagementPanelState
     } finally {
       if (mounted) {
         setState(() => _clearingCache = false);
+      }
+    }
+  }
+
+  Future<void> _resetAllData() async {
+    if (_resettingAllData || _clearingCache || _busy) return;
+    final confirmed = await confirmResetLocalAppDataDialog(context);
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _resettingAllData = true;
+      _error = null;
+    });
+    try {
+      final report = await (widget.onResetLocalData != null
+          ? widget.onResetLocalData!()
+          : resetAllLocalAppData(ref));
+      if (!mounted) return;
+      if (report.isComplete) {
+        _showFeedback(report.summaryMessage);
+      } else {
+        setState(() => _error = report.summaryMessage);
+        showThudoToast(context, report.summaryMessage);
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _error = runtimeErrorMessage(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _resettingAllData = false);
       }
     }
   }
@@ -402,10 +437,15 @@ class _AccountManagementPanelState
             ),
           ),
           const ThudoDivider(),
-          Text('缓存管理', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+          Text(
+            '数据与缓存管理',
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 3),
           Text(
-            '清理校园扩展服务及可安全重置的本地数据缓存，不影响账号登录、个人设置和自定义待办',
+            '「清除本地缓存」不影响账号登录、个人设置和自定义待办；如因数据结构变更或本地文件异常无法使用，可通过「清除全部数据并重置」恢复初始状态',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -428,7 +468,9 @@ class _AccountManagementPanelState
                 key: const ValueKey<String>('settings-clear-cache-button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                onPress: _clearingCache ? null : _clearCache,
+                onPress: _clearingCache || _resettingAllData
+                    ? null
+                    : _clearCache,
                 prefix: _clearingCache
                     ? const ThudoActivityIndicator(
                         size: 16,
@@ -436,6 +478,21 @@ class _AccountManagementPanelState
                       )
                     : const Icon(Icons.cleaning_services_outlined, size: 16),
                 child: Text(_clearingCache ? '正在清除…' : '清除本地缓存'),
+              ),
+              FButton(
+                key: const ValueKey<String>('settings-reset-all-data-button'),
+                variant: FButtonVariant.destructive,
+                size: FButtonSizeVariant.sm,
+                onPress: _resettingAllData || _clearingCache || busy
+                    ? null
+                    : _resetAllData,
+                prefix: _resettingAllData
+                    ? const ThudoActivityIndicator(
+                        size: 16,
+                        label: '正在重置全部本地数据',
+                      )
+                    : const Icon(Icons.restore_rounded, size: 16),
+                child: Text(_resettingAllData ? '正在重置…' : '清除全部数据并重置'),
               ),
               if (_statusNotice != null)
                 Text(

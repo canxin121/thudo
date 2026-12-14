@@ -127,8 +127,111 @@ class AppStorageLayout {
 
   Directory get appUpdatesCacheDir => _dir(const ['cache', 'app', 'updates']);
 
-  static String _join(String base, List<String> segments) {
-    final sep = Platform.pathSeparator;
+  static const String _macosContainerMarker =
+      '/Library/Containers/io.github.canxin121.thudo/Data';
+  static const List<String> _rustSessionDirEnvKeys = <String>[
+    'THUDO_SESSION_DIR',
+    'SHUIMULI_SESSION_DIR',
+    'THYOU_SESSION_DIR',
+  ];
+
+  /// Resolves the private application data directory used by Rust's
+  /// `session_persistence::application_data_dir()` (sessions, account metadata,
+  /// credentials vault, device fingerprint, and runtime cache).
+  ///
+  /// Mirrors `thukit-engine/src/session_persistence.rs::storage_dir()` so full
+  /// local data recovery can cleanly wipe both Flutter and Rust storage roots.
+  static Directory? resolveRustApplicationDataDir({
+    Map<String, String>? environment,
+    String? operatingSystem,
+  }) {
+    if (kIsWeb) return null;
+    final env = environment ?? Platform.environment;
+    final os = operatingSystem ?? Platform.operatingSystem;
+    final isWindows = os == 'windows';
+    final sep = isWindows ? r'\' : '/';
+
+    for (final key in _rustSessionDirEnvKeys) {
+      final raw = env[key]?.trim();
+      if (raw != null && raw.isNotEmpty) {
+        if (_isAbsolutePath(raw, isWindows: isWindows)) {
+          return Directory(raw);
+        }
+        return null;
+      }
+    }
+
+    if (os == 'macos') {
+      final home = env['HOME']?.trim();
+      if (home == null || home.isEmpty) return null;
+      final container = home.contains(_macosContainerMarker)
+          ? home
+          : _joinWithSep(home, const [
+              'Library',
+              'Containers',
+              'io.github.canxin121.thudo',
+              'Data',
+            ], sep);
+      return Directory(
+        _joinWithSep(container, const [
+          'Library',
+          'Application Support',
+          'THUdo',
+        ], sep),
+      );
+    }
+
+    if (os == 'ios') {
+      final home = env['HOME']?.trim();
+      if (home == null || home.isEmpty) return null;
+      return Directory(
+        _joinWithSep(home, const [
+          'Library',
+          'Application Support',
+          'THUdo',
+        ], sep),
+      );
+    }
+
+    if (isWindows) {
+      final localAppData = env['LOCALAPPDATA']?.trim();
+      final appData = env['APPDATA']?.trim();
+      final root = (localAppData != null && localAppData.isNotEmpty)
+          ? localAppData
+          : appData;
+      if (root == null || root.isEmpty) return null;
+      return Directory(_joinWithSep(root, const ['THUdo'], sep));
+    }
+
+    if (os == 'android') {
+      final home = env['HOME']?.trim();
+      if (home == null || home.isEmpty) return null;
+      return Directory(_joinWithSep(home, const ['files', 'THUdo'], sep));
+    }
+
+    final xdg = env['XDG_DATA_HOME']?.trim();
+    if (xdg != null &&
+        xdg.isNotEmpty &&
+        _isAbsolutePath(xdg, isWindows: false)) {
+      return Directory(_joinWithSep(xdg, const ['THUdo'], sep));
+    }
+    final home = env['HOME']?.trim();
+    if (home == null || home.isEmpty) return null;
+    return Directory(_joinWithSep(home, const ['.local', 'share', 'THUdo'], sep));
+  }
+
+  static bool _isAbsolutePath(String path, {required bool isWindows}) {
+    if (isWindows) {
+      return RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path) ||
+          path.startsWith(r'\\');
+    }
+    return path.startsWith('/');
+  }
+
+  static String _join(String base, List<String> segments) =>
+      _joinWithSep(base, segments, Platform.pathSeparator);
+
+  static String _joinWithSep(String base, List<String> segments, String sep) {
     final trimmedBase = base.endsWith(sep)
         ? base.substring(0, base.length - sep.length)
         : base;
