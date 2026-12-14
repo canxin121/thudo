@@ -18,23 +18,65 @@ class ThosTaskListsPage extends ConsumerStatefulWidget {
   ConsumerState<ThosTaskListsPage> createState() => _ThosTaskListsPageState();
 }
 
+class _ThosTaskCategory {
+  const _ThosTaskCategory({
+    required this.kind,
+    required this.label,
+    required this.value,
+  });
+
+  final String kind;
+  final String label;
+  final AsyncValue<ThosTaskList> value;
+}
+
 class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
-  String _kind = 'completed';
+  String? _selectedKind;
 
   @override
   Widget build(BuildContext context) {
-    final value = switch (_kind) {
-      'completed' => ref.watch(thosCompletedProvider),
-      'drafts' => ref.watch(thosDraftsProvider),
-      'unread' => ref.watch(thosUnreadProvider),
-      _ => ref.watch(thosPhasesProvider),
-    };
+    final categories = <_ThosTaskCategory>[
+      _ThosTaskCategory(
+        kind: 'completed',
+        label: '已办',
+        value: ref.watch(thosCompletedProvider),
+      ),
+      _ThosTaskCategory(
+        kind: 'drafts',
+        label: '草稿',
+        value: ref.watch(thosDraftsProvider),
+      ),
+      _ThosTaskCategory(
+        kind: 'unread',
+        label: '抄送待阅',
+        value: ref.watch(thosUnreadProvider),
+      ),
+      _ThosTaskCategory(
+        kind: 'phases',
+        label: '阶段性事项',
+        value: ref.watch(thosPhasesProvider),
+      ),
+    ];
+
+    final anyLoading = categories.any((c) => c.value.isLoading);
+    final allInitialLoading = categories.every(
+      (c) => c.value.isLoading && !c.value.hasValue && !c.value.hasError,
+    );
+
+    final nonEmptyCategories = categories
+        .where((c) => (c.value.value?.items.isNotEmpty ?? false))
+        .toList(growable: false);
+    final effectiveSelectedKind =
+        nonEmptyCategories.any((c) => c.kind == _selectedKind)
+        ? _selectedKind
+        : null;
+
     return ThudoPageScaffold(
       title: const Text('网上服务大厅 · 我的事项'),
       actions: [
         ThudoIconButton(
           tooltip: '刷新事项',
-          onPressed: value.isLoading ? null : _refresh,
+          onPressed: anyLoading ? null : _refreshAll,
           icon: const Icon(Icons.refresh),
         ),
       ],
@@ -43,41 +85,78 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
           constraints: const BoxConstraints(maxWidth: 1120),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ThudoEqualRow(
-                  spacing: 6,
-                  runSpacing: 6,
-                  minItemWidth: 96,
-                  maxColumns: 4,
-                  children: [
-                    for (final entry in const [
-                      ('completed', '已办'),
-                      ('drafts', '草稿'),
-                      ('unread', '抄送待阅'),
-                      ('phases', '阶段性事项'),
-                    ])
-                      ThudoFilterPill(
-                        label: entry.$2,
-                        selected: _kind == entry.$1,
-                        expand: true,
-                        onPressed: () => setState(() => _kind = entry.$1),
+            child: allInitialLoading
+                ? const Center(child: ThudoActivityIndicator())
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildSummaryStrip(context, categories),
+                      if (nonEmptyCategories.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        ThudoEqualRow(
+                          spacing: 6,
+                          runSpacing: 6,
+                          minItemWidth: 96,
+                          maxColumns: 5,
+                          children: [
+                            if (nonEmptyCategories.length > 1)
+                              ThudoFilterPill(
+                                label: '全部',
+                                selected: effectiveSelectedKind == null,
+                                expand: true,
+                                onPressed: () =>
+                                    setState(() => _selectedKind = null),
+                              ),
+                            for (final cat in nonEmptyCategories)
+                              ThudoFilterPill(
+                                label: cat.label,
+                                selected:
+                                    effectiveSelectedKind == cat.kind ||
+                                    (nonEmptyCategories.length == 1 &&
+                                        effectiveSelectedKind == null),
+                                expand: true,
+                                onPressed: () => setState(() {
+                                  _selectedKind =
+                                      effectiveSelectedKind == cat.kind
+                                      ? null
+                                      : cat.kind;
+                                }),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (anyLoading) ...[
+                        const SizedBox(height: 8),
+                        const LinearProgressIndicator(minHeight: 2),
+                      ],
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: _buildUnifiedBody(
+                          context,
+                          categories: categories,
+                          nonEmptyCategories: nonEmptyCategories,
+                          selectedKind: effectiveSelectedKind,
+                        ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Expanded(child: _body(value)),
-              ],
-            ),
+                    ],
+                  ),
           ),
         ),
       ),
     );
   }
 
-  Future<void> _refresh() {
-    return switch (_kind) {
+  Future<void> _refreshAll() {
+    return Future.wait<void>([
+      ref.read(thosCompletedProvider.notifier).refresh(),
+      ref.read(thosDraftsProvider.notifier).refresh(),
+      ref.read(thosUnreadProvider.notifier).refresh(),
+      ref.read(thosPhasesProvider.notifier).refresh(),
+    ]);
+  }
+
+  Future<void> _refreshKind(String kind) {
+    return switch (kind) {
       'completed' => ref.read(thosCompletedProvider.notifier).refresh(),
       'drafts' => ref.read(thosDraftsProvider.notifier).refresh(),
       'unread' => ref.read(thosUnreadProvider.notifier).refresh(),
@@ -85,90 +164,193 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
     };
   }
 
-  Widget _body(AsyncValue<ThosTaskList> value) {
-    if (value.isLoading) {
-      return const Center(child: ThudoActivityIndicator());
+  Widget _buildSummaryStrip(
+    BuildContext context,
+    List<_ThosTaskCategory> categories,
+  ) {
+    final theme = Theme.of(context);
+    final parts = <String>[];
+    for (final cat in categories) {
+      if (cat.value.hasError) {
+        parts.add('${cat.label} 读取失败');
+      } else if (cat.value.value case final data?) {
+        parts.add('${cat.label} ${data.items.length}');
+      } else {
+        parts.add('${cat.label} …');
+      }
     }
-    if (value.hasError) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              thosErrorMessage(value.error!),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+    return Text(
+      parts.join(' · '),
+      key: const ValueKey('thos-task-lists-summary-strip'),
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+
+  Widget _buildUnifiedBody(
+    BuildContext context, {
+    required List<_ThosTaskCategory> categories,
+    required List<_ThosTaskCategory> nonEmptyCategories,
+    required String? selectedKind,
+  }) {
+    final theme = Theme.of(context);
+    final errorCategories = categories
+        .where(
+          (c) =>
+              c.value.hasError &&
+              (selectedKind == null || c.kind == selectedKind),
+        )
+        .toList(growable: false);
+    final partialErrorCategories = categories
+        .where(
+          (c) =>
+              c.value.value?.error != null &&
+              (selectedKind == null || c.kind == selectedKind),
+        )
+        .toList(growable: false);
+    final visibleNonEmpty = nonEmptyCategories
+        .where((c) => selectedKind == null || c.kind == selectedKind)
+        .toList(growable: false);
+
+    final anyStillLoading = categories.any((c) => c.value.isLoading);
+    final allEmptyAndClean =
+        !anyStillLoading &&
+        visibleNonEmpty.isEmpty &&
+        errorCategories.isEmpty &&
+        partialErrorCategories.isEmpty;
+
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: allEmptyAndClean
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight,
+                  child: const Center(
+                    child: ThudoEmptyStateCard(
+                      icon: Icons.inbox_outlined,
+                      title: '暂无其他办事事项',
+                      subtitle: '已办、草稿、抄送待阅与阶段性事项当前均为空。',
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                for (final cat in errorCategories) ...[
+                  overview.ThudoSurface(
+                    padding: const EdgeInsets.all(14),
+                    radius: 14,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${cat.label}读取失败',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          thosErrorMessage(cat.value.error!),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: _foruiButton(
+                            context,
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            expand: true,
+                            onPress: () => _refreshKind(cat.kind),
+                            prefix: const Icon(Icons.refresh, size: 16),
+                            child: const Text('重试'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                for (final cat in partialErrorCategories) ...[
+                  if (cat.value.value!.items.isEmpty) ...[
+                    Text(
+                      '${cat.label}：${cat.value.value!.error!}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ],
+                for (var idx = 0; idx < visibleNonEmpty.length; idx++) ...[
+                  if (idx > 0) const SizedBox(height: 14),
+                  _buildCategorySection(context, visibleNonEmpty[idx]),
+                ],
+              ],
             ),
-            const SizedBox(height: 12),
-            _foruiButton(
-              context,
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-                            onPress: _refresh,
-              prefix: const Icon(Icons.refresh, size: 16),
-              child: const Text('重试'),
-            ),
-          ],
-        ),
-      );
-    }
-    final result = value.requireValue;
+    );
+  }
+
+  Widget _buildCategorySection(BuildContext context, _ThosTaskCategory cat) {
+    final theme = Theme.of(context);
+    final result = cat.value.requireValue;
     final time = DateFormat(
       'M月d日 HH:mm',
     ).format(campusWallTime(DateTime.parse(result.generatedAt)));
-    final label = switch (result.kind) {
-      'completed' => '已办',
-      'drafts' => '草稿',
-      'unread' => '抄送待阅',
-      _ => '阶段性事项',
-    };
     return Column(
+      key: ValueKey('thos-task-section-${cat.kind}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项$label · '
-          '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+        Row(
+          children: [
+            Text(
+              cat.label,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 8),
+            ThudoStatusPill(
+              label:
+                  '${result.complete ? result.items.length : '已读取 ${result.items.length}'} 项',
+              tone: ThudoStatusTone.primary,
+              compact: true,
+            ),
+            const Spacer(),
+            Text(
+              '${result.source == 'cache' ? '上次读取' : '更新于'} $time',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
         if (result.error != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
             result.error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
           ),
         ],
         const SizedBox(height: 8),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: result.items.isEmpty
-                ? LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      child: SizedBox(
-                        height: constraints.maxHeight,
-                        child: Center(
-                          child: Text(
-                            result.complete ? '暂无$label事项' : '事项尚未完整读取',
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: result.items.length,
-                    itemBuilder: (context, index) => _TaskRow(
-                      key: ValueKey(
-                        '${result.generatedAt}:${result.items[index].id}',
-                      ),
-                      task: result.items[index],
-                      loadSteps: result.kind == 'phases' && result.complete,
-                    ),
-                  ),
+        for (final task in result.items)
+          _TaskRow(
+            key: ValueKey('${result.generatedAt}:${task.id}'),
+            task: task,
+            loadSteps: result.kind == 'phases' && result.complete,
           ),
-        ),
       ],
     );
   }

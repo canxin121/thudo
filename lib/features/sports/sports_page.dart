@@ -53,7 +53,7 @@ class SportsPage extends ConsumerStatefulWidget {
 }
 
 class _SportsPageState extends ConsumerState<SportsPage> {
-  late int _activeTab;
+  late bool _mobileSummaryExpanded;
   late DateTime _selectedDate;
   late String _gymId;
   late String _itemId;
@@ -72,7 +72,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
   @override
   void initState() {
     super.initState();
-    _activeTab = widget.initialTabIndex.clamp(0, 1);
+    _mobileSummaryExpanded = widget.initialTabIndex == 1;
     final now = widget.initialDate ?? DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
     _historyYear = now.year.toString();
@@ -431,193 +431,340 @@ class _SportsPageState extends ConsumerState<SportsPage> {
             constraints: const BoxConstraints(maxWidth: 1440),
             child: RefreshIndicator(
               onRefresh: _refreshAll,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
-                children: [
-                  ThudoEqualRow(
-                    spacing: 8,
-                    runSpacing: 8,
-                    minItemWidth: 120,
-                    children: [
-                      ThudoFilterPill(
-                        label: '场馆余量',
-                        selected: _activeTab == 0,
-                        expand: true,
-                        onPressed: () => setState(() => _activeTab = 0),
-                      ),
-                      ThudoFilterPill(
-                        label: '预约记录与信用',
-                        selected: _activeTab == 1,
-                        expand: true,
-                        onPressed: () => setState(() => _activeTab = 1),
-                      ),
-                      if (_activeTab == 0)
-                        _foruiButton(
-                          context,
-                          key: const ValueKey(
-                            'sports-period-availability-button',
-                          ),
-                          variant: FButtonVariant.outline,
-                          expand: true,
-                          onPress: _openPeriodAvailabilityDialog,
-                          prefix: const Icon(
-                            Icons.schedule_outlined,
-                            size: 15,
-                          ),
-                          child: const Text('分时段精细查询'),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (_activeTab == 0) ...[
-                    _QueryControlsCard(
-                      query: query,
-                      baseDay: _baseDay,
-                      selectedDate: _selectedDate,
-                      showCustomIds: _showCustomIds,
-                      favoriteVenueKeys: _favoriteVenueKeys,
-                      gymIdController: _gymIdController,
-                      itemIdController: _itemIdController,
-                      onSelectPreset: _selectPreset,
-                      onToggleFavoriteVenue: _toggleFavoriteCurrentVenue,
-                      onToggleCustomIds: () =>
-                          setState(() => _showCustomIds = !_showCustomIds),
-                      onApplyCustomIds: _applyCustomIds,
-                      onSelectDate: (date) =>
-                          setState(() => _selectedDate = date),
-                      onPickDate: _pickDate,
-                    ),
-                    const SizedBox(height: 8),
-                    resourcesAsync.when(
-                      loading: () => const _StatusCard(
-                        loading: true,
-                        title: '正在查询场馆余量…',
-                        subtitle: '正在从体育场馆预约系统读取实时场地时段。',
-                      ),
-                      error: (error, _) => _StatusCard(
-                        icon: Icons.error_outline_rounded,
-                        title: '场馆余量读取失败',
-                        subtitle: sportsFailureMessage(error),
-                        actionLabel: '重试',
-                        onAction: () =>
-                            ref.invalidate(sportsResourcesProvider(query)),
-                      ),
-                      data: (result) {
-                        final resources = result.data;
-                        if (resources.data.isEmpty) {
-                          return const _StatusCard(
-                            icon: Icons.event_busy_outlined,
-                            title: '当日暂无可显示的场地时段',
-                            subtitle: '可以切换日期或选择其他场馆项目后再试。',
-                          );
-                        }
-                        final bookableCount = resources.data
-                            .where((slot) => slot.bookable != null)
-                            .length;
-                        final visibleSlots = _onlyBookable
-                            ? resources.data
-                                  .where((slot) => slot.bookable != null)
-                                  .toList(growable: false)
-                            : resources.data;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth >= 960;
+                  final venueMain = _buildVenueMainSection(
+                    context,
+                    query: query,
+                    resourcesAsync: resourcesAsync,
+                  );
+                  if (isWide) {
+                    return ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _VenueSummaryCard(
-                              resources: resources,
-                              bookableCount: bookableCount,
-                              onlyBookable: _onlyBookable,
-                              onToggleOnlyBookable: () => setState(
-                                () => _onlyBookable = !_onlyBookable,
+                            Expanded(flex: 3, child: venueMain),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              flex: 2,
+                              child: _buildSidebarSections(
+                                recordsAsync: recordsAsync,
+                                creditAsync: creditAsync,
+                                historyAsync: historyAsync,
                               ),
-                              matrixView: _matrixView,
-                              onToggleView: (isMatrix) =>
-                                  setState(() => _matrixView = isMatrix),
-                              onUpdatePhone: _openUpdatePhoneDialog,
                             ),
-                            const SizedBox(height: 8),
-                            if (visibleSlots.isEmpty)
-                              _StatusCard(
-                                icon: Icons.filter_alt_off_outlined,
-                                title: '当前筛选下暂无可预约时段',
-                                subtitle: '当日暂无剩余可约场地，可关闭筛选查看全部时段或切换日期。',
-                                actionLabel: '显示全部时段',
-                                onAction: () =>
-                                    setState(() => _onlyBookable = false),
-                              )
-                            else if (_matrixView)
-                              _VenueHeatmapMatrix(
-                                slots: visibleSlots,
-                                onBook: _openBookingDialog,
-                              )
-                            else
-                              ThudoCardGrid(
-                                minCardWidth: 272,
-                                maxColumns: 3,
-                                gap: 8,
-                                equalHeights: true,
-                                children: [
-                                  for (final slot in visibleSlots)
-                                    _SlotCard(
-                                      slot: slot,
-                                      onBook: slot.bookable == null
-                                          ? null
-                                          : () => _openBookingDialog(slot),
-                                    ),
-                                ],
-                              ),
                           ],
-                        );
-                      },
-                    ),
-                  ] else ...[
-                    _RecordsSection(
-                      recordsAsync: recordsAsync,
-                      expanded: _recordsExpanded,
-                      onToggleExpanded: () => setState(
-                        () => _recordsExpanded = !_recordsExpanded,
+                        ),
+                      ],
+                    );
+                  }
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                    children: [
+                      _buildMobileSummaryCard(
+                        context,
+                        recordsAsync: recordsAsync,
+                        creditAsync: creditAsync,
+                        historyAsync: historyAsync,
                       ),
-                      onRetry: () =>
-                          ref.read(sportsRecordsProvider.notifier).refresh(),
-                      onCancelRecord: _confirmCancel,
-                    ),
-                    _SportsCreditSection(
-                      creditAsync: creditAsync,
-                      expanded: _creditExpanded,
-                      onToggleExpanded: () => setState(
-                        () => _creditExpanded = !_creditExpanded,
-                      ),
-                      onRefresh: () =>
-                          ref.invalidate(sportsVenueCreditProvider),
-                    ),
-                    _SportsHistorySection(
-                      selectedYear: _historyYear,
-                      pageNum: _historyPageNum,
-                      yearOptions: _historyYearOptions,
-                      historyAsync: historyAsync,
-                      expanded: _historyExpanded,
-                      onToggleExpanded: () => setState(
-                        () => _historyExpanded = !_historyExpanded,
-                      ),
-                      onSelectYear: (year) => setState(() {
-                        _historyYear = year;
-                        _historyPageNum = 1;
-                      }),
-                      onChangePage: (page) => setState(() {
-                        _historyPageNum = page;
-                      }),
-                      onRefresh: () => ref.invalidate(
-                        sportsVenueHistoryProvider(_historyQuery),
-                      ),
-                      onCancelVenueReserve: _cancelVenueHistoryRecord,
-                    ),
-                  ],
-                ],
+                      const SizedBox(height: 10),
+                      venueMain,
+                    ],
+                  );
+                },
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildVenueMainSection(
+    BuildContext context, {
+    required SportsResourcesQuery query,
+    required AsyncValue<sdk.ReadResult<sdk.SportsResources>> resourcesAsync,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: _foruiButton(
+            context,
+            key: const ValueKey('sports-period-availability-button'),
+            variant: FButtonVariant.outline,
+            expand: true,
+            onPress: _openPeriodAvailabilityDialog,
+            prefix: const Icon(Icons.schedule_outlined, size: 15),
+            child: const Text('分时段精细查询'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _QueryControlsCard(
+          query: query,
+          baseDay: _baseDay,
+          selectedDate: _selectedDate,
+          showCustomIds: _showCustomIds,
+          favoriteVenueKeys: _favoriteVenueKeys,
+          gymIdController: _gymIdController,
+          itemIdController: _itemIdController,
+          onSelectPreset: _selectPreset,
+          onToggleFavoriteVenue: _toggleFavoriteCurrentVenue,
+          onToggleCustomIds: () =>
+              setState(() => _showCustomIds = !_showCustomIds),
+          onApplyCustomIds: _applyCustomIds,
+          onSelectDate: (date) => setState(() => _selectedDate = date),
+          onPickDate: _pickDate,
+        ),
+        const SizedBox(height: 8),
+        resourcesAsync.when(
+          loading: () => const _StatusCard(
+            loading: true,
+            title: '正在查询场馆余量…',
+            subtitle: '正在从体育场馆预约系统读取实时场地时段。',
+          ),
+          error: (error, _) => _StatusCard(
+            icon: Icons.error_outline_rounded,
+            title: '场馆余量读取失败',
+            subtitle: sportsFailureMessage(error),
+            actionLabel: '重试',
+            onAction: () => ref.invalidate(sportsResourcesProvider(query)),
+          ),
+          data: (result) {
+            final resources = result.data;
+            if (resources.data.isEmpty) {
+              return const _StatusCard(
+                icon: Icons.event_busy_outlined,
+                title: '当日暂无可显示的场地时段',
+                subtitle: '可以切换日期或选择其他场馆项目后再试。',
+              );
+            }
+            final bookableCount = resources.data
+                .where((slot) => slot.bookable != null)
+                .length;
+            final visibleSlots = _onlyBookable
+                ? resources.data
+                      .where((slot) => slot.bookable != null)
+                      .toList(growable: false)
+                : resources.data;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _VenueSummaryCard(
+                  resources: resources,
+                  bookableCount: bookableCount,
+                  onlyBookable: _onlyBookable,
+                  onToggleOnlyBookable: () =>
+                      setState(() => _onlyBookable = !_onlyBookable),
+                  matrixView: _matrixView,
+                  onToggleView: (isMatrix) =>
+                      setState(() => _matrixView = isMatrix),
+                  onUpdatePhone: _openUpdatePhoneDialog,
+                ),
+                const SizedBox(height: 8),
+                if (visibleSlots.isEmpty)
+                  _StatusCard(
+                    icon: Icons.filter_alt_off_outlined,
+                    title: '当前筛选下暂无可预约时段',
+                    subtitle: '当日暂无剩余可约场地，可关闭筛选查看全部时段或切换日期。',
+                    actionLabel: '显示全部时段',
+                    onAction: () => setState(() => _onlyBookable = false),
+                  )
+                else if (_matrixView)
+                  _VenueHeatmapMatrix(
+                    slots: visibleSlots,
+                    onBook: _openBookingDialog,
+                  )
+                else
+                  ThudoCardGrid(
+                    minCardWidth: 272,
+                    maxColumns: 3,
+                    gap: 8,
+                    equalHeights: true,
+                    children: [
+                      for (final slot in visibleSlots)
+                        _SlotCard(
+                          slot: slot,
+                          onBook: slot.bookable == null
+                              ? null
+                              : () => _openBookingDialog(slot),
+                        ),
+                    ],
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSidebarSections({
+    required AsyncValue<sdk.ReadResult<List<sdk.SportsReservationRecord>>>
+    recordsAsync,
+    required AsyncValue<List<sdk.VenueCreditRecord>?> creditAsync,
+    required AsyncValue<List<sdk.VenueHistoryRecord>?> historyAsync,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RecordsSection(
+          recordsAsync: recordsAsync,
+          expanded: _recordsExpanded,
+          onToggleExpanded: () =>
+              setState(() => _recordsExpanded = !_recordsExpanded),
+          onRetry: () => ref.read(sportsRecordsProvider.notifier).refresh(),
+          onCancelRecord: _confirmCancel,
+        ),
+        _SportsCreditSection(
+          creditAsync: creditAsync,
+          expanded: _creditExpanded,
+          onToggleExpanded: () =>
+              setState(() => _creditExpanded = !_creditExpanded),
+          onRefresh: () => ref.invalidate(sportsVenueCreditProvider),
+        ),
+        _SportsHistorySection(
+          selectedYear: _historyYear,
+          pageNum: _historyPageNum,
+          yearOptions: _historyYearOptions,
+          historyAsync: historyAsync,
+          expanded: _historyExpanded,
+          onToggleExpanded: () =>
+              setState(() => _historyExpanded = !_historyExpanded),
+          onSelectYear: (year) => setState(() {
+            _historyYear = year;
+            _historyPageNum = 1;
+          }),
+          onChangePage: (page) => setState(() {
+            _historyPageNum = page;
+          }),
+          onRefresh: () =>
+              ref.invalidate(sportsVenueHistoryProvider(_historyQuery)),
+          onCancelVenueReserve: _cancelVenueHistoryRecord,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMobileSummaryCard(
+    BuildContext context, {
+    required AsyncValue<sdk.ReadResult<List<sdk.SportsReservationRecord>>>
+    recordsAsync,
+    required AsyncValue<List<sdk.VenueCreditRecord>?> creditAsync,
+    required AsyncValue<List<sdk.VenueHistoryRecord>?> historyAsync,
+  }) {
+    final theme = Theme.of(context);
+    final colors = ThudoColors.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+
+    final String recordsBadgeText;
+    if (recordsAsync.isLoading && !recordsAsync.hasValue) {
+      recordsBadgeText = '预约读取中';
+    } else if (recordsAsync.hasError && !recordsAsync.hasValue) {
+      recordsBadgeText = '预约读取失败';
+    } else {
+      final count = recordsAsync.value?.data.length ?? 0;
+      recordsBadgeText = '$count 条预约';
+    }
+
+    int? creditScore;
+    if (creditAsync.value case final creditRecords?) {
+      final activeDelta = creditRecords
+          .where((record) => record.active)
+          .fold<int>(0, (sum, record) {
+            final pts = record.score;
+            return sum + (pts < 0 ? pts : -pts);
+          });
+      creditScore = (100 + activeDelta).clamp(0, 100);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ThudoSurface(
+          key: const ValueKey('sports-mobile-summary-card'),
+          tone: ThudoSurfaceTone.subtle,
+          padding: EdgeInsets.zero,
+          child: InkWell(
+            key: const ValueKey('sports-mobile-summary-toggle'),
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => setState(
+              () => _mobileSummaryExpanded = !_mobileSummaryExpanded,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.event_note_outlined,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '我的预约与信用',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        _StatusBadge(
+                          label: recordsBadgeText,
+                          foreground: colors.primary,
+                          background: colors.primarySoft,
+                        ),
+                        if (creditScore != null) ...[
+                          Builder(
+                            builder: (_) {
+                              final scoreColor = creditScore! >= 90
+                                  ? tokens.success
+                                  : creditScore >= 70
+                                  ? tokens.warning
+                                  : tokens.danger;
+                              return _StatusBadge(
+                                label: '信用分 $creditScore/100',
+                                foreground: scoreColor,
+                                background: scoreColor.withValues(alpha: 0.12),
+                              );
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    _mobileSummaryExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 20,
+                    color: colors.muted,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_mobileSummaryExpanded) ...[
+          const SizedBox(height: 8),
+          _buildSidebarSections(
+            recordsAsync: recordsAsync,
+            creditAsync: creditAsync,
+            historyAsync: historyAsync,
+          ),
+        ],
+      ],
     );
   }
 }
@@ -2017,11 +2164,15 @@ class _SportsCreditSection extends StatelessWidget {
                     color: colors.primary,
                   ),
                   const SizedBox(width: 7),
-                  Text(
-                    '体育信用分与违约记录',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: colors.ink,
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Text(
+                      '体育信用分与违约记录',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colors.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -2030,7 +2181,7 @@ class _SportsCreditSection extends StatelessWidget {
                     foreground: scoreColor,
                     background: scoreBg,
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 4),
                   ThudoIconButton(
                     key: const ValueKey('sports-credit-refresh'),
                     tooltip: '刷新信用分',
@@ -2040,12 +2191,13 @@ class _SportsCreditSection extends StatelessWidget {
                   _foruiButton(
                     context,
                     variant: FButtonVariant.ghost,
+                    size: FButtonSizeVariant.sm,
                     onPress: onToggleExpanded,
                     prefix: Icon(
                       expanded
                           ? Icons.keyboard_arrow_up_rounded
                           : Icons.keyboard_arrow_down_rounded,
-                      size: 18,
+                      size: 16,
                     ),
                     child: Text(expanded ? '收起' : '展开'),
                   ),
@@ -2294,11 +2446,15 @@ class _SportsHistorySection extends StatelessWidget {
             children: [
               Icon(Icons.history_rounded, size: 18, color: colors.primary),
               const SizedBox(width: 7),
-              Text(
-                '新系统场馆历史预约',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: colors.ink,
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  '新系统场馆历史预约',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colors.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               if (historyAsync.value case final data?) ...[
@@ -2309,7 +2465,7 @@ class _SportsHistorySection extends StatelessWidget {
                   background: colors.primarySoft,
                 ),
               ],
-              const Spacer(),
+              const SizedBox(width: 4),
               ThudoIconButton(
                 key: const ValueKey('sports-history-refresh'),
                 tooltip: '刷新历史预约',
@@ -2319,12 +2475,13 @@ class _SportsHistorySection extends StatelessWidget {
               _foruiButton(
                 context,
                 variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
                 onPress: onToggleExpanded,
                 prefix: Icon(
                   expanded
                       ? Icons.keyboard_arrow_up_rounded
                       : Icons.keyboard_arrow_down_rounded,
-                  size: 18,
+                  size: 16,
                 ),
                 child: Text(expanded ? '收起' : '展开'),
               ),
@@ -3481,6 +3638,15 @@ Widget _foruiButton(
   Widget? prefix,
   required Widget child,
 }) {
+  final content = expand
+      ? Flexible(
+          child: DefaultTextStyle.merge(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            child: child,
+          ),
+        )
+      : child;
   final button = FButton(
     key: key,
     variant: variant,
@@ -3488,7 +3654,7 @@ Widget _foruiButton(
     mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
-    child: child,
+    child: content,
   );
   if (hasForuiTheme(context)) return button;
   final isDark = Theme.of(context).brightness == Brightness.dark;

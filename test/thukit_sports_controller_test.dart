@@ -396,7 +396,7 @@ void main() {
       await tester.pumpWidget(_pumpHost(gateway));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('预约记录与信用'));
+      await tester.tap(find.byKey(const ValueKey('sports-mobile-summary-card')));
       await tester.pumpAndSettle();
 
       expect(find.byType(TabBar), findsNothing);
@@ -433,7 +433,7 @@ void main() {
       expect(find.byType(TabBar), findsNothing);
       expect(find.text('1号场地'), findsOneWidget);
 
-      await tester.tap(find.text('预约记录与信用'));
+      await tester.tap(find.byKey(const ValueKey('sports-mobile-summary-card')));
       await tester.pumpAndSettle();
 
       expect(find.text('暂无场馆预约记录'), findsOneWidget);
@@ -445,9 +445,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('预约记录读取失败'), findsOneWidget);
-      // Venue availability tab stays independently usable even when records fail.
-      await tester.tap(find.text('场馆余量'));
-      await tester.pumpAndSettle();
+      // Venue availability stays independently usable on the same page even when records fail.
+      await tester.scrollUntilVisible(find.text('1号场地'), 200);
       expect(find.text('1号场地'), findsOneWidget);
       expect(gateway.resourcesReads, 2);
       expect(gateway.recordsReads, 2);

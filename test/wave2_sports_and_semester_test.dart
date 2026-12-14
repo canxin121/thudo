@@ -363,12 +363,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tab 0 should focus on venue availability without duplicate history/credit sections.
-        expect(find.text('新系统场馆历史预约'), findsNothing);
-
-        // Switch to Tab 1 (预约记录与信用) to verify history & year switching.
-        await tester.tap(find.text('预约记录与信用'));
-        await tester.pumpAndSettle();
+        // Wide desktop layout shows venue availability and credit/history sidebar side-by-side.
+        expect(find.text('新系统场馆历史预约'), findsOneWidget);
 
         expect(p3Runtime.historyCalls, hasLength(1));
         expect(p3Runtime.historyCalls.first.year, '2026');
@@ -376,7 +372,7 @@ void main() {
         expect(p3Runtime.historyCalls.first.endDate, '2026-12-31');
 
         final historyTitle = find.text('羽毛球场地预约');
-        await tester.scrollUntilVisible(historyTitle, 200);
+        await tester.ensureVisible(historyTitle);
         await tester.pumpAndSettle();
         expect(historyTitle, findsOneWidget);
         expect(find.textContaining('1号场地、2号场地'), findsOneWidget);
@@ -402,11 +398,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(p3Runtime.historyCalls, hasLength(3));
 
-        // Switch back to Tab 0 for paid venue booking via authenticated WebView.
-        await tester.tap(find.text('场馆余量'));
-        await tester.pumpAndSettle();
-
-        // Paid venue booking still goes through authenticated WebView.
+        // Paid venue booking still goes through authenticated WebView on the same page.
         final bookBtn = find.widgetWithText(ThudoButton, '预约');
         await tester.scrollUntilVisible(
           bookBtn,

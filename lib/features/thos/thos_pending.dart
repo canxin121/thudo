@@ -173,6 +173,60 @@ class _ThosContents extends StatelessWidget {
             ),
           ),
         for (final task in data.items) _TaskTile(task: task, onRefresh: onRefresh),
+        const SizedBox(height: 16),
+        overview.ThudoSurface(
+          key: const ValueKey('thos-pending-other-tasks-card'),
+          padding: const EdgeInsets.all(14),
+          radius: 14,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.folder_copy_outlined,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '已办与其他事项',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '一页查看已办、草稿、抄送待阅与阶段性事项的办理进度。',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: _foruiButton(
+                  context,
+                  key: const ValueKey('thos-pending-open-task-lists'),
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  expand: true,
+                  onPress: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ThosTaskListsPage(),
+                    ),
+                  ),
+                  prefix: const Icon(Icons.list_alt_rounded, size: 16),
+                  child: const Text('查看已办与其他事项'),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

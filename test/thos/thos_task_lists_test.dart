@@ -122,24 +122,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('网上服务大厅 · 我的事项'), findsOneWidget);
     expect(find.text('合成已办事项'), findsOneWidget);
-    expect(gateway.calls, ['completed:false']);
-
-    await tester.tap(find.text('草稿'));
-    await tester.pumpAndSettle();
+    expect(
+      gateway.calls,
+      ['completed:false', 'drafts:false', 'unread:false', 'phases:false'],
+    );
     expect(find.text('合成草稿事项'), findsOneWidget);
-    expect(gateway.calls.last, 'drafts:false');
-    await tester.tap(find.byTooltip('刷新事项'));
-    await tester.pumpAndSettle();
-    expect(gateway.calls.last, 'drafts:true');
-
-    await tester.tap(find.text('抄送待阅'));
-    await tester.pumpAndSettle();
     expect(find.text('合成抄送事项'), findsOneWidget);
-    await tester.tap(find.text('阶段性事项'));
+    await tester.ensureVisible(find.text('合成阶段事项'));
     await tester.pumpAndSettle();
     expect(find.text('合成阶段事项'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('刷新事项'));
+    await tester.pumpAndSettle();
+    expect(
+      gateway.calls.sublist(4),
+      ['completed:true', 'drafts:true', 'unread:true', 'phases:true'],
+    );
+
+    await tester.ensureVisible(find.text('合成阶段事项'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('合成阶段事项'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('办理进度：25%'));
     expect(find.text('办理进度：25%'), findsOneWidget);
   });
 
@@ -184,15 +188,17 @@ void main() {
       final gateway = _Gateway();
       await tester.pumpWidget(_host(gateway, const ThosTaskListsPage()));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('阶段性事项'));
-      await tester.pumpAndSettle();
       expect(gateway.phaseCalls, isEmpty);
+      await tester.ensureVisible(find.text('合成阶段事项'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('合成阶段事项'));
       await tester.pumpAndSettle();
       expect(gateway.phaseCalls, ['fixture-phases:false']);
       expect(find.text('1. 合成阶段步骤'), findsOneWidget);
       expect(find.text('正在办理'), findsWidgets);
       expect(find.text('合成子事项 · 未开始'), findsOneWidget);
+      await tester.ensureVisible(find.text('刷新步骤'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('刷新步骤'));
       await tester.pumpAndSettle();
       expect(gateway.phaseCalls.last, 'fixture-phases:true');
@@ -205,13 +211,15 @@ void main() {
     final gateway = _Gateway()..failSteps = true;
     await tester.pumpWidget(_host(gateway, const ThosTaskListsPage()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('阶段性事项'));
+    await tester.ensureVisible(find.text('合成阶段事项'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('合成阶段事项'));
     await tester.pumpAndSettle();
     expect(find.text('网上服务大厅阶段步骤数据格式未确认，请稍后重试'), findsOneWidget);
     expect(find.text('暂无阶段步骤'), findsNothing);
     gateway.failSteps = false;
+    await tester.ensureVisible(find.text('重试步骤'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('重试步骤'));
     await tester.pumpAndSettle();
     expect(find.text('合成子事项 · 未开始'), findsOneWidget);
