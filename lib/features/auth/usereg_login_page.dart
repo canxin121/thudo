@@ -34,6 +34,7 @@ class UseregLoginPage extends StatefulWidget {
     required this.runtime,
     required this.initialUsername,
     required this.onSessionChanged,
+    this.autoFetchCaptcha = true,
     this.initialCaptcha,
     this.onFinished,
   });
@@ -41,6 +42,7 @@ class UseregLoginPage extends StatefulWidget {
   final Future<UseregRuntimeGateway> runtime;
   final String initialUsername;
   final VoidCallback onSessionChanged;
+  final bool autoFetchCaptcha;
   final UseregCaptcha? initialCaptcha;
   final ValueChanged<CampusRuntimeStatus?>? onFinished;
 
@@ -85,7 +87,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
       _pending = true;
       _loadingCaptcha = true;
       unawaited(_attachPreparedLogin());
-    } else if (_username.text.trim().isNotEmpty) {
+    } else if (widget.autoFetchCaptcha && _username.text.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _captcha == null && !_busy) {
           unawaited(_getImage());

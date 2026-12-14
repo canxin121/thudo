@@ -105,6 +105,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
     final colors = ThudoColors.of(context);
     final unitsAsync = ref.watch(infoDepartmentGuideUnitsProvider);
     final directoryAsync = ref.watch(infoDepartmentDirectoryProvider);
+    final userProfile = ref.watch(infoUserProfileProvider).value;
     final units = unitsAsync.value ?? const <DepartmentGuideUnit>[];
     final directory =
         directoryAsync.value ?? const <DepartmentDirectoryEntry>[];
@@ -114,6 +115,18 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
         if (!units.any((u) => u.code == entry.code))
           (code: entry.code, name: entry.name),
     ];
+    final myUnitCode = userProfile?.unitCode?.trim() ?? '';
+    final myUnitName = userProfile?.unitName?.trim() ?? '';
+    ({String code, String name})? myUnit;
+    if (myUnitCode.isNotEmpty) {
+      myUnit =
+          mergedUnits.where((u) => u.code == myUnitCode).firstOrNull ??
+          (code: myUnitCode, name: myUnitName.isNotEmpty ? myUnitName : myUnitCode);
+    } else if (myUnitName.isNotEmpty) {
+      myUnit = mergedUnits
+          .where((u) => u.name == myUnitName || u.name.contains(myUnitName))
+          .firstOrNull;
+    }
 
     return ThudoPageScaffold(
       title: const Text('部门子站'),
@@ -163,7 +176,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                         ),
                       ],
                     ),
-                    if (mergedUnits.isNotEmpty) ...[
+                    if (myUnit != null || mergedUnits.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       ThudoEqualRow(
                         key: const Key('info_department_unit_chips'),
@@ -172,16 +185,26 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                         minItemWidth: 120,
                         maxColumns: 6,
                         children: [
-                          for (final unit in mergedUnits.take(36))
+                          if (myUnit != null)
                             ThudoFilterPill(
-                              key: Key('info_department_unit_${unit.code}'),
-                              label: unit.name.isNotEmpty
-                                  ? unit.name
-                                  : unit.code,
-                              selected: _activeCode == unit.code,
+                              key: const Key('info_department_my_unit_pill'),
+                              label: '我的院系 · ${myUnit.name}',
+                              icon: Icons.school_outlined,
+                              selected: _activeCode == myUnit.code,
                               expand: true,
-                              onPressed: () => _selectCode(unit.code),
+                              onPressed: () => _selectCode(myUnit!.code),
                             ),
+                          for (final unit in mergedUnits.take(36))
+                            if (myUnit == null || unit.code != myUnit.code)
+                              ThudoFilterPill(
+                                key: Key('info_department_unit_${unit.code}'),
+                                label: unit.name.isNotEmpty
+                                    ? unit.name
+                                    : unit.code,
+                                selected: _activeCode == unit.code,
+                                expand: true,
+                                onPressed: () => _selectCode(unit.code),
+                              ),
                         ],
                       ),
                     ],

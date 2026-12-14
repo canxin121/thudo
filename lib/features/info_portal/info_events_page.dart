@@ -866,32 +866,77 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                               _selectedDynamicCategoryCode != null),
                       child: Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: ThudoEqualRow(
-                          spacing: 6,
-                          runSpacing: 6,
-                          minItemWidth: 120,
-                          maxColumns: 6,
-                          children: [
-                            ThudoFilterPill(
-                              key: const Key('info_events_department_all'),
-                              label: '全部部门',
-                              selected: _selectedDepartmentCode == null,
-                              expand: true,
-                              onPressed: () => _selectDepartment(null),
-                            ),
-                            for (final dept in dynamicDepartments)
-                              ThudoFilterPill(
-                                key: Key('info_events_department_${dept.code}'),
-                                label: dept.name,
-                                selected: _selectedDepartmentCode == dept.code,
-                                expand: true,
-                                onPressed: () => _selectDepartment(
-                                  _selectedDepartmentCode == dept.code
-                                      ? null
-                                      : dept.code,
+                        child: Builder(
+                          builder: (context) {
+                            final userProfile = ref
+                                .watch(infoUserProfileProvider)
+                                .value;
+                            final myUnitCode =
+                                userProfile?.unitCode?.trim() ?? '';
+                            final myUnitName =
+                                userProfile?.unitName?.trim() ?? '';
+                            final myDept =
+                                (myUnitCode.isNotEmpty || myUnitName.isNotEmpty)
+                                ? dynamicDepartments
+                                      .where(
+                                        (d) =>
+                                            (myUnitCode.isNotEmpty &&
+                                                d.code == myUnitCode) ||
+                                            (myUnitName.isNotEmpty &&
+                                                (d.name == myUnitName ||
+                                                    d.name.contains(
+                                                      myUnitName,
+                                                    ))),
+                                      )
+                                      .firstOrNull
+                                : null;
+                            return ThudoEqualRow(
+                              spacing: 6,
+                              runSpacing: 6,
+                              minItemWidth: 120,
+                              maxColumns: 6,
+                              children: [
+                                ThudoFilterPill(
+                                  key: const Key('info_events_department_all'),
+                                  label: '全部部门',
+                                  selected: _selectedDepartmentCode == null,
+                                  expand: true,
+                                  onPressed: () => _selectDepartment(null),
                                 ),
-                              ),
-                          ],
+                                if (myDept != null)
+                                  ThudoFilterPill(
+                                    key: const Key('info_events_my_dept_pill'),
+                                    label: '我的院系 · ${myDept.name}',
+                                    icon: Icons.school_outlined,
+                                    selected:
+                                        _selectedDepartmentCode == myDept.code,
+                                    expand: true,
+                                    onPressed: () => _selectDepartment(
+                                      _selectedDepartmentCode == myDept.code
+                                          ? null
+                                          : myDept.code,
+                                    ),
+                                  ),
+                                for (final dept in dynamicDepartments)
+                                  if (myDept == null ||
+                                      dept.code != myDept.code)
+                                    ThudoFilterPill(
+                                      key: Key(
+                                        'info_events_department_${dept.code}',
+                                      ),
+                                      label: dept.name,
+                                      selected:
+                                          _selectedDepartmentCode == dept.code,
+                                      expand: true,
+                                      onPressed: () => _selectDepartment(
+                                        _selectedDepartmentCode == dept.code
+                                            ? null
+                                            : dept.code,
+                                      ),
+                                    ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),

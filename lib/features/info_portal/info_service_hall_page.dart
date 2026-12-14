@@ -1013,15 +1013,10 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   }
 
   List<Widget> _buildDepartmentChips(List<Map<String, dynamic>> departments) {
-    final chips = <Widget>[
-      ThudoFilterPill(
-        key: const Key('info_service_hall_dept_chip_all'),
-        label: '全部部门',
-        selected: _selectedDepartmentCode == null,
-        expand: true,
-        onPressed: () => _selectDepartment(null),
-      ),
-    ];
+    final userProfile = ref.watch(infoUserProfileProvider).value;
+    final myUnitCode = userProfile?.unitCode?.trim() ?? '';
+    final myUnitName = userProfile?.unitName?.trim() ?? '';
+    final entries = <({String filterKey, String code, String name})>[];
     for (final dept in departments) {
       final code = _pickServiceMapText(dept, const [
         'code',
@@ -1039,15 +1034,55 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
         'label',
       ]);
       if (name.isEmpty) continue;
-      final filterKey = code.isNotEmpty ? code : name;
-      chips.add(
+      entries.add((
+        filterKey: code.isNotEmpty ? code : name,
+        code: code,
+        name: name,
+      ));
+    }
+    final myDept = (myUnitCode.isNotEmpty || myUnitName.isNotEmpty)
+        ? entries
+              .where(
+                (e) =>
+                    (myUnitCode.isNotEmpty && e.code == myUnitCode) ||
+                    (myUnitName.isNotEmpty &&
+                        (e.name == myUnitName || e.name.contains(myUnitName))),
+              )
+              .firstOrNull
+        : null;
+
+    final chips = <Widget>[
+      ThudoFilterPill(
+        key: const Key('info_service_hall_dept_chip_all'),
+        label: '全部部门',
+        selected: _selectedDepartmentCode == null,
+        expand: true,
+        onPressed: () => _selectDepartment(null),
+      ),
+      if (myDept != null)
         ThudoFilterPill(
-          key: Key('info_service_hall_dept_chip_$filterKey'),
-          label: name,
-          selected: _selectedDepartmentCode == filterKey,
+          key: const Key('info_service_hall_my_dept_chip'),
+          label: '我的院系 · ${myDept.name}',
+          icon: Icons.school_outlined,
+          selected: _selectedDepartmentCode == myDept.filterKey,
           expand: true,
           onPressed: () => _selectDepartment(
-            _selectedDepartmentCode == filterKey ? null : filterKey,
+            _selectedDepartmentCode == myDept.filterKey
+                ? null
+                : myDept.filterKey,
+          ),
+        ),
+    ];
+    for (final entry in entries) {
+      if (myDept != null && entry.filterKey == myDept.filterKey) continue;
+      chips.add(
+        ThudoFilterPill(
+          key: Key('info_service_hall_dept_chip_${entry.filterKey}'),
+          label: entry.name,
+          selected: _selectedDepartmentCode == entry.filterKey,
+          expand: true,
+          onPressed: () => _selectDepartment(
+            _selectedDepartmentCode == entry.filterKey ? null : entry.filterKey,
           ),
         ),
       );
@@ -1064,6 +1099,27 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
     if (!hasRoles && !hasModes) {
       return const SizedBox.shrink();
     }
+
+    final userProfile = ref.watch(infoUserProfileProvider).value;
+    final myRole = (() {
+      if (!hasRoles || userProfile == null) return null;
+      final stageKey = userProfile.academicStage?.trim().toLowerCase() ?? '';
+      final stageLabel = userProfile.displayAcademicStage?.trim() ?? '';
+      final candidateTerms = switch (stageKey) {
+        'graduate' => const <String>['研究生', '硕', '博', '学生'],
+        'undergraduate' => const <String>['本科生', '本科', '学生'],
+        'postdoc' => const <String>['博士后', '教职工', '教师'],
+        'faculty' => const <String>['教职工', '教师', '教工'],
+        _ => stageLabel.isNotEmpty ? <String>[stageLabel] : const <String>[],
+      };
+      for (final term in candidateTerms) {
+        final match = codes.roles
+            .where((r) => r.name.contains(term))
+            .firstOrNull;
+        if (match != null) return match;
+      }
+      return null;
+    })();
 
     final activeFilterCount =
         (_selectedRoleCode != null ? 1 : 0) +
@@ -1094,16 +1150,28 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                 expand: true,
                 onPressed: () => _selectRole(null),
               ),
-              for (final role in codes.roles)
+              if (myRole != null)
                 ThudoFilterPill(
-                  key: Key('info_service_hall_role_${role.code}'),
-                  label: role.name,
-                  selected: _selectedRoleCode == role.code,
+                  key: const Key('info_service_hall_my_role_pill'),
+                  label: '与我相关 · ${myRole.name}',
+                  icon: Icons.person_outline_rounded,
+                  selected: _selectedRoleCode == myRole.code,
                   expand: true,
                   onPressed: () => _selectRole(
-                    _selectedRoleCode == role.code ? null : role.code,
+                    _selectedRoleCode == myRole.code ? null : myRole.code,
                   ),
                 ),
+              for (final role in codes.roles)
+                if (myRole == null || role.code != myRole.code)
+                  ThudoFilterPill(
+                    key: Key('info_service_hall_role_${role.code}'),
+                    label: role.name,
+                    selected: _selectedRoleCode == role.code,
+                    expand: true,
+                    onPressed: () => _selectRole(
+                      _selectedRoleCode == role.code ? null : role.code,
+                    ),
+                  ),
             ],
             if (hasModes)
               ThudoFilterPill(

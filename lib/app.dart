@@ -56,6 +56,7 @@ import 'state/experience_controller.dart';
 import 'state/thukit_academic_extra_controller.dart';
 import 'state/thukit_campus_life_extra_controller.dart';
 import 'state/thukit_finance_controller.dart';
+import 'state/thukit_info_portal_controller.dart';
 import 'state/thukit_laundry_controller.dart';
 import 'state/thukit_sports_controller.dart';
 import 'state/residence_preferences_controller.dart';
@@ -957,6 +958,10 @@ class ThudoApp extends ConsumerWidget {
         session.phase == CampusAuthPhase.expired && session.username != null;
     if (session.isAuthenticated && session.needsNetworkLogin) {
       final continuation = session.loginContinuation!;
+      final preferredUsereg = _resolvePreferredNetworkUsername(
+        ref,
+        savedSelfServiceUsername: continuation.useregUsername,
+      );
       return ServicePageHost(
         key: const ValueKey<String>('auth-stage-usereg'),
         title: const Text('登录网络自助'),
@@ -968,7 +973,8 @@ class ThudoApp extends ConsumerWidget {
             }
             throw UnsupportedError('当前组件不支持网络自助');
           }),
-          initialUsername: continuation.useregUsername ?? '',
+          initialUsername: preferredUsereg.username,
+          autoFetchCaptcha: preferredUsereg.isSaved,
           initialCaptcha: continuation.useregCaptcha,
           onSessionChanged: () => ref.invalidate(campusAccountSessionsProvider),
           onFinished: (status) => ref
@@ -1959,11 +1965,34 @@ class ThudoApp extends ConsumerWidget {
     }
   }
 
+  ({String username, bool isSaved}) _resolvePreferredNetworkUsername(
+    WidgetRef ref, {
+    String? savedSelfServiceUsername,
+  }) {
+    final saved = savedSelfServiceUsername?.trim() ?? '';
+    if (saved.isNotEmpty) {
+      return (username: saved, isSaved: true);
+    }
+    // Network self-service (usereg) and TUNet/SRun expect the English
+    // account username (from AUTHWEB), not the 10-digit student ID.
+    final englishUsername =
+        ref.read(infoUserProfileProvider).value?.username?.trim() ?? '';
+    return (username: englishUsername, isSaved: false);
+  }
+
   Future<void> _showTunetLoginDialog(
     BuildContext context,
     WidgetRef ref,
   ) async {
-    final usernameController = TextEditingController();
+    final savedSelfServiceUsername =
+        ref.read(campusAccountSessionsProvider).value?.selfService.username;
+    final preferredNetwork = _resolvePreferredNetworkUsername(
+      ref,
+      savedSelfServiceUsername: savedSelfServiceUsername,
+    );
+    final usernameController = TextEditingController(
+      text: preferredNetwork.username,
+    );
     final passwordController = TextEditingController();
     var openUseregAfterClose = false;
     final status = await showServicePage<CampusRuntimeStatus>(
@@ -2194,11 +2223,15 @@ class ThudoApp extends ConsumerWidget {
         }
       }
     }
-    final initialUsername = sessions?.selfService.username?.trim() ?? '';
+    final preferredUsereg = _resolvePreferredNetworkUsername(
+      ref,
+      savedSelfServiceUsername: sessions?.selfService.username,
+    );
     final status = await showServicePage<CampusRuntimeStatus>(
       context: context,
       builder: (_) => UseregLoginPage(
-        initialUsername: initialUsername,
+        initialUsername: preferredUsereg.username,
+        autoFetchCaptcha: preferredUsereg.isSaved,
         runtime: ref.read(campusRuntimeProvider.future).then((runtime) {
           if (runtime is UseregRuntimeGateway) {
             return runtime as UseregRuntimeGateway;

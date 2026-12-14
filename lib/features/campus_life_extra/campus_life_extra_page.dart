@@ -14,6 +14,7 @@ import 'package:thukit/water.dart' as water;
 import '../../core/core.dart' hide ThudoColors, ThudoSurface, ThudoSurfaceTone;
 import '../../state/campus_auth_controller.dart';
 import '../../state/thukit_campus_life_extra_controller.dart';
+import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
@@ -2411,11 +2412,17 @@ class _LibraryRoomReserveDialogState
 
   Future<void> _restoreRememberedAccNo() async {
     final saved = await _CampusLifeExtraPrefs.loadAccNo();
-    if (!mounted || saved == null || saved.isEmpty) return;
+    final fallbackUserId = ref.read(infoUserProfileProvider).value?.userId.trim();
+    final effective = (saved != null && saved.isNotEmpty)
+        ? saved
+        : (fallbackUserId != null && fallbackUserId.isNotEmpty
+            ? fallbackUserId
+            : null);
+    if (!mounted || effective == null) return;
     setState(() {
-      _hasRememberedAccNo = true;
+      _hasRememberedAccNo = saved != null && saved.isNotEmpty;
       if (_applicantAccNoController.text.trim().isEmpty) {
-        _applicantAccNoController.text = saved;
+        _applicantAccNoController.text = effective;
       }
     });
   }

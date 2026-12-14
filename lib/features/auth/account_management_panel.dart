@@ -193,18 +193,35 @@ class _AccountManagementPanelState
         sessions.value?.identity.username ?? authState?.username;
     final isIdentitySignedIn =
         sessions.value?.identity.state == 'authenticated';
+    final identityProfile = isIdentitySignedIn
+        ? ref.watch(infoUserProfileProvider).value
+        : null;
     if (settings.academicStage == null) {
-      _maybeInferAcademicStage(activeUsername);
+      final inferTarget =
+          (activeUsername != null && RegExp(r'^\d{8,}$').hasMatch(activeUsername.trim()))
+              ? activeUsername
+              : (identityProfile?.userId.trim().isNotEmpty == true
+                  ? identityProfile!.userId
+                  : activeUsername);
+      _maybeInferAcademicStage(inferTarget);
     }
-    final effectiveStage = settings.academicStage ?? _inferredStage;
-    final stageSubtitle = switch ((settings.academicStage, _inferredStage)) {
+    final profileInferredStage = switch (identityProfile?.academicStage
+        ?.trim()
+        .toLowerCase()) {
+      'graduate' => AcademicStage.graduate,
+      'undergraduate' => AcademicStage.undergraduate,
+      _ => null,
+    };
+    final inferredStage = _inferredStage ?? profileInferredStage;
+    final effectiveStage = settings.academicStage ?? inferredStage;
+    final stageSubtitle = switch ((settings.academicStage, inferredStage)) {
       (final chosen?, _) => '当前培养阶段：${chosen.label}（已保存并立即生效）',
       (null, final inferred?) => '当前培养阶段：${inferred.label}（根据学号自动推断）',
       (null, null) => '用于匹配本科生 / 研究生教务与课表服务',
     };
     final (stageBadgeLabel, stageBadgeTone) = switch ((
       settings.academicStage,
-      _inferredStage,
+      inferredStage,
     )) {
       (final chosen?, _) => ('${chosen.label} · 已保存', ThudoStatusTone.primary),
       (null, final inferred?) => (
@@ -295,9 +312,7 @@ class _AccountManagementPanelState
               username: value.identity.username,
               phase: value.identity.state,
               description: '用于统一认证及关联校园服务',
-              profile: value.identity.state == 'authenticated'
-                  ? ref.watch(infoUserProfileProvider).value
-                  : null,
+              profile: identityProfile,
               busy: busy,
               onLogin: widget.onIdentityLogin,
               onLogout: () => _action(_logoutIdentity),
