@@ -892,53 +892,58 @@ Future<void> _openLearnCourseDetailPage({
   required VoidCallback onSessionExpired,
   required void Function(Object) onRequestError,
   LearnCourseDetailTab initialTab = LearnCourseDetailTab.announcements,
-}) => showServicePage<void>(
-  context: context,
-  builder: (_) => LearnCourseDetailPage(
-    course: course,
-    initialTab: initialTab,
-    announcementsBuilder: gateway is LearnAnnouncementsRuntimeGateway
-        ? (c) => LearnAnnouncementsDialog(
-            key: ValueKey('course_detail_${c.courseId}_announcements'),
-            gatewayFuture: Future.value(gateway),
-            initialCourseId: c.courseId,
-            onSessionExpired: onSessionExpired,
-            onRequestError: onRequestError,
-            embedded: true,
-          )
-        : null,
-    homeworkBuilder: gateway is LearnHomeworkRuntimeGateway
-        ? (c) => LearnCourseHomeworkDialog(
-            key: ValueKey('course_detail_${c.courseId}_homework'),
-            course: c,
-            gateway: gateway,
-            onSessionExpired: onSessionExpired,
-            onRequestError: onRequestError,
-            embedded: true,
-          )
-        : null,
-    filesBuilder: gateway is LearnFilesRuntimeGateway
-        ? (c) => LearnCourseFilesDialog(
-            key: ValueKey('course_detail_${c.courseId}_files'),
-            course: c,
-            gateway: gateway,
-            onSessionExpired: onSessionExpired,
-            onRequestError: onRequestError,
-            embedded: true,
-          )
-        : null,
-    discussionsBuilder: gateway is LearnDiscussionsRuntimeGateway
-        ? (c) => LearnCourseDiscussionsDialog(
-            key: ValueKey('course_detail_${c.courseId}_discussions'),
-            course: c,
-            gateway: gateway,
-            onSessionExpired: onSessionExpired,
-            onRequestError: onRequestError,
-            embedded: true,
-          )
-        : null,
-  ),
-);
+}) {
+  final announcementsGatewayFuture = gateway is LearnAnnouncementsRuntimeGateway
+      ? Future<LearnAnnouncementsRuntimeGateway>.value(gateway)
+      : null;
+  return showServicePage<void>(
+    context: context,
+    builder: (_) => LearnCourseDetailPage(
+      course: course,
+      initialTab: initialTab,
+      announcementsBuilder: announcementsGatewayFuture != null
+          ? (c) => LearnAnnouncementsDialog(
+              key: ValueKey('course_detail_${c.courseId}_announcements'),
+              gatewayFuture: announcementsGatewayFuture,
+              initialCourseId: c.courseId,
+              onSessionExpired: onSessionExpired,
+              onRequestError: onRequestError,
+              embedded: true,
+            )
+          : null,
+      homeworkBuilder: gateway is LearnHomeworkRuntimeGateway
+          ? (c) => LearnCourseHomeworkDialog(
+              key: ValueKey('course_detail_${c.courseId}_homework'),
+              course: c,
+              gateway: gateway,
+              onSessionExpired: onSessionExpired,
+              onRequestError: onRequestError,
+              embedded: true,
+            )
+          : null,
+      filesBuilder: gateway is LearnFilesRuntimeGateway
+          ? (c) => LearnCourseFilesDialog(
+              key: ValueKey('course_detail_${c.courseId}_files'),
+              course: c,
+              gateway: gateway,
+              onSessionExpired: onSessionExpired,
+              onRequestError: onRequestError,
+              embedded: true,
+            )
+          : null,
+      discussionsBuilder: gateway is LearnDiscussionsRuntimeGateway
+          ? (c) => LearnCourseDiscussionsDialog(
+              key: ValueKey('course_detail_${c.courseId}_discussions'),
+              course: c,
+              gateway: gateway,
+              onSessionExpired: onSessionExpired,
+              onRequestError: onRequestError,
+              embedded: true,
+            )
+          : null,
+    ),
+  );
+}
 
 class LearnCourseDetailPage extends StatefulWidget {
   const LearnCourseDetailPage({

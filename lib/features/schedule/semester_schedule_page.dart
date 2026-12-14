@@ -1714,6 +1714,10 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
           ),
         );
         final layout = natural.scaled(scale);
+        final boardHeight =
+            timelineHeight > 0 && (layout.height - timelineHeight).abs() < 0.01
+            ? timelineHeight
+            : layout.height;
         final axis = ScheduleAxisType.forPeriodHeight(
           layout.periodRowHeight,
           maxNumberSize: compact ? 12 : 14,
@@ -1759,15 +1763,13 @@ class _ScheduleGridState extends State<_ScheduleGrid> {
                     controller: _bodyVerticalController,
                     // The fitted board already shows the whole day, so a thumb
                     // would only claim there is more to scroll.
-                    thumbVisibility: !compact && layout.height > timelineHeight,
+                    thumbVisibility: !compact && boardHeight > timelineHeight,
                     child: SingleChildScrollView(
                       key: const ValueKey('schedule-grid-vertical-scroll'),
                       controller: _bodyVerticalController,
                       primary: false,
                       child: SizedBox(
-                        height: (layout.height - timelineHeight).abs() < 0.01
-                            ? timelineHeight
-                            : layout.height,
+                        height: boardHeight,
                         child: Row(
                           children: [
                             SizedBox(
