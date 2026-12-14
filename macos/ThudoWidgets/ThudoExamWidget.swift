@@ -70,7 +70,7 @@ struct ThudoExamEntryView: View {
         ThudoWidgetContainer(config: config, isSmall: family == .systemSmall) { theme in
             if !authState.isAuthenticated {
                 ThudoAuthPromptView(authState: authState, theme: theme, compact: family == .systemSmall)
-            } else if let schedule = snapshot?.schedule, let snapshot = snapshot {
+            } else if let schedule = snapshot?.schedule, schedule.hasSyncedData, let snapshot = snapshot {
                 let exams = schedule.upcomingExams(at: entry.date)
                 let isStale = schedule.isStale(at: entry.date, fallbackGeneratedAtMs: snapshot.generatedAtMs)
                 let syncTs = ThudoFreshness.syncTimestampLabel(
@@ -95,9 +95,9 @@ struct ThudoExamEntryView: View {
                         isStale: false
                     )
                     ThudoEmptyStateView(
-                        icon: "doc.text.magnifyingglass",
-                        title: "暂无考试安排",
-                        subtitle: "打开 THUdo 同步本学期考试日程",
+                        icon: "arrow.triangle.2.circlepath",
+                        title: "正在同步考程",
+                        subtitle: "请稍候或打开 THUdo 刷新考试日程",
                         theme: theme
                     )
                 }
@@ -130,7 +130,7 @@ struct ThudoExamEntryView: View {
                         Text("今天")
                             .font(.system(size: 14, weight: .bold))
                     } else {
-                        Text("D-\(days)")
+                        Text("\(days)天")
                             .font(.system(size: 15, weight: .bold))
                             .thudoMonospacedDigit()
                             .minimumScaleFactor(0.75)
@@ -251,7 +251,9 @@ struct ThudoExamEntryView: View {
                     } else if days == 0 {
                         ThudoLiveCountdownText(
                             targetDate: next.startDate,
+                            now: entry.date,
                             suffix: "后开考",
+                            imminentLabel: "即将开考",
                             color: tint.fg,
                             fontSize: 15
                         )
@@ -302,7 +304,7 @@ struct ThudoExamEntryView: View {
     }
 
     private func monthDayParts(for date: Date) -> (month: String, day: String) {
-        let cal = Calendar.current
+        let cal = ThudoCampusClock.calendar
         let month = cal.component(.month, from: date)
         let day = cal.component(.day, from: date)
         return ("\(month)月", "\(day)")
@@ -356,25 +358,29 @@ struct ThudoExamEntryView: View {
                                 if ongoing {
                                     ThudoLiveCountdownText(
                                         targetDate: first.endDate,
-                                        suffix: "结束",
+                                        now: entry.date,
+                                        prefix: "剩",
+                                        imminentLabel: "即将结束",
                                         color: tint.fg,
                                         fontSize: 13
                                     )
                                 } else if days == 0 {
                                     ThudoLiveCountdownText(
                                         targetDate: first.startDate,
-                                        suffix: "开考",
+                                        now: entry.date,
+                                        suffix: "后",
+                                        imminentLabel: "即将开考",
                                         color: tint.fg,
                                         fontSize: 13
                                     )
                                 } else {
                                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                        Text("D-\(days)")
-                                            .font(.system(size: 20, weight: .bold))
+                                        Text("\(days)")
+                                            .font(.system(size: 22, weight: .bold))
                                             .foregroundColor(tint.fg)
                                             .thudoMonospacedDigit()
-                                        Text("天")
-                                            .font(.system(size: 10.5, weight: .medium))
+                                        Text("天后")
+                                            .font(.system(size: 11, weight: .semibold))
                                             .foregroundColor(theme.secondaryText)
                                     }
                                 }

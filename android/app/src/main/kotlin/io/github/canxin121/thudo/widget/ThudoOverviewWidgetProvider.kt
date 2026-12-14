@@ -161,8 +161,8 @@ class ThudoOverviewWidgetProvider : ThudoBaseWidgetProvider() {
             ThudoWidgetUiHelper.openAppPendingIntent(context, ThudoWidgetUiHelper.TARGET_TODOS),
         )
         views.setTextColor(R.id.overview_ddl_heading, palette.textSecondary)
-        val upcomingTodos = ThudoWidgetUiHelper.filterUpcomingTodos(todos?.items.orEmpty())
-        val pendingCount = maxOf(todos?.pendingCount ?: 0, upcomingTodos.size)
+        val upcomingTodos = ThudoWidgetUiHelper.filterUpcomingTodos(todos?.items.orEmpty(), nowMs)
+        val pendingCount = ThudoWidgetUiHelper.resolveUpcomingTodoCount(todos, nowMs)
         views.setTextViewText(
             R.id.overview_todo_count,
             if (pendingCount > 0) "共 ${pendingCount} 项" else "",

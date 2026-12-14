@@ -39,8 +39,8 @@ class ThudoTodoWidgetProvider : ThudoBaseWidgetProvider() {
             isCompact = isCompact,
         )
 
-        val upcoming = ThudoWidgetUiHelper.filterUpcomingTodos(todos?.items.orEmpty())
-        val pendingCount = maxOf(todos?.pendingCount ?: 0, upcoming.size)
+        val upcoming = ThudoWidgetUiHelper.filterUpcomingTodos(todos?.items.orEmpty(), nowMs)
+        val pendingCount = ThudoWidgetUiHelper.resolveUpcomingTodoCount(todos, nowMs)
         ThudoWidgetUiHelper.bindHeaderBadge(
             views = views,
             text = if (pendingCount > 0) "${pendingCount} 项待办" else null,
@@ -153,13 +153,14 @@ class ThudoTodoWidgetProvider : ThudoBaseWidgetProvider() {
         views.setTextViewText(titleId, item.title)
         views.setTextColor(titleId, palette.textPrimary)
 
+        val cleanDesc = ThudoWidgetUiHelper.cleanTodoDescription(item.description)
         val subtitle = buildString {
             if (item.dueLabel.isNotBlank()) {
                 append(item.dueLabel)
             }
-            if (item.description.isNotBlank()) {
+            if (cleanDesc.isNotBlank()) {
                 if (isNotEmpty()) append(" · ")
-                append(item.description)
+                append(cleanDesc)
             }
         }
         if (!isCompact && subtitle.isNotBlank()) {

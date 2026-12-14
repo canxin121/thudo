@@ -74,7 +74,7 @@ struct ThudoTodoEntryView: View {
         ThudoWidgetContainer(config: config, isSmall: family == .systemSmall) { theme in
             if !authState.isAuthenticated {
                 ThudoAuthPromptView(authState: authState, theme: theme, compact: family == .systemSmall)
-            } else if let todos = snapshot?.todos {
+            } else if let todos = snapshot?.todos, todos.hasSyncedData {
                 let isStale = todos.isStale(at: entry.date, fallbackGeneratedAtMs: snapshot?.generatedAtMs)
                 let syncTs = ThudoFreshness.syncTimestampLabel(
                     fetchedAtMs: todos.fetchedAtMs,
@@ -100,9 +100,9 @@ struct ThudoTodoEntryView: View {
                         isStale: false
                     )
                     ThudoEmptyStateView(
-                        icon: "tray",
-                        title: "暂无待办缓存",
-                        subtitle: "打开 THUdo 同步网络学堂作业",
+                        icon: "arrow.triangle.2.circlepath",
+                        title: "正在同步待办",
+                        subtitle: "请稍候或打开 THUdo 刷新作业",
                         theme: theme
                     )
                 }
@@ -119,7 +119,9 @@ struct ThudoTodoEntryView: View {
     private func accessoryInlineView(snapshot: ThudoWidgetSnapshot?, authState: ThudoAuthState) -> some View {
         if !authState.isAuthenticated {
             Label("THUdo 未登录", systemImage: "checklist")
-        } else if let first = snapshot?.todos?.activeItems.first {
+        } else if !(snapshot?.todos?.hasSyncedData ?? false) {
+            Label("正在同步 DDL", systemImage: "checklist")
+        } else if let first = snapshot?.todos?.upcomingItems(at: entry.date).first {
             if let label = first.dueLabel, !label.isEmpty {
                 Label("\(first.title) · \(label)", systemImage: "checklist")
             } else {
@@ -146,8 +148,8 @@ struct ThudoTodoEntryView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        } else if let todos = snapshot?.todos, let first = todos.activeItems.first {
-            let pending = todos.resolvedPendingCount
+        } else if let todos = snapshot?.todos, todos.hasSyncedData, let first = todos.upcomingItems(at: entry.date).first {
+            let pending = todos.resolvedUpcomingCount(at: entry.date)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Image(systemName: first.urgency(at: entry.date, urgentHours: config.ddlUrgentHours) == .overdue ? "exclamationmark.triangle.fill" : "checklist")
@@ -156,7 +158,7 @@ struct ThudoTodoEntryView: View {
                         .font(.caption2.weight(.semibold))
                     Spacer(minLength: 2)
                     if let due = first.dueDate {
-                        Text(due, style: .relative)
+                        Text(ThudoDateFmt.countdown(to: due, from: entry.date, prefix: "剩", imminentLabel: "<1m"))
                             .font(.caption2.weight(.semibold))
                             .thudoMonospacedDigit()
                             .lineLimit(1)
@@ -172,10 +174,12 @@ struct ThudoTodoEntryView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
+            let todosSynced = snapshot?.todos?.hasSyncedData ?? false
+            let overdueCount = todosSynced ? (snapshot?.todos?.overdueItems(at: entry.date).count ?? 0) : 0
             VStack(alignment: .leading, spacing: 2) {
                 Label("DDL 倒计时", systemImage: "checklist")
                     .font(.caption.weight(.semibold))
-                Text("所有作业已清零")
+                Text(!todosSynced ? "正在同步 DDL..." : (overdueCount > 0 ? "暂无未过期待办" : "近期无待办 DDL"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -192,7 +196,7 @@ struct ThudoTodoEntryView: View {
                 Image(systemName: "checklist")
                     .font(.headline)
             } else {
-                let pending = snapshot?.todos?.resolvedPendingCount ?? 0
+                let pending = snapshot?.todos?.resolvedUpcomingCount(at: entry.date) ?? 0
                 VStack(spacing: 1) {
                     Text("DDL")
                         .font(.system(size: 9, weight: .semibold))
@@ -218,7 +222,7 @@ struct ThudoTodoEntryView: View {
         case .overdue:
             return ("已逾期", theme.danger, theme.dangerSoft)
         case .urgent:
-            return ("\(hours)h 内", theme.warning, theme.warningSoft)
+            return ("\(hours)h内", theme.warning, theme.warningSoft)
         case .upcoming:
             return ("待完成", theme.accent, theme.accentSoft)
         }
@@ -228,8 +232,9 @@ struct ThudoTodoEntryView: View {
 
     @ViewBuilder
     private func smallBody(todos: TodoSection, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
-        let active = todos.activeItems
-        let pending = todos.resolvedPendingCount
+        let active = todos.upcomingItems(at: entry.date)
+        let overdueCount = todos.overdueItems(at: entry.date).count
+        let pending = todos.resolvedUpcomingCount(at: entry.date)
 
         VStack(alignment: .leading, spacing: theme.stackSpacing) {
             ThudoHeaderBar(
@@ -248,19 +253,15 @@ struct ThudoTodoEntryView: View {
                 ThudoStatusPill(text: style.label, foreground: style.fg, background: style.bg)
 
                 if let due = first.dueDate {
-                    let isOverdue = due <= entry.date
-                    HStack(spacing: 3) {
-                        if isOverdue {
-                            Text("超时")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        Text(due, style: .relative)
-                            .font(.system(size: theme.isCompact ? 14 : 15, weight: .bold))
-                            .thudoMonospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .foregroundColor(style.fg)
+                    ThudoLiveCountdownText(
+                        targetDate: due,
+                        now: entry.date,
+                        prefix: "剩 ",
+                        imminentLabel: "即将截止",
+                        color: style.fg,
+                        fontSize: theme.isCompact ? 14 : 15,
+                        weight: .bold
+                    )
                 } else if let label = first.dueLabel, !label.isEmpty {
                     Text(label)
                         .font(.system(size: 13, weight: .bold))
@@ -294,8 +295,8 @@ struct ThudoTodoEntryView: View {
             } else {
                 ThudoEmptyStateView(
                     icon: "checkmark.circle",
-                    title: "近期无待办 DDL",
-                    subtitle: "当前所有作业都已清零",
+                    title: overdueCount > 0 ? "暂无未过期待办" : "近期无待办 DDL",
+                    subtitle: overdueCount > 0 ? "另有 \(overdueCount) 项已过期，打开查看" : "当前所有作业都已清零",
                     theme: theme
                 )
             }
@@ -332,8 +333,9 @@ struct ThudoTodoEntryView: View {
 
     @ViewBuilder
     private func mediumBody(todos: TodoSection, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
-        let active = todos.activeItems
-        let pending = todos.resolvedPendingCount
+        let active = todos.upcomingItems(at: entry.date)
+        let overdueCount = todos.overdueItems(at: entry.date).count
+        let pending = todos.resolvedUpcomingCount(at: entry.date)
 
         VStack(alignment: .leading, spacing: theme.isCompact ? 5 : 6.5) {
             ThudoHeaderBar(
@@ -350,8 +352,8 @@ struct ThudoTodoEntryView: View {
             if active.isEmpty {
                 ThudoEmptyStateView(
                     icon: "checkmark.circle",
-                    title: "近期暂无待办 DDL",
-                    subtitle: "所有作业已按时完成，保持节奏",
+                    title: overdueCount > 0 ? "暂无未过期待办" : "近期暂无待办 DDL",
+                    subtitle: overdueCount > 0 ? "另有 \(overdueCount) 项已过期，打开 THUdo 查看" : "所有作业已按时完成，保持节奏",
                     theme: theme
                 )
             } else {
@@ -373,14 +375,15 @@ struct ThudoTodoEntryView: View {
 
     @ViewBuilder
     private func largeBody(todos: TodoSection, isStale: Bool, syncTs: String?, theme: ThudoTheme) -> some View {
-        let active = todos.activeItems
-        let pending = todos.resolvedPendingCount
+        let active = todos.upcomingItems(at: entry.date)
+        let overdueCount = todos.overdueItems(at: entry.date).count
+        let pending = todos.resolvedUpcomingCount(at: entry.date)
 
         VStack(alignment: .leading, spacing: theme.stackSpacing) {
             ThudoHeaderBar(
                 icon: "checklist",
                 title: "DDL 倒计时",
-                badgeText: pending > 0 ? "共 \(pending) 项待办" : nil,
+                badgeText: pending > 0 ? "剩余 \(pending) 项" : nil,
                 theme: theme,
                 refreshTarget: "todos",
                 widgetKind: ThudoWidgetConfig.Kind.todo,
@@ -405,7 +408,9 @@ struct ThudoTodoEntryView: View {
                         if let due = first.dueDate {
                             ThudoLiveCountdownText(
                                 targetDate: due,
-                                suffix: due <= entry.date ? "前截止" : "后截止",
+                                now: entry.date,
+                                suffix: "后截止",
+                                imminentLabel: "即将截止",
                                 color: style.fg,
                                 fontSize: 12
                             )
@@ -457,8 +462,8 @@ struct ThudoTodoEntryView: View {
             } else {
                 ThudoEmptyStateView(
                     icon: "checkmark.circle",
-                    title: "近期暂无待办 DDL",
-                    subtitle: "网络学堂与待办列表均已清空",
+                    title: overdueCount > 0 ? "暂无未过期待办" : "近期暂无待办 DDL",
+                    subtitle: overdueCount > 0 ? "另有 \(overdueCount) 项已过期，打开 THUdo 查看" : "网络学堂与待办列表均已清空",
                     theme: theme
                 )
             }
@@ -500,7 +505,9 @@ struct ThudoTodoEntryView: View {
                 if remaining <= 72 * 3600 {
                     ThudoLiveCountdownText(
                         targetDate: due,
-                        suffix: remaining <= 0 ? "前" : "",
+                        now: entry.date,
+                        prefix: "剩",
+                        imminentLabel: "<1m",
                         color: style.fg,
                         fontSize: 11
                     )
@@ -511,6 +518,7 @@ struct ThudoTodoEntryView: View {
                     Text(item.dueLabel ?? ThudoDateFmt.mdHhmm(due))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundColor(theme.secondaryText)
+                        .thudoMonospacedDigit()
                         .lineLimit(1)
                 }
             } else if let label = item.dueLabel {

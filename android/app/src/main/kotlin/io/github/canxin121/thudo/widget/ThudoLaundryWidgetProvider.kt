@@ -175,8 +175,13 @@ class ThudoLaundryWidgetProvider : ThudoBaseWidgetProvider() {
 
             val soonest = laundry.soonestFreeMinutes
             if (!isStale && laundry.freeWashers == 0 && soonest != null && soonest > 0) {
+                val etaText = if (soonest < 60) "${soonest}m" else {
+                    val h = soonest / 60
+                    val m = soonest % 60
+                    if (m == 0) "${h}h" else "${h}h${m}m"
+                }
                 views.setViewVisibility(R.id.laundry_footer_hint, View.VISIBLE)
-                views.setTextViewText(R.id.laundry_footer_hint, "预计约 ${soonest} 分钟后有洗衣机空闲")
+                views.setTextViewText(R.id.laundry_footer_hint, "全部使用中 · 约${etaText}后空闲")
                 views.setTextColor(R.id.laundry_footer_hint, palette.warningColor)
             } else {
                 views.setViewVisibility(R.id.laundry_footer_hint, View.GONE)

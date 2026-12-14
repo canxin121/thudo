@@ -57,7 +57,10 @@ struct ThudoCampusStatusEntryView: View {
         ThudoWidgetContainer(config: config, isSmall: family == .systemSmall) { theme in
             if !authState.isAuthenticated {
                 ThudoAuthPromptView(authState: authState, theme: theme, compact: family == .systemSmall)
-            } else if let snapshot = snapshot, snapshot.campusStatus != nil || snapshot.tunet != nil || snapshot.laundry != nil {
+            } else if let snapshot = snapshot,
+                      (snapshot.campusStatus?.hasAnyMetric ?? false)
+                        || (snapshot.tunet?.hasSyncedData ?? false)
+                        || (snapshot.laundry?.hasSyncedData ?? false) {
                 let status = snapshot.campusStatus
                 let isStale = status?.isStale(at: entry.date, fallbackGeneratedAtMs: snapshot.generatedAtMs) ?? false
                 let syncTs = ThudoFreshness.syncTimestampLabel(
@@ -149,10 +152,11 @@ struct ThudoCampusStatusEntryView: View {
 
         case "tunet":
             let tunet = snapshot.tunet
-            let over = tunet?.isOverQuota ?? false
-            let valueStr = tunet?.formattedUsed ?? "--"
-            let sub = tunet.map { $0.formattedBalance(hideSensitive: config.hideSensitiveAmounts) }
-            let tunetRatio: Double? = tunet.map { min(1.0, max(0.0, $0.usageRatio)) }
+            let synced = tunet?.hasSyncedData ?? false
+            let over = synced && (tunet?.isOverQuota ?? false)
+            let valueStr = synced ? (tunet?.formattedUsed ?? "--") : "--"
+            let sub = synced ? tunet.map { $0.formattedBalance(hideSensitive: config.hideSensitiveAmounts) } : nil
+            let tunetRatio: Double? = synced ? tunet.map { min(1.0, max(0.0, $0.usageRatio)) } : nil
             return CampusSlotMetric(
                 id: key,
                 icon: "wifi",
@@ -160,28 +164,29 @@ struct ThudoCampusStatusEntryView: View {
                 value: valueStr,
                 subtitle: sub,
                 alertTag: over ? "超额" : nil,
-                iconColor: over ? theme.warning : theme.info,
-                iconBg: over ? theme.warningSoft : theme.infoSoft,
-                valueColor: over ? theme.warning : theme.primaryText,
+                iconColor: synced ? (over ? theme.warning : theme.info) : theme.mutedText,
+                iconBg: synced ? (over ? theme.warningSoft : theme.infoSoft) : theme.subtleSurface,
+                valueColor: over ? theme.warning : (synced ? theme.primaryText : theme.mutedText),
                 destination: ThudoWidgetConfig.tunetURL,
                 levelRatio: tunetRatio
             )
 
         case "laundry":
             let laundry = snapshot.laundry
+            let synced = laundry?.hasSyncedData ?? false
             let freeW = laundry?.freeWashers ?? 0
             let totalW = laundry?.totalWashers ?? 0
-            let val = totalW > 0 ? "\(freeW)/\(totalW) 空闲" : "--"
+            let val = synced && totalW > 0 ? "\(freeW)/\(totalW) 空闲" : "--"
             return CampusSlotMetric(
                 id: key,
                 icon: ThudoSFSymbol.washer,
                 label: "洗衣机",
                 value: val,
                 subtitle: laundry?.buildingName,
-                alertTag: totalW > 0 && freeW == 0 ? "全忙" : nil,
-                iconColor: freeW > 0 ? theme.success : theme.warning,
-                iconBg: freeW > 0 ? theme.successSoft : theme.warningSoft,
-                valueColor: theme.primaryText,
+                alertTag: synced && totalW > 0 && freeW == 0 ? "全忙" : nil,
+                iconColor: synced ? (freeW > 0 ? theme.success : theme.warning) : theme.mutedText,
+                iconBg: synced ? (freeW > 0 ? theme.successSoft : theme.warningSoft) : theme.subtleSurface,
+                valueColor: synced ? theme.primaryText : theme.mutedText,
                 destination: ThudoWidgetConfig.laundryURL,
                 levelRatio: nil
             )
@@ -194,11 +199,11 @@ struct ThudoCampusStatusEntryView: View {
                 icon: "tray.full.fill",
                 label: "办事大厅",
                 value: val,
-                subtitle: (pending ?? 0) > 0 ? "待处理" : "已清零",
+                subtitle: pending.map { $0 > 0 ? "待处理" : "已清零" },
                 alertTag: (pending ?? 0) > 0 ? "待办" : nil,
-                iconColor: (pending ?? 0) > 0 ? theme.warning : theme.accent,
-                iconBg: (pending ?? 0) > 0 ? theme.warningSoft : theme.accentSoft,
-                valueColor: theme.primaryText,
+                iconColor: pending == nil ? theme.mutedText : ((pending ?? 0) > 0 ? theme.warning : theme.accent),
+                iconBg: pending == nil ? theme.subtleSurface : ((pending ?? 0) > 0 ? theme.warningSoft : theme.accentSoft),
+                valueColor: pending == nil ? theme.mutedText : theme.primaryText,
                 destination: ThudoWidgetConfig.campusStatusURL,
                 levelRatio: nil
             )
@@ -340,7 +345,7 @@ struct ThudoCampusStatusEntryView: View {
         VStack(alignment: .leading, spacing: theme.isCompact ? 6 : 7.5) {
             ThudoHeaderBar(
                 icon: "building.columns.fill",
-                title: "校园状态看板",
+                title: "校园状态",
                 badgeText: headerAlert,
                 theme: theme,
                 refreshTarget: "campus_status",
@@ -388,7 +393,9 @@ struct ThudoCampusStatusEntryView: View {
                             if let deadline = booking.checkInDeadlineDate, deadline > entry.date {
                                 ThudoLiveCountdownText(
                                     targetDate: deadline,
+                                    now: entry.date,
                                     suffix: "内签到",
+                                    imminentLabel: "即将超时",
                                     color: theme.warning,
                                     fontSize: 10.5
                                 )
@@ -398,7 +405,9 @@ struct ThudoCampusStatusEntryView: View {
                             } else if let start = booking.startDate, start > entry.date {
                                 ThudoLiveCountdownText(
                                     targetDate: start,
+                                    now: entry.date,
                                     suffix: "后开始",
+                                    imminentLabel: "即将开始",
                                     color: theme.accent,
                                     fontSize: 10.5
                                 )

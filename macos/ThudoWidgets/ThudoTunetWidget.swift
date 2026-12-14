@@ -41,7 +41,7 @@ struct ThudoTunetEntryView: View {
         ThudoWidgetContainer(config: config, isSmall: family == .systemSmall) { theme in
             if !authState.isAuthenticated {
                 ThudoAuthPromptView(authState: authState, theme: theme, compact: family == .systemSmall)
-            } else if let tunet = snapshot?.tunet, let snapshot = snapshot {
+            } else if let tunet = snapshot?.tunet, tunet.hasSyncedData, let snapshot = snapshot {
                 let isStale = tunet.isStale(at: entry.date, fallbackGeneratedAtMs: snapshot.generatedAtMs)
                 let syncTs = ThudoFreshness.syncTimestampLabel(
                     fetchedAtMs: tunet.fetchedAtMs,
@@ -205,7 +205,7 @@ struct ThudoTunetEntryView: View {
                                 .foregroundColor(theme.primaryText)
                                 .thudoMonospacedDigit()
                                 .minimumScaleFactor(0.75)
-                            Text("GB / \(tunet.formattedQuota)")
+                            Text("/ \(tunet.formattedQuota)")
                                 .font(.system(size: 9.5, weight: .medium))
                                 .foregroundColor(theme.mutedText)
                                 .thudoMonospacedDigit()
@@ -213,7 +213,7 @@ struct ThudoTunetEntryView: View {
                         .padding(.bottom, 1)
                     }
 
-                    Text(tunet.isOverQuota ? "已超 50G 免费额" : "免费额度 \(tunet.formattedQuota)")
+                    Text(tunet.isOverQuota ? "已超 \(tunet.formattedQuota) 免费额" : "免费额度 \(tunet.formattedQuota)")
                         .font(.system(size: 9.5, weight: .semibold))
                         .foregroundColor(tint)
                 }

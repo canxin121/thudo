@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import Darwin
+#endif
 import WidgetKit
 #if canImport(AppIntents)
 import AppIntents
@@ -218,10 +221,12 @@ struct ThudoRefreshWidgetIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        #if os(iOS)
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         if let defaults = UserDefaults(suiteName: ThudoWidgetConfig.appGroupId) {
             defaults.set(nowMs, forKey: ThudoWidgetConfig.refreshRequestedKey)
         }
+        #endif
 
         #if canImport(widgets_kit) && os(iOS)
         let refreshURL = URL(string: "thudo://widget/refresh?scope=\(target)&widgetsKit=1")
@@ -390,7 +395,7 @@ struct ThudoWidgetSnapshot: Decodable {
         let isEnded: Bool
     }
 
-    func termProgress(at now: Date, calendar: Calendar = .current) -> TermProgressInfo? {
+    func termProgress(at now: Date, calendar: Calendar = ThudoCampusClock.calendar) -> TermProgressInfo? {
         if let firstMs = semesterFirstDayMs, let lastMs = semesterLastDayMs, firstMs > 0, lastMs > firstMs {
             let start = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(firstMs) / 1000.0))
             let end = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(lastMs) / 1000.0))
@@ -463,7 +468,7 @@ struct ThudoWidgetSnapshot: Decodable {
 
     var compactWeekBadgeText: String? {
         guard let current = currentWeek, current > 0 else { return nil }
-        return "W\(current)"
+        return "\(current)周"
     }
 
     func weekBadgeText(at now: Date) -> String? {
@@ -473,7 +478,7 @@ struct ThudoWidgetSnapshot: Decodable {
 
     func compactWeekBadgeText(at now: Date) -> String? {
         guard let current = resolvedWeek(at: now) else { return nil }
-        return "W\(current)"
+        return "\(current)周"
     }
 }
 
@@ -502,6 +507,12 @@ struct ScheduleSection: Decodable {
         self.staleAfterSec = try? c.decode(Int.self, forKey: .staleAfterSec)
         self.source = try? c.decode(String.self, forKey: .source)
         self.events = (try? c.decode([ScheduleEvent].self, forKey: .events)) ?? []
+    }
+
+    var hasSyncedData: Bool {
+        let fetched = (fetchedAtMs ?? 0) > 0
+        let available = (source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "") != "unavailable"
+        return (fetched && available) || !events.isEmpty
     }
 
     func staleDate(fallbackGeneratedAtMs: Int64?) -> Date? {
@@ -559,7 +570,7 @@ struct ScheduleEvent: Decodable, Identifiable {
         return loc
     }
 
-    func daysUntilStart(from now: Date, calendar: Calendar = .current) -> Int {
+    func daysUntilStart(from now: Date, calendar: Calendar = ThudoCampusClock.calendar) -> Int {
         let startDay = calendar.startOfDay(for: startDate)
         let nowDay = calendar.startOfDay(for: now)
         return calendar.dateComponents([.day], from: nowDay, to: startDay).day ?? 0
@@ -596,15 +607,76 @@ struct TodoSection: Decodable {
         self.items = (try? c.decode([TodoItem].self, forKey: .items)) ?? []
     }
 
+    var hasSyncedData: Bool {
+        let fetched = (fetchedAtMs ?? 0) > 0
+        let available = (source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "") != "unavailable"
+        return (fetched && available) || !items.isEmpty
+    }
+
     var activeItems: [TodoItem] {
         items
             .filter { !($0.isCompleted ?? false) }
+            .sorted { lhs, rhs in
+                let l = (lhs.dueAtMs ?? 0) > 0 ? lhs.dueAtMs! : Int64.max
+                let r = (rhs.dueAtMs ?? 0) > 0 ? rhs.dueAtMs! : Int64.max
+                if l != r { return l < r }
+                return lhs.title < rhs.title
+            }
+    }
+
+    /// Incomplete non-overdue todos matching the main app overview (`partitionTodos.upcoming`):
+    /// dated upcoming items sorted by soonest deadline first, followed by undated items.
+    func upcomingItems(at now: Date) -> [TodoItem] {
+        let incomplete = items.filter { !($0.isCompleted ?? false) }
+        let upcomingDated = incomplete
+            .filter { item in
+                guard let due = item.dueDate else { return false }
+                return due > now
+            }
             .sorted { lhs, rhs in
                 let l = lhs.dueAtMs ?? Int64.max
                 let r = rhs.dueAtMs ?? Int64.max
                 if l != r { return l < r }
                 return lhs.title < rhs.title
             }
+        let undated = incomplete
+            .filter { $0.dueDate == nil }
+            .sorted { $0.title < $1.title }
+        return upcomingDated + undated
+    }
+
+    /// Incomplete todos whose confirmed deadline has already passed at `now`.
+    func overdueItems(at now: Date) -> [TodoItem] {
+        items
+            .filter { !($0.isCompleted ?? false) }
+            .filter { item in
+                guard let due = item.dueDate else { return false }
+                return due <= now
+            }
+            .sorted { lhs, rhs in
+                let l = lhs.dueAtMs ?? 0
+                let r = rhs.dueAtMs ?? 0
+                if l != r { return l > r }
+                return lhs.title < rhs.title
+            }
+    }
+
+    /// Active non-overdue count adjusted locally as deadlines pass between syncs.
+    func resolvedUpcomingCount(at now: Date) -> Int {
+        let upcomingCount = upcomingItems(at: now).count
+        if let count = pendingCount {
+            let expiredSinceSync = overdueItems(at: now).count
+            return max(upcomingCount, max(0, count - expiredSinceSync))
+        }
+        return upcomingCount
+    }
+
+    /// Incomplete todos prioritized to match the main app overview:
+    /// 1. Upcoming dated items (soonest deadline first)
+    /// 2. Undated items (`dueAtMs == nil` or `<= 0`)
+    /// 3. Overdue items (most recently expired first)
+    func prioritizedItems(at now: Date) -> [TodoItem] {
+        upcomingItems(at: now) + overdueItems(at: now)
     }
 
     var resolvedPendingCount: Int {
@@ -654,10 +726,16 @@ struct TodoItem: Decodable, Identifiable {
     }
 
     var cleanDescription: String? {
-        guard let desc = description?.trimmingCharacters(in: .whitespacesAndNewlines), !desc.isEmpty else {
+        guard var desc = description?.trimmingCharacters(in: .whitespacesAndNewlines), !desc.isEmpty else {
             return nil
         }
-        return desc
+        for prefix in ["课程：", "课程:", "所属课程：", "所属课程:"] {
+            if desc.hasPrefix(prefix) {
+                desc = String(desc.dropFirst(prefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                break
+            }
+        }
+        return desc.isEmpty ? nil : desc
     }
 }
 
@@ -742,6 +820,13 @@ struct CampusStatusSection: Decodable {
 
     var resolvedElectricityRemain: Double? {
         electricityRemainNum ?? electricityRemain
+    }
+
+    var hasAnyMetric: Bool {
+        resolvedCardBalance != nil
+            || resolvedElectricityRemain != nil
+            || libraryBooking != nil
+            || thosPendingCount != nil
     }
 
     var formattedCardBalance: String {
@@ -884,6 +969,12 @@ struct LaundrySection: Decodable {
         self.soonestFreeMinutes = try? c.decode(Int.self, forKey: .soonestFreeMinutes)
     }
 
+    var hasSyncedData: Bool {
+        let fetched = (fetchedAtMs ?? 0) > 0
+        let available = (source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "") != "unavailable"
+        return (fetched && available) || (totalWashers ?? 0) > 0 || (totalDryers ?? 0) > 0
+    }
+
     var effectiveStaleSec: Int {
         staleAfterSec ?? 900
     }
@@ -950,6 +1041,12 @@ struct TunetSection: Decodable {
         self.freeQuotaGb = ThudoDecodeHelper.decodeFlexibleDouble(from: c, forKey: .freeQuotaGb)
         self.balanceYuan = ThudoDecodeHelper.decodeFlexibleDouble(from: c, forKey: .balanceYuan)
         self.onlineDevices = try? c.decode(Int.self, forKey: .onlineDevices)
+    }
+
+    var hasSyncedData: Bool {
+        let fetched = (fetchedAtMs ?? 0) > 0
+        let available = (source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "") != "unavailable"
+        return (fetched && available) || usedGb != nil || balanceYuan != nil || onlineDevices != nil
     }
 
     var effectiveQuotaGb: Double {
@@ -1031,6 +1128,12 @@ struct LearnUpdatesSection: Decodable {
         self.source = try? c.decode(String.self, forKey: .source)
         self.unreadCount = try? c.decode(Int.self, forKey: .unreadCount)
         self.items = (try? c.decode([LearnUpdateItem].self, forKey: .items)) ?? []
+    }
+
+    var hasSyncedData: Bool {
+        let fetched = (fetchedAtMs ?? 0) > 0
+        let available = (source?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "") != "unavailable"
+        return (fetched && available) || !items.isEmpty
     }
 
     var sortedItems: [LearnUpdateItem] {
@@ -1132,6 +1235,18 @@ enum ThudoDecodeHelper {
     }
 }
 
+enum ThudoCampusClock {
+    static let timeZone: TimeZone =
+        TimeZone(identifier: "Asia/Shanghai") ?? TimeZone(secondsFromGMT: 8 * 3600) ?? .current
+
+    static let calendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        cal.locale = Locale(identifier: "zh_CN")
+        return cal
+    }()
+}
+
 enum ThudoFreshness {
     static func staleDate(fetchedAtMs: Int64?, staleAfterSec: Int?) -> Date? {
         guard let fetchedMs = fetchedAtMs, fetchedMs > 0, let ttl = staleAfterSec, ttl > 0 else {
@@ -1149,7 +1264,8 @@ enum ThudoFreshness {
     }
 
     static func syncTimestampLabel(fetchedAtMs: Int64?, fallbackGeneratedAtMs: Int64?) -> String? {
-        guard let ms = fetchedAtMs ?? fallbackGeneratedAtMs, ms > 0 else { return nil }
+        let resolvedMs = (fetchedAtMs ?? 0) > 0 ? fetchedAtMs : fallbackGeneratedAtMs
+        guard let ms = resolvedMs, ms > 0 else { return nil }
         let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000.0)
         return ThudoDateFmt.hhmm(date)
     }
@@ -1160,6 +1276,7 @@ enum ThudoDateFmt {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = ThudoCampusClock.timeZone
         return f
     }()
 
@@ -1167,6 +1284,7 @@ enum ThudoDateFmt {
         let f = DateFormatter()
         f.dateFormat = "M/d"
         f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = ThudoCampusClock.timeZone
         return f
     }()
 
@@ -1174,6 +1292,7 @@ enum ThudoDateFmt {
         let f = DateFormatter()
         f.dateFormat = "M/d HH:mm"
         f.locale = Locale(identifier: "zh_CN")
+        f.timeZone = ThudoCampusClock.timeZone
         return f
     }()
 
@@ -1192,9 +1311,56 @@ enum ThudoDateFmt {
     static func compactRelative(from date: Date, to now: Date) -> String {
         let diff = max(0, Int(now.timeIntervalSince(date)))
         if diff < 60 { return "刚刚" }
-        if diff < 3600 { return "\(diff / 60)分钟前" }
-        if diff < 86400 { return "\(diff / 3600)小时前" }
+        if diff < 3600 { return "\(diff / 60)m前" }
+        if diff < 86400 { return "\(diff / 3600)h前" }
         return md(date)
+    }
+
+    /// Compact duration using `m` / `h` / `d` / `天` without verbose locale units (`hr`, `min`, `sec`):
+    /// - `< 60s`       -> `<1m`
+    /// - `1m ..< 60m`  -> `45m`
+    /// - `1h ..< 24h`  -> `2h50m` (or `2h` when minutes == 0)
+    /// - `24h ..< 72h` -> `1d4h`  (or `2d` when hours == 0)
+    /// - `>= 72h`      -> `3天`
+    static func compactDuration(_ seconds: TimeInterval) -> String {
+        let clamped = max(0, seconds)
+        if clamped < 60 {
+            return "<1m"
+        }
+        let totalMinutes = Int(ceil(clamped / 60.0))
+        if totalMinutes < 60 {
+            return "\(totalMinutes)m"
+        }
+        let totalHours = totalMinutes / 60
+        let remMinutes = totalMinutes % 60
+        if totalHours < 24 {
+            return remMinutes == 0 ? "\(totalHours)h" : "\(totalHours)h\(remMinutes)m"
+        }
+        let days = totalHours / 24
+        let remHours = totalHours % 24
+        if totalHours < 72 {
+            return remHours == 0 ? "\(days)d" : "\(days)d\(remHours)h"
+        }
+        return "\(days)天"
+    }
+
+    /// Formats a future countdown from `now` to `targetDate` with semantic prefix/suffix.
+    /// Uses `imminentLabel` (e.g. "即将开始", "即将下课") when less than 60 seconds remain.
+    static func countdown(
+        to targetDate: Date,
+        from now: Date,
+        prefix: String = "",
+        suffix: String = "",
+        imminentLabel: String? = nil
+    ) -> String {
+        let remaining = targetDate.timeIntervalSince(now)
+        if remaining <= 0 {
+            return imminentLabel ?? "0m"
+        }
+        if remaining < 60, let imminent = imminentLabel {
+            return imminent
+        }
+        return "\(prefix)\(compactDuration(remaining))\(suffix)"
     }
 }
 
@@ -1202,6 +1368,15 @@ enum ThudoDateFmt {
 
 enum ThudoSnapshotStore {
     static func load() -> ThudoWidgetSnapshot? {
+        #if os(macOS)
+        if let fileSnapshot = loadFromMacOsSharedFile() {
+            return fileSnapshot
+        }
+        #endif
+        return loadFromAppGroupDefaults()
+    }
+
+    private static func loadFromAppGroupDefaults() -> ThudoWidgetSnapshot? {
         guard let defaults = UserDefaults(suiteName: ThudoWidgetConfig.appGroupId) else {
             return nil
         }
@@ -1215,6 +1390,37 @@ enum ThudoSnapshotStore {
         guard let data = rawData else { return nil }
         return try? JSONDecoder().decode(ThudoWidgetSnapshot.self, from: data)
     }
+
+    #if os(macOS)
+    private static let macOsSnapshotRelativePath =
+        "Library/Application Support/io.github.canxin121.thudo/widget/\(ThudoWidgetConfig.snapshotKey).json"
+
+    private static func realUserHomeDirectory() -> String {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+            let path = String(cString: dir)
+            if !path.isEmpty {
+                return path
+            }
+        }
+        let envHome = NSHomeDirectory()
+        if let range = envHome.range(of: "/Library/Containers/") {
+            let prefix = String(envHome[..<range.lowerBound])
+            if !prefix.isEmpty {
+                return prefix
+            }
+        }
+        return envHome
+    }
+
+    private static func loadFromMacOsSharedFile() -> ThudoWidgetSnapshot? {
+        let url = URL(fileURLWithPath: realUserHomeDirectory(), isDirectory: true)
+            .appendingPathComponent(macOsSnapshotRelativePath, isDirectory: false)
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else {
+            return nil
+        }
+        return try? JSONDecoder().decode(ThudoWidgetSnapshot.self, from: data)
+    }
+    #endif
 
     /// Rich preview snapshot for Widget Gallery and Xcode Previews.
     static func previewSnapshot(reference now: Date = Date()) -> ThudoWidgetSnapshot {
@@ -1415,7 +1621,7 @@ enum ThudoSnapshotStore {
 
 extension ScheduleSection {
     /// Returns events happening on the same calendar day as `date`, ordered by start time.
-    func events(onDay date: Date, calendar: Calendar = .current) -> [ScheduleEvent] {
+    func events(onDay date: Date, calendar: Calendar = ThudoCampusClock.calendar) -> [ScheduleEvent] {
         let dayStart = calendar.startOfDay(for: date)
         guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else {
             return events.sorted { $0.startsAtMs < $1.startsAtMs }
@@ -1426,17 +1632,18 @@ extension ScheduleSection {
     }
 
     /// Returns events happening tomorrow relative to `now`.
-    func tomorrowEvents(from now: Date, calendar: Calendar = .current) -> [ScheduleEvent] {
+    func tomorrowEvents(from now: Date, calendar: Calendar = ThudoCampusClock.calendar) -> [ScheduleEvent] {
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) else { return [] }
         return events(onDay: tomorrow, calendar: calendar)
     }
 
-    /// Returns the currently ongoing event, or the next upcoming event.
-    /// When `allowTomorrowFallback` is false, only considers today's events.
+    /// Returns the currently ongoing event, today's next upcoming event, or (when
+    /// `allowTomorrowFallback` is true) tomorrow's first event. Never mislabels
+    /// distant future exams/events beyond tomorrow as "明日首节".
     func spotlightEvent(
         at now: Date,
         allowTomorrowFallback: Bool = true,
-        calendar: Calendar = .current
+        calendar: Calendar = ThudoCampusClock.calendar
     ) -> (event: ScheduleEvent, isOngoing: Bool, isToday: Bool)? {
         let sorted = events.sorted { $0.startsAtMs < $1.startsAtMs }
         if let ongoing = sorted.first(where: { $0.isOngoing(at: now) }) {
@@ -1451,15 +1658,12 @@ extension ScheduleSection {
             if let firstTomorrow = tomorrow.first {
                 return (firstTomorrow, false, false)
             }
-            if let nextFuture = sorted.first(where: { $0.isUpcoming(at: now) }) {
-                return (nextFuture, false, calendar.isDate(nextFuture.startDate, inSameDayAs: now))
-            }
         }
         return nil
     }
 
     /// Upcoming events on the same day after `excludingId`.
-    func remainingTodayEvents(at now: Date, excludingId: String?, calendar: Calendar = .current) -> [ScheduleEvent] {
+    func remainingTodayEvents(at now: Date, excludingId: String?, calendar: Calendar = ThudoCampusClock.calendar) -> [ScheduleEvent] {
         events(onDay: now, calendar: calendar)
             .filter { $0.endDate > now && $0.id != excludingId }
     }
@@ -1501,7 +1705,7 @@ enum ThudoTimelineBuilder {
         let config = snapshot.config
         let horizon24h = now.addingTimeInterval(24 * 3600)
         let horizon36h = now.addingTimeInterval(36 * 3600)
-        let cal = Calendar.current
+        let cal = ThudoCampusClock.calendar
         var candidateDates: [Date] = [now]
 
         // 1. Next midnight (00:00:05) so daily schedule, exam day counts, and term progress self-evolve locally.
@@ -1604,18 +1808,49 @@ enum ThudoTimelineBuilder {
             }
         }
 
-        // Deduplicate dates within 10 seconds and cap to 24 entries for WidgetKit efficiency.
-        let sorted = candidateDates.sorted()
-        var uniqueDates: [Date] = []
-        for date in sorted {
-            if let last = uniqueDates.last, date.timeIntervalSince(last) < 10 {
+        // 8. Minute / half-hour cadence ticks so compact countdowns (`2h50m后`, `剩40m`, etc.)
+        // advance smoothly without relying on locale-dependent `Text(_:style:.relative)`.
+        let cadence = countdownCadence(for: scope, snapshot: snapshot, now: now)
+        let domainMilestones = candidateDates
+        var periodicTicks: [Date] = []
+        switch cadence {
+        case .minute(let minuteHorizon):
+            let nextMinuteEpoch = floor(now.timeIntervalSince1970 / 60.0) * 60.0 + 60.5
+            for minuteOffset in 0..<minuteHorizon {
+                periodicTicks.append(Date(timeIntervalSince1970: nextMinuteEpoch + Double(minuteOffset * 60)))
+            }
+            if minuteHorizon >= 30 {
+                // Graceful fallback ticks if OS delays the 30-minute reload.
+                for m in stride(from: 35, through: 60, by: 5) {
+                    periodicTicks.append(Date(timeIntervalSince1970: nextMinuteEpoch + Double((m - 1) * 60)))
+                }
+                for m in stride(from: 75, through: 120, by: 15) {
+                    periodicTicks.append(Date(timeIntervalSince1970: nextMinuteEpoch + Double((m - 1) * 60)))
+                }
+            }
+        case .halfHour:
+            let nextHalfHourEpoch = floor(now.timeIntervalSince1970 / 1800.0) * 1800.0 + 1800.5
+            for step in 0..<12 {
+                periodicTicks.append(Date(timeIntervalSince1970: nextHalfHourEpoch + Double(step * 1800)))
+            }
+        case .none:
+            break
+        }
+
+        // Preserve exact domain milestones unconditionally; drop periodic ticks that sit
+        // within 15 seconds of a domain milestone so transitions fire on the exact second.
+        var mergedDates: [Date] = []
+        for date in domainMilestones.sorted() {
+            if let last = mergedDates.last, date.timeIntervalSince(last) < 10 {
                 continue
             }
-            uniqueDates.append(date)
-            if uniqueDates.count >= 24 {
-                break
-            }
+            mergedDates.append(date)
         }
+        let filteredPeriodic = periodicTicks.filter { tick in
+            tick > now && !mergedDates.contains { abs($0.timeIntervalSince(tick)) < 15 }
+        }
+        let periodicBudget = max(0, 64 - mergedDates.count)
+        let uniqueDates = (mergedDates + Array(filteredPeriodic.prefix(periodicBudget))).sorted()
 
         let entries = uniqueDates.map { date in
             ThudoWidgetEntry(date: date, snapshot: snapshot, isPlaceholder: false)
@@ -1655,5 +1890,85 @@ enum ThudoTimelineBuilder {
         }
 
         return Timeline(entries: entries, policy: .after(nextReload))
+    }
+
+    private enum CountdownCadence {
+        case none
+        case halfHour
+        case minute(horizonMinutes: Int)
+    }
+
+    private static func countdownCadence(
+        for scope: ThudoTimelineScope,
+        snapshot: ThudoWidgetSnapshot,
+        now: Date
+    ) -> CountdownCadence {
+        let horizon24h = now.addingTimeInterval(24 * 3600)
+        let horizon72h = now.addingTimeInterval(72 * 3600)
+
+        var needsMinute = false
+        var needsHalfHour = false
+
+        if (scope == .schedule || scope == .overview),
+           let schedule = snapshot.schedule,
+           schedule.hasSyncedData,
+           let sp = schedule.spotlightEvent(at: now, allowTomorrowFallback: snapshot.config.showTomorrowPreview) {
+            let target = sp.isOngoing ? sp.event.endDate : sp.event.startDate
+            if target > now && target <= horizon24h {
+                needsMinute = true
+            } else if target > now && target <= horizon72h {
+                needsHalfHour = true
+            }
+        }
+
+        if (scope == .todos || scope == .overview),
+           let todos = snapshot.todos,
+           todos.hasSyncedData {
+            for item in todos.upcomingItems(at: now).prefix(6) {
+                guard let due = item.dueDate else { continue }
+                if due > now && due <= horizon24h {
+                    needsMinute = true
+                    break
+                } else if due > now && due <= horizon72h {
+                    needsHalfHour = true
+                }
+            }
+        }
+
+        if scope == .exams,
+           let nextExam = snapshot.schedule?.upcomingExams(at: now).first {
+            let target = nextExam.isOngoing(at: now) ? nextExam.endDate : nextExam.startDate
+            if target > now && target <= horizon24h {
+                needsMinute = true
+            }
+        }
+
+        if scope == .campusStatus,
+           let booking = snapshot.campusStatus?.libraryBooking,
+           booking.isActive(at: now) {
+            for target in [booking.checkInDeadlineDate, booking.startDate].compactMap({ $0 }) {
+                if target > now && target <= horizon24h {
+                    needsMinute = true
+                    break
+                }
+            }
+        }
+
+        if scope == .laundry,
+           let laundry = snapshot.laundry,
+           laundry.hasSyncedData,
+           (laundry.freeWashers ?? 0) == 0,
+           let soonest = laundry.estimatedSoonestFreeDate(fallbackGeneratedAtMs: snapshot.generatedAtMs),
+           soonest > now && soonest <= now.addingTimeInterval(6 * 3600) {
+            return .minute(horizonMinutes: 15)
+        }
+
+        if needsMinute {
+            return .minute(horizonMinutes: 30)
+        }
+        if needsHalfHour {
+            return .halfHour
+        }
+        return .none
     }
 }

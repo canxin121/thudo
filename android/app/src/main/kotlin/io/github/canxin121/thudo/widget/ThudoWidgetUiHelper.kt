@@ -545,13 +545,34 @@ object ThudoWidgetUiHelper {
             .sortedBy { it.startsAtMs }
     }
 
-    fun filterUpcomingTodos(items: List<TodoItem>): List<TodoItem> {
+    fun filterUpcomingTodos(
+        items: List<TodoItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<TodoItem> {
         return items
-            .filter { !it.isCompleted }
+            .filter { item ->
+                if (item.isCompleted) return@filter false
+                val due = item.dueAtMs
+                due == null || due <= 0L || due > nowMs
+            }
             .sortedWith(
-                compareBy<TodoItem> { it.dueAtMs ?: Long.MAX_VALUE }
-                    .thenBy { it.title }
+                compareBy<TodoItem> { item ->
+                    val due = item.dueAtMs
+                    if (due != null && due > 0L) due else Long.MAX_VALUE
+                }.thenBy { it.title }
             )
+    }
+
+    fun resolveUpcomingTodoCount(
+        todos: TodosSection?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        if (todos == null) return 0
+        val upcomingCount = filterUpcomingTodos(todos.items, nowMs).size
+        val expiredSinceSync = todos.items.count { item ->
+            !item.isCompleted && (item.dueAtMs ?: 0L) in 1L..nowMs
+        }
+        return maxOf(upcomingCount, maxOf(0, todos.pendingCount - expiredSinceSync))
     }
 
     fun formatCourseTimeRange(event: ScheduleEventItem): String {
@@ -571,10 +592,21 @@ object ThudoWidgetUiHelper {
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
         return when {
-            hours <= 0L -> "${minutes}分钟后"
-            minutes == 0L -> "${hours}小时后"
-            else -> "${hours}小时${minutes}分后"
+            hours <= 0L -> "${minutes}m后"
+            minutes == 0L -> "${hours}h后"
+            else -> "${hours}h${minutes}m后"
         }
+    }
+
+    fun cleanTodoDescription(raw: String): String {
+        var text = raw.trim()
+        for (prefix in listOf("课程：", "课程:", "所属课程：", "所属课程:")) {
+            if (text.startsWith(prefix)) {
+                text = text.removePrefix(prefix).trim()
+                break
+            }
+        }
+        return text
     }
 
     fun formatTodoCountdown(
@@ -596,13 +628,13 @@ object ThudoWidgetUiHelper {
         }
         if (diff < HOUR_MS) {
             val mins = max(1L, (diff + MINUTE_MS - 1) / MINUTE_MS)
-            return TodoCountdown("剩 ${mins}m", BadgeTone.DANGER)
+            return TodoCountdown("剩${mins}m", BadgeTone.DANGER)
         }
         if (diff < DAY_MS) {
-            val totalMins = diff / MINUTE_MS
+            val totalMins = (diff + MINUTE_MS - 1) / MINUTE_MS
             val hours = totalMins / 60
             val mins = totalMins % 60
-            val text = if (mins == 0L) "剩 ${hours}h" else "剩 ${hours}h ${mins}m"
+            val text = if (mins == 0L) "剩${hours}h" else "剩${hours}h${mins}m"
             val tone = if (diff <= urgentMs) BadgeTone.DANGER else BadgeTone.WARNING
             return TodoCountdown(text, tone)
         }
@@ -612,7 +644,7 @@ object ThudoWidgetUiHelper {
             days <= 2L -> BadgeTone.WARNING
             else -> BadgeTone.ACCENT
         }
-        return TodoCountdown("剩 ${days} 天", tone)
+        return TodoCountdown("剩${days}天", tone)
     }
 
     fun formatExamCountdown(event: ScheduleEventItem, nowMs: Long): ExamCountdown {

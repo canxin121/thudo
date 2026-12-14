@@ -100,7 +100,7 @@ struct ThudoQuickLaunchEntryView: View {
             )
         case "tunet":
             return QuickLaunchTile(
-                id: target, title: "校园网", subtitle: "TUNet流量",
+                id: target, title: "校园网", subtitle: "流量余额",
                 icon: "wifi", tint: theme.success, tintSoft: theme.successSoft, url: url
             )
         case "campus_card":
@@ -162,7 +162,7 @@ struct ThudoQuickLaunchEntryView: View {
             ThudoHeaderBar(
                 icon: "square.grid.2x2.fill",
                 title: "校园快捷启动",
-                badgeText: "THUdo",
+                badgeText: nil,
                 theme: theme,
                 refreshTarget: "all",
                 widgetKind: ThudoWidgetConfig.Kind.quickLaunch,
@@ -214,7 +214,7 @@ struct ThudoQuickLaunchWidget: Widget {
         }
         .configurationDisplayName("校园快捷启动")
         .description("一键直达课表、DDL、图书馆、空教室、洗衣机、电费与校园网。")
-        .supportedFamilies([.systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium])
         .thudoContentMarginsDisabled()
     }
 }

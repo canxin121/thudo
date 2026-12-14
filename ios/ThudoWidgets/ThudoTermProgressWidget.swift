@@ -69,8 +69,8 @@ struct ThudoTermProgressEntryView: View {
             Gauge(value: info.progress, in: 0...1) {
                 Text("学期")
             } currentValueLabel: {
-                Text(info.isBeforeStart ? "待启" : "W\(info.currentWeek)")
-                    .font(.system(size: 13, weight: .bold))
+                Text(info.isBeforeStart ? "待启" : "\(info.currentWeek)周")
+                    .font(.system(size: 12.5, weight: .bold))
                     .thudoMonospacedDigit()
                     .minimumScaleFactor(0.75)
             }
@@ -144,12 +144,12 @@ struct ThudoTermProgressEntryView: View {
                                         .font(.system(size: 11, weight: .bold))
                                         .foregroundColor(theme.primaryText)
                                 } else {
-                                    Text("W\(info.currentWeek)")
-                                        .font(.system(size: 16, weight: .bold))
+                                    Text("\(info.currentWeek)周")
+                                        .font(.system(size: 14.5, weight: .bold))
                                         .foregroundColor(theme.primaryText)
                                         .thudoMonospacedDigit()
-                                    Text("/\(info.totalWeeks)")
-                                        .font(.system(size: 10, weight: .medium))
+                                    Text("共\(info.totalWeeks)周")
+                                        .font(.system(size: 9.5, weight: .medium))
                                         .foregroundColor(theme.mutedText)
                                         .thudoMonospacedDigit()
                                 }

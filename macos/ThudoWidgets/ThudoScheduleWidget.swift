@@ -74,7 +74,7 @@ struct ThudoScheduleEntryView: View {
         ThudoWidgetContainer(config: config, isSmall: family == .systemSmall) { theme in
             if !authState.isAuthenticated {
                 ThudoAuthPromptView(authState: authState, theme: theme, compact: family == .systemSmall)
-            } else if let schedule = snapshot?.schedule, let snapshot = snapshot {
+            } else if let schedule = snapshot?.schedule, schedule.hasSyncedData, let snapshot = snapshot {
                 let isStale = schedule.isStale(at: entry.date, fallbackGeneratedAtMs: snapshot.generatedAtMs)
                 let syncTs = ThudoFreshness.syncTimestampLabel(
                     fetchedAtMs: schedule.fetchedAtMs,
@@ -90,7 +90,7 @@ struct ThudoScheduleEntryView: View {
                 VStack(alignment: .leading, spacing: theme.stackSpacing) {
                     ThudoHeaderBar(
                         icon: "calendar",
-                        title: "今日课表",
+                        title: family == .systemSmall ? "课表" : "今日课表",
                         badgeText: snapshot?.compactWeekBadgeText(at: entry.date),
                         theme: theme,
                         refreshTarget: "schedule",
@@ -98,9 +98,9 @@ struct ThudoScheduleEntryView: View {
                         isStale: false
                     )
                     ThudoEmptyStateView(
-                        icon: "calendar.badge.clock",
-                        title: "暂无课表缓存",
-                        subtitle: "打开 THUdo 同步本学期课表",
+                        icon: "arrow.triangle.2.circlepath",
+                        title: "正在同步课表",
+                        subtitle: "请稍候或打开 THUdo 刷新课表",
                         theme: theme
                     )
                 }
@@ -121,6 +121,8 @@ struct ThudoScheduleEntryView: View {
     ) -> some View {
         if !authState.isAuthenticated {
             Label("THUdo 未登录", systemImage: "calendar")
+        } else if !(snapshot?.schedule?.hasSyncedData ?? false) {
+            Label("正在同步课表", systemImage: "calendar")
         } else if let spotlight = snapshot?.schedule?.spotlightEvent(
             at: entry.date,
             allowTomorrowFallback: config.showTomorrowPreview
@@ -130,7 +132,8 @@ struct ThudoScheduleEntryView: View {
             let prefix = spotlight.isOngoing ? "上课中" : (spotlight.isToday ? timeStr : "明 \(timeStr)")
             Label("\(prefix) \(e.title)", systemImage: "calendar")
         } else {
-            Label("今日课程已结束", systemImage: "checkmark.circle")
+            let hadToday = !(snapshot?.schedule?.events(onDay: entry.date).isEmpty ?? true)
+            Label(hadToday ? "今日课程已结束" : "今日暂无排课", systemImage: "checkmark.circle")
         }
     }
 
@@ -150,6 +153,15 @@ struct ThudoScheduleEntryView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        } else if !(snapshot?.schedule?.hasSyncedData ?? false) {
+            VStack(alignment: .leading, spacing: 2) {
+                Label("今日课表", systemImage: "calendar")
+                    .font(.caption.weight(.semibold))
+                Text("正在同步课表数据")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else if let spotlight = snapshot?.schedule?.spotlightEvent(
             at: entry.date,
             allowTomorrowFallback: config.showTomorrowPreview
@@ -162,10 +174,18 @@ struct ThudoScheduleEntryView: View {
                     Text(spotlight.isOngoing ? "进行中" : (spotlight.isToday ? "下一节" : "明日首节"))
                         .font(.caption2.weight(.semibold))
                     Spacer(minLength: 2)
-                    Text(spotlight.isOngoing ? e.endDate : e.startDate, style: .relative)
-                        .font(.caption2.weight(.semibold))
-                        .thudoMonospacedDigit()
-                        .lineLimit(1)
+                    Text(
+                        ThudoDateFmt.countdown(
+                            to: spotlight.isOngoing ? e.endDate : e.startDate,
+                            from: entry.date,
+                            prefix: spotlight.isOngoing ? "剩" : "",
+                            suffix: spotlight.isOngoing ? "" : "后",
+                            imminentLabel: spotlight.isOngoing ? "即将下课" : "即将开始"
+                        )
+                    )
+                    .font(.caption2.weight(.semibold))
+                    .thudoMonospacedDigit()
+                    .lineLimit(1)
                 }
                 Text(e.title)
                     .font(.headline)
@@ -308,7 +328,10 @@ struct ThudoScheduleEntryView: View {
                     Spacer(minLength: 2)
                     ThudoLiveCountdownText(
                         targetDate: spotlight.isOngoing ? event.endDate : event.startDate,
-                        suffix: spotlight.isOngoing ? "下课" : "后",
+                        now: entry.date,
+                        prefix: spotlight.isOngoing ? "剩" : "",
+                        suffix: spotlight.isOngoing ? "" : "后",
+                        imminentLabel: spotlight.isOngoing ? "即将下课" : "即将开始",
                         color: spotlight.isOngoing ? theme.success : theme.secondaryText,
                         fontSize: 10.5
                     )
@@ -353,9 +376,10 @@ struct ThudoScheduleEntryView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .topLeading)
             } else {
+                let hadToday = !schedule.events(onDay: entry.date).isEmpty
                 ThudoEmptyStateView(
                     icon: "checkmark.seal",
-                    title: "今日课程已结束",
+                    title: hadToday ? "今日课程已结束" : "今日暂无排课",
                     subtitle: config.showTomorrowPreview ? "明日暂无排课，好好休息" : "好好休息，准备明天的安排",
                     theme: theme
                 )
@@ -413,7 +437,10 @@ struct ThudoScheduleEntryView: View {
                             Spacer(minLength: 2)
                             ThudoLiveCountdownText(
                                 targetDate: spotlight.isOngoing ? event.endDate : event.startDate,
-                                suffix: spotlight.isOngoing ? "下课" : "后",
+                                now: entry.date,
+                                prefix: spotlight.isOngoing ? "剩" : "",
+                                suffix: spotlight.isOngoing ? "" : "后",
+                                imminentLabel: spotlight.isOngoing ? "即将下课" : "即将开始",
                                 color: spotlight.isOngoing ? theme.success : theme.accent,
                                 fontSize: 10.5
                             )
@@ -515,9 +542,10 @@ struct ThudoScheduleEntryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             } else {
+                let hadToday = !schedule.events(onDay: entry.date).isEmpty
                 ThudoEmptyStateView(
                     icon: "checkmark.seal",
-                    title: "今日课程已全部结束",
+                    title: hadToday ? "今日课程已全部结束" : "今日暂无课程安排",
                     subtitle: "打开 THUdo 查看明日或本周完整课表",
                     theme: theme
                 )

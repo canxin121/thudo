@@ -41,7 +41,7 @@ struct ThudoLearnUpdatesEntryView: View {
         ThudoWidgetContainer(config: config, isSmall: family == .systemSmall) { theme in
             if !authState.isAuthenticated {
                 ThudoAuthPromptView(authState: authState, theme: theme, compact: family == .systemSmall)
-            } else if let learn = snapshot?.learnUpdates, let snapshot = snapshot {
+            } else if let learn = snapshot?.learnUpdates, learn.hasSyncedData, let snapshot = snapshot {
                 let isStale = learn.isStale(at: entry.date, fallbackGeneratedAtMs: snapshot.generatedAtMs)
                 let syncTs = ThudoFreshness.syncTimestampLabel(
                     fetchedAtMs: learn.fetchedAtMs,

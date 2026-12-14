@@ -546,7 +546,7 @@ struct ThudoStaleChip: View {
         let label = HStack(spacing: 3) {
             Image(systemName: "arrow.clockwise")
                 .font(.system(size: 9, weight: .bold))
-            Text("已过期 · 点击刷新")
+            Text("待更新")
                 .font(.system(size: 9.5, weight: .semibold))
                 .lineLimit(1)
         }
@@ -611,8 +611,16 @@ struct ThudoAuthPromptView: View {
 
             Spacer(minLength: 2)
 
+            let actionLabel: String = {
+                switch authState {
+                case .signedOut, .unknown: return "前往登录"
+                case .secondFactor: return "前往验证"
+                case .expired: return "重新登录"
+                case .authenticated: return "打开 THUdo"
+                }
+            }()
             HStack(spacing: 4) {
-                Text("前往重新登录")
+                Text(actionLabel)
                     .font(.system(size: 11, weight: .semibold))
                 Image(systemName: "arrow.up.right")
                     .font(.system(size: 9.5, weight: .bold))
@@ -654,23 +662,51 @@ struct ThudoEmptyStateView: View {
     }
 }
 
-/// Live countdown label powered by SwiftUI's native `Text(_:style:.relative)`.
+/// Compact countdown label formatted with `h` / `m` / `d` / `天` units (`2h50m后`, `剩40m`, etc.)
+/// driven by `entry.date` timeline ticks so layout width stays tight and locale-independent.
 struct ThudoLiveCountdownText: View {
     let targetDate: Date
+    let now: Date
+    let prefix: String
     let suffix: String
+    let imminentLabel: String?
     let color: Color
     let fontSize: CGFloat
+    let weight: Font.Weight
+
+    init(
+        targetDate: Date,
+        now: Date,
+        prefix: String = "",
+        suffix: String = "",
+        imminentLabel: String? = nil,
+        color: Color,
+        fontSize: CGFloat,
+        weight: Font.Weight = .semibold
+    ) {
+        self.targetDate = targetDate
+        self.now = now
+        self.prefix = prefix
+        self.suffix = suffix
+        self.imminentLabel = imminentLabel
+        self.color = color
+        self.fontSize = fontSize
+        self.weight = weight
+    }
 
     var body: some View {
-        HStack(spacing: 2) {
-            Text(targetDate, style: .relative)
-                .thudoMonospacedDigit()
-            if !suffix.isEmpty {
-                Text(suffix)
-            }
-        }
-        .font(.system(size: fontSize, weight: .semibold))
+        Text(
+            ThudoDateFmt.countdown(
+                to: targetDate,
+                from: now,
+                prefix: prefix,
+                suffix: suffix,
+                imminentLabel: imminentLabel
+            )
+        )
+        .font(.system(size: fontSize, weight: weight))
         .foregroundColor(color)
+        .thudoMonospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.8)
     }
