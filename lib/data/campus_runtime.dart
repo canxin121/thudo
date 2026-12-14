@@ -4933,10 +4933,14 @@ Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
       // Non-fatal: unit tests without native bridge continue working.
     }
   }
+  // Rust validates a non-empty cachePath strictly as a file inside its own
+  // private application_data_dir() boundary (session_persistence.rs), which
+  // differs from path_provider's AppStorageLayout root on macOS/desktop/mobile.
+  // Passing '' lets Rust resolve its verified `<persistence_root>/cache/campus-cache.json`.
   final runtime = await runtime_api.createRuntime(
     semester: defaultCampusSemester,
     graduate: false,
-    cachePath: layout?.thukitRuntimeCacheDir.path ?? '',
+    cachePath: '',
   );
   if (layout != null) {
     try {

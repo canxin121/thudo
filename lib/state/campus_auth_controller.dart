@@ -1052,8 +1052,13 @@ String runtimeErrorMessage(Object error) {
   if (message.contains('应用私有数据目录不可用')) {
     return 'THUdo 应用私有数据目录不可用，请检查应用数据目录权限后重试';
   }
+  if (message.contains('缓存路径必须位于应用私有数据目录') ||
+      message.contains('缓存路径的父目录不可用') ||
+      message.contains('缓存路径必须是绝对路径')) {
+    return 'THUdo 本地缓存目录配置异常，可尝试清除本地数据并恢复后重试';
+  }
   if (message.contains('terminal_device_metadata_unavailable')) {
-    return 'THUdo 本地设备标识不可用，请重启应用后重试';
+    return 'THUdo 本地设备标识不可用，请重启应用或清除本地数据并恢复后重试';
   }
   if (message.contains('请先完成统一认证')) {
     return '请先完成统一认证';
