@@ -59,12 +59,14 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
   int _totalRows = 0;
   int _listGeneration = 0;
 
+  late int _viewIndex;
   final Set<String> _openingGuideIds = <String>{};
   final Set<String> _openingApplyIds = <String>{};
 
   @override
   void initState() {
     super.initState();
+    _viewIndex = widget.initialTabIndex.clamp(0, 2).toInt();
     unawaited(_loadServiceList(reset: true));
   }
 
@@ -295,43 +297,76 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1440),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
-                child: _ServiceHallStatsBar(countState: countState),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ServiceHallStatsBar(countState: countState),
+                    const SizedBox(height: 10),
+                    ThudoEqualRow(
+                      spacing: 8,
+                      runSpacing: 8,
+                      minItemWidth: 96,
+                      maxColumns: 3,
+                      children: [
+                        ThudoFilterPill(
+                          label: '全部事项',
+                          icon: Icons.list_alt_rounded,
+                          selected: _viewIndex == 0,
+                          expand: true,
+                          onPressed: () {
+                            if (_viewIndex != 0) {
+                              setState(() => _viewIndex = 0);
+                            }
+                          },
+                        ),
+                        ThudoFilterPill(
+                          label: '常用服务',
+                          icon: Icons.bolt_rounded,
+                          selected: _viewIndex == 1,
+                          expand: true,
+                          onPressed: () {
+                            if (_viewIndex != 1) {
+                              setState(() => _viewIndex = 1);
+                            }
+                          },
+                        ),
+                        ThudoFilterPill(
+                          label: '收藏服务',
+                          icon: Icons.star_outline_rounded,
+                          selected: _viewIndex == 2,
+                          expand: true,
+                          onPressed: () {
+                            if (_viewIndex != 2) {
+                              setState(() => _viewIndex = 2);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           Expanded(
-            child: ThudoTabs(
-              initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
-              scrollable: false,
-              expands: true,
-              tabs: [
-                ThudoTabItem(
-                  label: '全部事项',
-                  child: _buildAllServicesTab(context),
-                ),
-                ThudoTabItem(
-                  label: '常用服务',
-                  child: _buildCollectionTab(
-                    context,
-                    provider: infoServiceHallCommonListProvider,
-                    loadingLabel: '正在加载常用服务…',
-                    emptyTitle: '暂无常用服务',
-                    emptySubtitle: '师生综合服务大厅暂未返回常用办事事项',
-                  ),
-                ),
-                ThudoTabItem(
-                  label: '收藏服务',
-                  child: _buildCollectionTab(
-                    context,
-                    provider: infoServiceHallFavoritesListProvider,
-                    loadingLabel: '正在加载收藏服务…',
-                    emptyTitle: '暂无收藏服务',
-                    emptySubtitle: '在信息门户服务大厅收藏的事项会同步显示在这里',
-                  ),
-                ),
-              ],
-            ),
+            child: switch (_viewIndex) {
+              1 => _buildCollectionTab(
+                context,
+                provider: infoServiceHallCommonListProvider,
+                loadingLabel: '正在加载常用服务…',
+                emptyTitle: '暂无常用服务',
+                emptySubtitle: '师生综合服务大厅暂未返回常用办事事项',
+              ),
+              2 => _buildCollectionTab(
+                context,
+                provider: infoServiceHallFavoritesListProvider,
+                loadingLabel: '正在加载收藏服务…',
+                emptyTitle: '暂无收藏服务',
+                emptySubtitle: '在信息门户服务大厅收藏的事项会同步显示在这里',
+              ),
+              _ => _buildAllServicesTab(context),
+            },
           ),
         ],
       ),

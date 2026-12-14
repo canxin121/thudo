@@ -273,18 +273,25 @@ void main() {
         );
 
         // 3. Guide and Apply buttons resolve URLs and invoke WebView opener.
+        await tester.ensureVisible(
+          find.byKey(const Key('info_service_hall_guide_sx-1')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('info_service_hall_guide_sx-1')));
         await tester.pumpAndSettle();
         expect(gateway.detailUrlQueries, ['sx-1']);
         expect(openedWebViews.last.url, contains('sxid=sx-1'));
         expect(openedWebViews.last.title, '中英文成绩单申请 · 办事指南');
 
+        await tester.ensureVisible(
+          find.byKey(const Key('info_service_hall_apply_sx-1')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('info_service_hall_apply_sx-1')));
         await tester.pumpAndSettle();
-        expect(gateway.redirectUrlQueries, ['yyfw-101']);
         expect(
           openedWebViews.last.url,
-          'https://resolved.tsinghua.edu.cn/app/yyfw-101',
+          CampusWebViewRegistry.infoRoamingUrl('yyfw-101'),
         );
         expect(openedWebViews.last.title, '中英文成绩单申请');
 

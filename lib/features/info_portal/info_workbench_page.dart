@@ -119,56 +119,77 @@ class _InfoWorkbenchPageState extends ConsumerState<InfoWorkbenchPage> {
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: Column(
-        children: [
-          Expanded(
-            child: ThudoTabs(
-              initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
-              scrollable: false,
-              expands: true,
-              tabs: const [
-                ThudoTabItem(
-                  label: '概览',
-                  child: _OverviewTab(),
-                ),
-                ThudoTabItem(
-                  label: '站内消息',
-                  child: _MessagesTab(),
-                ),
-                ThudoTabItem(
-                  label: '常用应用',
-                  child: _WorkbenchAppsTab(),
-                ),
-              ],
-            ),
-          ),
-        ],
+      child: _WorkbenchBody(
+        initialSectionIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
       ),
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Tab 1: 概览 (Workbench Overview)
+// Unified Workbench Body (单页双栏工作台：待办 + 站内消息 + 常用应用)
 // ---------------------------------------------------------------------------
 
-class _OverviewTab extends ConsumerStatefulWidget {
-  const _OverviewTab();
+class _WorkbenchBody extends ConsumerStatefulWidget {
+  const _WorkbenchBody({this.initialSectionIndex = 0});
+
+  final int initialSectionIndex;
 
   @override
-  ConsumerState<_OverviewTab> createState() => _OverviewTabState();
+  ConsumerState<_WorkbenchBody> createState() => _WorkbenchBodyState();
 }
 
-class _OverviewTabState extends ConsumerState<_OverviewTab> {
+class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
+  final GlobalKey _todosSectionKey = GlobalKey();
+  final GlobalKey _messagesSectionKey = GlobalKey();
+  final GlobalKey _appsSectionKey = GlobalKey();
+
+  late int _activeSectionIndex;
   bool _showLoginLogs = false;
   bool _showDoneTodos = false;
   int _donePage = 1;
   bool _clearingTodoCache = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _activeSectionIndex = widget.initialSectionIndex;
+    if (_activeSectionIndex > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _scrollToSection(_activeSectionIndex);
+        }
+      });
+    }
+  }
+
+  void _scrollToSection(int index) {
+    setState(() => _activeSectionIndex = index);
+    final targetKey = switch (index) {
+      1 => _messagesSectionKey,
+      2 => _appsSectionKey,
+      _ => _todosSectionKey,
+    };
+    final targetContext = targetKey.currentContext;
+    if (targetContext != null) {
+      unawaited(
+        Scrollable.ensureVisible(
+          targetContext,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: 0.02,
+        ),
+      );
+    }
+  }
+
   Future<void> _onRefresh() async {
     ref.invalidate(infoWorkbenchSummaryProvider);
     ref.invalidate(infoWorkbenchFavoriteDepartmentsProvider);
     ref.invalidate(infoUserProfileProvider);
+    ref.invalidate(infoPortalMessagesProvider);
+    ref.invalidate(infoWorkbenchAppsProvider);
+    ref.invalidate(infoCommonServicesListProvider);
     if (_showDoneTodos) {
       ref.invalidate(infoWorkbenchTodosDoneProvider(_donePage));
     }
@@ -207,6 +228,144 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
     }
   }
 
+  Widget _buildTodosColumn(InfoWorkbenchSummary summary) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionHeaderRow(
+          icon: Icons.checklist_rounded,
+          title: '跨系统待办',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThudoButton(
+                key: const Key('info_workbench_clear_cache_button'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.xs,
+                onPress: _clearingTodoCache ? null : _clearTodoCache,
+                prefix: _clearingTodoCache
+                    ? const ThudoActivityIndicator(size: 12)
+                    : const Icon(Icons.cached_rounded, size: 14),
+                child: Text(_clearingTodoCache ? '清理中…' : '清除缓存'),
+              ),
+              const SizedBox(width: 6),
+              _CountBadge(
+                label: '${summary.totalTodoCount} 项',
+                highlighted: summary.totalTodoCount > 0,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        ThudoEqualRow(
+          spacing: 8,
+          runSpacing: 8,
+          minItemWidth: 96,
+          maxColumns: 2,
+          children: [
+            ThudoFilterPill(
+              key: const Key('info_workbench_todos_pending_pill'),
+              label: '待办',
+              icon: Icons.pending_actions_rounded,
+              selected: !_showDoneTodos,
+              expand: true,
+              onPressed: () {
+                if (_showDoneTodos) {
+                  setState(() => _showDoneTodos = false);
+                }
+              },
+            ),
+            ThudoFilterPill(
+              key: const Key('info_workbench_todos_done_pill'),
+              label: '已办',
+              icon: Icons.task_alt_rounded,
+              selected: _showDoneTodos,
+              expand: true,
+              onPressed: () {
+                if (!_showDoneTodos) {
+                  setState(() {
+                    _showDoneTodos = true;
+                    _donePage = 1;
+                  });
+                }
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (!_showDoneTodos) ...[
+          if (summary.todoGroups.isEmpty)
+            const _StatusCard(
+              icon: Icons.task_alt_rounded,
+              title: '当前没有待办事项',
+              subtitle: '各业务系统的待办事项将汇总显示在这里。',
+            )
+          else
+            for (var i = 0; i < summary.todoGroups.length; i++) ...[
+              _TodoGroupCard(group: summary.todoGroups[i]),
+              if (i != summary.todoGroups.length - 1) const SizedBox(height: 8),
+            ],
+        ] else
+          _DoneTodosSection(
+            page: _donePage,
+            onPageChanged: (nextPage) {
+              setState(() => _donePage = nextPage);
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSecondaryColumn(
+    InfoWorkbenchSummary summary, {
+    required AsyncValue<List<InfoFavoriteDepartment>> favoriteDeptsAsync,
+    required AsyncValue<InfoUserProfile> userProfileAsync,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionHeaderRow(
+          icon: Icons.timer_outlined,
+          title: '重要倒计时',
+          trailing: _CountBadge(
+            label: '${summary.deadlines.length} 项',
+            highlighted: summary.deadlines.isNotEmpty,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (summary.deadlines.isEmpty)
+          const _StatusCard(
+            icon: Icons.event_available_outlined,
+            title: '暂无重要截止日期',
+            subtitle: '当前学期暂无倒计时提醒。',
+          )
+        else
+          for (var i = 0; i < summary.deadlines.length; i++) ...[
+            _DeadlineCard(deadline: summary.deadlines[i]),
+            if (i != summary.deadlines.length - 1) const SizedBox(height: 8),
+          ],
+        if (userProfileAsync.value != null &&
+            _hasVisibleUserProfile(userProfileAsync.value!)) ...[
+          const SizedBox(height: 14),
+          _UserProfileCompactHeader(profile: userProfileAsync.value!),
+        ],
+        if (favoriteDeptsAsync.value != null &&
+            favoriteDeptsAsync.value!.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _FavoriteDepartmentsStrip(departments: favoriteDeptsAsync.value!),
+        ],
+        const SizedBox(height: 14),
+        _LoginSecuritySection(
+          lastLoginTime: summary.lastLoginTime,
+          expanded: _showLoginLogs,
+          onToggleExpanded: () {
+            setState(() => _showLoginLogs = !_showLoginLogs);
+          },
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final summaryAsync = ref.watch(infoWorkbenchSummaryProvider);
@@ -214,207 +373,132 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
       infoWorkbenchFavoriteDepartmentsProvider,
     );
     final userProfileAsync = ref.watch(infoUserProfileProvider);
+    final summaryData = summaryAsync.value;
+
+    final Widget todosOrStatus = summaryAsync.when(
+      loading: () => const _StatusCard(
+        icon: Icons.dashboard_customize_outlined,
+        title: '正在加载信息门户工作台…',
+        loading: true,
+      ),
+      error: (error, _) => _ErrorCard(
+        message: infoPortalFailureMessage(error),
+        onRetry: () => ref.invalidate(infoWorkbenchSummaryProvider),
+      ),
+      data: _buildTodosColumn,
+    );
+
+    final Widget? secondaryColumn = summaryData == null
+        ? null
+        : _buildSecondaryColumn(
+            summaryData,
+            favoriteDeptsAsync: favoriteDeptsAsync,
+            userProfileAsync: userProfileAsync,
+          );
 
     return RefreshIndicator(
       onRefresh: _onRefresh,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1440),
-          child: summaryAsync.when(
-            loading: () => ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-              children: const [
-                _StatusCard(
-                  icon: Icons.dashboard_customize_outlined,
-                  title: '正在加载信息门户工作台…',
-                  loading: true,
-                ),
-              ],
-            ),
-            error: (error, _) => ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ErrorCard(
-                  message: infoPortalFailureMessage(error),
-                  onRetry: () => ref.invalidate(infoWorkbenchSummaryProvider),
+                if (summaryData?.calendar != null) ...[
+                  _AcademicCalendarBanner(
+                    calendar: summaryData!.calendar!,
+                    totalTodoCount: summaryData.totalTodoCount,
+                    unreadMessageCount: summaryData.unreadMessageCount,
+                    deadlineCount: summaryData.deadlines.length,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                ThudoEqualRow(
+                  spacing: 8,
+                  runSpacing: 8,
+                  minItemWidth: 96,
+                  maxColumns: 3,
+                  children: [
+                    ThudoFilterPill(
+                      label: '待办与倒计时',
+                      icon: Icons.checklist_rounded,
+                      selected: _activeSectionIndex == 0,
+                      expand: true,
+                      onPressed: () => _scrollToSection(0),
+                    ),
+                    ThudoFilterPill(
+                      label: '站内消息',
+                      icon: Icons.mail_outline_rounded,
+                      selected: _activeSectionIndex == 1,
+                      expand: true,
+                      onPressed: () => _scrollToSection(1),
+                    ),
+                    ThudoFilterPill(
+                      label: '常用应用',
+                      icon: Icons.apps_rounded,
+                      selected: _activeSectionIndex == 2,
+                      expand: true,
+                      onPressed: () => _scrollToSection(2),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            data: (summary) {
-              final todosColumn = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SectionHeaderRow(
-                    icon: Icons.checklist_rounded,
-                    title: '跨系统待办',
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ThudoButton(
-                          key: const Key('info_workbench_clear_cache_button'),
-                          variant: FButtonVariant.ghost,
-                          size: FButtonSizeVariant.xs,
-                          onPress: _clearingTodoCache ? null : _clearTodoCache,
-                          prefix: _clearingTodoCache
-                              ? const ThudoActivityIndicator(size: 12)
-                              : const Icon(Icons.cached_rounded, size: 14),
-                          child: Text(_clearingTodoCache ? '清理中…' : '清除缓存'),
-                        ),
-                        const SizedBox(width: 6),
-                        _CountBadge(
-                          label: '${summary.totalTodoCount} 项',
-                          highlighted: summary.totalTodoCount > 0,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ThudoEqualRow(
-                    spacing: 8,
-                    runSpacing: 8,
-                    minItemWidth: 96,
-                    maxColumns: 2,
-                    children: [
-                      ThudoFilterPill(
-                        key: const Key('info_workbench_todos_pending_pill'),
-                        label: '待办',
-                        icon: Icons.pending_actions_rounded,
-                        selected: !_showDoneTodos,
-                        expand: true,
-                        onPressed: () {
-                          if (_showDoneTodos) {
-                            setState(() => _showDoneTodos = false);
-                          }
-                        },
-                      ),
-                      ThudoFilterPill(
-                        key: const Key('info_workbench_todos_done_pill'),
-                        label: '已办',
-                        icon: Icons.task_alt_rounded,
-                        selected: _showDoneTodos,
-                        expand: true,
-                        onPressed: () {
-                          if (!_showDoneTodos) {
-                            setState(() {
-                              _showDoneTodos = true;
-                              _donePage = 1;
-                            });
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (!_showDoneTodos) ...[
-                    if (summary.todoGroups.isEmpty)
-                      const _StatusCard(
-                        icon: Icons.task_alt_rounded,
-                        title: '当前没有待办事项',
-                        subtitle: '各业务系统的待办事项将汇总显示在这里。',
-                      )
-                    else
-                      for (var i = 0; i < summary.todoGroups.length; i++) ...[
-                        _TodoGroupCard(group: summary.todoGroups[i]),
-                        if (i != summary.todoGroups.length - 1)
-                          const SizedBox(height: 8),
-                      ],
-                  ] else
-                    _DoneTodosSection(
-                      page: _donePage,
-                      onPageChanged: (nextPage) {
-                        setState(() => _donePage = nextPage);
-                      },
-                    ),
-                ],
-              );
-
-              final sideColumn = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _SectionHeaderRow(
-                    icon: Icons.timer_outlined,
-                    title: '重要倒计时',
-                    trailing: _CountBadge(
-                      label: '${summary.deadlines.length} 项',
-                      highlighted: summary.deadlines.isNotEmpty,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (summary.deadlines.isEmpty)
-                    const _StatusCard(
-                      icon: Icons.event_available_outlined,
-                      title: '暂无重要截止日期',
-                      subtitle: '当前学期暂无倒计时提醒。',
-                    )
-                  else
-                    for (var i = 0; i < summary.deadlines.length; i++) ...[
-                      _DeadlineCard(deadline: summary.deadlines[i]),
-                      if (i != summary.deadlines.length - 1)
-                        const SizedBox(height: 8),
-                    ],
-                  if (userProfileAsync.value != null &&
-                      _hasVisibleUserProfile(userProfileAsync.value!)) ...[
-                    const SizedBox(height: 14),
-                    _UserProfileCompactHeader(profile: userProfileAsync.value!),
-                  ],
-                  if (favoriteDeptsAsync.value != null &&
-                      favoriteDeptsAsync.value!.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    _FavoriteDepartmentsStrip(
-                      departments: favoriteDeptsAsync.value!,
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  _LoginSecuritySection(
-                    lastLoginTime: summary.lastLoginTime,
-                    expanded: _showLoginLogs,
-                    onToggleExpanded: () {
-                      setState(() => _showLoginLogs = !_showLoginLogs);
-                    },
-                  ),
-                ],
-              );
-
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                children: [
-                  if (summary.calendar != null) ...[
-                    _AcademicCalendarBanner(
-                      calendar: summary.calendar!,
-                      totalTodoCount: summary.totalTodoCount,
-                      unreadMessageCount: summary.unreadMessageCount,
-                      deadlineCount: summary.deadlines.length,
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      if (constraints.maxWidth >= 960) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(flex: 3, child: todosColumn),
-                            const SizedBox(width: 16),
-                            Expanded(flex: 2, child: sideColumn),
-                          ],
-                        );
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final todosSection = KeyedSubtree(
+                      key: _todosSectionKey,
+                      child: todosOrStatus,
+                    );
+                    final messagesSection = KeyedSubtree(
+                      key: _messagesSectionKey,
+                      child: const _MessagesSection(),
+                    );
+                    if (constraints.maxWidth >= 960) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          todosColumn,
-                          const SizedBox(height: 16),
-                          sideColumn,
+                          Expanded(
+                            flex: 6,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                todosSection,
+                                if (secondaryColumn != null) ...[
+                                  const SizedBox(height: 16),
+                                  secondaryColumn,
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 18),
+                          Expanded(flex: 5, child: messagesSection),
                         ],
                       );
-                    },
-                  ),
-                ],
-              );
-            },
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        todosSection,
+                        const SizedBox(height: 16),
+                        messagesSection,
+                        if (secondaryColumn != null) ...[
+                          const SizedBox(height: 16),
+                          secondaryColumn,
+                        ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 20),
+                KeyedSubtree(
+                  key: _appsSectionKey,
+                  child: const _WorkbenchAppsSection(),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1432,27 +1516,18 @@ class _LoginLogsList extends ConsumerWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 2: 站内消息 (Messages)
+// Section 2: 门户站内消息 (Messages)
 // ---------------------------------------------------------------------------
 
-class _MessagesTab extends ConsumerStatefulWidget {
-  const _MessagesTab();
+class _MessagesSection extends ConsumerStatefulWidget {
+  const _MessagesSection();
 
   @override
-  ConsumerState<_MessagesTab> createState() => _MessagesTabState();
+  ConsumerState<_MessagesSection> createState() => _MessagesSectionState();
 }
 
-class _MessagesTabState extends ConsumerState<_MessagesTab> {
+class _MessagesSectionState extends ConsumerState<_MessagesSection> {
   bool _readOnly = false;
-
-  Future<void> _onRefresh() async {
-    ref.invalidate(infoPortalMessagesProvider(_readOnly));
-    try {
-      await ref.read(infoPortalMessagesProvider(_readOnly).future);
-    } catch (_) {
-      // Error state is rendered via the watched AsyncValue.
-    }
-  }
 
   Future<void> _openMessageDetail(InfoPortalMessage message) async {
     await showThudoDialog<void>(
@@ -1482,104 +1557,91 @@ class _MessagesTabState extends ConsumerState<_MessagesTab> {
   @override
   Widget build(BuildContext context) {
     final messagesAsync = ref.watch(infoPortalMessagesProvider(_readOnly));
-    final colors = ThudoColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
 
-    return RefreshIndicator(
-      onRefresh: _onRefresh,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1440),
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: ThudoEqualRow(
-                      spacing: 8,
-                      runSpacing: 8,
-                      minItemWidth: 96,
-                      maxColumns: 2,
-                      children: [
-                        ThudoFilterPill(
-                          label: '未读',
-                          icon: Icons.mark_email_unread_outlined,
-                          selected: !_readOnly,
-                          expand: true,
-                          onPressed: () {
-                            if (_readOnly) {
-                              setState(() => _readOnly = false);
-                            }
-                          },
-                        ),
-                        ThudoFilterPill(
-                          label: '已读',
-                          icon: Icons.mark_email_read_outlined,
-                          selected: _readOnly,
-                          expand: true,
-                          onPressed: () {
-                            if (!_readOnly) {
-                              setState(() => _readOnly = true);
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (messagesAsync.value != null) ...[
-                    const SizedBox(width: 12),
-                    Text(
-                      '共 ${messagesAsync.value!.totalRows} 条',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 14),
-              messagesAsync.when(
-                loading: () => const _StatusCard(
-                  icon: Icons.mail_outline_rounded,
-                  title: '正在加载站内消息…',
-                  loading: true,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SectionHeaderRow(
+          icon: Icons.mail_outline_rounded,
+          title: '门户站内消息',
+          trailing: messagesAsync.value == null
+              ? null
+              : _CountBadge(
+                  label: '共 ${messagesAsync.value!.totalRows} 条',
+                  highlighted:
+                      !_readOnly && messagesAsync.value!.totalRows > 0,
                 ),
-                error: (error, _) => _ErrorCard(
-                  message: infoPortalFailureMessage(error),
-                  onRetry: () =>
-                      ref.invalidate(infoPortalMessagesProvider(_readOnly)),
-                ),
-                data: (page) {
-                  if (page.items.isEmpty) {
-                    return _StatusCard(
-                      icon: _readOnly
-                          ? Icons.drafts_outlined
-                          : Icons.mark_email_read_outlined,
-                      title: _readOnly ? '暂无已读消息' : '没有未读消息',
-                      subtitle: _readOnly
-                          ? '您还没有已读的门户站内消息。'
-                          : '所有信息门户站内消息都已查看。',
-                    );
-                  }
-                  return Column(
-                    children: [
-                      for (var i = 0; i < page.items.length; i++) ...[
-                        _PortalMessageCard(
-                          message: page.items[i],
-                          showUnreadDot: !_readOnly && !page.items[i].isRead,
-                          onTap: () => _openMessageDetail(page.items[i]),
-                        ),
-                        if (i != page.items.length - 1)
-                          const SizedBox(height: 10),
-                      ],
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
         ),
-      ),
+        const SizedBox(height: 8),
+        ThudoEqualRow(
+          spacing: 8,
+          runSpacing: 8,
+          minItemWidth: 96,
+          maxColumns: 2,
+          children: [
+            ThudoFilterPill(
+              label: '未读',
+              icon: Icons.mark_email_unread_outlined,
+              selected: !_readOnly,
+              expand: true,
+              onPressed: () {
+                if (_readOnly) {
+                  setState(() => _readOnly = false);
+                }
+              },
+            ),
+            ThudoFilterPill(
+              label: '已读',
+              icon: Icons.mark_email_read_outlined,
+              selected: _readOnly,
+              expand: true,
+              onPressed: () {
+                if (!_readOnly) {
+                  setState(() => _readOnly = true);
+                }
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        messagesAsync.when(
+          loading: () => const _StatusCard(
+            icon: Icons.mail_outline_rounded,
+            title: '正在加载站内消息…',
+            loading: true,
+          ),
+          error: (error, _) => _ErrorCard(
+            message: infoPortalFailureMessage(error),
+            onRetry: () =>
+                ref.invalidate(infoPortalMessagesProvider(_readOnly)),
+          ),
+          data: (page) {
+            if (page.items.isEmpty) {
+              return _StatusCard(
+                icon: _readOnly
+                    ? Icons.drafts_outlined
+                    : Icons.mark_email_read_outlined,
+                title: _readOnly ? '暂无已读消息' : '没有未读消息',
+                subtitle: _readOnly
+                    ? '您还没有已读的门户站内消息。'
+                    : '所有信息门户站内消息都已查看。',
+              );
+            }
+            return Column(
+              children: [
+                for (var i = 0; i < page.items.length; i++) ...[
+                  _PortalMessageCard(
+                    message: page.items[i],
+                    showUnreadDot: !_readOnly && !page.items[i].isRead,
+                    onTap: () => _openMessageDetail(page.items[i]),
+                  ),
+                  if (i != page.items.length - 1) const SizedBox(height: 10),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -1927,30 +1989,20 @@ class _MessageDetailSheetState extends ConsumerState<_MessageDetailSheet> {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 3: 常用应用 (Workbench Apps)
+// Section 3: 门户常用应用 (Workbench Apps)
 // ---------------------------------------------------------------------------
 
-class _WorkbenchAppsTab extends ConsumerStatefulWidget {
-  const _WorkbenchAppsTab();
+class _WorkbenchAppsSection extends ConsumerStatefulWidget {
+  const _WorkbenchAppsSection();
 
   @override
-  ConsumerState<_WorkbenchAppsTab> createState() => _WorkbenchAppsTabState();
+  ConsumerState<_WorkbenchAppsSection> createState() =>
+      _WorkbenchAppsSectionState();
 }
 
-class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
+class _WorkbenchAppsSectionState extends ConsumerState<_WorkbenchAppsSection> {
   List<InfoWorkbenchApp>? _localFavorites;
   bool _savingFavoriteSort = false;
-
-  Future<void> _onRefresh() async {
-    setState(() => _localFavorites = null);
-    ref.invalidate(infoWorkbenchAppsProvider);
-    ref.invalidate(infoCommonServicesListProvider);
-    try {
-      await ref.read(infoWorkbenchAppsProvider.future);
-    } catch (_) {
-      // Error state is rendered via the watched AsyncValue.
-    }
-  }
 
   void _openApp(InfoWorkbenchApp app) {
     _launchResolvedAppWebView(
@@ -2014,151 +2066,122 @@ class _WorkbenchAppsTabState extends ConsumerState<_WorkbenchAppsTab> {
   Widget build(BuildContext context) {
     final appsAsync = ref.watch(infoWorkbenchAppsProvider);
 
-    return RefreshIndicator(
-      onRefresh: _onRefresh,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1440),
-          child: appsAsync.when(
-            loading: () => ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-              children: const [
-                _StatusCard(
-                  icon: Icons.apps_rounded,
-                  title: '正在加载常用应用…',
-                  loading: true,
-                ),
-              ],
-            ),
-            error: (error, _) => ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-              children: [
-                _ErrorCard(
-                  message: infoPortalFailureMessage(error),
-                  onRetry: () => ref.invalidate(infoWorkbenchAppsProvider),
-                ),
-              ],
-            ),
-            data: (apps) {
-              final commonServices =
-                  ref.watch(infoCommonServicesListProvider).value ??
-                  const <InfoWorkbenchApp>[];
-              final favoriteApps = _localFavorites ?? apps.favorite;
-              if (apps.frequent.isEmpty &&
-                  favoriteApps.isEmpty &&
-                  commonServices.isEmpty) {
-                return ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-                  children: const [
-                    _StatusCard(
-                      icon: Icons.apps_outage_rounded,
-                      title: '暂无常用或收藏应用',
-                      subtitle: '在信息门户中收藏常用业务系统后，将自动同步至此。',
-                    ),
-                  ],
-                );
-              }
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-                children: [
-                  _SectionHeaderRow(
-                    icon: Icons.bolt_rounded,
-                    title: '常用应用',
-                    trailing: _CountBadge(
-                      label: '${apps.frequent.length}',
-                      highlighted: apps.frequent.isNotEmpty,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (apps.frequent.isEmpty)
-                    const _StatusCard(
-                      icon: Icons.apps_rounded,
-                      title: '暂无常用应用记录',
-                    )
-                  else
-                    _AppGrid(
-                      apps: apps.frequent,
-                      isFavoriteSection: false,
-                      onTapApp: _openApp,
-                    ),
-                  const SizedBox(height: 22),
-                  _SectionHeaderRow(
-                    icon: Icons.star_outline_rounded,
-                    title: '我的收藏',
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_savingFavoriteSort) ...[
-                          const ThudoActivityIndicator(size: 14),
-                          const SizedBox(width: 6),
-                          const ThudoStatusPill(
-                            label: '保存排序中…',
-                            tone: ThudoStatusTone.warning,
-                            compact: true,
-                          ),
-                          const SizedBox(width: 8),
-                        ] else if (favoriteApps.length > 1) ...[
-                          const ThudoStatusPill(
-                            icon: Icons.swap_vert_rounded,
-                            label: '支持排序',
-                            tone: ThudoStatusTone.neutral,
-                            compact: true,
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        _CountBadge(
-                          label: '${favoriteApps.length}',
-                          highlighted: favoriteApps.isNotEmpty,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (favoriteApps.isEmpty)
-                    const _StatusCard(
-                      icon: Icons.star_border_rounded,
-                      title: '暂无收藏应用',
-                    )
-                  else
-                    _AppGrid(
-                      apps: favoriteApps,
-                      isFavoriteSection: true,
-                      onTapApp: _openApp,
-                      reorderEnabled: favoriteApps.length > 1,
-                      savingSort: _savingFavoriteSort,
-                      onMoveUp: (index) =>
-                          _moveFavorite(favoriteApps, index, -1),
-                      onMoveDown: (index) =>
-                          _moveFavorite(favoriteApps, index, 1),
-                    ),
-                  if (commonServices.isNotEmpty) ...[
-                    const SizedBox(height: 22),
-                    _SectionHeaderRow(
-                      key: const Key('info_workbench_common_services_section'),
-                      icon: Icons.miscellaneous_services_rounded,
-                      title: '常用服务',
-                      trailing: _CountBadge(
-                        label: '${commonServices.length}',
-                        highlighted: true,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _AppGrid(
-                      apps: commonServices,
-                      isFavoriteSection: false,
-                      onTapApp: _openApp,
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
+    return appsAsync.when(
+      loading: () => const _StatusCard(
+        icon: Icons.apps_rounded,
+        title: '正在加载常用应用…',
+        loading: true,
       ),
+      error: (error, _) => _ErrorCard(
+        message: infoPortalFailureMessage(error),
+        onRetry: () => ref.invalidate(infoWorkbenchAppsProvider),
+      ),
+      data: (apps) {
+        final commonServices =
+            ref.watch(infoCommonServicesListProvider).value ??
+            const <InfoWorkbenchApp>[];
+        final favoriteApps = _localFavorites ?? apps.favorite;
+        if (apps.frequent.isEmpty &&
+            favoriteApps.isEmpty &&
+            commonServices.isEmpty) {
+          return const _StatusCard(
+            icon: Icons.apps_outage_rounded,
+            title: '暂无常用或收藏应用',
+            subtitle: '在信息门户中收藏常用业务系统后，将自动同步至此。',
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SectionHeaderRow(
+              icon: Icons.bolt_rounded,
+              title: '门户常用应用',
+              trailing: _CountBadge(
+                label: '${apps.frequent.length}',
+                highlighted: apps.frequent.isNotEmpty,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (apps.frequent.isEmpty)
+              const _StatusCard(
+                icon: Icons.apps_rounded,
+                title: '暂无常用应用记录',
+              )
+            else
+              _AppGrid(
+                apps: apps.frequent,
+                isFavoriteSection: false,
+                onTapApp: _openApp,
+              ),
+            const SizedBox(height: 20),
+            _SectionHeaderRow(
+              icon: Icons.star_outline_rounded,
+              title: '我的收藏',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_savingFavoriteSort) ...[
+                    const ThudoActivityIndicator(size: 14),
+                    const SizedBox(width: 6),
+                    const ThudoStatusPill(
+                      label: '保存排序中…',
+                      tone: ThudoStatusTone.warning,
+                      compact: true,
+                    ),
+                    const SizedBox(width: 8),
+                  ] else if (favoriteApps.length > 1) ...[
+                    const ThudoStatusPill(
+                      icon: Icons.swap_vert_rounded,
+                      label: '支持排序',
+                      tone: ThudoStatusTone.neutral,
+                      compact: true,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  _CountBadge(
+                    label: '${favoriteApps.length}',
+                    highlighted: favoriteApps.isNotEmpty,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (favoriteApps.isEmpty)
+              const _StatusCard(
+                icon: Icons.star_border_rounded,
+                title: '暂无收藏应用',
+              )
+            else
+              _AppGrid(
+                apps: favoriteApps,
+                isFavoriteSection: true,
+                onTapApp: _openApp,
+                reorderEnabled: favoriteApps.length > 1,
+                savingSort: _savingFavoriteSort,
+                onMoveUp: (index) => _moveFavorite(favoriteApps, index, -1),
+                onMoveDown: (index) => _moveFavorite(favoriteApps, index, 1),
+              ),
+            if (commonServices.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _SectionHeaderRow(
+                key: const Key('info_workbench_common_services_section'),
+                icon: Icons.miscellaneous_services_rounded,
+                title: '常用服务',
+                trailing: _CountBadge(
+                  label: '${commonServices.length}',
+                  highlighted: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _AppGrid(
+                apps: commonServices,
+                isFavoriteSection: false,
+                onTapApp: _openApp,
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

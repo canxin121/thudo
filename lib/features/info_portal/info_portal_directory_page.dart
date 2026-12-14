@@ -10,6 +10,7 @@ import '../../core/core.dart' hide ThudoColors;
 import '../../state/thukit_info_portal_controller.dart';
 import '../overview/overview_theme.dart';
 import '../overview/widgets/overview_components.dart' as overview;
+import '../public_campus/phonebook_page.dart';
 
 const String _roamingAppBaseUrl =
     'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=';
@@ -62,7 +63,14 @@ class _InfoPortalDirectoryPageState
       const <PortalUnifiedSearchItem>[];
   int _unifiedPage = 1;
   bool _unifiedHasMore = false;
+  late int _viewIndex;
   int _unifiedGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewIndex = widget.initialTabIndex.clamp(0, 2).toInt();
+  }
 
   @override
   void dispose() {
@@ -371,26 +379,61 @@ class _InfoPortalDirectoryPageState
       ],
       child: Column(
         children: [
-          Expanded(
-            child: ThudoTabs(
-              initialIndex: widget.initialTabIndex.clamp(0, 2).toInt(),
-              scrollable: false,
-              expands: true,
-              tabs: [
-                ThudoTabItem(
-                  label: '应用导航',
-                  child: _buildAppsCatalogTab(context),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1440),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+                child: ThudoEqualRow(
+                  spacing: 8,
+                  runSpacing: 8,
+                  minItemWidth: 112,
+                  maxColumns: 3,
+                  children: [
+                    ThudoFilterPill(
+                      label: '应用导航',
+                      icon: Icons.apps_rounded,
+                      selected: _viewIndex == 0,
+                      expand: true,
+                      onPressed: () {
+                        if (_viewIndex != 0) {
+                          setState(() => _viewIndex = 0);
+                        }
+                      },
+                    ),
+                    ThudoFilterPill(
+                      label: '院系服务与电话',
+                      icon: Icons.contact_phone_outlined,
+                      selected: _viewIndex == 1,
+                      expand: true,
+                      onPressed: () {
+                        if (_viewIndex != 1) {
+                          setState(() => _viewIndex = 1);
+                        }
+                      },
+                    ),
+                    ThudoFilterPill(
+                      label: '全站搜索',
+                      icon: Icons.search_rounded,
+                      selected: _viewIndex == 2,
+                      expand: true,
+                      onPressed: () {
+                        if (_viewIndex != 2) {
+                          setState(() => _viewIndex = 2);
+                        }
+                      },
+                    ),
+                  ],
                 ),
-                ThudoTabItem(
-                  label: '院系服务与电话',
-                  child: _buildDepartmentGuideTab(context),
-                ),
-                ThudoTabItem(
-                  label: '全站搜索',
-                  child: _buildUnifiedSearchTab(context),
-                ),
-              ],
+              ),
             ),
+          ),
+          Expanded(
+            child: switch (_viewIndex) {
+              1 => _buildDepartmentGuideTab(context),
+              2 => _buildUnifiedSearchTab(context),
+              _ => _buildAppsCatalogTab(context),
+            },
           ),
         ],
       ),
@@ -918,6 +961,57 @@ class _InfoPortalDirectoryPageState
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
               children: [
+                ThudoSurface(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.call_rounded,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '完整校内办公电话与简称反查请使用「93001 校内电话查号」',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.muted),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ThudoEqualRow(
+                        minItemWidth: 160,
+                        children: [
+                          ThudoButton(
+                            key: const Key(
+                              'info_portal_open_phonebook_button',
+                            ),
+                            variant: FButtonVariant.secondary,
+                            size: FButtonSizeVariant.sm,
+                            prefix: const Icon(
+                              Icons.phone_in_talk_rounded,
+                              size: 15,
+                            ),
+                            onPress: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const PhonebookPage(),
+                                ),
+                              );
+                            },
+                            child: const Text('前往 93001 校内电话查号'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
                 ThudoSurface(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
