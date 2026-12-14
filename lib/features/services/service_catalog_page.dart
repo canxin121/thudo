@@ -140,7 +140,33 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
         merged.add(service);
       }
     }
-    for (final service in widget.peerServices) {
+    final hasLibraryCard = seenIds.contains('library');
+    for (final rawService in widget.peerServices) {
+      // Deduplicate services already covered by a primary card or in-page tab:
+      // - `extra_library_traffic` duplicates real-time headcount on `library`.
+      // - `sports_my_records` is already a tab inside `SportsPage`.
+      if (rawService.id == 'sports_my_records') continue;
+      if (rawService.id == 'extra_library_traffic' && hasLibraryCard) continue;
+      final service = rawService.id == 'sports_availability'
+          ? ServiceItem(
+              id: rawService.id,
+              title: '体育场馆',
+              summary: rawService.summary,
+              category: rawService.category,
+              icon: rawService.icon,
+              customIcon: rawService.customIcon,
+              keywords: [
+                ...rawService.keywords,
+                if (rawService.title != '体育场馆') rawService.title,
+              ],
+              status: rawService.status,
+              statusLabel: rawService.statusLabel,
+              availability: rawService.availability,
+              authenticationSource: rawService.authenticationSource,
+              capabilities: rawService.capabilities,
+              capabilityMetadata: rawService.capabilityMetadata,
+            )
+          : rawService;
       if (seenIds.add(service.id)) {
         merged.add(service);
         peerIds.add(service.id);
@@ -201,37 +227,31 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
           return service.matchesSearch(query);
         })
         .toList(growable: false);
-    final allowedPortalGroups = _portalGroupsForCategory(selectedCategory);
-    final hasMatchingPortalServices =
-        widget.showPortalServices &&
-        allInfoPortalServices.any(
-          (spec) =>
-              (allowedPortalGroups == null ||
-                  allowedPortalGroups.contains(spec.group)) &&
-              spec.matchesQuery(query),
-        );
-    final matchingEnhancedEntries = widget.showPortalServices
-        ? _infoPortalEnhancedEntries
+    final matchingPortalServices = widget.showPortalServices
+        ? allInfoPortalServices
               .where(
-                (entry) =>
+                (spec) =>
+                    !_nativeDuplicatedPortalIds.contains(spec.destinationId) &&
                     (selectedCategory == null ||
-                        entry.categories.contains(selectedCategory)) &&
-                    entry.matchesQuery(query),
+                        spec.serviceCategory == selectedCategory) &&
+                    spec.matchesQuery(query),
               )
               .toList(growable: false)
+        : const <InfoPortalServiceSpec>[];
+    final hasMatchingPortalServices = matchingPortalServices.isNotEmpty;
+    final matchingCommonEntries = widget.showPortalServices
+        ? <_InfoPortalEnhancedEntry>[
+            for (final entry in [
+              ..._infoPortalEnhancedEntries,
+              ..._publicCampusEntries,
+            ])
+              if ((selectedCategory == null ||
+                      entry.categories.contains(selectedCategory)) &&
+                  entry.matchesQuery(query))
+                entry,
+          ]
         : const <_InfoPortalEnhancedEntry>[];
-    final hasMatchingEnhancedPortal = matchingEnhancedEntries.isNotEmpty;
-    final matchingPublicCampusEntries = widget.showPortalServices
-        ? _publicCampusEntries
-              .where(
-                (entry) =>
-                    (selectedCategory == null ||
-                        entry.categories.contains(selectedCategory)) &&
-                    entry.matchesQuery(query),
-              )
-              .toList(growable: false)
-        : const <_InfoPortalEnhancedEntry>[];
-    final hasMatchingPublicCampus = matchingPublicCampusEntries.isNotEmpty;
+    final hasMatchingCommonEntries = matchingCommonEntries.isNotEmpty;
 
     final serviceById = <String, ServiceItem>{
       for (final service in services) service.id: service,
@@ -328,8 +348,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                       ],
                       if (filteredServices.isEmpty &&
                           !hasMatchingPortalServices &&
-                          !hasMatchingEnhancedPortal &&
-                          !hasMatchingPublicCampus)
+                          !hasMatchingCommonEntries)
                         _StateSurface(
                           child: ServiceEmptyState(
                             title: widget.filteredEmptyTitle,
@@ -339,66 +358,47 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                           ),
                         )
                       else ...[
-                        if (glanceEntries.isNotEmpty) ...[
-                          _CatalogSectionHeader(
-                            icon: Icons.bolt_rounded,
-                            title: '实时概况',
-                            count: glanceEntries.length,
-                          ),
-                          const SizedBox(height: ThudoSpacing.sm),
+                        if (glanceEntries.isNotEmpty)
                           _LiveGlanceGrid(
                             entries: glanceEntries,
                             tapHandlerFor: (service) =>
                                 _tapHandlerFor(service, peerIds),
                           ),
-                        ],
                         if (staticServices.isNotEmpty ||
-                            (widget.showPortalServices &&
-                                hasMatchingEnhancedPortal)) ...[
+                            hasMatchingCommonEntries ||
+                            hasMatchingPortalServices) ...[
                           if (glanceEntries.isNotEmpty)
-                            const SizedBox(height: ThudoSpacing.lg),
-                          _CompactNativeBentoSection(
+                            const SizedBox(height: ThudoSpacing.sm),
+                          _UnifiedServiceTilesGrid(
                             key: const ValueKey<String>(
-                              'info-portal-enhanced-section',
+                              'info-portal-services-section',
                             ),
                             services: staticServices,
-                            enhancedEntries: widget.showPortalServices
-                                ? matchingEnhancedEntries
-                                : const [],
+                            enhancedEntries: matchingCommonEntries,
+                            portalEntries: matchingPortalServices,
+                            isFiltered:
+                                selectedCategory != null || query.isNotEmpty,
                             tapHandlerFor: (service) =>
                                 _tapHandlerFor(service, peerIds),
-                            groupByCategory:
-                                selectedCategory == null && query.isEmpty,
+                            onOpenPortal: widget.onPortalServiceTap,
                           ),
                         ],
                       ],
                     ],
-                    if (widget.showPortalServices &&
-                        hasMatchingPublicCampus) ...[
-                      const SizedBox(height: ThudoSpacing.lg),
-                      _InfoPortalEnhancedSection(
-                        key: const ValueKey<String>(
-                          'public-campus-services-section',
-                        ),
-                        title: '公共校园服务',
-                        subtitle:
-                            '93001 校内电话查号、校医院药品查询、图书馆电子资源与高危业务 WebView 直达',
-                        badgeLabel: '直达',
-                        headerIcon: Icons.public_outlined,
-                        entryKeyPrefix: 'public-campus-',
-                        entries: matchingPublicCampusEntries,
-                      ),
-                    ],
-                    if (widget.showPortalServices &&
-                        hasMatchingPortalServices) ...[
-                      const SizedBox(height: ThudoSpacing.lg),
-                      _LinkedInfoPortalSection(
+                    if (services.isEmpty && hasMatchingPortalServices) ...[
+                      const SizedBox(height: ThudoSpacing.md),
+                      _UnifiedServiceTilesGrid(
                         key: const ValueKey<String>(
                           'info-portal-services-section',
                         ),
-                        searchQuery: _searchQuery,
-                        allowedGroups: allowedPortalGroups,
-                        onOpen: widget.onPortalServiceTap,
+                        services: const [],
+                        enhancedEntries: const [],
+                        portalEntries: matchingPortalServices,
+                        isFiltered:
+                            selectedCategory != null || query.isNotEmpty,
+                        tapHandlerFor: (service) =>
+                            _tapHandlerFor(service, peerIds),
+                        onOpenPortal: widget.onPortalServiceTap,
                       ),
                     ],
                   ],
@@ -651,6 +651,7 @@ class _RecentlyUsedStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
     return Row(
       children: [
         Icon(
@@ -674,12 +675,13 @@ class _RecentlyUsedStrip extends StatelessWidget {
               children: [
                 for (var i = 0; i < services.length; i++) ...[
                   if (i > 0) const SizedBox(width: 6),
-                  ThudoStatusPill(
+                  _RecentServiceChip(
                     icon: services[i].resolvedIcon,
                     label: serviceCardDisplayTitle(services[i]),
-                    customColor: _domainAccentForService(context, services[i]),
-                    variant: ThudoPillVariant.tonal,
-                    compact: true,
+                    backgroundColor: tokens.surfaceSubtle,
+                    borderColor: scheme.outlineVariant.withValues(alpha: 0.55),
+                    iconColor: scheme.onSurfaceVariant.withValues(alpha: 0.85),
+                    textColor: scheme.onSurface,
                     onTap: tapHandlerFor(services[i]),
                   ),
                 ],
@@ -692,50 +694,55 @@ class _RecentlyUsedStrip extends StatelessWidget {
   }
 }
 
-class _CatalogSectionHeader extends StatelessWidget {
-  const _CatalogSectionHeader({
+class _RecentServiceChip extends StatelessWidget {
+  const _RecentServiceChip({
     required this.icon,
-    required this.title,
-    this.count,
-    this.badgeLabel,
+    required this.label,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.iconColor,
+    required this.textColor,
+    required this.onTap,
   });
 
   final IconData icon;
-  final String title;
-  final int? count;
-  final String? badgeLabel;
+  final String label;
+  final Color backgroundColor;
+  final Color borderColor;
+  final Color iconColor;
+  final Color textColor;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: colors.primary),
-        const SizedBox(width: ThudoSpacing.xs),
-        Text(
-          title,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
+    return Material(
+      color: backgroundColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: ThudoRadius.pillRadius,
+        side: BorderSide(color: borderColor, width: 0.9),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13.5, color: iconColor),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: textColor,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
-        if (count != null) ...[
-          const SizedBox(width: ThudoSpacing.xs),
-          ThudoStatusPill(
-            label: '$count',
-            tone: ThudoStatusTone.neutral,
-            compact: true,
-          ),
-        ],
-        if (badgeLabel != null) ...[
-          const SizedBox(width: ThudoSpacing.xs),
-          ThudoStatusPill(
-            label: badgeLabel!,
-            tone: ThudoStatusTone.primary,
-            compact: true,
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -768,144 +775,135 @@ class _LiveGlanceGrid extends StatelessWidget {
   }
 }
 
-class _CompactNativeBentoSection extends StatelessWidget {
-  const _CompactNativeBentoSection({
+class _UnifiedServiceTilesGrid extends StatefulWidget {
+  const _UnifiedServiceTilesGrid({
     super.key,
     required this.services,
     required this.enhancedEntries,
+    required this.portalEntries,
     required this.tapHandlerFor,
-    required this.groupByCategory,
+    this.isFiltered = false,
+    this.onOpenPortal,
   });
 
   final List<ServiceItem> services;
   final List<_InfoPortalEnhancedEntry> enhancedEntries;
+  final List<InfoPortalServiceSpec> portalEntries;
   final VoidCallback? Function(ServiceItem) tapHandlerFor;
-  final bool groupByCategory;
+  final bool isFiltered;
+  final ValueChanged<InfoPortalServiceSpec>? onOpenPortal;
+
+  @override
+  State<_UnifiedServiceTilesGrid> createState() =>
+      _UnifiedServiceTilesGridState();
+}
+
+class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
+  static const int _collapsedPortalLimit = 12;
+
+  bool _expanded = false;
+
+  void _handleOpenPortal(InfoPortalServiceSpec spec) {
+    final customOpen = widget.onOpenPortal;
+    if (customOpen != null) {
+      customOpen(spec);
+      return;
+    }
+    openInfoPortalService(context, spec);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final totalCount = services.length + enhancedEntries.length;
+    final totalCount =
+        widget.services.length +
+        widget.enhancedEntries.length +
+        widget.portalEntries.length;
     if (totalCount == 0) return const SizedBox.shrink();
 
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final isExpanded = widget.isFiltered || _expanded;
+    final hiddenCount = widget.portalEntries.length > _collapsedPortalLimit
+        ? widget.portalEntries.length - _collapsedPortalLimit
+        : 0;
+    final visiblePortalEntries = (!isExpanded && hiddenCount > 0)
+        ? widget.portalEntries.take(_collapsedPortalLimit).toList(growable: false)
+        : widget.portalEntries;
 
-    Widget buildTileForService(ServiceItem service) {
-      return ServiceCard(
-        key: ValueKey(service.id),
-        service: service,
-        dense: true,
-        onTap: tapHandlerFor(service),
-      );
-    }
-
-    Widget buildTileForEnhanced(_InfoPortalEnhancedEntry entry) {
-      final accent = _domainAccentForEntry(context, entry);
-      return _CompactNativeBentoTile(
-        key: ValueKey<String>('info-portal-enhanced-${entry.id}'),
-        icon: entry.icon,
-        accent: accent,
-        title: entry.title,
-        subtitle: entry.subtitle,
-        badgeLabel: '原生',
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: entry.pageBuilder),
-        ),
-      );
-    }
-
-    final groupedBlocks = <Widget>[];
-    if (groupByCategory && services.length >= 6) {
-      final byCategory = <ServiceCategory, List<Widget>>{};
-      for (final service in services) {
-        byCategory
-            .putIfAbsent(service.category, () => <Widget>[])
-            .add(buildTileForService(service));
-      }
-      for (final entry in enhancedEntries) {
-        final cat = entry.categories.isNotEmpty
-            ? entry.categories.first
-            : ServiceCategory.campus;
-        byCategory
-            .putIfAbsent(cat, () => <Widget>[])
-            .add(buildTileForEnhanced(entry));
-      }
-      for (final category in ServiceCategory.values) {
-        final tiles = byCategory[category];
-        if (tiles == null || tiles.isEmpty) continue;
-        final categoryAccent = _domainAccentForCategory(context, category);
-        if (groupedBlocks.isNotEmpty) {
-          groupedBlocks.add(const SizedBox(height: ThudoSpacing.sm));
-        }
-        groupedBlocks.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: categoryAccent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  category.label,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                ThudoStatusPill(
-                  label: '${tiles.length}',
-                  customColor: categoryAccent,
-                  variant: ThudoPillVariant.tonal,
-                  compact: true,
-                ),
-              ],
-            ),
-          ),
-        );
-        groupedBlocks.add(
-          ThudoCardGrid(
-            minCardWidth: 230,
-            gap: ThudoSpacing.sm,
-            equalHeights: true,
-            perRowHeights: true,
-            children: tiles,
-          ),
-        );
-      }
-    } else {
-      groupedBlocks.add(
-        ThudoCardGrid(
-          minCardWidth: 230,
-          gap: ThudoSpacing.sm,
-          equalHeights: true,
-          perRowHeights: true,
-          children: [
-            for (final service in services) buildTileForService(service),
-            for (final entry in enhancedEntries) buildTileForEnhanced(entry),
-          ],
-        ),
-      );
-    }
+    final colors = Theme.of(context).colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _CatalogSectionHeader(
-          icon: Icons.grid_view_rounded,
-          title: '更多原生服务',
-          count: totalCount,
-          badgeLabel: '原生',
+        ThudoCardGrid(
+          minCardWidth: 230,
+          maxColumns: 4,
+          gap: ThudoSpacing.sm,
+          equalHeights: true,
+          perRowHeights: true,
+          children: [
+            for (final service in widget.services)
+              ServiceCard(
+                key: ValueKey(service.id),
+                service: service,
+                dense: true,
+                onTap: widget.tapHandlerFor(service),
+              ),
+            for (final entry in widget.enhancedEntries)
+              _CompactNativeBentoTile(
+                key: ValueKey<String>('${entry.keyPrefix}${entry.id}'),
+                icon: entry.icon,
+                accent: _domainAccentForEntry(context, entry),
+                title: entry.title,
+                subtitle: entry.subtitle,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: entry.pageBuilder),
+                ),
+              ),
+            for (final spec in visiblePortalEntries)
+              _LinkedPortalServiceTile(
+                key: ValueKey<String>('portal-service-${spec.destinationId}'),
+                spec: spec,
+                onTap: () => _handleOpenPortal(spec),
+              ),
+          ],
         ),
-        const SizedBox(height: ThudoSpacing.sm),
-        ...groupedBlocks,
+        if (!widget.isFiltered && hiddenCount > 0) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Divider(
+                  height: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ThudoButton(
+                  variant: FButtonVariant.outline,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  prefix: Icon(
+                    isExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 16,
+                  ),
+                  onPress: () => setState(() => _expanded = !_expanded),
+                  child: Text(
+                    isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Divider(
+                  height: 1,
+                  color: colors.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -918,7 +916,6 @@ class _CompactNativeBentoTile extends StatelessWidget {
     required this.accent,
     required this.title,
     required this.subtitle,
-    this.badgeLabel,
     this.onTap,
   });
 
@@ -926,7 +923,6 @@ class _CompactNativeBentoTile extends StatelessWidget {
   final Color accent;
   final String title;
   final String subtitle;
-  final String? badgeLabel;
   final VoidCallback? onTap;
 
   @override
@@ -941,7 +937,7 @@ class _CompactNativeBentoTile extends StatelessWidget {
         onTap: onTap,
         padding: const EdgeInsets.symmetric(
           horizontal: ThudoSpacing.md,
-          vertical: ThudoSpacing.sm,
+          vertical: 10,
         ),
         borderRadius: ThudoRadius.medium,
         child: Row(
@@ -949,39 +945,24 @@ class _CompactNativeBentoTile extends StatelessWidget {
             _DomainIconBadge(
               icon: icon,
               accent: accent,
-              size: 36,
-              iconSize: 18,
+              size: 34,
+              iconSize: 17,
             ),
-            const SizedBox(width: ThudoSpacing.sm),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (badgeLabel != null) ...[
-                        const SizedBox(width: 6),
-                        ThudoStatusPill(
-                          label: badgeLabel!,
-                          customColor: accent,
-                          variant: ThudoPillVariant.tonal,
-                          compact: true,
-                        ),
-                      ],
-                    ],
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     subtitle,
                     maxLines: 1,
@@ -997,7 +978,7 @@ class _CompactNativeBentoTile extends StatelessWidget {
             Icon(
               Icons.chevron_right_rounded,
               size: 16,
-              color: colors.onSurfaceVariant.withValues(alpha: 0.65),
+              color: colors.onSurfaceVariant.withValues(alpha: 0.55),
             ),
           ],
         ),
@@ -1017,29 +998,20 @@ class _StateSurface extends StatelessWidget {
   }
 }
 
-Set<InfoPortalGroup>? _portalGroupsForCategory(ServiceCategory? category) {
-  if (category == null) return null;
-  return switch (category) {
-    ServiceCategory.academics => const {InfoPortalGroup.academics},
-    ServiceCategory.administration => const {InfoPortalGroup.finance},
-    ServiceCategory.life => const {InfoPortalGroup.campusLife},
-    ServiceCategory.campus => const {
-      InfoPortalGroup.campusLife,
-      InfoPortalGroup.digitalAndResearch,
-    },
-    ServiceCategory.connectivity => const {InfoPortalGroup.digitalAndResearch},
-    ServiceCategory.library || ServiceCategory.other => const {},
-  };
-}
-
-/// Info Portal web shortcuts that also have a dedicated native page in Thudo.
+/// Info Portal web shortcuts that already have a dedicated native page or
+/// duplicate another shortcut's `yyfwid` in Thudo; hidden from catalog render.
 const Set<String> _nativeDuplicatedPortalIds = <String>{
-  'campus_mailbox',
-  'campus_cloud_drive',
-  'rain_classroom',
   'grad_course_selection',
   'undergrad_course_selection',
+  'course_assessment',
+  'major_curriculum_plan',
+  'rain_classroom',
+  'campus_mailbox',
+  'campus_cloud_drive',
   'campus_events',
+  'phone_directory',
+  'campus_card_service',
+  'work_study',
 };
 
 class _InfoPortalEnhancedEntry {
@@ -1051,6 +1023,7 @@ class _InfoPortalEnhancedEntry {
     required this.categories,
     required this.keywords,
     required this.pageBuilder,
+    this.keyPrefix = 'info-portal-enhanced-',
   });
 
   final String id;
@@ -1060,6 +1033,7 @@ class _InfoPortalEnhancedEntry {
   final Set<ServiceCategory> categories;
   final List<String> keywords;
   final WidgetBuilder pageBuilder;
+  final String keyPrefix;
 
   bool matchesQuery(String normalizedQuery) {
     if (normalizedQuery.isEmpty) return true;
@@ -1084,7 +1058,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
   _InfoPortalEnhancedEntry(
     id: 'events',
     title: '活动日程',
-    subtitle: '校园活动日程（原生）、讲座与答辩收藏',
+    subtitle: '校园活动日程、讲座与答辩收藏',
     icon: Icons.event_note_outlined,
     categories: const {ServiceCategory.campus, ServiceCategory.academics},
     keywords: const ['活动', '日程', '校园活动', '讲座', '答辩', '收藏', 'events', 'hdrc'],
@@ -1183,6 +1157,7 @@ final List<_InfoPortalEnhancedEntry> _infoPortalEnhancedEntries = [
 final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   _InfoPortalEnhancedEntry(
     id: 'phonebook',
+    keyPrefix: 'public-campus-',
     title: '93001 校内电话查号',
     subtitle: '按部门、院系与生活服务查询校内办公及后勤电话',
     icon: Icons.call_outlined,
@@ -1205,6 +1180,7 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   ),
   _InfoPortalEnhancedEntry(
     id: 'hospital-medicine',
+    keyPrefix: 'public-campus-',
     title: '校医院药品查询',
     subtitle: '校医院常用药品目录检索、挂号与报销直达',
     icon: Icons.medication_outlined,
@@ -1224,6 +1200,7 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   ),
   _InfoPortalEnhancedEntry(
     id: 'ecollection',
+    keyPrefix: 'public-campus-',
     title: '图书馆电子资源导航',
     subtitle: '数据库、电子期刊与电子书按学科和字母快速检索',
     icon: Icons.menu_book_outlined,
@@ -1242,8 +1219,9 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   ),
   _InfoPortalEnhancedEntry(
     id: 'campus-webview-hub',
-    title: '高危业务直达与 93001 公告',
-    subtitle: '高危业务 WebView 直达入口与 93001 后勤公共公告',
+    keyPrefix: 'public-campus-',
+    title: '校内办事与后勤公告',
+    subtitle: '校内常用办事入口与 93001 后勤公共公告',
     icon: Icons.open_in_browser_outlined,
     categories: const {
       ServiceCategory.campus,
@@ -1251,9 +1229,8 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
       ServiceCategory.life,
     },
     keywords: const [
-      '高危业务',
-      'webview',
-      '直达',
+      '办事',
+      '校内办事',
       '93001',
       '公告',
       '后勤公告',
@@ -1264,6 +1241,7 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   ),
   _InfoPortalEnhancedEntry(
     id: 'campus-extras',
+    keyPrefix: 'public-campus-',
     title: '校园扩展查询',
     subtitle: '校外电子资源、规章制度、教学楼教室、档案去向',
     icon: Icons.travel_explore_outlined,
@@ -1288,319 +1266,14 @@ final List<_InfoPortalEnhancedEntry> _publicCampusEntries = [
   ),
 ];
 
-class _LinkedInfoPortalSection extends StatefulWidget {
-  const _LinkedInfoPortalSection({
-    super.key,
-    this.searchQuery = '',
-    this.allowedGroups,
-    this.onOpen,
-  });
-
-  final String searchQuery;
-  final Set<InfoPortalGroup>? allowedGroups;
-  final ValueChanged<InfoPortalServiceSpec>? onOpen;
-
-  @override
-  State<_LinkedInfoPortalSection> createState() =>
-      _LinkedInfoPortalSectionState();
-}
-
-class _LinkedInfoPortalSectionState extends State<_LinkedInfoPortalSection> {
-  static const int _collapsedItemLimit = 6;
-
-  InfoPortalGroup? _selectedGroup = InfoPortalGroup.academics;
-  InfoPortalGroup? _searchScopedGroup;
-  bool _hasExplicitSearchGroup = false;
-  final Set<String> _collapsedGroupKeys = <String>{};
-
-  @override
-  void didUpdateWidget(covariant _LinkedInfoPortalSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final oldTrimmed = oldWidget.searchQuery.trim();
-    final newTrimmed = widget.searchQuery.trim();
-    if (oldTrimmed != newTrimmed && newTrimmed.isEmpty) {
-      _hasExplicitSearchGroup = false;
-      _searchScopedGroup = null;
-    }
-    final allowed = widget.allowedGroups;
-    if (allowed != null &&
-        _selectedGroup != null &&
-        !allowed.contains(_selectedGroup)) {
-      _selectedGroup = allowed.length == 1 ? allowed.first : null;
-    }
-  }
-
-  List<InfoPortalGroup> get _visibleGroups {
-    final allowed = widget.allowedGroups;
-    if (allowed == null) return InfoPortalGroup.values;
-    return [
-      for (final group in InfoPortalGroup.values)
-        if (allowed.contains(group)) group,
-    ];
-  }
-
-  InfoPortalGroup? get _effectiveGroup {
-    final visible = _visibleGroups;
-    if (visible.length == 1) {
-      return visible.first;
-    }
-    if (widget.searchQuery.trim().isNotEmpty) {
-      final candidate = _hasExplicitSearchGroup ? _searchScopedGroup : null;
-      return candidate != null && visible.contains(candidate)
-          ? candidate
-          : null;
-    }
-    return _selectedGroup != null && visible.contains(_selectedGroup)
-        ? _selectedGroup
-        : null;
-  }
-
-  void _selectGroup(InfoPortalGroup? group) {
-    setState(() {
-      if (widget.searchQuery.trim().isNotEmpty) {
-        _hasExplicitSearchGroup = true;
-        _searchScopedGroup = group;
-      } else {
-        _selectedGroup = group;
-      }
-    });
-  }
-
-  void _handleOpen(InfoPortalServiceSpec spec) {
-    final customOpen = widget.onOpen;
-    if (customOpen != null) {
-      customOpen(spec);
-      return;
-    }
-    openInfoPortalService(context, spec);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final visibleGroups = _visibleGroups;
-    if (visibleGroups.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    final normalizedQuery = widget.searchQuery.trim().toLowerCase();
-    final scopedAll = allInfoPortalServices
-        .where(
-          (spec) =>
-              visibleGroups.contains(spec.group) &&
-              spec.matchesQuery(normalizedQuery),
-        )
-        .toList(growable: false);
-    if (scopedAll.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final activeGroup = _effectiveGroup;
-    final rawEntries = activeGroup == null
-        ? scopedAll
-        : scopedAll
-              .where((spec) => spec.group == activeGroup)
-              .toList(growable: false);
-    // Push web shortcuts that already have a native page to the end.
-    final entries = <InfoPortalServiceSpec>[
-      ...rawEntries.where(
-        (spec) => !_nativeDuplicatedPortalIds.contains(spec.destinationId),
-      ),
-      ...rawEntries.where(
-        (spec) => _nativeDuplicatedPortalIds.contains(spec.destinationId),
-      ),
-    ];
-    final groupKey = activeGroup?.name ?? 'all';
-    final isSearching = normalizedQuery.isNotEmpty;
-    final isExpanded = isSearching || !_collapsedGroupKeys.contains(groupKey);
-    final hiddenCount = entries.length > _collapsedItemLimit
-        ? entries.length - _collapsedItemLimit
-        : 0;
-    final visibleEntries = (!isExpanded && hiddenCount > 0)
-        ? entries.take(_collapsedItemLimit).toList(growable: false)
-        : entries;
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.public_rounded, size: 18, color: colors.primary),
-            const SizedBox(width: ThudoSpacing.xs),
-            Text(
-              '信息门户免登录直达',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: ThudoSpacing.xs),
-            ThudoStatusPill(
-              label: '${entries.length}',
-              tone: ThudoStatusTone.neutral,
-              compact: true,
-            ),
-            const SizedBox(width: 6),
-            const ThudoStatusPill(
-              label: '网页直达',
-              tone: ThudoStatusTone.neutral,
-              variant: ThudoPillVariant.outlined,
-              compact: true,
-            ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          '清华信息门户官方高频入口，自动同步校园登录态直达全屏安全页',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-        if (visibleGroups.length > 1) ...[
-          const SizedBox(height: ThudoSpacing.sm),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: colors.outlineVariant.withValues(alpha: 0.55),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ThudoButton(
-                      key: const ValueKey<String>('portal-group-all'),
-                      variant: activeGroup == null
-                          ? FButtonVariant.primary
-                          : FButtonVariant.ghost,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.min,
-                      selected: activeGroup == null,
-                      onPress: () => _selectGroup(null),
-                      prefix: const Icon(Icons.apps_rounded, size: 15),
-                      child: const Text('全部'),
-                    ),
-                    for (final group in visibleGroups) ...[
-                      const SizedBox(width: 4),
-                      ThudoButton(
-                        key: ValueKey<String>('portal-group-${group.name}'),
-                        variant: activeGroup == group
-                            ? FButtonVariant.primary
-                            : FButtonVariant.ghost,
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.min,
-                        selected: activeGroup == group,
-                        onPress: () => _selectGroup(group),
-                        prefix: Icon(group.icon, size: 15),
-                        child: Text(group.label),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: ThudoSpacing.sm),
-        if (entries.isEmpty)
-          ThudoSurface(
-            tone: ThudoSurfaceTone.subtle,
-            padding: const EdgeInsets.symmetric(
-              horizontal: ThudoSpacing.md,
-              vertical: ThudoSpacing.md,
-            ),
-            child: Text(
-              '当前分类下暂无匹配的门户入口，可切换到“全部”查看其余结果',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          )
-        else ...[
-          ThudoCardGrid(
-            minCardWidth: 230,
-            gap: ThudoSpacing.sm,
-            equalHeights: true,
-            perRowHeights: true,
-            children: [
-              for (final spec in visibleEntries)
-                _LinkedPortalServiceTile(
-                  key: ValueKey<String>('portal-service-${spec.destinationId}'),
-                  spec: spec,
-                  showWebBadge: _nativeDuplicatedPortalIds.contains(
-                    spec.destinationId,
-                  ),
-                  onTap: () => _handleOpen(spec),
-                ),
-            ],
-          ),
-          if (!isSearching && hiddenCount > 0) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Divider(
-                    height: 1,
-                    color: colors.outlineVariant.withValues(alpha: 0.45),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: ThudoButton(
-                    variant: FButtonVariant.outline,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.min,
-                    prefix: Icon(
-                      isExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      size: 16,
-                    ),
-                    onPress: () {
-                      setState(() {
-                        if (isExpanded) {
-                          _collapsedGroupKeys.add(groupKey);
-                        } else {
-                          _collapsedGroupKeys.remove(groupKey);
-                        }
-                      });
-                    },
-                    child: Text(
-                      isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Divider(
-                    height: 1,
-                    color: colors.outlineVariant.withValues(alpha: 0.45),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ],
-    );
-  }
-}
-
 class _LinkedPortalServiceTile extends StatelessWidget {
   const _LinkedPortalServiceTile({
     super.key,
     required this.spec,
-    required this.showWebBadge,
     required this.onTap,
   });
 
   final InfoPortalServiceSpec spec;
-  final bool showWebBadge;
   final VoidCallback onTap;
 
   @override
@@ -1613,7 +1286,7 @@ class _LinkedPortalServiceTile extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: showWebBadge ? '${spec.title}（已有原生页）' : spec.title,
+      label: spec.title,
       child: Material(
         color: colors.surface.withValues(alpha: isDark ? 0.14 : 0.30),
         shape: RoundedRectangleBorder(
@@ -1629,59 +1302,31 @@ class _LinkedPortalServiceTile extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: ThudoSpacing.md,
-              vertical: ThudoSpacing.sm,
+              vertical: 10,
             ),
             child: Row(
               children: [
                 _DomainIconBadge(
                   icon: spec.icon,
                   accent: accent,
-                  size: 36,
-                  iconSize: 18,
+                  size: 34,
+                  iconSize: 17,
                 ),
-                const SizedBox(width: ThudoSpacing.sm),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              spec.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          if (showWebBadge)
-                            const ThudoStatusPill(
-                              label: '已有原生页',
-                              tone: ThudoStatusTone.neutral,
-                              variant: ThudoPillVariant.outlined,
-                              compact: true,
-                            )
-                          else if (spec.isSsoRoaming)
-                            ThudoStatusPill(
-                              label: '免登录',
-                              customColor: accent,
-                              variant: ThudoPillVariant.tonal,
-                              compact: true,
-                            )
-                          else
-                            ThudoStatusPill(
-                              label: '网页',
-                              customColor: accent,
-                              variant: ThudoPillVariant.outlined,
-                              compact: true,
-                            ),
-                        ],
+                      Text(
+                        spec.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1),
                       Text(
                         spec.subtitle,
                         maxLines: 1,
@@ -1694,181 +1339,16 @@ class _LinkedPortalServiceTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: ThudoSpacing.xs),
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
-                    borderRadius: ThudoRadius.pillRadius,
-                    border: Border.all(
-                      color: accent.withValues(alpha: isDark ? 0.30 : 0.22),
-                      width: 0.75,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.north_east_rounded,
-                    size: 12.5,
-                    color: accent,
-                  ),
+                Icon(
+                  Icons.open_in_new_rounded,
+                  size: 14,
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.55),
                 ),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _InfoPortalEnhancedSection extends StatelessWidget {
-  const _InfoPortalEnhancedSection({
-    super.key,
-    required this.entries,
-    this.title = '信息门户增强服务',
-    this.subtitle = '原生直连信息门户工作台、校园活动日程与全量应用导航通讯录',
-    this.badgeLabel = '原生',
-    this.headerIcon = Icons.auto_awesome_outlined,
-    this.entryKeyPrefix = 'info-portal-enhanced-',
-  });
-
-  final List<_InfoPortalEnhancedEntry> entries;
-  final String title;
-  final String subtitle;
-  final String badgeLabel;
-  final IconData headerIcon;
-  final String entryKeyPrefix;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Icon(headerIcon, size: 18, color: colors.primary),
-            const SizedBox(width: ThudoSpacing.xs),
-            Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: ThudoSpacing.xs),
-            ThudoStatusPill(
-              label: '${entries.length}',
-              tone: ThudoStatusTone.neutral,
-              compact: true,
-            ),
-            const SizedBox(width: 6),
-            ThudoStatusPill(
-              label: badgeLabel,
-              tone: ThudoStatusTone.primary,
-              compact: true,
-            ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          subtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: ThudoSpacing.sm),
-        ThudoCardGrid(
-          minCardWidth: 260,
-          maxColumns: 3,
-          gap: ThudoSpacing.sm,
-          equalHeights: true,
-          children: [
-            for (final entry in entries)
-              Builder(
-                builder: (context) {
-                  final accent = _domainAccentForEntry(context, entry);
-                  return Semantics(
-                    container: true,
-                    button: true,
-                    label: entry.title,
-                    child: ThudoSurface(
-                      key: ValueKey<String>('$entryKeyPrefix${entry.id}'),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: entry.pageBuilder),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: ThudoSpacing.md,
-                        vertical: ThudoSpacing.sm,
-                      ),
-                      borderRadius: ThudoRadius.medium,
-                      child: Row(
-                        children: [
-                          _DomainIconBadge(
-                            icon: entry.icon,
-                            accent: accent,
-                            size: 38,
-                            iconSize: 20,
-                          ),
-                          const SizedBox(width: ThudoSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        entry.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    ThudoStatusPill(
-                                      label: badgeLabel,
-                                      customColor: accent,
-                                      variant: ThudoPillVariant.tonal,
-                                      compact: true,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  entry.subtitle,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: ThudoSpacing.xs),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: colors.onSurfaceVariant.withValues(
-                              alpha: 0.7,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-          ],
-        ),
-      ],
     );
   }
 }
@@ -1891,15 +1371,6 @@ Color _domainAccentForCategory(BuildContext context, ServiceCategory category) {
     ServiceCategory.other =>
       isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
   };
-}
-
-Color _domainAccentForService(BuildContext context, ServiceItem service) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  if (service.id.startsWith('finance_') || service.id == 'campus_card') {
-    // Finance amber
-    return isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
-  }
-  return _domainAccentForCategory(context, service.category);
 }
 
 Color _domainAccentForEntry(

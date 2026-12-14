@@ -239,11 +239,7 @@ void main() {
       final spec = peerServiceById['extra_discover_library_account'];
       expect(spec, isNotNull);
       expect(spec!.title, '水木图书馆');
-      expect(
-        spec.category == ServiceCategory.campus ||
-            spec.category == ServiceCategory.academics,
-        isTrue,
-      );
+      expect(spec.category, ServiceCategory.library);
       expect(spec.summary, contains('在借'));
       expect(spec.summary, contains('借阅历史'));
       expect(spec.summary, contains('预约书'));

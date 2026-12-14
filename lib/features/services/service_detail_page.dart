@@ -67,14 +67,14 @@ class ServiceDetailPage extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          child: ThudoContent(
-            maxWidth: ThudoBreakpoints.maxContentWidth,
-            padding: const EdgeInsets.all(16),
-            child: _DetailStateContent(
-              state: state,
-              onRetry: onRetry,
-              onAction: onAction,
-            ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: ThudoSpacing.lg,
+            vertical: ThudoSpacing.md,
+          ),
+          child: _DetailStateContent(
+            state: state,
+            onRetry: onRetry,
+            onAction: onAction,
           ),
         ),
       ),
@@ -503,9 +503,12 @@ class _DetailEntriesCard extends StatelessWidget {
           const SizedBox(height: ThudoSpacing.sm),
           LayoutBuilder(
             builder: (context, constraints) {
-              final twoColumns =
-                  constraints.maxWidth >= 500 && entries.length > 1;
-              if (!twoColumns) {
+              final maxColumns = constraints.maxWidth >= 860
+                  ? 3
+                  : constraints.maxWidth >= 500
+                  ? 2
+                  : 1;
+              if (maxColumns == 1 || entries.length <= 1) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -524,42 +527,44 @@ class _DetailEntriesCard extends StatelessWidget {
               while (i < entries.length) {
                 final first = entries[i];
                 final firstIsLong = first.value.trim().length > 34;
-                final hasSecond =
-                    !firstIsLong &&
-                    i + 1 < entries.length &&
-                    entries[i + 1].value.trim().length <= 34;
                 if (rows.isNotEmpty) {
                   rows.add(const SizedBox(height: ThudoSpacing.sm));
                 }
-                if (hasSecond) {
-                  final second = entries[i + 1];
+                if (firstIsLong) {
+                  rows.add(_DetailEntryTile(entry: first, accent: accent));
+                  i += 1;
+                  continue;
+                }
+                final rowEntries = <ServiceDetailEntry>[first];
+                while (rowEntries.length < maxColumns &&
+                    i + rowEntries.length < entries.length &&
+                    entries[i + rowEntries.length].value.trim().length <= 34) {
+                  rowEntries.add(entries[i + rowEntries.length]);
+                }
+                if (rowEntries.length == 1) {
+                  rows.add(_DetailEntryTile(entry: first, accent: accent));
+                } else {
                   rows.add(
                     IntrinsicHeight(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: _DetailEntryTile(
-                              entry: first,
-                              accent: accent,
+                          for (var col = 0; col < rowEntries.length; col++) ...[
+                            if (col > 0)
+                              const SizedBox(width: ThudoSpacing.sm),
+                            Expanded(
+                              child: _DetailEntryTile(
+                                entry: rowEntries[col],
+                                accent: accent,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: ThudoSpacing.sm),
-                          Expanded(
-                            child: _DetailEntryTile(
-                              entry: second,
-                              accent: accent,
-                            ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
                   );
-                  i += 2;
-                } else {
-                  rows.add(_DetailEntryTile(entry: first, accent: accent));
-                  i += 1;
                 }
+                i += rowEntries.length;
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

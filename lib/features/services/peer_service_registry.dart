@@ -329,7 +329,7 @@ const List<PeerServiceSpec> allPeerServices = [
     id: 'extra_cloud',
     title: '清华云盘',
     category: ServiceCategory.campus,
-    summary: '浏览清华云盘资料库、服务状态与免登录直达',
+    summary: '浏览清华云盘资料库与文件服务',
     icon: Icons.cloud_outlined,
     keywords: ['云盘', '网盘', '文件', '资料库', '云盘浏览', '清华云盘', 'cloud', 'drive', 'seafile'],
     supportsSwrGlance: true,
@@ -370,7 +370,7 @@ const List<PeerServiceSpec> allPeerServices = [
   PeerServiceSpec(
     id: 'extra_discover_library_account',
     title: '水木图书馆',
-    category: ServiceCategory.campus,
+    category: ServiceCategory.library,
     summary: '查看在借图书、借阅历史、预约书、欠费与馆藏检索',
     icon: Icons.local_library_outlined,
     keywords: [
@@ -604,6 +604,42 @@ class InfoPortalServiceSpec {
   final List<String> keywords;
 
   bool get isSsoRoaming => yyfwid != null && yyfwid!.isNotEmpty;
+
+  ServiceCategory get serviceCategory => switch (destinationId) {
+    'chinese_transcript' ||
+    'english_transcript' ||
+    'print_transcript_request' ||
+    'enrollment_certificate' ||
+    'student_status' ||
+    'exam_deferment' => ServiceCategory.administration,
+    'campus_deepseek' ||
+    'collaborative_latex' ||
+    'lab_safety_management' ||
+    'instrument_sharing' ||
+    'paper_claim' => ServiceCategory.academics,
+    'campus_webvpn' ||
+    'account_password_change' ||
+    'software_resources' ||
+    'code_hosting' => ServiceCategory.connectivity,
+    'visitor_registration' ||
+    'temporary_visitor_registration' ||
+    'no_id_visitor_booking' ||
+    'campus_appeals' ||
+    'university_leadership_mailbox' ||
+    'collective_hukou_service' ||
+    'history_museum_booking' ||
+    'campus_lost_and_found' ||
+    'phone_directory' ||
+    'campus_events' ||
+    'campus_card_access_auth' ||
+    'meeting_room_booking' ||
+    'career_graduation' ||
+    'graduation_clearance' ||
+    'campus_mailbox' ||
+    'campus_cloud_drive' ||
+    'campus_card_service' => ServiceCategory.campus,
+    _ => group.accentCategory,
+  };
 
   CampusWebViewDestination? get registryDestination =>
       CampusWebViewRegistry.findById(destinationId);

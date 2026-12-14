@@ -144,10 +144,13 @@ void main() {
         expect(find.text('扩展直达'), findsNothing);
         expect(find.text('扩展校园服务'), findsNothing);
         expect(find.text('点开读取最新概况'), findsNothing);
-        // 2 core + 24 peer (laundry deduplicated once) = 26 equal ServiceCards.
-        expect(find.byType(ServiceCard), findsNWidgets(26));
+        // 2 core + 24 peer - 2 deduplicated (`sports_my_records`,
+        // `extra_library_traffic` covered by core `library`) = 24 ServiceCards.
+        expect(find.byType(ServiceCard), findsNWidgets(24));
         expect(find.text('网络学堂'), findsOneWidget);
-        expect(find.text('体育场馆余量'), findsOneWidget);
+        expect(find.text('体育场馆'), findsOneWidget);
+        expect(find.text('我的体育预约'), findsNothing);
+        expect(find.text('图书馆馆情'), findsNothing);
         expect(find.text('校园班车'), findsOneWidget);
         expect(find.text('查询场馆空闲时段与快速预约'), findsOneWidget);
 
@@ -155,8 +158,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(tappedCore, ['learn']);
 
-        await tester.ensureVisible(find.text('体育场馆余量'));
-        await tester.tap(find.text('体育场馆余量'));
+        await tester.ensureVisible(find.text('体育场馆'));
+        await tester.tap(find.text('体育场馆'));
         await tester.pumpAndSettle();
         expect(tappedPeer, ['sports_availability']);
 
@@ -191,13 +194,16 @@ void main() {
         await tester.pumpAndSettle();
 
         // Core `library` + 4 peer library cards (`campus_reserves`,
-        // `campus_library_rooms`, `extra_library_traffic`, `extra_discover`).
+        // `campus_library_rooms`, `extra_discover`,
+        // `extra_discover_library_account`); `extra_library_traffic` is
+        // deduplicated because core `library` is present.
         expect(find.byType(ServiceCard), findsNWidgets(5));
         expect(find.text('图书馆'), findsWidgets);
         expect(find.text('教参检索'), findsOneWidget);
         expect(find.text('图书馆研讨间'), findsOneWidget);
-        expect(find.text('图书馆馆情'), findsOneWidget);
         expect(find.text('水木搜索'), findsOneWidget);
+        expect(find.text('水木图书馆'), findsOneWidget);
+        expect(find.text('图书馆馆情'), findsNothing);
         expect(find.text('宿舍订水'), findsNothing);
 
         await tester.tap(
@@ -237,7 +243,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('核心服务目录暂不可用'), findsOneWidget);
-        expect(find.byType(ServiceCard), findsNWidgets(24));
+        // 24 peer - 1 deduplicated (`sports_my_records`); `extra_library_traffic`
+        // remains available when core `library` failed to load.
+        expect(find.byType(ServiceCard), findsNWidgets(23));
+        expect(find.text('我的体育预约'), findsNothing);
+        expect(find.text('图书馆馆情'), findsOneWidget);
         expect(find.text('校园班车'), findsOneWidget);
 
         await tester.tap(find.text('重试'));

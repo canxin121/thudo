@@ -197,22 +197,22 @@ class _ServiceCardState extends State<ServiceCard> {
           onTap: widget.onTap,
           padding: const EdgeInsets.symmetric(
             horizontal: ThudoSpacing.md,
-            vertical: ThudoSpacing.sm,
+            vertical: 10,
           ),
           borderRadius: ThudoRadius.medium,
           child: Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: ThudoRadius.small,
                 ),
                 alignment: Alignment.center,
-                child: Icon(service.resolvedIcon, size: 18, color: accent),
+                child: Icon(service.resolvedIcon, size: 17, color: accent),
               ),
-              const SizedBox(width: ThudoSpacing.sm),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,7 +226,7 @@ class _ServiceCardState extends State<ServiceCard> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1),
                     Text(
                       subtitle,
                       maxLines: 1,
@@ -244,7 +244,7 @@ class _ServiceCardState extends State<ServiceCard> {
               Icon(
                 Icons.chevron_right_rounded,
                 size: 16,
-                color: colors.onSurfaceVariant.withValues(alpha: 0.65),
+                color: colors.onSurfaceVariant.withValues(alpha: 0.55),
               ),
             ],
           ),
@@ -318,7 +318,7 @@ class _ServiceCardState extends State<ServiceCard> {
               else
                 preview
             else ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               if (hasSummary)
                 Text(
                   summaryText,
@@ -347,7 +347,7 @@ class _ServiceCardState extends State<ServiceCard> {
           ],
         ),
         if (preview == null && hasSummary && !editMode) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           if (service.id != 'laundry' && !service.canRead)
             Text(
               service.resolvedStatusLabel,
@@ -358,33 +358,23 @@ class _ServiceCardState extends State<ServiceCard> {
           else
             Align(
               alignment: Alignment.centerLeft,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      serviceQuickActionLabel(service),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 14,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    serviceQuickActionLabel(service),
+                    style: theme.textTheme.labelSmall?.copyWith(
                       color: accent,
+                      fontWeight: FontWeight.w600,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 14,
+                    color: accent,
+                  ),
+                ],
               ),
             ),
         ],
@@ -452,7 +442,7 @@ class _ServiceCardState extends State<ServiceCard> {
           return ThudoSurface(
             onTap: editMode ? null : widget.onTap,
             border: resolvedBorder,
-            padding: EdgeInsets.all(compact ? 12 : 16),
+            padding: EdgeInsets.all(compact ? 10 : 12),
             child: child!,
           );
         },

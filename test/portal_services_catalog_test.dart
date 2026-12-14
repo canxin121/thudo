@@ -91,120 +91,192 @@ void main() {
   });
 
   group('InfoPortalServicesSection category & search filtering', () {
-    testWidgets('filters cleanly across all four official portal groups and All', (
-      tester,
-    ) async {
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.binding.setSurfaceSize(const Size(1280, 1000));
+    testWidgets(
+      'filters portal shortcuts uniformly via top ServiceCategoryFilter without secondary tabs',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(1280, 1000));
 
-      await tester.pumpWidget(
-        _pageHost(
-          ServiceCatalogPage(
-            state: ServiceCatalogState.ready(_sampleNativeServices),
-            onServiceTap: (_) {},
+        await tester.pumpWidget(
+          _pageHost(
+            ServiceCatalogPage(
+              state: ServiceCatalogState.ready(_sampleNativeServices),
+              availableCategories: const [
+                ServiceCategory.academics,
+                ServiceCategory.administration,
+                ServiceCategory.campus,
+                ServiceCategory.life,
+                ServiceCategory.connectivity,
+                ServiceCategory.library,
+              ],
+              onServiceTap: (_) {},
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Native cards remain crisp and separate from portal tiles.
-      expect(find.byType(ServiceCard), findsNWidgets(2));
-      expect(find.text('信息门户免登录直达'), findsOneWidget);
+        // Unified flat catalog: no secondary section headers or portal group tabs.
+        expect(find.byType(ServiceCard), findsNWidgets(2));
+        expect(find.text('实时概况'), findsNothing);
+        expect(find.text('常用服务'), findsNothing);
+        expect(find.text('信息门户'), findsNothing);
+        expect(find.text('信息门户免登录直达'), findsNothing);
+        expect(find.byKey(const ValueKey<String>('portal-group-all')), findsNothing);
+        expect(find.byKey(const ValueKey<String>('portal-group-finance')), findsNothing);
 
-      // Default portal group: 教务与培养 (16)
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-grad_course_selection')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-undergrad_course_selection')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-grad_pre_graduation')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-online_payment')),
-        findsNothing,
-      );
+        // Native-duplicated portal shortcuts are hidden from catalog render.
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-grad_course_selection')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-undergrad_course_selection')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-campus_mailbox')),
+          findsNothing,
+        );
 
-      // Switch to 财务与资助 (10)
-      await tester.ensureVisible(
-        find.byKey(const ValueKey<String>('portal-group-finance')),
-      );
-      await tester.tap(
-        find.byKey(const ValueKey<String>('portal-group-finance')),
-      );
-      await tester.pumpAndSettle();
+        // Initial collapsed state renders the first 12 deduplicated portal entries.
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-chinese_transcript')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-grad_pre_graduation')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-online_payment')),
+          findsNothing,
+        );
+        expect(find.text('展开其余 39 项'), findsOneWidget);
 
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-online_payment')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-self_service_reimbursement')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-grad_course_selection')),
-        findsNothing,
-      );
+        // Filter by top-level 教学教务 (academics)
+        await tester.tap(
+          find.byKey(const ValueKey<String>('service-category-academics')),
+        );
+        await tester.pumpAndSettle();
 
-      // Switch to 校园生活与访客 (15)
-      await tester.tap(
-        find.byKey(const ValueKey<String>('portal-group-campusLife')),
-      );
-      await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-grad_pre_graduation')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-campus_deepseek')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-online_payment')),
+          findsNothing,
+        );
 
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-visitor_registration')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-hospital_registration')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-history_museum_booking')),
-        findsOneWidget,
-      );
+        // Filter by top-level 事务办理 / 财务与行政 (administration)
+        await tester.tap(
+          find.byKey(const ValueKey<String>('service-category-administration')),
+        );
+        await tester.pumpAndSettle();
 
-      // Switch to 网信与科研工具 (15)
-      await tester.tap(
-        find.byKey(const ValueKey<String>('portal-group-digitalAndResearch')),
-      );
-      await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-online_payment')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-self_service_reimbursement')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-chinese_transcript')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-grad_pre_graduation')),
+          findsNothing,
+        );
 
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-campus_mailbox')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-campus_deepseek')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-account_password_change')),
-        findsOneWidget,
-      );
+        // Filter by top-level 校园综合 (campus)
+        await tester.tap(
+          find.byKey(const ValueKey<String>('service-category-campus')),
+        );
+        await tester.pumpAndSettle();
 
-      // Switch to 全部 (56)
-      await tester.tap(
-        find.byKey(const ValueKey<String>('portal-group-all')),
-      );
-      await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-visitor_registration')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-history_museum_booking')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-online_payment')),
+          findsNothing,
+        );
 
-      expect(find.text('62'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-grad_course_selection')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('portal-service-campus_deepseek')),
-        findsOneWidget,
-      );
-    });
+        // Filter by top-level 生活服务 (life)
+        await tester.tap(
+          find.byKey(const ValueKey<String>('service-category-life')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-hospital_registration')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-dorm_repair')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-visitor_registration')),
+          findsNothing,
+        );
+
+        // Filter by top-level 网络连接 (connectivity)
+        await tester.tap(
+          find.byKey(const ValueKey<String>('service-category-connectivity')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-account_password_change')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-campus_webvpn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-campus_deepseek')),
+          findsNothing,
+        );
+
+        // Switch back to 全部 and expand all 51 deduplicated portal shortcuts
+        await tester.tap(
+          find.byKey(const ValueKey<String>('service-category-all')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('展开其余 39 项'));
+        await tester.tap(find.text('展开其余 39 项'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('收起部分入口'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-chinese_transcript')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-campus_deepseek')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('portal-service-account_password_change')),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('searches across all portal groups from ServiceCatalogPage search bar', (
       tester,
@@ -292,16 +364,16 @@ void main() {
       await tester.pumpAndSettle();
 
       final targetTile = find.byKey(
-        const ValueKey<String>('portal-service-grad_course_selection'),
+        const ValueKey<String>('portal-service-chinese_transcript'),
       );
       await tester.ensureVisible(targetTile);
       await tester.tap(targetTile);
       await tester.pumpAndSettle();
 
       const expectedUrl =
-          'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=1A31E069DEC5B045258D3C2C5F77606C';
+          'https://info.tsinghua.edu.cn/f/info/portal_fg/common/roamingToApp?yyfwid=E35232808C08C8C5F199F13BF6B7F5D0';
       expect(find.byType(AuthenticatedWebViewPage), findsOneWidget);
-      expect(find.text('研究生选课'), findsOneWidget);
+      expect(find.text('中文成绩单'), findsOneWidget);
       expect(capturedUrl, expectedUrl);
       expect(find.text('PORTAL_WEBVIEW:$expectedUrl'), findsOneWidget);
     });
