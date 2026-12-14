@@ -176,7 +176,7 @@ ThudoApp (lib/app.dart)
 - **扁平化单层排版（零嵌套子分类、零技术泄露标签）**：
   1. **顶栏工具区**：全局实时搜索框 + `_RecentlyUsedStrip`（克制中性色 `surfaceSubtle` 胶囊条，最多 6 项）+ **唯一一级分类栏** `ServiceCategoryFilter`（`全部 / 学习 / 校园 / 网络 / 图书馆 / 教务 / 生活`），统一联动整页全部条目。
   2. **实时概况流（`_LiveGlanceGrid`）**：高信息密度实时状态卡片（`ServiceGlancePreview`），存在核心「图书馆」卡时自动去重隐藏重复的「图书馆馆情」；无多余分区标题。
-  3. **统一 4 列服务网格（`_UnifiedServiceTilesGrid`）**：紧接实时卡片下方（`12px` 间距），将全部非实时原生服务、6 个信息门户原生增强入口、5 个公共校园入口（「高危业务直达与 93001 公告」已更名为「校内办事与后勤公告」）、以及**去重后的 51 项信息门户直达**无缝合并于同一网格中（已隐藏重复的「我的体育预约」及 11 项已有原生页的门户重复项；「水木图书馆」归位 `图书馆` 分类；彻底清除 `[原生]` / `[直达]` / `[免登录]` / `[已有原生页]` 标签，外链仅右侧保留 `14px` `open_in_new` 图标）；未筛选时底部保留单个 `展开其余 N 项` 折叠条，筛选或搜索时直接全量展开。
+  3. **统一 4 列服务网格（`_UnifiedServiceTilesGrid`）**：紧接实时卡片下方（`12px` 间距），将全部非实时原生服务、5 个信息门户原生增强入口（已移除与核心「校园资讯」重复的 `校内通知与新闻`）、5 个公共校园入口（「高危业务直达与 93001 公告」已更名为「校内办事与后勤公告」）、以及**去重后的 51 项信息门户直达**无缝合并于同一网格中（已隐藏重复的「我的体育预约」「水木图书馆」及 11 项已有原生页的门户重复项含 `电话查询`；「水木搜索」统一承载馆藏检索与我的图书馆账户；「应用导航与通讯录」副标题收敛为全量 308 项应用导航与全站检索；彻底清除 `[原生]` / `[直达]` / `[免登录]` / `[已有原生页]` 标签，外链仅右侧保留 `14px` `open_in_new` 图标）；未筛选时底部保留单个 `展开其余 N 项` 折叠条，筛选或搜索时直接全量展开。
 
 ### 3.2 9 大核心服务工作台（`ServiceWorkspacePage`）
 
@@ -225,8 +225,8 @@ ThudoApp (lib/app.dart)
 
 | 页面 / 弹窗 | 路径与类名 | 布局与尺寸 | 展示内容与下游操作 |
 | --- | --- | --- | --- |
-| **选课直读弹窗** | `extra_campus_services_page.dart`<br>`CourseSelectionReadDialog` | 模态框宽 `320–780px`；顶部 3 Tab | `已选课程` / `课程目录`（含余量容量条） / `志愿单`，附官方选课系统免登录 WebView 直达 |
-| **图书馆账户弹窗** | `extra_campus_services_page.dart`<br>`DiscoverLibraryAccountDialog` | 模态框宽 `320–780px`；顶部统计计数条 + 5 Tab | `当前借阅` / `借阅历史` / `我的预约`（含取消预约确认弹窗） / `欠费记录` / `馆藏检索` |
+| **选课直读弹窗** | `extra_campus_services_page.dart`<br>`CourseSelectionReadDialog` | 模态框宽 `320–1140px`；**宽屏（`>= 860px`）左右双栏工作台**（左 `flex: 3` 课程目录 + 右 `flex: 2` 已选课程与志愿单）；窄屏等宽三态胶囊切换 | `课程目录`（含余量容量条）与 `已选课程` / `志愿单` 同屏对照，附官方选课系统免登录 WebView 直达 |
+| **图书馆账户弹窗** | `extra_campus_services_page.dart`<br>`DiscoverLibraryAccountDialog` | 模态框宽 `320–1080px`；**去 5 Tab 高密度单页**（顶部三等宽 KPI 摘要条 + 宽屏 `>= 820px` 有预约/欠费时双栏，标题栏提供轻量「馆藏检索」入口） | 并行加载 `当前借阅`（含一键/单本续借）、非空时展示 `我的预约`（含取消确认弹窗）与 `欠费记录`、下方可折叠 `借阅历史`（0 条分类不再占空态页） |
 | **雨课堂主页面** | `lib/features/services/yuketang_read_page.dart`<br>`YuketangReadPage` | **响应式分栏**：`>= 760px` 为左 `320px` 课程列表 + 右侧动态列表的 **Split-Pane**；`< 760px` 为单栏下钻 | 课程列表含活跃指示；右侧顶部为可点击筛选的 `ThudoSegmentedBar`（按课件/习题/回放等类型过滤）+ `ThudoPulseDot` 进行中提示；点击动态打开 **`_YuketangActivityDetailDialog`**（宽 `480px`，展示回放/课件/卡片及习题页 `ThudoSegmentedBar`） |
 | **清华邮箱弹窗** | `lib/features/services/p2_campus_read_views.dart`<br>`CampusMailReadDialog` | `680 × 480` 模态框；列表 ↔ 正文单页切换 | 顶部邮箱账户栏 + 文件夹切换（收件箱/已发送等）+ 邮件列表；详情视图支持标为已读/星标、查看正文与附件 |
 
@@ -271,14 +271,14 @@ ThudoApp (lib/app.dart)
 ### 6.1 体育场馆预约（`lib/features/sports/sports_page.dart`）
 
 - **主页面**：`SportsPage`（`ThudoPageScaffold` 包装）
-- **双主分区切换**：`场馆余量` / `预约记录与信用`
+- **单页协同布局（移除 2 Tab 切换）**：
+  - **宽屏（`>= 960px`）3:2 双栏**：左栏主区直接展示场馆/日期筛选与实时时段余量；右栏常驻「我的近期预约 + 信用分（100/100）+ 新系统历史预约」，选场次时实时对照个人预约，彻底消除空 Tab 留白。
+  - **窄屏（`< 960px`）**：顶部渲染紧凑的「我的预约与信用」折叠摘要卡（`ValueKey('sports-mobile-summary-card')`，展示预约数与信用分，点击展开查看预约、信用与历史；`initialTabIndex == 1` 时默认展开），下方直接展示场馆余量。
   - **场馆余量区**：
-    - `_QueryControlsCard`：场馆与运动项目下拉、快捷日期胶囊（`今天` / `明天` / `后天` 及日历选择）、已绑定联系电话状态、**`矩阵` / `列表` 视图模式切换**（`_ViewModeChip`）。
-    - `_VenueSummaryCard`：场馆余量汇总（`ThudoArcGauge` / `ThudoProgressRing`）与图例（`可预约（点击预约）` / `已预约` / `已满/不可约`）。
-    - 场地时段主体：矩阵网格或 `_SlotCard` 列表；点击可预约时段弹出预约确认弹窗，或通过 **`_SportsPeriodAvailabilityDialog`** 查看特定时段的跨场地实时余量。
-  - **预约记录与信用区**：
-    - `_SportsCreditSection`：体育预约信用分状态与违约规则提示。
-    - `_RecordsSection`（当前有效预约 `_ReservationRecordCard`，支持取消/核销信息查看）与 `_SportsHistorySection`（历史预约记录 `_SportsHistoryRecordCard`）。
+    - `_QueryControlsCard`：场馆预设、快捷日期胶囊（`今天` / `明天` / `后天` 及日历选择）、收藏与自定义编号、`矩阵` / `列表` 视图模式切换（`_ViewModeChip`）。
+    - `_VenueSummaryCard`：场馆余量汇总与已绑定联系电话入口；场地时段主体支持矩阵网格或 `_SlotCard` 列表，并可通过 **`_SportsPeriodAvailabilityDialog`** 查看跨场地分时段余量。
+  - **预约记录与信用边栏/折叠区**：
+    - `_RecordsSection`（当前有效预约 `_ReservationRecordCard`，支持退订确认）、`_SportsCreditSection`（信用分环与违约记录）与 `_SportsHistorySection`（按年份筛选的新系统历史预约 `_SportsHistoryRecordCard`）。
 
 ### 6.2 财务中心（`lib/features/finance/finance_page.dart`）
 
@@ -293,8 +293,8 @@ ThudoApp (lib/app.dart)
 
 | 页面 | 路径与类名 | 展示内容与排版 |
 | --- | --- | --- |
-| **待我处理** | `lib/features/thos/thos_pending.dart`<br>`ThosPendingPage` | `ThudoPageScaffold` 单列列表；顶部进度环 + 可展开 `ExpansionTile` 审批/办理事项卡片（流程号、发起人、当前节点、提交时间），点击跳转“在线服务系统 · 待办办理” WebView |
-| **我的办事进度** | `lib/features/thos/thos_task_lists.dart`<br>`ThosTaskListsPage` | 顶部状态筛选胶囊（全部/办理中/已办结等）+ `ExpansionTile` 可展开流程记录卡片（审批轨迹与节点详情），支持跳转“在线服务系统 · 办事详情” WebView |
+| **待我处理** | `lib/features/thos/thos_pending.dart`<br>`ThosPendingPage` | `ThudoPageScaffold` 单列列表；顶部进度环 + 可展开 `ExpansionTile` 审批/办理事项卡片（流程号、发起人、当前节点、提交时间），点击跳转“在线服务系统 · 待办办理” WebView；底部新增紧凑「已办与其他事项」直达入口卡（不增加首屏额外请求） |
+| **我的办事进度** | `lib/features/thos/thos_task_lists.dart`<br>`ThosTaskListsPage` | **非空分类统一单页**（移除 4 个独立空态切换页）：顶部 4 类紧凑统计条（0 条分类不再占空态页）+ 仅对非空分类渲染 `ThudoEqualRow` 过滤胶囊与分组卡片列表，支持阶段步骤按需展开与跳转“在线服务系统 · 办事详情” WebView |
 | **在线服务目录** | `lib/features/thos/thos_services.dart`<br>`ThosServicesPage` | 顶部搜索框 + `仅看当前开放办理 (<count>)` 筛选胶囊（配 `ThudoPulseDot` 开放指示）+ 服务事项卡片列表，点击通过 WebView 发起办理 |
 
 ---
@@ -305,11 +305,11 @@ ThudoApp (lib/app.dart)
 
 | 页面 | 类名与路径 | 排版与 Tab 结构 | 展示内容与下游弹窗 |
 | --- | --- | --- | --- |
-| **门户工作台** | `InfoWorkbenchPage`<br>`info_workbench_page.dart` | 3 Tab：`概览` / `站内消息` / `常用应用`（版心 `1440`，概览在 `>= 960px` 启用 3:2 双栏 Bento 布局） | **概览**：左栏 3/5 跨系统待办/已办，右栏 2/5 重要倒计时 + `_UserProfileCompactHeader` + `_AcademicCalendarBanner` + `_FavoriteDepartmentsStrip` + `_LoginSecuritySection` + **偏好设置（`setProfilePreference`）与中英文语言切换（`setPortalLanguage`）**<br>**站内消息**：点击消息打开 **`_MessageDetailSheet`**（`580 × 520`）<br>**常用应用**：响应式 `1 / 2 / 3` 列网格，支持收藏排序与 **常用服务列表（`commonServicesList`）** |
+| **门户工作台** | `InfoWorkbenchPage`<br>`info_workbench_page.dart` | **单页宽屏双栏工作台**（移除顶层 3 Tab，版心 `1440`，顶部校历汇总条 + 等宽分组定位锚点，`>= 960px` 左待办/倒计时/登录安全 + 右站内消息 + 底部常用应用通栏网格；窄屏纵向流式排布） | **待办与倒计时**：跨系统待办/已办切换 + 重要倒计时 + `_UserProfileCompactHeader` + `_AcademicCalendarBanner` + `_FavoriteDepartmentsStrip` + `_LoginSecuritySection` + 偏好设置与中英文切换<br>**站内消息**：未读/已读紧凑切换，点击打开 **`_MessageDetailSheet`**（`580 × 520`）<br>**常用应用**：响应式 `1 / 2 / 3` 列网格，支持收藏排序与常用服务列表 |
 | **校内活动日历** | `InfoEventsPage`<br>`info_events_page.dart` | 搜索栏 + **周视图（`eventWeekCalendar`）** + 动态分类/院系/已订阅/**全部收藏 / 按日收藏 / 按月收藏**筛选 + 按日期分组列表（`ThudoTearOffDateBadge` + 批量富媒体预览 `eventMedia`） | 点击活动打开 **`_EventDetailDialogBody`**（`580 × 560`，支持**附件直达 `eventAttachmentUrl`** 与导出 `.ics`）；右上角打开 **`_EventSubscriptionRulesDialog`**（`580 × 660`，管理自动订阅规则） |
-| **校园资讯** | `ThuKitNewsPage`<br>`info_news_page.dart` | 4 胶囊视图：`全部通知` / **`最新动态`（`recentNews`）** / `我的收藏` / `我的订阅` + **轮播横幅（`newsBanner`）** + 发布单位（`newsDepartments`）/子分类（`newsSubcategories`）筛选 | 点击资讯打开 **`ThuKitNewsDetailDialog`**（`640 × 460`，支持 **AI 翻译 `aiTranslateNews`**、**富媒体预览 `newsMedia`**、点赞/收藏/附件下载）；添加订阅打开 **`_AddSubscriptionDialog`**（宽 `440px`） |
-| **门户全站导航** | `InfoPortalDirectoryPage`<br>`info_portal_directory_page.dart` | 3 Tab：`应用导航` / `院系服务与电话` / `全站搜索` | **应用导航**：接入**为你推荐（`recommendedApps`）、全校热门（`hotApps`）、院系热门（`deptHotApps`）与我的点赞（`selfLikedApps`）**；点击查看 **`_PortalAppDescriptionDialog`**（宽 `500px`）<br>**院系服务**：搜索 + 可折叠院系电话簿<br>**全站搜索**：5 类结果计数胶囊 + **搜索历史（`portalSearchHistory` / `recordSearchHistory`）** + 分页列表 |
-| **一站式办事大厅** | `InfoServiceHallPage`<br>`info_service_hall_page.dart` | 顶部 `_ServiceHallStatsBar` + **热搜提示（`serviceSearchTips`）** + **大厅公告（`serviceHallNotices`）** + 3 Tab（`全部事项` / `常用服务` / `收藏服务`）+ **51 个部门（`serviceDepartments`）**/对象/办理方式筛选 + 分页 | 事项卡片支持查看办事指南或免登录 WebView 发起办理 |
+| **校园资讯** | `ThuKitNewsPage`<br>`info_news_page.dart` | 4 胶囊视图：`全部通知` / **`最新动态`（`recentNews`）** / `我的收藏` / `我的订阅` + **轮播横幅（`newsBanner`）** + 发布单位（`newsDepartments`）/子分类（`newsSubcategories`）筛选（服务大厅已去重收敛至核心「校园资讯」） | 点击资讯打开 **`ThuKitNewsDetailDialog`**（`640 × 460`，支持 **AI 翻译 `aiTranslateNews`**、**富媒体预览 `newsMedia`**、点赞/收藏/附件下载）；添加订阅打开 **`_AddSubscriptionDialog`**（宽 `440px`） |
+| **门户全站导航** | `InfoPortalDirectoryPage`<br>`info_portal_directory_page.dart` | 顶部紧凑 `ThudoEqualRow` 三态切换（移除重型 `ThudoTabs`）：`应用导航` / `院系服务与电话` / `全站搜索` | **应用导航**：接入为你推荐、全校热门、院系热门与我的点赞；点击查看 **`_PortalAppDescriptionDialog`**（宽 `500px`）<br>**院系服务与电话**：顶部新增全宽按钮直达 `PhonebookPage`（`93001 校内电话查号`），下方保留院系办事搜索与可折叠电话簿<br>**全站搜索**：5 类结果计数胶囊 + 搜索历史 + 分页列表 |
+| **一站式办事大厅** | `InfoServiceHallPage`<br>`info_service_hall_page.dart` | **统一单页列表**（移除顶栏重型 `ThudoTabs`）：顶部 `_ServiceHallStatsBar` + 等宽三态筛选胶囊（`全部事项` / `常用服务` / `收藏服务`）+ 热搜提示/大厅公告 + 51 个部门/对象/办理方式筛选 + 分页 | 事项卡片支持查看办事指南或通过 `CampusWebViewRegistry.infoRoamingUrl` 免登录 WebView 发起办理 |
 | **院系与单位主页** | `InfoDepartmentPage`<br>`info_department_page.dart` | 单位快捷标签 + 部门代码输入检索 + 院系子站概览/轮播横幅/栏目列表 | 接入 `departmentInfo` / `departmentRotations` / `departmentColumns` 及收藏管理（`addDepartmentFavorite` / `removeDepartmentFavorite`），已接入 `ServiceCatalogPage` |
 
 ### 7.2 公共校园 3 大独立页（`lib/features/public_campus/`）
@@ -441,3 +441,14 @@ ThudoApp (lib/app.dart)
    - **课表 / 校历 / 网络学堂（8 个文件）**：`ScheduleEditor` 星期/节次/重复/1–18 周次矩阵、`SchoolCalendarPage` 3 项等宽下拉框与里程碑条、学堂公告/作业/文件/讨论/日历筛选与操作栏全部满宽均衡。
    - **信息门户与公共校园（10 个文件）**：`InfoWorkbenchPage`、`InfoPortalDirectoryPage`、`InfoServiceHallPage` 的 `ThudoTabs` 统一改为 `scrollable: false` 等宽铺满；活动/新闻/黄页/电子资源（含 A–Z 字母条与分页条）/校医院药品页筛选与按钮全面等宽。
    - **教务 / 财务 / 体育 / THOS / 学业与生活拓展 / 更新 / 小组件中心（10 个文件）**：所有快捷操作栏、筛选胶囊、分页条、评分芯片、更新弹窗及小组件中心 12 组配置项统一采用 `ThudoEqualRow` / 全宽按钮。
+
+---
+
+## 十三、第五轮去重入口收敛与内部多 Tab 合一页重构（`8c29b0f..75491f4`）
+
+针对页面内部二次导航（多重顶栏 Tab）、重复入口与空态 Tab 留白问题，本轮完成 4 路并发重构并全量回归通过（941/941 测试，`flutter analyze --no-fatal-infos` 0 issues）：
+
+1. **服务大厅去重收敛（`8c29b0f`）**：移除重复的 `校内通知与新闻` 入口；在服务目录隐藏重复的 `水木图书馆`（由 `水木搜索` 统一承载馆藏检索与我的图书馆账户）；确认重复门户 `电话查询` 已过滤；将「应用导航与通讯录」副标题收敛为专注全量 308 项应用导航与全站检索。
+2. **图书馆账户 & 选课查询去 Tab（`6b813d9`）**：`DiscoverLibraryAccountDialog` 由 5 Tab 收口为高密度单页（顶部三等宽 KPI 摘要条、仅非空渲染预约/欠费、可折叠历史、标题栏保留轻量「馆藏检索」入口）；`CourseSelectionReadDialog` 在宽屏（`>= 860px`）改为左课程目录 + 右已选/志愿单双栏对照。
+3. **信息门户三页整合（`4443a17`）**：`InfoWorkbenchPage` 去顶层 3 Tab 改为单页宽屏双栏工作台（左待办/倒计时/登录安全、右站内消息、底部常用应用网格）；`InfoServiceHallPage` 去重型 `ThudoTabs` 改为统一单页等宽三态筛选列表；`InfoPortalDirectoryPage` 改紧凑等宽三态切换并新增直达 `93001 校内电话查号` 入口。
+4. **体育场馆 & THOS 任务去空 Tab（`75491f4`）**：`SportsPage` 移除 2 Tab，宽屏（`>= 960px`）采用左余量 + 右常驻「我的预约/信用分/历史」双栏协同，窄屏顶部采用折叠摘要卡，并修复紧凑列宽下的按钮/标题溢出；`ThosTaskListsPage` 合并为单页非空分类视图（顶部 4 类摘要条带过 0 条分类），`ThosPendingPage` 底部新增一键直达入口且不增加首屏请求。
