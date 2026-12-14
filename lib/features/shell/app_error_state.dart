@@ -82,12 +82,17 @@ class ThudoErrorState extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: ThudoSpacing.xl),
-                          FButton(
-                            onPress: onRetry,
-                            size: .lg,
-                            mainAxisSize: MainAxisSize.max,
-                            prefix: const Icon(Icons.refresh_rounded),
-                            child: const Text('重新加载'),
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 120),
+                              child: FButton(
+                                onPress: onRetry,
+                                size: .lg,
+                                mainAxisSize: MainAxisSize.min,
+                                prefix: const Icon(Icons.refresh_rounded),
+                                child: const Text('重新加载'),
+                              ),
+                            ),
                           ),
                         ],
                       ),

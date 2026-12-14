@@ -52,12 +52,16 @@ abstract final class ThudoTheme {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
+        titleSpacing: ThudoHeaderMetrics.titleSpacing,
         titleTextStyle: textTheme.titleLarge,
         toolbarTextStyle: textTheme.bodyMedium,
-        iconTheme: IconThemeData(color: scheme.onSurfaceVariant, size: 22),
+        iconTheme: IconThemeData(
+          color: scheme.onSurfaceVariant,
+          size: ThudoHeaderMetrics.backIconSize,
+        ),
         actionsIconTheme: IconThemeData(
           color: scheme.onSurfaceVariant,
-          size: 22,
+          size: ThudoHeaderMetrics.backIconSize,
         ),
       ),
       tabBarTheme: TabBarThemeData(

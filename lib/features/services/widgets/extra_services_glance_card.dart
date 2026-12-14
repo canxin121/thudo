@@ -42,6 +42,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
   bool? _busOperating;
   DateTime? _lastObservedAt;
   bool _fromCache = true;
+  bool _isStale = false;
   bool _refreshing = false;
   int _generation = 0;
 
@@ -52,6 +53,7 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
     }
     if (policy == ExtraReadPolicy.refresh) {
       _fromCache = false;
+      _isStale = false;
     }
   }
 
@@ -121,8 +123,15 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
       observedAt: observed[3],
     );
 
-    if (!refreshLibrary && !refreshHall && !refreshCareer && !refreshBus) {
+    final anyStale = refreshLibrary || refreshHall || refreshCareer || refreshBus;
+    if (!anyStale) {
+      if (mounted && generation == _generation && _isStale) {
+        setState(() => _isStale = false);
+      }
       return;
+    }
+    if (mounted && generation == _generation && _hasAnyMetric) {
+      setState(() => _isStale = true);
     }
 
     await _refreshMetrics(
@@ -375,48 +384,68 @@ class _ExtraServicesGlanceCardState extends State<ExtraServicesGlanceCard> {
                   ),
                 ),
                 const SizedBox(width: 6),
-                ThudoCardHeaderTools(
-                  status: _refreshing
-                      ? ThudoCardHeaderStatusPill(
-                          label: '同步中',
-                          dotColor: accent,
-                          textColor: accent,
-                        )
-                      : _lastObservedAt == null
-                      ? null
-                      : ThudoCardHeaderStatusPill(
-                          label:
-                              '${_fromCache ? '缓存' : '在线'} ${DateFormat('HH:mm').format(campusWallTime(_lastObservedAt!))}',
-                          dotColor: _fromCache
-                              ? muted.withValues(alpha: 0.5)
-                              : accent,
-                          textColor: muted,
+                Builder(
+                  builder: (context) {
+                    final tokens = ThudoThemeExtension.of(context);
+                    final clock = _lastObservedAt == null
+                        ? ''
+                        : DateFormat(
+                            'HH:mm',
+                          ).format(campusWallTime(_lastObservedAt!));
+                    final tooltipMsg = _lastObservedAt == null
+                        ? (_refreshing ? '正在同步扩展服务概况' : '')
+                        : '${_fromCache ? '本地缓存' : '在线数据'}${_isStale ? ' · 已过期' : ''} · ${DateFormat('M/d HH:mm').format(campusWallTime(_lastObservedAt!))} 更新';
+                    final Widget? statusPill;
+                    if (_refreshing) {
+                      statusPill = ThudoCardHeaderStatusPill(
+                        label: _isStale ? '过期同步' : '同步中',
+                        dotColor: _isStale ? tokens.danger : accent,
+                        textColor: _isStale ? tokens.danger : accent,
+                        isStale: _isStale,
+                        pulsing: true,
+                      );
+                    } else if (_lastObservedAt != null) {
+                      statusPill = Tooltip(
+                        message: tooltipMsg,
+                        triggerMode: TooltipTriggerMode.tap,
+                        child: ThudoCardHeaderStatusPill(
+                          label: _isStale
+                              ? '过期 $clock'
+                              : '${_fromCache ? '缓存' : '在线'} $clock',
+                          dotColor: _isStale
+                              ? tokens.danger
+                              : _fromCache
+                              ? muted.withValues(alpha: 0.6)
+                              : tokens.success,
+                          textColor: _isStale ? tokens.danger : muted,
+                          isStale: _isStale,
                         ),
-                  info: _lastObservedAt == null
-                      ? null
-                      : ThudoCardHeaderInfoIcon(
-                          message:
-                              '${_fromCache ? '本地缓存' : '在线数据'} · ${DateFormat('M/d HH:mm').format(campusWallTime(_lastObservedAt!))} 更新',
-                          icon: Icon(
-                            _fromCache ? Icons.history : Icons.info_outline,
-                            size: 14.5,
-                            color: accent,
-                          ),
+                      );
+                    } else {
+                      statusPill = null;
+                    }
+                    return ThudoCardHeaderTools(
+                      status: statusPill,
+                      refresh: ThudoCardHeaderIconButton(
+                        tooltip: '刷新扩展服务概况',
+                        loading: _refreshing,
+                        loadingLabel: '正在刷新',
+                        onPressed: _refreshing
+                            ? null
+                            : () => unawaited(_refreshAll(manual: true)),
+                        icon: Icon(
+                          Icons.refresh_rounded,
+                          size: 15,
+                          color: muted,
                         ),
-                  refresh: ThudoCardHeaderIconButton(
-                    tooltip: '刷新扩展服务概况',
-                    loading: _refreshing,
-                    loadingLabel: '正在刷新',
-                    onPressed: _refreshing
-                        ? null
-                        : () => unawaited(_refreshAll(manual: true)),
-                    icon: Icon(Icons.refresh_rounded, size: 15, color: muted),
-                  ),
-                  trailing: Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: muted,
-                  ),
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: muted,
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

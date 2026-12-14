@@ -23,10 +23,9 @@ class ServiceCategoryFilter extends StatelessWidget {
     }
 
     final options = <ServiceCategory?>[null, ...categories];
-    return ThudoEqualRow(
+    return Wrap(
       spacing: 8,
       runSpacing: 8,
-      minItemWidth: 96,
       children: [
         for (final option in options)
           _CategoryButton(
@@ -56,7 +55,7 @@ class _CategoryButton extends StatelessWidget {
       key: ValueKey<String>('service-category-${category?.name ?? 'all'}'),
       variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
-      mainAxisSize: MainAxisSize.max,
+      mainAxisSize: MainAxisSize.min,
       selected: selected,
       onPress: onPressed,
       prefix: Icon(category?.icon ?? Icons.widgets_outlined, size: 17),

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 import 'package:thukit/core.dart' show ThuKitClient, ThuKitException;
 import 'package:thukit/library_room.dart' as library_room;
 import 'package:thukit/reserves.dart' as reserves;
@@ -483,7 +484,7 @@ class ReservesSearchController extends AsyncNotifier<reserves.ReservesSearch?> {
     }
     _lastQuery = trimmed;
     _lastPage = page;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     final next = await AsyncValue.guard(() async {
       final gateway = await ref.read(
         thuKitCampusLifeExtraGatewayProvider.future,
@@ -528,7 +529,7 @@ class WaterUserLookupController extends AsyncNotifier<water.WaterUser?> {
       return;
     }
     _lastDeliveryId = trimmed;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     final next = await AsyncValue.guard(() async {
       final gateway = await ref.read(
         thuKitCampusLifeExtraGatewayProvider.future,

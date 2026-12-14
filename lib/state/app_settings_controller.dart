@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../data/app_storage_layout.dart';
+import '../data/service_glance_cache.dart';
 import '../data/campus_runtime.dart';
 import '../data/thudo_settings_store.dart';
 import '../data/thukit_extra_services.dart';
@@ -396,6 +397,7 @@ final appSupportDirectoryProvider = Provider<Future<Directory?> Function()>(
 /// in-memory Riverpod service caches without touching user settings, custom
 /// todos, residence preferences, or saved credentials.
 Future<void> clearLocalCampusCaches(WidgetRef ref) async {
+  ServiceGlanceCacheStore.instance.clearMemory();
   try {
     await ref.read(extraServiceCacheClearerProvider)();
   } on Object {

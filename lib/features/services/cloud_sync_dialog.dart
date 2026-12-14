@@ -694,17 +694,17 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                ThudoEqualRow(
-                  spacing: 8,
-                  runSpacing: 8,
-                  minItemWidth: 120,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ThudoFilterPill(
                       key: const ValueKey<String>('cloud-sync-only-diff-filter'),
                       icon: Icons.filter_list_rounded,
                       label: '仅看有差异',
                       selected: _onlyDiffFilter,
-                      expand: true,
+                      expand: false,
                       onPressed: _busy
                           ? null
                           : () => setState(
@@ -756,16 +756,16 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                 ),
               )
             else ...[
-              ThudoEqualRow(
+              Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                minItemWidth: 110,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   ThudoButton(
                     key: const ValueKey<String>('cloud-sync-select-diff'),
                     variant: FButtonVariant.outline,
                     size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
+                    mainAxisSize: MainAxisSize.min,
                     prefix: const Icon(Icons.done_all_rounded, size: 15),
                     onPress: _busy || diffCount == 0 ? null : _selectDiffOnly,
                     child: const Text(
@@ -778,7 +778,7 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                     key: const ValueKey<String>('cloud-sync-select-all'),
                     variant: FButtonVariant.outline,
                     size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: _busy ? null : _selectAll,
                     child: const Text('全选'),
                   ),
@@ -786,23 +786,22 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                     key: const ValueKey<String>('cloud-sync-clear-selection'),
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: _busy || _selectedPaths.isEmpty
                         ? null
                         : _clearSelection,
                     child: const Text('清空'),
                   ),
+                  Text(
+                    _onlyDiffFilter
+                        ? '已选 ${_selectedPaths.length}/${files.length} 项 · 显示 ${visibleFiles.length} 项差异'
+                        : '已选 ${_selectedPaths.length}/${files.length} 项',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _onlyDiffFilter
-                    ? '已选 ${_selectedPaths.length}/${files.length} 项 · 显示 ${visibleFiles.length} 项差异'
-                    : '已选 ${_selectedPaths.length}/${files.length} 项',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
               ),
               const SizedBox(height: 8),
               if (visibleFiles.isEmpty)
@@ -819,15 +818,17 @@ class _CloudSyncDialogState extends ConsumerState<CloudSyncDialog> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ThudoButton(
-                            variant: FButtonVariant.outline,
-                            size: FButtonSizeVariant.sm,
-                            mainAxisSize: MainAxisSize.max,
-                            onPress: () =>
-                                setState(() => _onlyDiffFilter = false),
-                            child: const Text('显示全部文件'),
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 112),
+                            child: ThudoButton(
+                              variant: FButtonVariant.outline,
+                              size: FButtonSizeVariant.sm,
+                              mainAxisSize: MainAxisSize.min,
+                              onPress: () =>
+                                  setState(() => _onlyDiffFilter = false),
+                              child: const Text('显示全部文件'),
+                            ),
                           ),
                         ),
                       ],

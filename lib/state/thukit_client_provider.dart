@@ -10,7 +10,9 @@ import '../data/app_storage_layout.dart';
 /// still use only the legacy CampusRuntime. Account-independent domains such as
 /// laundry may use this Client without opening or duplicating a campus session.
 /// Reading this provider creates one Rust runtime; callers must share it and
-/// must never invalidate it to retry a service read or an authentication step.
+/// must never invalidate it to retry a routine service read. Auth lifecycle
+/// transitions (login, 2FA completion, session recovery, logout) invalidate it
+/// so the shared SDK client reloads the persisted identity session.
 final thuKitClientProvider = FutureProvider<ThuKitClient>((
   ref,
 ) async {

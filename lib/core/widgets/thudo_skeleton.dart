@@ -225,10 +225,27 @@ class ThudoSkeletonLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      alignment: Alignment.centerLeft,
-      widthFactor: widthFactor.clamp(0.05, 1.0),
-      child: ThudoSkeletonBox(height: height, radius: radius, tint: tint),
+    final clamped = widthFactor.clamp(0.05, 1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.hasBoundedWidth) {
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: ThudoSkeletonBox(
+              width: constraints.maxWidth * clamped,
+              height: height,
+              radius: radius,
+              tint: tint,
+            ),
+          );
+        }
+        return ThudoSkeletonBox(
+          width: 120 * clamped,
+          height: height,
+          radius: radius,
+          tint: tint,
+        );
+      },
     );
   }
 }
@@ -295,11 +312,13 @@ class ThudoListSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoShimmerScope(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < itemCount; i++) ...[
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < itemCount; i++) ...[
             if (i > 0) SizedBox(height: dense ? ThudoSpacing.xs : ThudoSpacing.sm),
             _SkeletonSurfaceCard(
               padding: dense
@@ -341,7 +360,8 @@ class ThudoListSkeleton extends StatelessWidget {
               ),
             ),
           ],
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -361,11 +381,13 @@ class ThudoMetricGridSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ThudoShimmerScope(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LayoutBuilder(
             builder: (context, constraints) {
               final cols = constraints.maxWidth < 420
                   ? 2
@@ -399,7 +421,8 @@ class ThudoMetricGridSkeleton extends StatelessWidget {
             const SizedBox(height: ThudoSpacing.md),
             ThudoListSkeleton(itemCount: listItemCount),
           ],
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1548,10 +1571,11 @@ class ThudoGaugeWorkspaceSkeleton extends StatelessWidget {
                       SizedBox(height: 10),
                       ThudoSkeletonLine(widthFactor: 0.58, height: 26),
                       SizedBox(height: 10),
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
                           ThudoSkeletonBox(width: 68, height: 22, radius: 999),
-                          SizedBox(width: 8),
                           ThudoSkeletonBox(width: 84, height: 22, radius: 999),
                         ],
                       ),

@@ -376,6 +376,7 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                                             label: '宿舍',
                                             buildings: _dormitoryBuildings,
                                             selectedId: _selectedBuildingId,
+                                            showSearch: false,
                                             onChanged: (id) => setState(() {
                                               _selectedBuildingId = id;
                                               _error = null;
@@ -468,44 +469,77 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                                 : const SizedBox.shrink(),
                           ),
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: ThudoButton(
+                          if (compact)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ThudoButton(
+                                    key: const ValueKey(
+                                      'dormitory-onboarding-skip',
+                                    ),
+                                    variant: FButtonVariant.outline,
+                                    size: FButtonSizeVariant.md,
+                                    mainAxisSize: MainAxisSize.max,
+                                    loading: _skipping,
+                                    loadingLabel: '正在跳过',
+                                    onPress: _busy ? null : _skip,
+                                    child: const Text('跳过'),
+                                  ),
+                                ),
+                                const SizedBox(width: ThudoSpacing.sm),
+                                Expanded(
+                                  child: ThudoButton(
+                                    key: const ValueKey(
+                                      'dormitory-onboarding-save',
+                                    ),
+                                    onPress: _busy || selected == null
+                                        ? null
+                                        : _save,
+                                    size: FButtonSizeVariant.md,
+                                    mainAxisSize: MainAxisSize.max,
+                                    loading: _saving,
+                                    loadingLabel: '正在保存',
+                                    child: const Text('保存并继续'),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                ThudoButton(
                                   key: const ValueKey(
                                     'dormitory-onboarding-skip',
                                   ),
                                   variant: FButtonVariant.outline,
-                                  size: compact || tightVertical
+                                  size: tightVertical
                                       ? FButtonSizeVariant.md
                                       : FButtonSizeVariant.lg,
-                                  mainAxisSize: MainAxisSize.max,
+                                  mainAxisSize: MainAxisSize.min,
                                   loading: _skipping,
                                   loadingLabel: '正在跳过',
                                   onPress: _busy ? null : _skip,
                                   child: const Text('跳过'),
                                 ),
-                              ),
-                              const SizedBox(width: ThudoSpacing.sm),
-                              Expanded(
-                                child: ThudoButton(
+                                const SizedBox(width: ThudoSpacing.sm),
+                                ThudoButton(
                                   key: const ValueKey(
                                     'dormitory-onboarding-save',
                                   ),
                                   onPress: _busy || selected == null
                                       ? null
                                       : _save,
-                                  size: compact || tightVertical
+                                  size: tightVertical
                                       ? FButtonSizeVariant.md
                                       : FButtonSizeVariant.lg,
-                                  mainAxisSize: MainAxisSize.max,
+                                  mainAxisSize: MainAxisSize.min,
                                   loading: _saving,
                                   loadingLabel: '正在保存',
                                   child: const Text('保存并继续'),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
                         ],
                       ),
                     ),

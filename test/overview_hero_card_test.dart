@@ -275,7 +275,7 @@ void main() {
     expect(todosTapped, 0);
 
     await tester.tap(find.byKey(OverviewHeroCard.todoSlotKey));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(scheduleTapped, 1);
     expect(todosTapped, 1);
   });

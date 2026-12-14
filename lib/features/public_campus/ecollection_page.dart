@@ -505,16 +505,14 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
                       )
                     else
-                      ThudoEqualRow(
-                        spacing: 8,
+                      Wrap(
+                        spacing: 6,
                         runSpacing: 6,
-                        minItemWidth: 130,
-                        maxColumns: 6,
                         children: [
                           ThudoFilterPill(
                             label: '全部学科',
                             selected: _selectedJournalSubjectId == null,
-                            expand: true,
+                            expand: false,
                             onPressed: () {
                               setState(
                                 () => _selectedJournalSubjectId = null,
@@ -528,7 +526,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                                   ? '${subject.name} (${subject.count})'
                                   : subject.name,
                               selected: _selectedJournalSubjectId == subject.id,
-                              expand: true,
+                              expand: false,
                               onPressed: () {
                                 setState(() {
                                   _selectedJournalSubjectId =
@@ -688,16 +686,14 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                         ).textTheme.bodySmall?.copyWith(color: colors.muted),
                       )
                     else
-                      ThudoEqualRow(
-                        spacing: 8,
+                      Wrap(
+                        spacing: 6,
                         runSpacing: 6,
-                        minItemWidth: 130,
-                        maxColumns: 6,
                         children: [
                           ThudoFilterPill(
                             label: '全部类型',
                             selected: _selectedDatabaseTypeId == null,
-                            expand: true,
+                            expand: false,
                             onPressed: () {
                               setState(
                                 () => _selectedDatabaseTypeId = null,
@@ -711,7 +707,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                                   ? '${type.name} (${type.count})'
                                   : type.name,
                               selected: _selectedDatabaseTypeId == type.id,
-                              expand: true,
+                              expand: false,
                               onPressed: () {
                                 setState(() {
                                   _selectedDatabaseTypeId =
@@ -805,10 +801,9 @@ class _LetterQuickBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThudoEqualRow(
+    return Wrap(
       spacing: 4,
       runSpacing: 4,
-      minItemWidth: 36,
       children: [
         _LetterCapsule(
           key: Key('${keyPrefix}_ALL'),
@@ -880,6 +875,8 @@ class _LetterCapsule extends StatelessWidget {
             ),
           ),
           child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
             child: Text(
               label,
               maxLines: 1,
@@ -1158,32 +1155,34 @@ class _DatabaseCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          ThudoEqualRow(
-            spacing: 8,
-            runSpacing: 6,
-            minItemWidth: 100,
-            maxColumns: 2,
-            children: [
-              ThudoButton(
-                key: Key('db_detail_${database.mmsid}'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.max,
-                prefix: const Icon(Icons.info_outline_rounded, size: 14),
-                onPress: onViewDetail,
-                child: const Text('简介'),
-              ),
-              if (onOpen != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
                 ThudoButton(
-                  key: Key('db_open_${database.mmsid}'),
-                  variant: FButtonVariant.primary,
+                  key: Key('db_detail_${database.mmsid}'),
+                  variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.max,
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 14),
-                  onPress: onOpen,
-                  child: const Text('访问'),
+                  mainAxisSize: MainAxisSize.min,
+                  prefix: const Icon(Icons.info_outline_rounded, size: 14),
+                  onPress: onViewDetail,
+                  child: const Text('简介'),
                 ),
-            ],
+                if (onOpen != null)
+                  ThudoButton(
+                    key: Key('db_open_${database.mmsid}'),
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                    onPress: onOpen,
+                    child: const Text('访问'),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1461,52 +1460,51 @@ class _PaginationBar extends StatelessWidget {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: ThudoSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          children: [
-            Expanded(
-              child: ThudoButton(
+      child: Center(
+        child: ThudoSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 prefix: const Icon(Icons.chevron_left_rounded, size: 15),
                 onPress: pageNum > 1 ? () => onPageChanged(pageNum - 1) : null,
                 child: const Text('上一页'),
               ),
-            ),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 10),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 4,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '$pageNum / $totalPages',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.ink,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$pageNum / $totalPages',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.ink,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: ThudoButton(
+              ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 suffix: const Icon(Icons.chevron_right_rounded, size: 15),
                 onPress: pageNum < totalPages
                     ? () => onPageChanged(pageNum + 1)
                     : null,
                 child: const Text('下一页'),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

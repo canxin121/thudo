@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/service_hall.dart' as sdk;
 import '../data/thukit_failure.dart';
@@ -60,7 +61,7 @@ class ThuKitThosPendingController
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final read = await ref.read(thuKitServiceHallReadProvider.future);
@@ -108,7 +109,7 @@ class ThuKitThosServicesController
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final read = await ref.read(thuKitServiceHallReadProvider.future);
@@ -191,7 +192,7 @@ class ThuKitThosTaskListController
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final read = await ref.read(thuKitServiceHallReadProvider.future);

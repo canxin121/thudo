@@ -259,16 +259,15 @@ class _ServiceSecondFactorDialogState
               ),
             ],
             const SizedBox(height: 16),
-            ThudoEqualRow(
-              spacing: 8,
-              runSpacing: 8,
-              minItemWidth: 96,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
                 for (final method in _availableMethods)
                   ThudoFilterPill(
                     label: _serviceSecondFactorMethodLabel(method),
                     selected: _selectedMethod == method,
-                    expand: true,
+                    expand: false,
                     onPressed: _busy
                         ? null
                         : () {
@@ -284,13 +283,13 @@ class _ServiceSecondFactorDialogState
             ),
             if (!_isTotp) ...[
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
+              Align(
+                alignment: Alignment.centerLeft,
                 child: ThudoButton(
                   key: const ValueKey('service-second-factor-send-button'),
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: _busy || _cooldownSeconds > 0
                       ? null
                       : () => unawaited(_sendCode()),
@@ -331,24 +330,30 @@ class _ServiceSecondFactorDialogState
         ),
       ),
       actions: [
-        ThudoButton(
-          variant: FButtonVariant.ghost,
-          size: FButtonSizeVariant.sm,
-          mainAxisSize: MainAxisSize.max,
-          onPress: _busy ? null : () => Navigator.of(context).pop(false),
-          child: const Text('取消'),
-        ),
-        ThudoButton(
-          variant: FButtonVariant.primary,
-          size: FButtonSizeVariant.sm,
-          mainAxisSize: MainAxisSize.max,
-          onPress: _busy ? null : () => unawaited(_submitVerification()),
-          child: _submitting
-              ? const ThudoActivityIndicator(
-                  size: 16,
-                  label: '正在提交验证',
-                )
-              : const Text('提交验证'),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            ThudoButton(
+              variant: FButtonVariant.ghost,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: _busy ? null : () => Navigator.of(context).pop(false),
+              child: const Text('取消'),
+            ),
+            const SizedBox(width: 8),
+            ThudoButton(
+              variant: FButtonVariant.primary,
+              size: FButtonSizeVariant.sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: _busy ? null : () => unawaited(_submitVerification()),
+              child: _submitting
+                  ? const ThudoActivityIndicator(
+                      size: 16,
+                      label: '正在提交验证',
+                    )
+                  : const Text('提交验证'),
+            ),
+          ],
         ),
       ],
     );

@@ -399,55 +399,85 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: ThudoTextField(
-                  key: const Key('hospital_medicine_search_field'),
-                  controller: _searchController,
-                  hint: '输入药品名称关键词（如：布洛芬、板蓝根）',
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _runSearch(reset: true),
-                  onChanged: (_) => setState(() {}),
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: _searchController.text.isEmpty
-                      ? null
-                      : ThudoIconButton(
-                          tooltip: '清空搜索',
-                          onPressed: _clearSearch,
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                        ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ThudoButton(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 720;
+              final searchField = ThudoTextField(
+                key: const Key('hospital_medicine_search_field'),
+                controller: _searchController,
+                hint: '输入药品名称关键词（如：布洛芬、板蓝根）',
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _runSearch(reset: true),
+                onChanged: (_) => setState(() {}),
+                prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : ThudoIconButton(
+                        tooltip: '清空搜索',
+                        onPressed: _clearSearch,
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                      ),
+              );
+              final searchButton = ThudoButton(
                 key: const Key('hospital_medicine_search_button'),
                 variant: FButtonVariant.primary,
                 size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
                 onPress: () => _runSearch(reset: true),
                 prefix: const Icon(Icons.search_rounded, size: 15),
                 child: const Text('查询'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ThudoEqualRow(
-            spacing: 8,
-            runSpacing: 6,
-            minItemWidth: 90,
-            maxColumns: 3,
-            children: [
-              for (final category in HospitalMedicineCategory.values)
-                ThudoFilterPill(
-                  key: ValueKey<String>(
-                    'hospital_category_${category.wireValue}',
+              );
+              final categoryPills = Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final category in HospitalMedicineCategory.values)
+                    ThudoFilterPill(
+                      key: ValueKey<String>(
+                        'hospital_category_${category.wireValue}',
+                      ),
+                      label: category.label,
+                      selected: _selectedCategory == category,
+                      expand: false,
+                      onPressed: () => _selectCategory(category),
+                    ),
+                ],
+              );
+              if (isWide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 380),
+                      child: searchField,
+                    ),
+                    const SizedBox(width: 8),
+                    searchButton,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: categoryPills,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: searchField),
+                      const SizedBox(width: 8),
+                      searchButton,
+                    ],
                   ),
-                  label: category.label,
-                  selected: _selectedCategory == category,
-                  expand: true,
-                  onPressed: () => _selectCategory(category),
-                ),
-            ],
+                  const SizedBox(height: 8),
+                  categoryPills,
+                ],
+              );
+            },
           ),
           if (!_hasSearched) ...[
             const SizedBox(height: 8),
@@ -462,11 +492,9 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
                 ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: ThudoEqualRow(
+                  child: Wrap(
                     spacing: 6,
                     runSpacing: 6,
-                    minItemWidth: 72,
-                    maxColumns: 4,
                     children: [
                       for (final kw in _quickMedicineKeywords)
                         Material(
@@ -580,20 +608,18 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
           ],
           const SizedBox(height: 4),
           if (_hasMore)
-            ThudoEqualRow(
-              children: [
-                ThudoButton(
-                  key: const Key('hospital_medicine_load_more'),
-                  variant: FButtonVariant.outline,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
-                  loading: _loadingMore,
-                  loadingLabel: '正在加载更多…',
-                  onPress: _loadingMore ? null : () => _runSearch(reset: false),
-                  prefix: const Icon(Icons.expand_more_rounded, size: 18),
-                  child: const Text('加载更多'),
-                ),
-              ],
+            Center(
+              child: ThudoButton(
+                key: const Key('hospital_medicine_load_more'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                loading: _loadingMore,
+                loadingLabel: '正在加载更多…',
+                onPress: _loadingMore ? null : () => _runSearch(reset: false),
+                prefix: const Icon(Icons.expand_more_rounded, size: 18),
+                child: const Text('加载更多'),
+              ),
             )
           else
             Center(

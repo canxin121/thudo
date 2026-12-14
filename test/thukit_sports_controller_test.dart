@@ -3,11 +3,10 @@ import 'dart:typed_data';
 
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thudo/core/design_system/thudo_theme.dart';
 import 'package:thudo/data/thukit_failure.dart';
-import 'package:thudo/core/webview/authenticated_webview_page.dart';
 import 'package:thudo/features/sports/sports_page.dart';
 import 'package:thudo/state/thukit_sports_controller.dart';
 import 'package:thukit/read.dart' as provenance;
@@ -317,7 +316,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('体育场馆预约'), findsOneWidget);
-      expect(find.text('正在查询场馆余量…'), findsOneWidget);
+      expect(find.byType(ThudoClassroomMatrixSkeleton), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

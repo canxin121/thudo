@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 
 import '../data/campus_runtime.dart';
 import 'campus_auth_controller.dart';
@@ -78,7 +79,7 @@ class ThosTaskListController extends AsyncNotifier<ThosTaskList> {
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final gateway = await ref.read(campusRuntimeProvider.future);
@@ -198,7 +199,7 @@ class ThosServicesController extends AsyncNotifier<ThosServices> {
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final gateway = await ref.read(campusRuntimeProvider.future);
@@ -277,7 +278,7 @@ class ThosPendingController extends AsyncNotifier<ThosPending> {
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final gateway = await ref.read(campusRuntimeProvider.future);

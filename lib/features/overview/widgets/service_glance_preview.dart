@@ -8,6 +8,8 @@ import '../../../core/core.dart'
         ThudoAnimatedSwitcher,
         ThudoArcGauge,
         ThudoCardHeaderIconButton,
+        ThudoCardHeaderStatusPill,
+        ThudoCardHeaderTools,
         ThudoDotMatrix,
         ThudoGlanceCardSkeleton,
         ThudoMiniSparkline,
@@ -21,10 +23,19 @@ import '../../../core/core.dart'
         courseAccentColor;
 import 'package:intl/intl.dart';
 import 'package:thudo/core/refresh_policy.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/campus_clock.dart';
+import '../../../data/campus_runtime.dart' show P2ReadOnlyCampusRuntimeGateway;
 import '../../../data/experience_preferences.dart';
 import '../../../data/runtime_lifecycle.dart';
-import '../../../state/campus_auth_controller.dart' show runtimeErrorMessage;
+import '../../../data/service_glance_cache.dart';
+import '../../../src/rust/api/runtime.dart' as runtime_api;
+import '../../../state/campus_auth_controller.dart'
+    show
+        CampusAuthPhase,
+        campusAuthProvider,
+        campusRuntimeProvider,
+        runtimeErrorMessage;
 import '../../services/service_models.dart';
 import '../../services/widgets/service_card.dart'
     show ServiceCardHeaderConsumer, ServiceCardHeaderContext;
@@ -93,6 +104,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   bool _needsLoad = true;
   bool _pendingForceRefresh = false;
   bool _peekAttempted = false;
+  bool _peekInFlight = false;
   bool _liveRefreshAttempted = false;
   bool _scheduled = false;
   bool _foreground = true;
@@ -152,6 +164,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       _needsLoad = true;
       _pendingForceRefresh = false;
       _peekAttempted = false;
+      _peekInFlight = false;
       _liveRefreshAttempted = false;
       _nextRefresh = null;
       _triggerPeek();
@@ -191,12 +204,61 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     _visibilityChanged();
   }
 
+  String? _resolveAccountScope() {
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      return container.read(campusAuthProvider).value?.username;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _isValueStale(ServiceGlanceData? value, DateTime? date) {
+    if (value == null) return false;
+    if (value.status == 'stale') return true;
+    if (value.source == 'cache') {
+      if (date == null) return true;
+      final softTtl = _coordinator.specFor(widget.serviceId).softTtl;
+      return DateTime.now().difference(date) >= softTtl;
+    }
+    return false;
+  }
+
   void _triggerPeek() {
-    final peek = widget.peek;
-    if (_peekAttempted || peek == null || _value != null) return;
+    if (_peekAttempted || _value != null) return;
+    final account = _resolveAccountScope();
+    final syncCached = account == null
+        ? null
+        : ServiceGlanceCacheStore.instance.peekSync(
+            account: account,
+            serviceId: widget.serviceId,
+          );
+    if (syncCached != null && !_isLegacyCloudServerGlance(syncCached)) {
+      _peekAttempted = true;
+      final observedAt = parseCampusInstant(syncCached.generatedAt);
+      final shouldRefresh =
+          _isValueStale(syncCached, observedAt) ||
+          _coordinator.shouldAutoRefresh(
+            widget.serviceId,
+            observedAt: observedAt,
+          );
+      _value = syncCached;
+      _needsLoad = shouldRefresh;
+      _pendingForceRefresh = shouldRefresh;
+      if (!shouldRefresh) {
+        _liveRefreshAttempted = true;
+        _nextRefresh = DateTime.now().add(widget.refreshInterval);
+      }
+      return;
+    }
+    if (widget.peek == null && account == null) {
+      _peekAttempted = true;
+      return;
+    }
     _peekAttempted = true;
+    _peekInFlight = true;
     final generation = _generation;
-    unawaited(_runPeek(peek, generation));
+    unawaited(_runPeek(widget.peek, generation));
   }
 
   void _scheduleStagedLiveRefresh(int generation) {
@@ -218,19 +280,150 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     });
   }
 
+  bool _isLegacyCloudServerGlance(ServiceGlanceData data) {
+    final headline = data.headline.trim();
+    return widget.serviceId == 'extra_cloud' &&
+        (headline.startsWith('Seafile ') ||
+            data.detail.contains('项服务特性') ||
+            data.detail == '清华云盘服务正常');
+  }
+
+  static String _formatCloudBytes(BigInt bytes) {
+    final value = bytes.toDouble();
+    if (value < 1024) return '${bytes.toInt()} B';
+    if (value < 1024 * 1024) {
+      return '${(value / 1024).toStringAsFixed(1)} KB';
+    }
+    if (value < 1024 * 1024 * 1024) {
+      return '${(value / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  ServiceGlanceData _buildCloudFallbackGlance(
+    ServiceGlanceData base, {
+    required bool authenticated,
+  }) {
+    return ServiceGlanceData(
+      headline: authenticated ? '暂未获取资料库' : '登录后查看资料库',
+      detail: authenticated
+          ? '点开重试加载或免登录打开清华云盘'
+          : '点开支持资料库浏览与免登录网页打开',
+      source: base.source,
+      status: base.status,
+      generatedAt: base.generatedAt,
+      visualSpec: null,
+    );
+  }
+
+  Future<({ServiceGlanceData? data, bool authenticated})>
+  _tryLoadCloudLibrariesGlance() async {
+    ProviderContainer? container;
+    try {
+      container = ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return (data: null, authenticated: false);
+    }
+    final auth = container.read(campusAuthProvider).value;
+    final isAuthenticated = auth?.phase == CampusAuthPhase.authenticated;
+    if (!isAuthenticated) {
+      return (data: null, authenticated: false);
+    }
+    try {
+      final gw = await container.read(campusRuntimeProvider.future);
+      final p2 = gw is P2ReadOnlyCampusRuntimeGateway
+          ? gw as P2ReadOnlyCampusRuntimeGateway
+          : null;
+      if (p2 == null) {
+        return (data: null, authenticated: true);
+      }
+      final res = await p2.loadCloudLibraries();
+      if (res.error != null && res.error!.trim().isNotEmpty && res.libraries.isEmpty) {
+        return (data: null, authenticated: true);
+      }
+      if (res.libraries.isEmpty) {
+        return (
+          data: ServiceGlanceData(
+            headline: '暂无资料库',
+            detail: '点开进入清华云盘创建或同步文件',
+            source: res.source,
+            status: res.status,
+            generatedAt: res.generatedAt,
+            visualSpec: null,
+          ),
+          authenticated: true,
+        );
+      }
+      final sorted = List<runtime_api.CloudLibraryDto>.of(res.libraries)
+        ..sort((a, b) => b.mtime.compareTo(a.mtime));
+      final totalBytes = sorted.fold<BigInt>(
+        BigInt.zero,
+        (acc, lib) => acc + lib.size,
+      );
+      final usageLabel =
+          totalBytes > BigInt.zero ? '已用 ${_formatCloudBytes(totalBytes)}' : null;
+      final chips = <String>[
+        for (final lib in sorted.take(2)) lib.name,
+        if (sorted.length > 2) '+${sorted.length - 2}',
+      ];
+      return (
+        data: ServiceGlanceData(
+          headline: '${sorted.length} 个资料库',
+          detail: usageLabel != null
+              ? '$usageLabel · 最近：${sorted.first.name}'
+              : '最近：${sorted.first.name}',
+          source: res.source,
+          status: res.status,
+          generatedAt: res.generatedAt,
+          visualSpec: GlanceChipsSpec(
+            chips: chips,
+            headerChip: usageLabel ?? '云盘资料库',
+          ),
+        ),
+        authenticated: true,
+      );
+    } on Object {
+      return (data: null, authenticated: true);
+    }
+  }
+
   Future<void> _runPeek(
-    Future<ServiceGlanceData?> Function(String) peek,
+    Future<ServiceGlanceData?> Function(String)? peek,
     int generation,
   ) async {
     try {
-      final cached = await peek(widget.serviceId);
+      ServiceGlanceData? cached;
+      if (peek != null) {
+        try {
+          cached = await peek(widget.serviceId);
+        } on Object {
+          cached = null;
+        }
+      }
+      final account = _resolveAccountScope();
+      if (account != null &&
+          (cached == null || _isLegacyCloudServerGlance(cached))) {
+        final diskCached = await ServiceGlanceCacheStore.instance.read(
+          account: account,
+          serviceId: widget.serviceId,
+        );
+        if (diskCached != null && !_isLegacyCloudServerGlance(diskCached)) {
+          cached = diskCached;
+        }
+      }
       if (!mounted || generation != _generation || cached == null) return;
       if (_value == null) {
+        if (_isLegacyCloudServerGlance(cached)) {
+          // Do not display Seafile version/features; let _load fetch user's libraries.
+          return;
+        }
         final observedAt = parseCampusInstant(cached.generatedAt);
-        final shouldRefresh = _coordinator.shouldAutoRefresh(
-          widget.serviceId,
-          observedAt: observedAt,
-        );
+        final shouldRefresh =
+            _isValueStale(cached, observedAt) ||
+            _coordinator.shouldAutoRefresh(
+              widget.serviceId,
+              observedAt: observedAt,
+            );
         setState(() {
           _value = cached;
           _needsLoad = shouldRefresh;
@@ -252,6 +445,13 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       }
     } on Object {
       // Cache peek is strictly best-effort and never marks the card as failed.
+    } finally {
+      if (generation == _generation) {
+        _peekInFlight = false;
+        if (mounted && _value == null && _visible && !_loading && !_failed) {
+          _prepare();
+        }
+      }
     }
   }
 
@@ -296,7 +496,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
   }
 
   void _prepare() {
-    if (!_visible || _loading || _scheduled || _failed) return;
+    if (!_visible || _loading || _scheduled || _failed || _peekInFlight) return;
     if (!_needsLoad) {
       _armRefresh();
       return;
@@ -360,11 +560,37 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         ? (widget.refresh ?? widget.load)
         : widget.load;
     try {
-      final result = await scope.run(() => loader(widget.serviceId));
+      ServiceGlanceData result;
+      if (widget.serviceId == 'extra_cloud') {
+        final cloud = await scope.run(_tryLoadCloudLibrariesGlance);
+        if (cloud.data != null) {
+          result = cloud.data!;
+        } else {
+          final fallback = await scope.run(() => loader(widget.serviceId));
+          result = _isLegacyCloudServerGlance(fallback)
+              ? _buildCloudFallbackGlance(
+                  fallback,
+                  authenticated: cloud.authenticated,
+                )
+              : fallback;
+        }
+      } else {
+        result = await scope.run(() => loader(widget.serviceId));
+      }
       if (forceRefresh || interactive || result.source != 'cache') {
         _coordinator.recordSuccess(
           widget.serviceId,
           at: parseCampusInstant(result.generatedAt),
+        );
+      }
+      final account = _resolveAccountScope();
+      if (account != null && !_isLegacyCloudServerGlance(result)) {
+        unawaited(
+          ServiceGlanceCacheStore.instance.write(
+            account: account,
+            serviceId: widget.serviceId,
+            data: result,
+          ),
         );
       }
       if (mounted && generation == _generation) {
@@ -430,13 +656,24 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     super.dispose();
   }
 
-  String _compactStatusText(ServiceGlanceData? value, DateTime? date) {
-    if (_loading) return '同步中';
-    if (_failed) return '更新失败';
-    if (value == null) return '';
+  String _compactStatusText(
+    ServiceGlanceData? value,
+    DateTime? date, {
+    required bool isStale,
+  }) {
     final clock = date == null
         ? ''
         : DateFormat('HH:mm').format(campusWallTime(date));
+    if (_loading) {
+      return isStale ? '过期同步' : '同步中';
+    }
+    if (_failed) {
+      return clock.isNotEmpty ? '过期 $clock' : '更新失败';
+    }
+    if (value == null) return '';
+    if (isStale) {
+      return clock.isNotEmpty ? '过期 $clock' : '已过期';
+    }
     final shortSource = switch (value.source) {
       'live' => '在线',
       'cache' => '缓存',
@@ -455,7 +692,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
     }
     final scheme = Theme.of(context).colorScheme;
     return ThudoCardHeaderIconButton(
-      dimension: 24,
+      dimension: 26,
       tooltip: _failed && value == null ? '重试' : '刷新概况',
       loading: _loading,
       loadingLabel: '正在刷新概况',
@@ -464,77 +701,52 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           : () => _load(interactive: true, forceRefresh: true),
       icon: Icon(
         Icons.refresh_rounded,
-        size: 14.5,
+        size: 15,
         color: scheme.onSurfaceVariant,
       ),
     );
   }
 
-  Widget? _buildProvenanceFooter({
+  Widget? _buildHeaderStatusPill({
     required BuildContext context,
     required ServiceGlanceData? value,
     required DateTime? date,
+    required bool isStale,
     required Color accent,
     required String metadata,
   }) {
-    final statusText = _compactStatusText(value, date);
+    final statusText = _compactStatusText(value, date, isStale: isStale);
     if (statusText.isEmpty) return null;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
-    final dotColor = _failed
-        ? scheme.error
+    final showRedAlert = _failed || isStale;
+    final dotColor = showRedAlert
+        ? tokens.danger
         : _loading
         ? accent
         : value?.source == 'live'
         ? tokens.success
-        : scheme.onSurfaceVariant.withValues(alpha: 0.45);
-    final textColor = _failed
-        ? scheme.error.withValues(alpha: 0.9)
+        : scheme.onSurfaceVariant.withValues(alpha: 0.6);
+    final textColor = showRedAlert
+        ? tokens.danger
         : _loading
         ? accent
-        : scheme.onSurfaceVariant.withValues(alpha: 0.78);
+        : scheme.onSurfaceVariant;
     final tooltipMessage = metadata.isNotEmpty
         ? metadata
         : (_failed && value == null ? (_errorMessage ?? '概况读取失败') : statusText);
 
     return Tooltip(
       message: tooltipMessage,
+      triggerMode: TooltipTriggerMode.tap,
       waitDuration: const Duration(milliseconds: 300),
-      child: ThudoAnimatedSwitcher(
-        duration: ThudoMotion.fast,
-        alignment: Alignment.centerLeft,
-        child: Row(
-          key: ValueKey((_loading, _failed)),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_loading)
-              ThudoPulseDot(color: dotColor, size: 6.0, animate: true)
-            else
-              Container(
-                width: 5.5,
-                height: 5.5,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                statusText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 10.5,
-                  height: 1.15,
-                  color: textColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
-        ),
+      child: ThudoCardHeaderStatusPill(
+        label: statusText,
+        dotColor: dotColor,
+        textColor: textColor,
+        isStale: showRedAlert,
+        pulsing: _loading,
       ),
     );
   }
@@ -644,60 +856,81 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
       child: buildBody(),
     );
 
+    final isStale = _isValueStale(value, date);
+    final enrichedMetadata = isStale && !metadata.contains('过期') && !metadata.contains('变化')
+        ? [if (metadata.isNotEmpty) metadata, '缓存已过期，等待刷新'].join(' · ')
+        : metadata;
     final refreshButton = _buildRefreshButton(context, value);
-    final footer = _buildProvenanceFooter(
+    final statusPill = _buildHeaderStatusPill(
       context: context,
       value: value,
       date: date,
+      isStale: isStale,
       accent: accent,
-      metadata: metadata,
+      metadata: enrichedMetadata,
     );
+    final headerTools = (statusPill != null || refreshButton != null)
+        ? ThudoCardHeaderTools(
+            status: statusPill,
+            refresh: refreshButton,
+          )
+        : null;
 
     if (cardHeader != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: cardHeader.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  cardHeader.icon,
-                  color: cardHeader.accent,
-                  size: 16,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  cardHeader.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: cardHeader.compact
-                      ? theme.textTheme.titleSmall
-                      : theme.textTheme.titleMedium,
-                ),
-              ),
-              if (refreshButton != null) ...[
-                const SizedBox(width: 4),
-                refreshButton,
-              ],
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final maxToolsWidth = constraints.hasBoundedWidth
+                  ? (constraints.maxWidth - 42).clamp(0.0, double.infinity)
+                  : double.infinity;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: cardHeader.accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      cardHeader.icon,
+                      color: cardHeader.accent,
+                      size: 16,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      cardHeader.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: cardHeader.compact
+                          ? theme.textTheme.titleSmall
+                          : theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  if (headerTools != null) ...[
+                    const SizedBox(width: 6),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxToolsWidth),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: headerTools,
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
           const SizedBox(height: 10),
           animatedBody,
-          if (footer != null) ...[
-            const SizedBox(height: 8),
-            footer,
-          ],
         ],
       );
     }
@@ -708,15 +941,11 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (refreshButton != null) ...[
-            Align(alignment: Alignment.centerRight, child: refreshButton),
-            const SizedBox(height: 4),
+          if (headerTools != null) ...[
+            Align(alignment: Alignment.centerRight, child: headerTools),
+            const SizedBox(height: 6),
           ],
           animatedBody,
-          if (footer != null) ...[
-            const SizedBox(height: 8),
-            footer,
-          ],
         ],
       ),
     );
@@ -753,6 +982,7 @@ class _GlanceVisualBody extends StatelessWidget {
       'laundry',
       'library',
       'extra_library_traffic',
+      'extra_cloud',
       'classroom',
       'learn',
       'thos',
@@ -1346,6 +1576,37 @@ class _GlanceMultiBarRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
+    final trimmedValue = item.valueLabel.trim();
+    final hasMetric =
+        item.ratio >= 0 &&
+        trimmedValue.isNotEmpty &&
+        trimmedValue != '—' &&
+        trimmedValue != '-';
+    if (!hasMetric) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10.5,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '暂无实时余座',
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10,
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
+            ),
+          ),
+        ],
+      );
+    }
     final barColor = item.ratio <= 0.1
         ? tokens.danger
         : item.ratio < 0.3

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 import 'package:thukit/library.dart' as sdk;
 import 'package:thukit/read.dart' as provenance;
 
@@ -56,7 +57,7 @@ class ThuKitLibraryDirectoryController
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final read = await ref.read(thuKitLibraryReadProvider.future);

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 import 'package:thukit/assessment.dart' hide ReadResult, ThuKitClient;
 import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/course_score.dart' hide ReadResult, ThuKitClient;
@@ -260,7 +261,7 @@ class ThosCourseScoreController extends AsyncNotifier<CourseScore?> {
 
     _lastCourseId = trimmed;
     final generation = ++_generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
 
     try {
       final gateway = await ref.read(thuKitAcademicExtraGatewayProvider.future);

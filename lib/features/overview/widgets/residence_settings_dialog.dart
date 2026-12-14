@@ -307,11 +307,13 @@ class ResidenceBuildingPicker extends StatefulWidget {
     required this.buildings,
     required this.selectedId,
     required this.onChanged,
+    this.showSearch = true,
   });
   final String label;
   final List<ResidenceBuilding> buildings;
   final String? selectedId;
   final ValueChanged<String?> onChanged;
+  final bool showSearch;
   @override
   State<ResidenceBuildingPicker> createState() =>
       _ResidenceBuildingPickerState();
@@ -348,7 +350,9 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
     for (final building in widget.buildings) {
       if (building.id == widget.selectedId) selected = building;
     }
-    final normalizedQuery = _searchQuery.trim().toLowerCase();
+    final normalizedQuery = widget.showSearch
+        ? _searchQuery.trim().toLowerCase()
+        : '';
     final searchMatches = normalizedQuery.isEmpty
         ? const <ResidenceBuilding>[]
         : _sortBuildings(
@@ -365,25 +369,27 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ThudoTextField(
-          key: ValueKey('${widget.label}-building-search'),
-          controller: _searchController,
-          onChanged: (value) => setState(() => _searchQuery = value),
-          textInputAction: TextInputAction.search,
-          hint: '搜索${widget.label}楼栋名称或区域…',
-          prefixIcon: const Icon(Icons.search_rounded, size: 18),
-          suffixIcon: _searchQuery.isEmpty
-              ? null
-              : ThudoIconButton(
-                  tooltip: '清空搜索',
-                  icon: const Icon(Icons.close_rounded, size: 16),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                ),
-        ),
-        const SizedBox(height: 10),
+        if (widget.showSearch) ...[
+          ThudoTextField(
+            key: ValueKey('${widget.label}-building-search'),
+            controller: _searchController,
+            onChanged: (value) => setState(() => _searchQuery = value),
+            textInputAction: TextInputAction.search,
+            hint: '搜索${widget.label}楼栋名称或区域…',
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            suffixIcon: _searchQuery.isEmpty
+                ? null
+                : ThudoIconButton(
+                    tooltip: '清空搜索',
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  ),
+          ),
+          const SizedBox(height: 10),
+        ],
         ThudoAnimatedSwitcher(
           duration: ThudoMotion.normal,
           child: normalizedQuery.isNotEmpty
@@ -555,13 +561,14 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
                   ),
                 ),
         ),
-        if (widget.selectedId != null)
-          SizedBox(
-            width: double.infinity,
+        if (widget.selectedId != null) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
             child: FButton(
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               onPress: () {
                 setState(() {
                   _area = null;
@@ -573,6 +580,7 @@ class _ResidenceBuildingPickerState extends State<ResidenceBuildingPicker> {
               child: Text('清除${widget.label}楼栋'),
             ),
           ),
+        ],
       ],
     );
   }

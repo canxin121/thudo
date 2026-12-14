@@ -407,7 +407,6 @@ class _LearnCourseDiscussionsDialogState
           context,
           variant: FButtonVariant.secondary,
           size: FButtonSizeVariant.sm,
-          expand: widget.embedded,
           onPress: _loading ? null : _openCreatePostDialog,
           prefix: const Icon(Icons.edit_note_outlined, size: 16),
           child: const Text('发起讨论'),
@@ -417,7 +416,6 @@ class _LearnCourseDiscussionsDialogState
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          expand: widget.embedded,
           onPress: () => _load(preserveSelection: _selected != null),
           prefix: const Icon(Icons.refresh, size: 16),
           child: const Text('刷新讨论'),
@@ -429,11 +427,14 @@ class _LearnCourseDiscussionsDialogState
       children: [
         if (widget.embedded) ...[
           if (actions.isNotEmpty) ...[
-            ThudoEqualRow(
-              spacing: 8,
-              runSpacing: 6,
-              minItemWidth: 120,
-              children: actions,
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: actions,
+              ),
             ),
             const SizedBox(height: 8),
           ],
@@ -534,62 +535,82 @@ class _LearnCourseDiscussionsDialogState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hasAny) ...[
-          Row(
-            children: [
-              Expanded(
-                child: ThudoTextField(
-                  key: const ValueKey<String>('learn-discussions-search'),
-                  controller: _searchCtrl,
-                  hint: '搜索讨论标题或发帖人…',
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                ),
-              ),
-              if (_searchQuery.isNotEmpty) ...[
-                const SizedBox(width: 6),
-                ThudoIconButton(
-                  tooltip: '清空搜索',
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: () {
-                    _searchCtrl.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          ThudoEqualRow(
-            spacing: 8,
-            runSpacing: 6,
-            minItemWidth: 96,
-            maxColumns: 3,
-            children: [
-              ThudoFilterPill(
-                label: '最新回复',
-                selected: _sortMode == _DiscussionSortMode.latestReply,
-                expand: true,
-                onPressed: () => setState(
-                  () => _sortMode = _DiscussionSortMode.latestReply,
-                ),
-              ),
-              ThudoFilterPill(
-                label: '最新发布',
-                selected: _sortMode == _DiscussionSortMode.latestPublished,
-                expand: true,
-                onPressed: () => setState(
-                  () => _sortMode = _DiscussionSortMode.latestPublished,
-                ),
-              ),
-              ThudoFilterPill(
-                label: '最多回复',
-                selected: _sortMode == _DiscussionSortMode.mostReplies,
-                expand: true,
-                onPressed: () => setState(
-                  () => _sortMode = _DiscussionSortMode.mostReplies,
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final searchRow = Row(
+                children: [
+                  Expanded(
+                    child: ThudoTextField(
+                      key: const ValueKey<String>('learn-discussions-search'),
+                      controller: _searchCtrl,
+                      hint: '搜索讨论标题或发帖人…',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      onChanged: (value) =>
+                          setState(() => _searchQuery = value),
+                    ),
+                  ),
+                  if (_searchQuery.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    ThudoIconButton(
+                      tooltip: '清空搜索',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    ),
+                  ],
+                ],
+              );
+              final sortPills = Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ThudoFilterPill(
+                    label: '最新回复',
+                    selected: _sortMode == _DiscussionSortMode.latestReply,
+                    expand: false,
+                    onPressed: () => setState(
+                      () => _sortMode = _DiscussionSortMode.latestReply,
+                    ),
+                  ),
+                  ThudoFilterPill(
+                    label: '最新发布',
+                    selected: _sortMode == _DiscussionSortMode.latestPublished,
+                    expand: false,
+                    onPressed: () => setState(
+                      () => _sortMode = _DiscussionSortMode.latestPublished,
+                    ),
+                  ),
+                  ThudoFilterPill(
+                    label: '最多回复',
+                    selected: _sortMode == _DiscussionSortMode.mostReplies,
+                    expand: false,
+                    onPressed: () => setState(
+                      () => _sortMode = _DiscussionSortMode.mostReplies,
+                    ),
+                  ),
+                ],
+              );
+              if (constraints.maxWidth >= 720) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(child: searchRow),
+                    const SizedBox(width: 8),
+                    sortPills,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  searchRow,
+                  const SizedBox(height: 8),
+                  sortPills,
+                ],
+              );
+            },
           ),
           const SizedBox(height: 6),
         ],
@@ -771,22 +792,20 @@ class _LearnCourseDiscussionsDialogState
       key: const ValueKey<String>('learn-discussion-detail-view'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ThudoEqualRow(
-          children: [
-            _foruiButton(
-              context,
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.sm,
-              expand: true,
-              onPress: () => setState(() {
-                _selected = null;
-                _inlineReplyCtrl.clear();
-                _inlineReplyError = null;
-              }),
-              prefix: const Icon(Icons.arrow_back, size: 16),
-              child: const Text('返回讨论列表'),
-            ),
-          ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _foruiButton(
+            context,
+            variant: FButtonVariant.ghost,
+            size: FButtonSizeVariant.sm,
+            onPress: () => setState(() {
+              _selected = null;
+              _inlineReplyCtrl.clear();
+              _inlineReplyError = null;
+            }),
+            prefix: const Icon(Icons.arrow_back, size: 16),
+            child: const Text('返回讨论列表'),
+          ),
         ),
         const SizedBox(height: 8),
         Expanded(
@@ -1357,14 +1376,13 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
-  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

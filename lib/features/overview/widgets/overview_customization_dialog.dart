@@ -1,7 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoEqualRow, ThudoFilterPill, ThudoIconButton, ThudoTappable, ThudoTextField, showThudoDialog;
+import '../../../core/core.dart' show ThudoCheckbox, ThudoDialog, ThudoFilterPill, ThudoIconButton, ThudoTappable, ThudoTextField, showThudoDialog;
 
 import '../../../data/experience_preferences.dart';
 import '../../services/peer_service_registry.dart';
@@ -186,36 +186,42 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ThudoTextField(
-              key: const ValueKey('service-picker-search'),
-              controller: _searchController,
-              onChanged: (value) => setState(() => _query = value),
-              textInputAction: TextInputAction.search,
-              hint: '搜索服务名称、分类或关键词…',
-              prefixIcon: const Icon(Icons.search_rounded, size: 20),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : ThudoIconButton(
-                      tooltip: '清空搜索',
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: dialogMaxWidth >= 480 ? 320 : double.infinity,
+                ),
+                child: ThudoTextField(
+                  key: const ValueKey('service-picker-search'),
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  textInputAction: TextInputAction.search,
+                  hint: '搜索服务名称、分类或关键词…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : ThudoIconButton(
+                          tooltip: '清空搜索',
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                ),
+              ),
             ),
             const SizedBox(height: 8),
-            ThudoEqualRow(
+            Wrap(
               spacing: 6,
               runSpacing: 6,
-              minItemWidth: 88,
-              maxColumns: 4,
               children: [
                 ThudoFilterPill(
                   key: const ValueKey('picker-category-all'),
                   label: '全部',
                   selected: _selectedCategory == null,
-                  expand: true,
+                  expand: false,
                   onPressed: () => setState(() => _selectedCategory = null),
                 ),
                 for (final category in categories)
@@ -223,7 +229,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
                     key: ValueKey('picker-category-${category.name}'),
                     label: category.label,
                     selected: _selectedCategory == category,
-                    expand: true,
+                    expand: false,
                     onPressed: () =>
                         setState(() => _selectedCategory = category),
                   ),
@@ -564,9 +570,11 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
           minWidth: dialogMinWidth,
           maxWidth: dialogMaxWidth,
         ),
-        body: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxBodyHeight),
-          child: SingleChildScrollView(
+        body: SizedBox(
+          width: dialogMaxWidth,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxBodyHeight),
+            child: SingleChildScrollView(
             child: AbsorbPointer(
               absorbing: _saving,
               child: Column(
@@ -865,6 +873,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                 ],
               ),
             ),
+          ),
           ),
         ),
         actions: [

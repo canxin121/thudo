@@ -70,12 +70,12 @@ class SessionRecoveryNotice extends StatelessWidget {
                     children: [
                       statusRow,
                       const SizedBox(height: 6),
-                      SizedBox(
-                        width: double.infinity,
+                      Align(
+                        alignment: Alignment.centerRight,
                         child: ThudoButton(
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.max,
+                          mainAxisSize: MainAxisSize.min,
                           onPress: onLogin,
                           child: const Text('重新登录'),
                         ),

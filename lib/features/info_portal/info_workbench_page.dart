@@ -257,18 +257,16 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
           ),
         ),
         const SizedBox(height: 8),
-        ThudoEqualRow(
-          spacing: 8,
-          runSpacing: 8,
-          minItemWidth: 96,
-          maxColumns: 2,
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
             ThudoFilterPill(
               key: const Key('info_workbench_todos_pending_pill'),
               label: '待办',
               icon: Icons.pending_actions_rounded,
               selected: !_showDoneTodos,
-              expand: true,
+              expand: false,
               onPressed: () {
                 if (_showDoneTodos) {
                   setState(() => _showDoneTodos = false);
@@ -280,7 +278,7 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
               label: '已办',
               icon: Icons.task_alt_rounded,
               selected: _showDoneTodos,
-              expand: true,
+              expand: false,
               onPressed: () {
                 if (!_showDoneTodos) {
                   setState(() {
@@ -421,31 +419,29 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                ThudoEqualRow(
-                  spacing: 8,
-                  runSpacing: 8,
-                  minItemWidth: 96,
-                  maxColumns: 3,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     ThudoFilterPill(
                       label: '待办与倒计时',
                       icon: Icons.checklist_rounded,
                       selected: _activeSectionIndex == 0,
-                      expand: true,
+                      expand: false,
                       onPressed: () => _scrollToSection(0),
                     ),
                     ThudoFilterPill(
                       label: '站内消息',
                       icon: Icons.mail_outline_rounded,
                       selected: _activeSectionIndex == 1,
-                      expand: true,
+                      expand: false,
                       onPressed: () => _scrollToSection(1),
                     ),
                     ThudoFilterPill(
                       label: '常用应用',
                       icon: Icons.apps_rounded,
                       selected: _activeSectionIndex == 2,
-                      expand: true,
+                      expand: false,
                       onPressed: () => _scrollToSection(2),
                     ),
                   ],
@@ -846,38 +842,37 @@ class _DoneTodosSection extends ConsumerWidget {
             ),
             if (donePage.totalPages > 1) ...[
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: ThudoButton(
+              Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ThudoButton(
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.max,
+                      mainAxisSize: MainAxisSize.min,
                       onPress: donePage.page > 1
                           ? () => onPageChanged(donePage.page - 1)
                           : null,
                       child: const Text('上一页'),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      '第 ${donePage.page} / ${donePage.totalPages} 页（共 ${donePage.totalRows} 项）',
-                      style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        '第 ${donePage.page} / ${donePage.totalPages} 页（共 ${donePage.totalRows} 项）',
+                        style: textTheme.bodySmall?.copyWith(color: colors.muted),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: ThudoButton(
+                    ThudoButton(
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.xs,
-                      mainAxisSize: MainAxisSize.max,
+                      mainAxisSize: MainAxisSize.min,
                       onPress: donePage.page < donePage.totalPages
                           ? () => onPageChanged(donePage.page + 1)
                           : null,
                       child: const Text('下一页'),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ],
@@ -1602,17 +1597,15 @@ class _MessagesSectionState extends ConsumerState<_MessagesSection> {
                 ),
         ),
         const SizedBox(height: 8),
-        ThudoEqualRow(
-          spacing: 8,
-          runSpacing: 8,
-          minItemWidth: 96,
-          maxColumns: 2,
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
             ThudoFilterPill(
               label: '未读',
               icon: Icons.mark_email_unread_outlined,
               selected: !_readOnly,
-              expand: true,
+              expand: false,
               onPressed: () {
                 if (_readOnly) {
                   setState(() => _readOnly = false);
@@ -1623,7 +1616,7 @@ class _MessagesSectionState extends ConsumerState<_MessagesSection> {
               label: '已读',
               icon: Icons.mark_email_read_outlined,
               selected: _readOnly,
-              expand: true,
+              expand: false,
               onPressed: () {
                 if (!_readOnly) {
                   setState(() => _readOnly = true);
@@ -1977,33 +1970,36 @@ class _MessageDetailSheetState extends ConsumerState<_MessageDetailSheet> {
         const SizedBox(height: 12),
         const ThudoDivider(),
         const SizedBox(height: 12),
-        ThudoEqualRow(
-          spacing: 8,
-          runSpacing: 8,
-          minItemWidth: 120,
-          maxColumns: 2,
-          children: [
-            if (!_markedRead)
+        Align(
+          alignment: Alignment.centerRight,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!_markedRead)
+                ThudoButton(
+                  variant: FButtonVariant.primary,
+                  size: FButtonSizeVariant.sm,
+                  mainAxisSize: MainAxisSize.min,
+                  onPress: _markingRead ? null : _markAsRead,
+                  prefix: _markingRead
+                      ? const ThudoActivityIndicator(size: 14)
+                      : const Icon(Icons.done_all_rounded, size: 16),
+                  child: Text(_markingRead ? '处理中…' : '标为已读'),
+                )
+              else
+                const _CountBadge(label: '已读', highlighted: false),
               ThudoButton(
-                variant: FButtonVariant.primary,
+                variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
-                onPress: _markingRead ? null : _markAsRead,
-                prefix: _markingRead
-                    ? const ThudoActivityIndicator(size: 14)
-                    : const Icon(Icons.done_all_rounded, size: 16),
-                child: Text(_markingRead ? '处理中…' : '标为已读'),
-              )
-            else
-              Center(child: _CountBadge(label: '已读', highlighted: false)),
-            ThudoButton(
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
-              onPress: () => Navigator.of(context).maybePop(),
-              child: const Text('关闭'),
-            ),
-          ],
+                mainAxisSize: MainAxisSize.min,
+                onPress: () => Navigator.of(context).maybePop(),
+                child: const Text('关闭'),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -2785,17 +2781,15 @@ class _PortalPreferencesDialogState
           ),
         ),
         const SizedBox(height: 8),
-        ThudoEqualRow(
-          spacing: 8,
-          runSpacing: 8,
-          minItemWidth: 100,
-          maxColumns: 2,
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
             ThudoFilterPill(
               key: const Key('info_workbench_lang_zh_pill'),
               label: '中文 (zh)',
               selected: _selectedLang == 'zh',
-              expand: true,
+              expand: false,
               onPressed: _savingLang
                   ? () {}
                   : () => unawaited(_saveLanguage('zh')),
@@ -2804,7 +2798,7 @@ class _PortalPreferencesDialogState
               key: const Key('info_workbench_lang_en_pill'),
               label: 'English (en)',
               selected: _selectedLang == 'en',
-              expand: true,
+              expand: false,
               onPressed: _savingLang
                   ? () {}
                   : () => unawaited(_saveLanguage('en')),
@@ -2832,17 +2826,16 @@ class _PortalPreferencesDialogState
           hint: '偏好值（如 compact / default）',
         ),
         const SizedBox(height: 12),
-        ThudoEqualRow(
-          children: [
-            ThudoButton(
-              key: const Key('info_workbench_save_pref_button'),
-              variant: FButtonVariant.primary,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
-              onPress: _savingPref ? null : _savePreference,
-              child: Text(_savingPref ? '保存中…' : '保存偏好'),
-            ),
-          ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: ThudoButton(
+            key: const Key('info_workbench_save_pref_button'),
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
+            onPress: _savingPref ? null : _savePreference,
+            child: Text(_savingPref ? '保存中…' : '保存偏好'),
+          ),
         ),
       ],
     );

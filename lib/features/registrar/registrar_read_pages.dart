@@ -415,7 +415,6 @@ class _RegistrarGradeReportViewState extends State<RegistrarGradeReportView> {
       key: const ValueKey('registrar-grades-semester-switcher'),
       variant: FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
-      expand: true,
       onPress: _pickSemester,
       prefix: const Icon(Icons.calendar_month_outlined, size: 16),
       child: Text(
@@ -659,17 +658,14 @@ class _RegistrarScheduleReportViewState
           ),
         ),
         const SizedBox(height: 8),
-        ThudoEqualRow(
-          spacing: 8,
-          runSpacing: 8,
-          minItemWidth: 88,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             _foruiButton(
               context,
               key: const ValueKey('registrar-schedule-prev-day'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              expand: true,
               onPress: () => setState(() {
                 _daySlideDirection = -1;
                 _dayOffset--;
@@ -677,12 +673,12 @@ class _RegistrarScheduleReportViewState
               prefix: const Icon(Icons.chevron_left_rounded, size: 16),
               child: const Text('前一天'),
             ),
+            const SizedBox(width: 8),
             _foruiButton(
               context,
               key: const ValueKey('registrar-schedule-today'),
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
-              expand: true,
               onPress: _dayOffset == 0
                   ? null
                   : () => setState(() {
@@ -691,12 +687,12 @@ class _RegistrarScheduleReportViewState
                     }),
               child: const Text('今天'),
             ),
+            const SizedBox(width: 8),
             _foruiButton(
               context,
               key: const ValueKey('registrar-schedule-next-day'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              expand: true,
               onPress: () => setState(() {
                 _daySlideDirection = 1;
                 _dayOffset++;
@@ -996,7 +992,6 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
       key: const ValueKey('registrar-exams-semester-switcher'),
       variant: FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
-      expand: true,
       onPress: _pickSemester,
       prefix: const Icon(Icons.calendar_month_outlined, size: 16),
       child: Text(
@@ -1010,7 +1005,6 @@ class _RegistrarExamReportViewState extends State<RegistrarExamReportView> {
       key: const ValueKey('registrar-exam-course-lookup-button'),
       variant: FButtonVariant.outline,
       size: FButtonSizeVariant.sm,
-      expand: true,
       onPress: _openExamCourseLookup,
       prefix: const Icon(Icons.search_rounded, size: 16),
       child: const Text('单课考试查询'),
@@ -1085,11 +1079,9 @@ class _RegistrarQuickActionsBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThudoEqualRow(
+    return Wrap(
       spacing: 8,
-      runSpacing: 8,
-      minItemWidth: 132,
-      maxColumns: 4,
+      runSpacing: 6,
       children: [
         for (final action in actions)
           _foruiButton(
@@ -1097,7 +1089,6 @@ class _RegistrarQuickActionsBar extends StatelessWidget {
             key: ValueKey<String>(action.keyName),
             variant: FButtonVariant.outline,
             size: FButtonSizeVariant.sm,
-            expand: true,
             onPress: () => openAuthenticatedWebView(
               context,
               title: action.label,
@@ -1675,13 +1666,7 @@ class RegistrarUnsupportedPage extends StatelessWidget {
     final theme = Theme.of(context);
     return ThudoPageScaffold(
       title: Text(capability.title),
-      leading: onBack == null
-          ? null
-          : ThudoIconButton(
-              tooltip: '返回',
-              onPressed: onBack,
-              icon: const Icon(Icons.arrow_back),
-            ),
+      onBack: onBack,
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -1717,17 +1702,16 @@ class RegistrarUnsupportedPage extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 20),
-                  ThudoEqualRow(
+                  Wrap(
                     spacing: 10,
-                    runSpacing: 10,
-                    minItemWidth: 130,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
                     children: [
                       _foruiButton(
                         context,
                         key: const ValueKey('registrar-unsupported-open-web'),
                         variant: FButtonVariant.primary,
                         size: FButtonSizeVariant.sm,
-                        expand: true,
                         onPress: () => openAuthenticatedWebView(
                           context,
                           title: '网页版教务 · ${capability.title}',
@@ -1745,7 +1729,6 @@ class RegistrarUnsupportedPage extends StatelessWidget {
                         key: const ValueKey('registrar-unsupported-back'),
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
-                        expand: true,
                         onPress:
                             onBack ?? () => Navigator.of(context).maybePop(),
                         prefix: const Icon(Icons.arrow_back_rounded, size: 16),
@@ -1943,7 +1926,6 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
-  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -1952,7 +1934,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,
@@ -2106,11 +2088,9 @@ class _RegistrarExamCourseLookupDialogState
                 ),
               ),
               const SizedBox(height: 6),
-              ThudoEqualRow(
+              Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                minItemWidth: 150,
-                maxColumns: 2,
                 children: [
                   for (final candidate in quickCandidates)
                     ThudoFilterPill(
@@ -2123,7 +2103,7 @@ class _RegistrarExamCourseLookupDialogState
                           _courseCodeController.text.trim() == candidate.code &&
                           _courseSequenceController.text.trim() ==
                               candidate.seq,
-                      expand: true,
+                      expand: false,
                       onPressed: _loading
                           ? null
                           : () {

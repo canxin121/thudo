@@ -158,16 +158,15 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
                     const SizedBox(height: 8),
-                    ThudoEqualRow(
+                    Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      minItemWidth: 120,
                       children: [
                         ThudoButton(
                           key: const ValueKey('library-socket-available'),
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.max,
+                          mainAxisSize: MainAxisSize.min,
                           onPress: submitting
                               ? null
                               : () => runAction(
@@ -185,7 +184,7 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                           key: const ValueKey('library-socket-unavailable'),
                           variant: FButtonVariant.outline,
                           size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.max,
+                          mainAxisSize: MainAxisSize.min,
                           onPress: submitting
                               ? null
                               : () => runAction(
@@ -439,35 +438,62 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                       hasSocketError: widget.result?.socketError != null,
                     ),
                     const SizedBox(height: 8),
-                    ThudoTextField(
-                      controller: _queryController,
-                      hint: '搜索座位号',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      onChanged: (value) =>
-                          setState(() => _query = value.trim()),
-                    ),
-                    const SizedBox(height: 8),
-                    _LibraryQuickFilterBar(
-                      onlyAvailable: _onlyAvailable,
-                      onlyWithSocket: _onlyWithSocket,
-                      smartSort: _smartSort,
-                      matchedCount: seats.length,
-                      totalCount: all.length,
-                      socketAvailableCount: all
-                          .where(
-                            (seat) =>
-                                seat.socket == LibrarySocketState.available,
-                          )
-                          .length,
-                      hasSocketReports: hasSocketReports,
-                      hasActiveFilter: hasActiveQuickFilter,
-                      onToggleAvailable: () =>
-                          setState(() => _onlyAvailable = !_onlyAvailable),
-                      onToggleSocket: () =>
-                          setState(() => _onlyWithSocket = !_onlyWithSocket),
-                      onToggleSmartSort: () =>
-                          setState(() => _smartSort = !_smartSort),
-                      onReset: _resetFilters,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final searchField = ThudoTextField(
+                          controller: _queryController,
+                          hint: '搜索座位号',
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          onChanged: (value) =>
+                              setState(() => _query = value.trim()),
+                        );
+                        final quickFilterBar = _LibraryQuickFilterBar(
+                          onlyAvailable: _onlyAvailable,
+                          onlyWithSocket: _onlyWithSocket,
+                          smartSort: _smartSort,
+                          matchedCount: seats.length,
+                          totalCount: all.length,
+                          socketAvailableCount: all
+                              .where(
+                                (seat) =>
+                                    seat.socket == LibrarySocketState.available,
+                              )
+                              .length,
+                          hasSocketReports: hasSocketReports,
+                          hasActiveFilter: hasActiveQuickFilter,
+                          onToggleAvailable: () =>
+                              setState(() => _onlyAvailable = !_onlyAvailable),
+                          onToggleSocket: () => setState(
+                            () => _onlyWithSocket = !_onlyWithSocket,
+                          ),
+                          onToggleSmartSort: () =>
+                              setState(() => _smartSort = !_smartSort),
+                          onReset: _resetFilters,
+                        );
+                        if (constraints.maxWidth >= 720) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 260,
+                                ),
+                                child: searchField,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(child: quickFilterBar),
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            searchField,
+                            const SizedBox(height: 8),
+                            quickFilterBar,
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 8),
                     if (seats.isEmpty)
@@ -485,21 +511,25 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
                                     _onlyWithSocket ||
                                     _query.isNotEmpty)) ...[
                               const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ThudoButton(
-                                  key: const ValueKey(
-                                    'library-seat-reset-filters',
+                              Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 112,
                                   ),
-                                  variant: FButtonVariant.secondary,
-                                  size: FButtonSizeVariant.sm,
-                                  mainAxisSize: MainAxisSize.max,
-                                  onPress: _resetFilters,
-                                  prefix: const Icon(
-                                    Icons.filter_alt_off_outlined,
-                                    size: 16,
+                                  child: ThudoButton(
+                                    key: const ValueKey(
+                                      'library-seat-reset-filters',
+                                    ),
+                                    variant: FButtonVariant.secondary,
+                                    size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.min,
+                                    onPress: _resetFilters,
+                                    prefix: const Icon(
+                                      Icons.filter_alt_off_outlined,
+                                      size: 16,
+                                    ),
+                                    child: const Text('重置筛选'),
                                   ),
-                                  child: const Text('重置筛选'),
                                 ),
                               ),
                             ],
@@ -738,17 +768,17 @@ class _LibraryQuickFilterBar extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: ThudoEqualRow(
-            spacing: 8,
+          child: Wrap(
+            spacing: 6,
             runSpacing: 6,
-            minItemWidth: 96,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ThudoFilterPill(
                 key: const ValueKey('library-filter-only-available'),
                 icon: Icons.event_seat_outlined,
                 label: '仅看可用',
                 selected: onlyAvailable,
-                expand: true,
+                expand: false,
                 onPressed: onToggleAvailable,
               ),
               ThudoFilterPill(
@@ -758,7 +788,7 @@ class _LibraryQuickFilterBar extends StatelessWidget {
                     ? '有插座 ($socketAvailableCount)'
                     : '有插座',
                 selected: onlyWithSocket,
-                expand: true,
+                expand: false,
                 onPressed: onToggleSocket,
               ),
               ThudoFilterPill(
@@ -766,14 +796,14 @@ class _LibraryQuickFilterBar extends StatelessWidget {
                 icon: Icons.auto_awesome_outlined,
                 label: '空闲+插座优先',
                 selected: smartSort,
-                expand: true,
+                expand: false,
                 onPressed: onToggleSmartSort,
               ),
               if (hasActiveFilter)
                 ThudoButton(
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: onReset,
                   child: const Text('重置'),
                 ),

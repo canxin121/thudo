@@ -387,7 +387,7 @@ void main() {
         .onSelected(4);
     await tester.pumpAndSettle();
 
-    expect(find.text('正在读取账号的首页设置…'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-prefs-loading')), findsOneWidget);
     expect(find.text('首页模块'), findsNothing);
     expect(find.text('手动更新'), findsNothing);
 
@@ -553,6 +553,7 @@ void main() {
       expect(find.text('离线缓存中，登录后可更新服务摘要'), findsOneWidget);
       await tester.pumpWidget(page(true));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(calls, 1);
       expect(find.text('离线缓存中，登录后可更新服务摘要'), findsNothing);
       pending.complete(

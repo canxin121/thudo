@@ -599,17 +599,16 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
               ),
             ),
             const SizedBox(height: 6),
-            ThudoEqualRow(
+            Wrap(
               spacing: 6,
               runSpacing: 6,
-              minItemWidth: 88,
               children: [
                 ThudoFilterPill(
                   key: const ValueKey('custom-todo-quick-today'),
                   label: '今天',
                   icon: Icons.today_rounded,
                   selected: _isSameCalendarDay(_dueAt, today),
-                  expand: true,
+                  expand: false,
                   onPressed: () => _applyQuickDueDate(today),
                 ),
                 ThudoFilterPill(
@@ -617,7 +616,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
                   label: '明天',
                   icon: Icons.wb_sunny_outlined,
                   selected: _isSameCalendarDay(_dueAt, tomorrow),
-                  expand: true,
+                  expand: false,
                   onPressed: () => _applyQuickDueDate(tomorrow),
                 ),
                 ThudoFilterPill(
@@ -625,7 +624,7 @@ class _CreateCustomTodoDialogState extends State<_CreateCustomTodoDialog> {
                   label: '本周日',
                   icon: Icons.weekend_outlined,
                   selected: _isSameCalendarDay(_dueAt, thisSunday),
-                  expand: true,
+                  expand: false,
                   onPressed: () => _applyQuickDueDate(thisSunday),
                 ),
               ],
@@ -2169,14 +2168,13 @@ class _TodoSourceMessage extends StatelessWidget {
           ),
           if (onAction != null) ...[
             const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
+            Center(
               child: _foruiSafe(
                 context,
                 FButton(
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: onAction,
                   prefix: Icon(
                     needsLogin ? Icons.login : Icons.refresh,

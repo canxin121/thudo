@@ -2386,9 +2386,11 @@ class FrbCampusRuntimeGateway
     String serviceId,
     RuntimeReadPolicy policy,
   ) async {
-    final priority = policy == RuntimeReadPolicy.refresh
-        ? RuntimeOperationPriority.foreground
-        : RuntimeOperationPriority.prefetch;
+    final priority = switch (policy) {
+      RuntimeReadPolicy.cacheOnly => RuntimeOperationPriority.interactive,
+      RuntimeReadPolicy.refresh => RuntimeOperationPriority.foreground,
+      RuntimeReadPolicy.preferFreshCache => RuntimeOperationPriority.prefetch,
+    };
     switch (serviceId) {
       case 'usereg':
       case 'tunet':
@@ -2481,64 +2483,135 @@ class FrbCampusRuntimeGateway
               );
         if (raw == null) return null;
         final value = validateLibraryAreaTreeResult(raw);
-        int? totalIn;
+        final extraPolicy = switch (policy) {
+          RuntimeReadPolicy.cacheOnly =>
+            extra_services_api.ExtraReadPolicy.cacheOnly,
+          RuntimeReadPolicy.refresh =>
+            extra_services_api.ExtraReadPolicy.refresh,
+          _ => extra_services_api.ExtraReadPolicy.preferFreshCache,
+        };
+        extra_services_api.LibraryTrafficDto? traffic;
         try {
-          final traffic = await extra_services_api
-              .fetchLibraryTrafficWithPolicy(
-                policy: extra_services_api.ExtraReadPolicy.cacheOnly,
-              );
-          totalIn = traffic?.data.inLibraryCount;
+          final resp = await extra_services_api
+              .fetchLibraryTrafficWithPolicy(policy: extraPolicy);
+          traffic = resp?.data;
         } catch (_) {
-          // Non-fatal 0ms cache peek for real-time library traffic.
+          // Non-fatal fallback for real-time library traffic.
         }
-        ({int available, int total}) areaCounts(library_api.LibraryAreaDto a) {
+        final totalIn = traffic?.inLibraryCount;
+        ({int available, int total, bool hasData}) areaCounts(
+          library_api.LibraryAreaDto a,
+        ) {
           final t = a.totalCount?.toInt() ?? 0;
           if (t > 0) {
-            return (available: a.availableCount?.toInt() ?? 0, total: t);
+            final avail = a.availableCount?.toInt() ??
+                (a.unavailableSpace != null
+                    ? (t - a.unavailableSpace!.toInt()).clamp(0, t)
+                    : null);
+            if (avail != null) {
+              return (
+                available: avail.clamp(0, t),
+                total: t,
+                hasData: true,
+              );
+            }
           }
           var sumAvail = 0;
           var sumTotal = 0;
+          var anyData = false;
           for (final child in a.childAreas) {
             final c = areaCounts(child);
-            sumAvail += c.available;
-            sumTotal += c.total;
+            if (c.hasData && c.total > 0) {
+              sumAvail += c.available;
+              sumTotal += c.total;
+              anyData = true;
+            }
           }
-          return (available: sumAvail, total: sumTotal);
+          return (available: sumAvail, total: sumTotal, hasData: anyData);
         }
         final withCounts = value.areas
             .map((a) => (area: a, counts: areaCounts(a)))
             .toList(growable: false);
-        final preferredAreas = withCounts.where((e) => e.counts.total > 0);
-        final topAreas = (preferredAreas.isNotEmpty
-                ? preferredAreas
-                : withCounts)
-            .take(3)
-            .map((e) {
-              final avail = e.counts.available;
-              final tot = e.counts.total;
-              final ratio = tot > 0 ? (avail / tot).clamp(0.0, 1.0) : 0.0;
-              return GlanceBarItem(
-                label: e.area.name,
-                ratio: ratio,
-                valueLabel: tot > 0 ? '$avail/$tot' : '—',
-              );
-            })
+        final preferredAreas = withCounts
+            .where((e) => e.counts.hasData && e.counts.total > 0)
             .toList(growable: false);
+        if (preferredAreas.isNotEmpty) {
+          final topAreas = preferredAreas.take(3).map((e) {
+            final avail = e.counts.available;
+            final tot = e.counts.total;
+            final ratio = (avail / tot).clamp(0.0, 1.0);
+            return GlanceBarItem(
+              label: e.area.name,
+              ratio: ratio,
+              valueLabel: '$avail/$tot',
+            );
+          }).toList(growable: false);
+          final sumAvail = preferredAreas.fold<int>(
+            0,
+            (acc, e) => acc + e.counts.available,
+          );
+          final sumTotal = preferredAreas.fold<int>(
+            0,
+            (acc, e) => acc + e.counts.total,
+          );
+          return ServiceGlanceData(
+            headline: totalIn != null
+                ? '在馆 $totalIn 人 · 余座 $sumAvail'
+                : '余座 $sumAvail / $sumTotal',
+            detail: value.areas.take(2).map((area) => area.name).join(' · '),
+            source: value.source,
+            status: value.status,
+            generatedAt: value.generatedAt,
+            visualSpec: GlanceMultiBarSpec(
+              items: topAreas,
+              badgeText: totalIn != null
+                  ? '在馆 $totalIn'
+                  : '${value.areas.length} 个场馆',
+            ),
+          );
+        }
+        if (traffic != null && traffic.totalSeats > 0) {
+          final usedRatio =
+              (traffic.usedSeats / traffic.totalSeats).clamp(0.0, 1.0);
+          final pct = (usedRatio * 100).round();
+          final tone = usedRatio < 0.6
+              ? 'success'
+              : (usedRatio < 0.85 ? 'warning' : 'danger');
+          return ServiceGlanceData(
+            headline: '在馆 ${traffic.inLibraryCount} 人',
+            detail:
+                '余座 ${traffic.availableSeats} / ${traffic.totalSeats} · ${value.areas.length} 个场馆',
+            source: value.source,
+            status: value.status,
+            generatedAt: value.generatedAt,
+            visualSpec: GlanceDonutSpec(
+              ratio: usedRatio,
+              centerLabel: '$pct%',
+              tone: tone,
+            ),
+          );
+        }
+        final venueChips = <String>[
+          for (final area in value.areas.take(3)) area.name,
+          if (value.areas.length > 3) '+${value.areas.length - 3}',
+        ];
         return ServiceGlanceData(
           headline: totalIn != null
               ? '在馆 $totalIn 人 · ${value.areas.length} 个场馆'
-              : '${value.areas.length} 个场馆',
+              : value.areas.isEmpty
+                  ? '暂无开放场馆'
+                  : '${value.areas.length} 个场馆',
           detail: value.areas.isEmpty
-              ? '暂无开放场馆'
-              : value.areas.take(2).map((area) => area.name).join(' · '),
+              ? '当前无开放场馆信息'
+              : '点开查看各馆实时余座与预约',
           source: value.source,
           status: value.status,
           generatedAt: value.generatedAt,
-          visualSpec: topAreas.isEmpty
+          visualSpec: venueChips.isEmpty
               ? null
-              : GlanceMultiBarSpec(
-                  items: topAreas,
-                  badgeText: totalIn != null ? '在馆 $totalIn' : null,
+              : GlanceChipsSpec(
+                  chips: venueChips,
+                  headerChip: totalIn != null ? '在馆 $totalIn' : '座位预约',
                 ),
         );
       case 'classroom':

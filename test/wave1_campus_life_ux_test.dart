@@ -506,10 +506,24 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('六教 6A101'), findsOneWidget);
-        expect(find.text('六教 6A102'), findsOneWidget);
         expect(find.text('此刻空闲 · 第2大节（1）'), findsOneWidget);
+        expect(find.text('六教 6A101'), findsOneWidget);
+        final listScrollable = find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).first;
+        await tester.scrollUntilVisible(
+          find.text('六教 6A102'),
+          200,
+          scrollable: listScrollable,
+        );
+        expect(find.text('六教 6A102'), findsOneWidget);
 
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('classroom-free-now-chip')),
+          -200,
+          scrollable: listScrollable,
+        );
         await tester.tap(find.byKey(const ValueKey('classroom-free-now-chip')));
         await tester.pumpAndSettle();
 
@@ -522,6 +536,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('六教 6A101'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('六教 6A102'),
+          200,
+          scrollable: listScrollable,
+        );
         expect(find.text('六教 6A102'), findsOneWidget);
       },
     );

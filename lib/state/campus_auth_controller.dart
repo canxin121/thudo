@@ -5,6 +5,7 @@ import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/campus_native_bridge.dart';
 import 'package:thudo/state/residence_preferences_controller.dart';
 import 'package:thudo/state/session_error_messages.dart';
+import 'package:thudo/state/thukit_client_provider.dart';
 
 final campusRuntimeProvider = FutureProvider<CampusRuntimeGateway>(
   (ref) async {
@@ -239,6 +240,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         final next = CampusAuthState.fromStatus(
           result.status,
         ).copyWith(sessionRecoveryScheduled: result.retryAfter != null);
+        if (next.isAuthenticated) {
+          _invalidateThuKitClient();
+        }
         state = AsyncData(next);
         _scheduleRecovery(result.retryAfter, next);
         if (next.phase == CampusAuthPhase.expired &&
@@ -306,6 +310,10 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
         next.requiresSecondFactor ||
         (next.isAuthenticated && !old.isAuthenticated)) {
       _cancelRecoveryTimer();
+      if (next.phase == CampusAuthPhase.signedOut ||
+          (next.isAuthenticated && !old.isAuthenticated)) {
+        _invalidateThuKitClient();
+      }
       state = AsyncData(
         next.copyWith(
           isRecoveringSession: false,
@@ -433,6 +441,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       if (!ref.mounted || generation != _generation) return;
       final next = await _explicitLoginResult(runtime, status);
       if (!ref.mounted || generation != _generation) return;
+      if (next.isAuthenticated) {
+        _invalidateThuKitClient();
+      }
       state = AsyncData(next);
     } on Object catch (error) {
       final recovered = await _stateAfterError(error);
@@ -567,7 +578,11 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
   void updateFromStatus(CampusRuntimeStatus status) {
     ++_generation;
     _presentationLoginRequested = false;
-    state = AsyncData(CampusAuthState.fromStatus(status));
+    final next = CampusAuthState.fromStatus(status);
+    if (next.isAuthenticated || next.phase == CampusAuthPhase.signedOut) {
+      _invalidateThuKitClient();
+    }
+    state = AsyncData(next);
   }
 
   /// Uses the Rust-owned Reference student-id rule without duplicating it in
@@ -613,6 +628,9 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       if (!ref.mounted || generation != _generation) return;
       final next = await _explicitLoginResult(runtime, status);
       if (!ref.mounted || generation != _generation) return;
+      if (next.isAuthenticated) {
+        _invalidateThuKitClient();
+      }
       state = AsyncData(next);
     } on Object catch (error) {
       final recovered = await _stateAfterError(error, fallback: current);
@@ -687,6 +705,7 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
                 .logoutIdentity()
           : await runtime.logout();
       if (!ref.mounted || generation != _generation) return;
+      _invalidateThuKitClient();
       state = AsyncData(CampusAuthState.fromStatus(status));
     } on Object catch (error) {
       final recovered = await _stateAfterError(
@@ -695,6 +714,12 @@ class CampusAuthController extends AsyncNotifier<CampusAuthState> {
       );
       if (!ref.mounted || generation != _generation) return;
       state = AsyncData(recovered);
+    }
+  }
+
+  void _invalidateThuKitClient() {
+    if (ref.mounted) {
+      ref.invalidate(thuKitClientProvider);
     }
   }
 
@@ -831,7 +856,7 @@ String? _safeRuntimeStatusError(String? error) {
     // Older native runtimes may still return the retired checkbox wording.
     '自动续接凭证未保留，请重新登录并重新选择自动续接' => '自动续接凭证未保留，请重新登录',
     '自动续接凭证无法保存到 THUdo 私有凭证库，退出后需要重新登录' => '自动续接凭证无法保存到 THUdo 私有凭证库，退出后需要重新登录',
-    _ => null,
+    _ => extractSafeDomainErrorMessage(error),
   };
 }
 
@@ -1068,6 +1093,10 @@ String runtimeErrorMessage(Object error) {
   }
   if (message.contains('校园数据服务')) {
     return '校园数据服务暂时不可用，请稍后重试';
+  }
+  final domainMessage = extractSafeDomainErrorMessage(message);
+  if (domainMessage != null) {
+    return domainMessage;
   }
   return '请求未完成，原因尚未确认，请重试';
 }

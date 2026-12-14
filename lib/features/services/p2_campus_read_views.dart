@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import '../../data/campus_runtime.dart';
+import '../../data/runtime_lifecycle.dart' show RuntimeOperationCancelled;
 import '../../src/rust/api/runtime.dart' as runtime_api;
 import 'package:thukit/extra_services.dart' as extra_sdk;
 
@@ -728,10 +729,10 @@ class CloudLibrariesBrowserCard extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<CloudLibrariesBrowserCard> createState() =>
-      _CloudLibrariesBrowserCardState();
+      CloudLibrariesBrowserCardState();
 }
 
-class _CloudLibrariesBrowserCardState
+class CloudLibrariesBrowserCardState
     extends ConsumerState<CloudLibrariesBrowserCard> {
   final TextEditingController _searchController = TextEditingController();
 
@@ -789,6 +790,29 @@ class _CloudLibrariesBrowserCardState
     }
   }
 
+  Future<void> refresh() {
+    if (_searchActive) return _searchFiles();
+    if (_selectedRepo != null) return _openDir(_selectedRepo!, _currentPath);
+    return _loadLibraries();
+  }
+
+  String _formatCloudLoadError(Object error) {
+    final raw = error.toString().trim();
+    final mapped = runtimeErrorMessage(error);
+    final auth = ref.read(campusAuthProvider).value;
+    final isGenericFallback =
+        raw == '请求未完成，原因尚未确认，请重试' ||
+        mapped == '请求未完成，原因尚未确认，请重试';
+    if (isGenericFallback) {
+      if (auth?.phase == CampusAuthPhase.signedOut ||
+          auth?.phase == CampusAuthPhase.expired) {
+        return '请先完成校园统一认证后查看云盘资料库';
+      }
+      return '云盘会话未建立或请求未完成，请重试或点击下方“免登录打开清华云盘”';
+    }
+    return '加载资料库失败：$mapped';
+  }
+
   Future<void> _loadLibraries() async {
     if (!mounted) return;
     setState(() {
@@ -800,23 +824,33 @@ class _CloudLibrariesBrowserCardState
     if (gw == null) {
       setState(() {
         _loading = false;
-        _error = '当前运行时未启用云盘只读浏览，可直接点击上方免登录打开网页';
+        _error = '当前运行时未启用云盘只读浏览，可直接点击下方“免登录打开清华云盘”';
       });
       return;
     }
     try {
       final res = await gw.loadCloudLibraries();
       if (!mounted) return;
+      final resError = res.error?.trim();
       setState(() {
         _loading = false;
         _libraries = res.libraries;
-        _error = res.error;
+        _error = (resError == null || resError.isEmpty)
+            ? null
+            : (resError == '请求未完成，原因尚未确认，请重试'
+                  ? '云盘会话未建立或请求未完成，请重试或点击下方“免登录打开清华云盘”'
+                  : resError);
+      });
+    } on RuntimeOperationCancelled {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '加载资料库失败：$e';
+        _error = _formatCloudLoadError(e);
       });
     }
   }
@@ -1214,6 +1248,15 @@ class _CloudLibrariesBrowserCardState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<CampusAuthState>>(campusAuthProvider, (previous, next) {
+      if (previous?.value?.phase != CampusAuthPhase.authenticated &&
+          next.value?.phase == CampusAuthPhase.authenticated &&
+          !_loading &&
+          _libraries.isEmpty &&
+          _error != null) {
+        unawaited(_loadLibraries());
+      }
+    });
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = ThudoThemeExtension.of(context);
@@ -1269,96 +1312,131 @@ class _CloudLibrariesBrowserCardState
             ],
           ),
           const SizedBox(height: 10),
-          ThudoEqualRow(
-            spacing: 6,
-            runSpacing: 6,
-            minItemWidth: 112,
-            children: [
-              if (!_searchActive && _selectedRepo != null)
-                ThudoButton(
-                  key: const ValueKey('cloud-upload-file-button'),
-                  variant: FButtonVariant.secondary,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
-                  onPress:
-                      _uploading ||
-                          _selectedRepo!.permission.trim().toLowerCase() == 'r'
-                      ? null
-                      : () => unawaited(_uploadFile()),
-                  prefix: _uploading
-                      ? const ThudoActivityIndicator(size: 14, label: '正在上传')
-                      : const Icon(Icons.upload_file_outlined, size: 16),
-                  child: Text(_uploading ? '上传中…' : '上传文件'),
-                ),
-              ThudoButton(
-                key: const ValueKey<String>('cloud-sync-button'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
-                onPress: () => unawaited(showCloudSyncDialog(context, ref)),
-                prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
-                child: const Text('云盘同步'),
-              ),
-              ThudoButton(
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
-                onPress: () => unawaited(showCloudShareLinksDialog(context)),
-                prefix: const Icon(Icons.link_rounded, size: 16),
-                child: const Text('我的外链'),
-              ),
-              if (!_searchActive && _selectedRepo != null)
-                ThudoButton(
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
-                  onPress: () {
-                    if (_currentPath == '/') {
-                      setState(() {
-                        _selectedRepo = null;
-                        _entries = const [];
-                        _dirError = null;
-                      });
-                    } else {
-                      unawaited(
-                        _openDir(_selectedRepo!, _parentPath(_currentPath)),
-                      );
-                    }
-                  },
-                  prefix: const Icon(Icons.arrow_back, size: 16),
-                  child: Text(_currentPath == '/' ? '返回资料库' : '上一级'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: ThudoTextField(
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  hint: '跨库搜索云盘文件名或内容…',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  onSubmitted: (_) => unawaited(_searchFiles()),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ThudoButton(
-                variant: FButtonVariant.secondary,
-                size: FButtonSizeVariant.sm,
-                onPress: _searching ? null : () => unawaited(_searchFiles()),
-                child: const Text('搜索'),
-              ),
-              if (_searchActive || _activeQuery.isNotEmpty) ...[
-                const SizedBox(width: 4),
-                ThudoButton(
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: _clearSearch,
-                  child: const Text('清除'),
-                ),
-              ],
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final searchRow = Row(
+                children: [
+                  Expanded(
+                    child: ThudoTextField(
+                      controller: _searchController,
+                      textInputAction: TextInputAction.search,
+                      hint: '跨库搜索云盘文件名或内容…',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      onSubmitted: (_) => unawaited(_searchFiles()),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ThudoButton(
+                    variant: FButtonVariant.secondary,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: _searching ? null : () => unawaited(_searchFiles()),
+                    child: const Text('搜索'),
+                  ),
+                  if (_searchActive || _activeQuery.isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    ThudoButton(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: _clearSearch,
+                      child: const Text('清除'),
+                    ),
+                  ],
+                ],
+              );
+              final actionWrap = Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (!_searchActive && _selectedRepo != null)
+                    ThudoButton(
+                      key: const ValueKey('cloud-upload-file-button'),
+                      variant: FButtonVariant.secondary,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress:
+                          _uploading ||
+                              _selectedRepo!.permission.trim().toLowerCase() ==
+                                  'r'
+                          ? null
+                          : () => unawaited(_uploadFile()),
+                      prefix: _uploading
+                          ? const ThudoActivityIndicator(
+                              size: 14,
+                              label: '正在上传',
+                            )
+                          : const Icon(Icons.upload_file_outlined, size: 16),
+                      child: Text(_uploading ? '上传中…' : '上传文件'),
+                    ),
+                  ThudoButton(
+                    key: const ValueKey<String>('cloud-sync-button'),
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () => unawaited(showCloudSyncDialog(context, ref)),
+                    prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
+                    child: const Text('云盘同步'),
+                  ),
+                  ThudoButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () => unawaited(showCloudShareLinksDialog(context)),
+                    prefix: const Icon(Icons.link_rounded, size: 16),
+                    child: const Text('我的外链'),
+                  ),
+                  if (!_searchActive && _selectedRepo != null)
+                    ThudoButton(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: () {
+                        if (_currentPath == '/') {
+                          setState(() {
+                            _selectedRepo = null;
+                            _entries = const [];
+                            _dirError = null;
+                          });
+                        } else {
+                          unawaited(
+                            _openDir(
+                              _selectedRepo!,
+                              _parentPath(_currentPath),
+                            ),
+                          );
+                        }
+                      },
+                      prefix: const Icon(Icons.arrow_back, size: 16),
+                      child: Text(_currentPath == '/' ? '返回资料库' : '上一级'),
+                    ),
+                ],
+              );
+              if (constraints.maxWidth >= 720) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: searchRow,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    actionWrap,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  searchRow,
+                  const SizedBox(height: 8),
+                  actionWrap,
+                ],
+              );
+            },
           ),
           if (_lastDownloadNotice != null && _lastDownloadedPath != null) ...[
             const SizedBox(height: 10),
@@ -1548,10 +1626,44 @@ class _CloudLibrariesBrowserCardState
             if (_loading && _libraries.isEmpty)
               const ThudoListSkeleton(itemCount: 4, dense: true)
             else if (_error != null && _libraries.isEmpty)
-              Text(_error!, style: TextStyle(color: scheme.onSurfaceVariant))
+              ThudoSurface(
+                tone: ThudoSurfaceTone.subtle,
+                radius: 12,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      onPress: _loading ? null : () => unawaited(_loadLibraries()),
+                      prefix: const Icon(Icons.refresh_rounded, size: 15),
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              )
             else if (_libraries.isEmpty)
               Text(
-                '暂无可浏览的云盘资料库（也可使用上方免登录网页管理云盘）。',
+                '暂无可浏览的云盘资料库，也可点击下方“免登录打开清华云盘”管理文件。',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -3141,21 +3253,20 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
             onChanged: (value) => setState(() => _mailSearchQuery = value),
           ),
           const SizedBox(height: 6),
-          ThudoEqualRow(
+          Wrap(
             spacing: 6,
             runSpacing: 6,
-            minItemWidth: 90,
             children: [
               ThudoFilterPill(
                 label: '全部',
                 selected: !_unreadOnly,
-                expand: true,
+                expand: false,
                 onPressed: () => setState(() => _unreadOnly = false),
               ),
               ThudoFilterPill(
                 label: '未读',
                 selected: _unreadOnly,
-                expand: true,
+                expand: false,
                 onPressed: () => setState(() => _unreadOnly = true),
               ),
             ],
@@ -3413,16 +3524,15 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (showBackButton || detailSummary != null)
-          ThudoEqualRow(
+          Wrap(
             spacing: 8,
-            runSpacing: 6,
-            minItemWidth: 112,
+            runSpacing: 8,
             children: [
               if (showBackButton)
                 ThudoButton(
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: () => setState(() => _detail = null),
                   prefix: const Icon(Icons.arrow_back, size: 16),
                   child: const Text('返回邮件列表'),
@@ -3431,7 +3541,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                 ThudoButton(
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: _mutatingMailIds.contains(detailSummary.id)
                       ? null
                       : () => unawaited(_toggleMailRead(detailSummary)),
@@ -3446,7 +3556,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                 ThudoButton(
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: _mutatingMailIds.contains(detailSummary.id)
                       ? null
                       : () => unawaited(_toggleMailFlagged(detailSummary)),
@@ -3748,10 +3858,9 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                 children: [
                   ?profileSummary,
                   if (_folders.isNotEmpty)
-                    ThudoEqualRow(
-                      spacing: 8,
+                    Wrap(
+                      spacing: 6,
                       runSpacing: 6,
-                      minItemWidth: 96,
                       children: [
                         for (final folder in _folders)
                           ThudoFilterPill(
@@ -3759,7 +3868,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                                 ? '${folder.name} (${folder.unreadCount})'
                                 : folder.name,
                             selected: _selectedFid == folder.id,
-                            expand: true,
+                            expand: false,
                             onPressed: () =>
                                 unawaited(_loadMessages(folder.id)),
                           ),

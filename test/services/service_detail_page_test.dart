@@ -68,7 +68,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(selectedAction?.id, 'open');
 
-      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.tap(find.bySemanticsLabel('返回'));
       await tester.pumpAndSettle();
       expect(backCount, 1);
 

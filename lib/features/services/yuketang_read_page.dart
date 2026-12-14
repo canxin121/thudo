@@ -705,52 +705,67 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                ThudoTextField(
-                  controller: _activitySearchController,
-                  hint: '搜索课件、回放、习题或公告…',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  onChanged: (value) =>
-                      setState(() => _activitySearchQuery = value),
-                ),
-                const SizedBox(height: 6),
-                ThudoEqualRow(
-                  spacing: 6,
-                  runSpacing: 6,
-                  minItemWidth: 84,
-                  children: [
-                    for (final entry in const [
-                      ('all', '全部'),
-                      ('presentation', '课件'),
-                      ('replay', '回放'),
-                      ('problem', '习题'),
-                      ('announcement', '公告'),
-                    ])
-                      ThudoFilterPill(
-                        label: entry.$2,
-                        selected: _activityKindFilter == entry.$1,
-                        expand: true,
-                        onPressed: () =>
-                            setState(() => _activityKindFilter = entry.$1),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ThudoEqualRow(
-                  spacing: 6,
-                  runSpacing: 6,
-                  minItemWidth: 140,
-                  children: [
-                    ThudoFilterPill(
-                      icon: Icons.pending_actions_rounded,
-                      label: '仅看进行中/未完成',
-                      selected: _onlyActiveOrUnfinished,
-                      expand: true,
-                      onPressed: () => setState(
-                        () => _onlyActiveOrUnfinished =
-                            !_onlyActiveOrUnfinished,
-                      ),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final searchField = ThudoTextField(
+                      controller: _activitySearchController,
+                      hint: '搜索课件、回放、习题或公告…',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      onChanged: (value) =>
+                          setState(() => _activitySearchQuery = value),
+                    );
+                    final filterWrap = Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final entry in const [
+                          ('all', '全部'),
+                          ('presentation', '课件'),
+                          ('replay', '回放'),
+                          ('problem', '习题'),
+                          ('announcement', '公告'),
+                        ])
+                          ThudoFilterPill(
+                            label: entry.$2,
+                            selected: _activityKindFilter == entry.$1,
+                            expand: false,
+                            onPressed: () =>
+                                setState(() => _activityKindFilter = entry.$1),
+                          ),
+                        ThudoFilterPill(
+                          icon: Icons.pending_actions_rounded,
+                          label: '仅看进行中/未完成',
+                          selected: _onlyActiveOrUnfinished,
+                          expand: false,
+                          onPressed: () => setState(
+                            () => _onlyActiveOrUnfinished =
+                                !_onlyActiveOrUnfinished,
+                          ),
+                        ),
+                      ],
+                    );
+                    if (constraints.maxWidth >= 720) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: searchField,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: filterWrap),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchField,
+                        const SizedBox(height: 8),
+                        filterWrap,
+                      ],
+                    );
+                  },
                 ),
                 if (_activities.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -1374,15 +1389,14 @@ class _YuketangActivityDetailDialogState
         Text('录制时间：${replay.createdAt!.trim()}', style: tabularStyle),
       if (trimmedUrl.isNotEmpty) ...[
         const SizedBox(height: 10),
-        ThudoEqualRow(
+        Wrap(
           spacing: 8,
           runSpacing: 8,
-          minItemWidth: 120,
           children: [
             ThudoButton(
               variant: FButtonVariant.primary,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               onPress: () => widget.onOpenWebView(trimmedUrl),
               prefix: const Icon(Icons.play_circle_outline_rounded, size: 16),
               child: const Text('打开回放'),
@@ -1390,7 +1404,7 @@ class _YuketangActivityDetailDialogState
             ThudoButton(
               variant: FButtonVariant.secondary,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               onPress: () async {
                 await Clipboard.setData(ClipboardData(text: trimmedUrl));
                 if (!mounted) return;

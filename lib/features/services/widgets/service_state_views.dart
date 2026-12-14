@@ -135,10 +135,10 @@ class ServiceErrorState extends StatelessWidget {
           ),
           if (needsSecondFactor || onRetry != null) ...[
             const SizedBox(height: 14),
-            ThudoEqualRow(
-              spacing: 10,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
               runSpacing: 8,
-              minItemWidth: 130,
               children: [
                 if (needsSecondFactor)
                   Consumer(
@@ -146,7 +146,7 @@ class ServiceErrorState extends StatelessWidget {
                       key: const ValueKey('service-second-factor-button'),
                       variant: FButtonVariant.primary,
                       size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.max,
+                      mainAxisSize: MainAxisSize.min,
                       onPress: () async {
                         final verified = await showServiceSecondFactorDialog(
                           consumerContext,
@@ -166,7 +166,7 @@ class ServiceErrorState extends StatelessWidget {
                   ThudoButton(
                     variant: FButtonVariant.ghost,
                     size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: onRetry,
                     child: const Text('重试'),
                   ),

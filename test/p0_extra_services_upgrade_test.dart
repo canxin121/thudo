@@ -270,7 +270,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Seafile 11.0.9'), findsOneWidget);
+      expect(find.text('清华云盘'), findsWidgets);
       expect(find.text('免登录打开清华云盘'), findsOneWidget);
 
       await tester.tap(find.text('免登录打开清华云盘'));

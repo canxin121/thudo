@@ -178,12 +178,10 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                     ),
                     if (myUnit != null || mergedUnits.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      ThudoEqualRow(
+                      Wrap(
                         key: const Key('info_department_unit_chips'),
                         spacing: 6,
                         runSpacing: 6,
-                        minItemWidth: 120,
-                        maxColumns: 6,
                         children: [
                           if (myUnit != null)
                             ThudoFilterPill(
@@ -191,7 +189,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                               label: '我的院系 · ${myUnit.name}',
                               icon: Icons.school_outlined,
                               selected: _activeCode == myUnit.code,
-                              expand: true,
+                              expand: false,
                               onPressed: () => _selectCode(myUnit!.code),
                             ),
                           for (final unit in mergedUnits.take(36))
@@ -202,7 +200,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                                     ? unit.name
                                     : unit.code,
                                 selected: _activeCode == unit.code,
-                                expand: true,
+                                expand: false,
                                 onPressed: () => _selectCode(unit.code),
                               ),
                         ],
@@ -364,27 +362,26 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                   ],
                   if (deptUrl.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    ThudoEqualRow(
-                      children: [
-                        ThudoButton(
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.max,
-                          onPress: () => unawaited(
-                            openAuthenticatedWebView(
-                              context,
-                              title: deptName.isNotEmpty ? deptName : _activeCode,
-                              url: deptUrl,
-                              subtitle: 'INFO 部门子站',
-                            ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        onPress: () => unawaited(
+                          openAuthenticatedWebView(
+                            context,
+                            title: deptName.isNotEmpty ? deptName : _activeCode,
+                            url: deptUrl,
+                            subtitle: 'INFO 部门子站',
                           ),
-                          prefix: const Icon(
-                            Icons.open_in_browser_rounded,
-                            size: 15,
-                          ),
-                          child: const Text('在内置浏览器中打开部门主页'),
                         ),
-                      ],
+                        prefix: const Icon(
+                          Icons.open_in_browser_rounded,
+                          size: 15,
+                        ),
+                        child: const Text('在内置浏览器中打开部门主页'),
+                      ),
                     ),
                   ],
                 ],

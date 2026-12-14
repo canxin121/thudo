@@ -148,7 +148,7 @@ void main() {
       expect(find.text('04 号机'), findsOneWidget);
       expect(gateway.buildingReads, 1);
 
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('打开洗衣'));
       await tester.pumpAndSettle();

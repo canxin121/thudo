@@ -530,13 +530,8 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         }
       },
       child: ThudoPageScaffold(
-        showBackButton: false,
-        leading: ThudoIconButton(
-          key: const Key('webview_close_button'),
-          tooltip: '返回',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        backButtonKey: const Key('webview_close_button'),
+        onBack: () => Navigator.of(context).maybePop(),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

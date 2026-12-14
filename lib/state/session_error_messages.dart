@@ -82,3 +82,56 @@ String? sessionErrorMessage(String? error) {
   }
   return null;
 }
+
+/// Preserves explicit user-facing Chinese error messages from trusted backend
+/// domains (清华云盘 / 校园卡 / 学号解析) while stripping exception wrappers and
+/// rejecting strings that contain URLs, tokens, credentials, or stack traces.
+String? extractSafeDomainErrorMessage(String? raw) {
+  if (raw == null) return null;
+  var text = raw.trim();
+  if (text.isEmpty) return null;
+
+  final anyhowMatch = RegExp(r'^AnyhowException\((.+)\)$', dotAll: true)
+      .firstMatch(text);
+  if (anyhowMatch != null) {
+    text = anyhowMatch.group(1)!.trim();
+  }
+  for (final prefix in const [
+    'Exception: ',
+    'StateError: ',
+    'FormatException: ',
+    'Bad state: ',
+  ]) {
+    if (text.startsWith(prefix)) {
+      text = text.substring(prefix.length).trim();
+    }
+  }
+
+  final firstLine = text.split(RegExp(r'[\r\n]+')).first.trim();
+  if (firstLine.isEmpty) return null;
+
+  const allowedMarkers = <String>[
+    '清华云盘',
+    '校园卡',
+    '未能获取当前账号学号',
+  ];
+  if (!allowedMarkers.any(firstLine.contains)) return null;
+
+  final lower = firstLine.toLowerCase();
+  const forbiddenPatterns = <String>[
+    'http://',
+    'https://',
+    'cookie',
+    'jsessionid',
+    'authorization',
+    'password',
+    'passwd',
+    'token=',
+    'ticket=',
+    'bearer ',
+    '#0 ',
+  ];
+  if (forbiddenPatterns.any(lower.contains)) return null;
+
+  return firstLine.length > 160 ? firstLine.substring(0, 160) : firstLine;
+}

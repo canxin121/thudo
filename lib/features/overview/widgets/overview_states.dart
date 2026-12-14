@@ -387,15 +387,12 @@ class _OverviewSectionError extends StatelessWidget {
           ),
           if (onRetry != null) ...[
             const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FButton(
-                variant: .outline,
-                size: .sm,
-                mainAxisSize: .max,
-                onPress: onRetry,
-                child: const Text('重试'),
-              ),
+            FButton(
+              variant: .outline,
+              size: .sm,
+              mainAxisSize: MainAxisSize.min,
+              onPress: onRetry,
+              child: const Text('重试'),
             ),
           ],
         ],

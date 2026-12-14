@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design_system/thudo_motion.dart';
 import '../design_system/thudo_spacing.dart';
+import '../design_system/thudo_theme_extension.dart';
 import 'thudo_activity_indicator.dart';
+import 'thudo_visual_primitives.dart' show ThudoPulseDot;
 
 bool hasForuiTheme(BuildContext context) =>
     context.findAncestorWidgetOfExactType<FTheme>() != null;
@@ -254,6 +256,8 @@ class ThudoPageScaffold extends StatelessWidget {
     required this.child,
     this.actions = const [],
     this.leading,
+    this.onBack,
+    this.backButtonKey,
     this.footer,
     this.showBackButton = true,
     this.childPad = false,
@@ -264,6 +268,8 @@ class ThudoPageScaffold extends StatelessWidget {
   final Widget child;
   final List<Widget> actions;
   final Widget? leading;
+  final VoidCallback? onBack;
+  final Key? backButtonKey;
   final Widget? footer;
   final bool showBackButton;
   final bool childPad;
@@ -272,6 +278,9 @@ class ThudoPageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canPop = showBackButton && Navigator.of(context).canPop();
+    final hasBackAction = onBack != null || canPop;
+    final hasLeading = leading != null || hasBackAction;
+    final backCallback = onBack ?? () => Navigator.of(context).maybePop();
     final alignedChild = maxWidth == null
         ? child
         : Align(
@@ -285,11 +294,34 @@ class ThudoPageScaffold extends StatelessWidget {
       final colors = FTheme.of(context).colors;
       final prefixes = <Widget>[
         if (leading != null)
-          leading!
-        else if (canPop)
-          FHeaderAction.back(onPress: () => Navigator.of(context).maybePop()),
+          SizedBox.square(
+            dimension: ThudoHeaderMetrics.backButtonSize,
+            child: Center(child: leading!),
+          )
+        else if (hasBackAction)
+          SizedBox.square(
+            dimension: ThudoHeaderMetrics.backButtonSize,
+            child: Tooltip(
+              message: '返回',
+              child: FHeaderAction.back(
+                key: backButtonKey,
+                semanticsLabel: '返回',
+                onPress: backCallback,
+              ),
+            ),
+          ),
       ];
       final headerBar = FHeader.nested(
+        style: const FHeaderStyleDelta.delta(
+          padding: EdgeInsetsGeometryDelta.value(
+            ThudoHeaderMetrics.headerPadding,
+          ),
+          actionStyle: FHeaderActionStyleDelta.delta(
+            padding: EdgeInsetsGeometryDelta.value(
+              EdgeInsets.all(ThudoHeaderMetrics.backButtonPadding),
+            ),
+          ),
+        ),
         title: title,
         titleAlignment: Alignment.centerLeft,
         prefixes: prefixes,
@@ -302,16 +334,7 @@ class ThudoPageScaffold extends StatelessWidget {
             color: colors.background,
             border: Border(bottom: BorderSide(color: colors.border)),
           ),
-          child: maxWidth == null
-              ? headerBar
-              : Align(
-                  alignment: Alignment.center,
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxWidth!),
-                    child: headerBar,
-                  ),
-                ),
+          child: headerBar,
         ),
         footer: footer,
         child: Material(type: MaterialType.transparency, child: alignedChild),
@@ -319,8 +342,37 @@ class ThudoPageScaffold extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        leading: leading,
-        automaticallyImplyLeading: showBackButton,
+        automaticallyImplyLeading: false,
+        leadingWidth: hasLeading ? ThudoHeaderMetrics.materialLeadingWidth : 0,
+        titleSpacing: hasLeading
+            ? ThudoHeaderMetrics.titleSpacing
+            : ThudoHeaderMetrics.titleLeadingInsetWithoutBack,
+        leading: hasLeading
+            ? Padding(
+                padding: const EdgeInsets.only(
+                  left: ThudoHeaderMetrics.horizontalPadding,
+                ),
+                child: SizedBox.square(
+                  dimension: ThudoHeaderMetrics.backButtonSize,
+                  child: leading != null
+                      ? Center(child: leading!)
+                      : IconButton(
+                          key: backButtonKey,
+                          padding: const EdgeInsets.all(
+                            ThudoHeaderMetrics.backButtonPadding,
+                          ),
+                          constraints: const BoxConstraints.tightFor(
+                            width: ThudoHeaderMetrics.backButtonSize,
+                            height: ThudoHeaderMetrics.backButtonSize,
+                          ),
+                          iconSize: ThudoHeaderMetrics.backIconSize,
+                          tooltip: '返回',
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: backCallback,
+                        ),
+                ),
+              )
+            : null,
         title: title,
         actions: actions,
       ),
@@ -593,9 +645,12 @@ class ThudoButton extends StatelessWidget {
             label: loadingLabel ?? semanticsLabel ?? '正在处理',
           )
         : prefix;
-    final effectiveChild = loading && loadingLabel != null && !_isIcon
+    final rawChild = loading && loadingLabel != null && !_isIcon
         ? Text(loadingLabel!)
         : child;
+    final effectiveChild = !_isIcon && rawChild is! Flexible
+        ? Flexible(child: rawChild)
+        : rawChild;
     final iconContent = _isIcon
         ? AnimatedSwitcher(
             duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
@@ -1294,7 +1349,11 @@ class ThudoTextFormField extends StatelessWidget {
 }
 
 /// Compact single-line status/timestamp pill designed for card top-right tool
-/// clusters (e.g. `● 缓存 19:47`, `● 19:54`, `● 同步中`).
+/// clusters (e.g. `● 在线 19:47`, `● 缓存 19:47`, `● 过期 19:47`, `● 同步中`).
+///
+/// When [isStale] is true, renders a prominent red stale indicator (red dot,
+/// red text, soft red pill surface and border) so expired cached data is
+/// immediately distinguishable until a live refresh succeeds.
 class ThudoCardHeaderStatusPill extends StatelessWidget {
   const ThudoCardHeaderStatusPill({
     super.key,
@@ -1302,43 +1361,64 @@ class ThudoCardHeaderStatusPill extends StatelessWidget {
     required this.dotColor,
     this.textColor,
     this.backgroundColor,
+    this.borderColor,
     this.showDot = true,
+    this.isStale = false,
+    this.pulsing = false,
   });
 
   final String label;
   final Color dotColor;
   final Color? textColor;
   final Color? backgroundColor;
+  final Color? borderColor;
   final bool showDot;
+  final bool isStale;
+  final bool pulsing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final resolvedText = textColor ?? scheme.onSurfaceVariant;
+    final tokens = theme.extension<ThudoThemeExtension>();
+    final danger = tokens?.danger ?? scheme.error;
+    final resolvedDot = isStale ? danger : dotColor;
+    final resolvedText = isStale
+        ? danger
+        : (textColor ?? scheme.onSurfaceVariant);
     final resolvedBg =
         backgroundColor ??
-        scheme.surfaceContainerHighest.withValues(alpha: 0.52);
+        (isStale
+            ? danger.withValues(alpha: 0.14)
+            : scheme.surfaceContainerHighest.withValues(alpha: 0.52));
+    final resolvedBorder =
+        borderColor ?? (isStale ? danger.withValues(alpha: 0.42) : null);
     return Container(
       height: 22,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: resolvedBg,
         borderRadius: BorderRadius.circular(999),
+        border: resolvedBorder == null
+            ? null
+            : Border.all(color: resolvedBorder, width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (showDot) ...[
-            Container(
-              width: 5.5,
-              height: 5.5,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: dotColor,
+            if (pulsing)
+              ThudoPulseDot(color: resolvedDot, size: 6.0, animate: true)
+            else
+              Container(
+                width: 6.0,
+                height: 6.0,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: resolvedDot,
+                ),
               ),
-            ),
             const SizedBox(width: 4),
           ],
           Text(
@@ -1349,7 +1429,7 @@ class ThudoCardHeaderStatusPill extends StatelessWidget {
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 10.5,
               height: 1.0,
-              fontWeight: FontWeight.w500,
+              fontWeight: isStale ? FontWeight.w600 : FontWeight.w500,
               color: resolvedText,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

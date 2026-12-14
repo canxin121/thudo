@@ -624,60 +624,140 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ThudoTextField(
-                            key: const Key('info_events_search_field'),
-                            controller: _searchController,
-                            hint: '搜索活动标题、主讲人或地点',
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: (_) => _submitSearch(),
-                            onChanged: (_) => setState(() {}),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                            ),
-                            suffixIcon: _searchController.text.isEmpty
-                                ? null
-                                : ThudoIconButton(
-                                    tooltip: '清空搜索',
-                                    onPressed: _clearSearch,
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 16,
-                                    ),
-                                  ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isWide = constraints.maxWidth >= 720;
+                        final searchField = ThudoTextField(
+                          key: const Key('info_events_search_field'),
+                          controller: _searchController,
+                          hint: '搜索活动标题、主讲人或地点',
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => _submitSearch(),
+                          onChanged: (_) => setState(() {}),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 18,
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        ThudoButton(
+                          suffixIcon: _searchController.text.isEmpty
+                              ? null
+                              : ThudoIconButton(
+                                  tooltip: '清空搜索',
+                                  onPressed: _clearSearch,
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                  ),
+                                ),
+                        );
+                        final searchButton = ThudoButton(
                           key: const Key('info_events_search_button'),
                           variant: FButtonVariant.primary,
                           size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
                           onPress: _submitSearch,
                           prefix: const Icon(Icons.search_rounded, size: 16),
                           child: const Text('搜索'),
-                        ),
-                      ],
+                        );
+                        final viewSwitchPills = Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            ThudoFilterPill(
+                              label: _EventFilterMode.all.label,
+                              selected:
+                                  _activeKeyword.isEmpty &&
+                                  _selectedDate == null &&
+                                  _selectedFilter == _EventFilterMode.all &&
+                                  _selectedDynamicCategoryCode == null,
+                              expand: false,
+                              onPressed: () =>
+                                  _selectFilter(_EventFilterMode.all),
+                            ),
+                            ThudoFilterPill(
+                              key: const Key('info_events_date_picker_pill'),
+                              label: _selectedDate ?? '单日活动',
+                              icon: Icons.calendar_today_rounded,
+                              selected: _selectedDate != null,
+                              expand: false,
+                              onPressed: _pickDate,
+                            ),
+                            ThudoFilterPill(
+                              key: const Key('info_events_week_view_pill'),
+                              label: '周视图',
+                              icon: Icons.view_week_outlined,
+                              selected: false,
+                              expand: false,
+                              onPressed: _openWeekCalendarSheet,
+                            ),
+                            ThudoFilterPill(
+                              key: const Key('info_events_subscribed_pill'),
+                              label: _EventFilterMode.subscribed.label,
+                              icon: Icons.notifications_active_outlined,
+                              selected:
+                                  _activeKeyword.isEmpty &&
+                                  _selectedDate == null &&
+                                  _selectedFilter ==
+                                      _EventFilterMode.subscribed,
+                              expand: false,
+                              onPressed: () =>
+                                  _selectFilter(_EventFilterMode.subscribed),
+                            ),
+                            ThudoFilterPill(
+                              label: _EventFilterMode.favorites.label,
+                              icon: Icons.star_rounded,
+                              selected:
+                                  _activeKeyword.isEmpty &&
+                                  _selectedDate == null &&
+                                  _selectedFilter == _EventFilterMode.favorites,
+                              expand: false,
+                              onPressed: () =>
+                                  _selectFilter(_EventFilterMode.favorites),
+                            ),
+                          ],
+                        );
+                        if (isWide) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 360,
+                                ),
+                                child: searchField,
+                              ),
+                              const SizedBox(width: 8),
+                              searchButton,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: viewSwitchPills,
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: searchField),
+                                const SizedBox(width: 8),
+                                searchButton,
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            viewSwitchPills,
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 8),
-                    ThudoEqualRow(
-                      spacing: 8,
+                    Wrap(
+                      spacing: 6,
                       runSpacing: 6,
-                      minItemWidth: 108,
-                      maxColumns: 6,
                       children: [
-                        ThudoFilterPill(
-                          label: _EventFilterMode.all.label,
-                          selected:
-                              _activeKeyword.isEmpty &&
-                              _selectedDate == null &&
-                              _selectedFilter == _EventFilterMode.all &&
-                              _selectedDynamicCategoryCode == null,
-                          expand: true,
-                          onPressed: () => _selectFilter(_EventFilterMode.all),
-                        ),
                         if (dynamicCategories.isNotEmpty) ...[
                           for (final cat in dynamicCategories)
                             ThudoFilterPill(
@@ -690,7 +770,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                                   _selectedDate == null &&
                                   _selectedFilter == _EventFilterMode.all &&
                                   _selectedDynamicCategoryCode == cat.code,
-                              expand: true,
+                              expand: false,
                               onPressed: () => _selectDynamicCategory(
                                 _selectedDynamicCategoryCode == cat.code
                                     ? null
@@ -710,49 +790,10 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                                   _activeKeyword.isEmpty &&
                                   _selectedDate == null &&
                                   _selectedFilter == mode,
-                              expand: true,
+                              expand: false,
                               onPressed: () => _selectFilter(mode),
                             ),
                         ],
-                        ThudoFilterPill(
-                          key: const Key('info_events_subscribed_pill'),
-                          label: _EventFilterMode.subscribed.label,
-                          icon: Icons.notifications_active_outlined,
-                          selected:
-                              _activeKeyword.isEmpty &&
-                              _selectedDate == null &&
-                              _selectedFilter == _EventFilterMode.subscribed,
-                          expand: true,
-                          onPressed: () =>
-                              _selectFilter(_EventFilterMode.subscribed),
-                        ),
-                        ThudoFilterPill(
-                          label: _EventFilterMode.favorites.label,
-                          icon: Icons.star_rounded,
-                          selected:
-                              _activeKeyword.isEmpty &&
-                              _selectedDate == null &&
-                              _selectedFilter == _EventFilterMode.favorites,
-                          expand: true,
-                          onPressed: () =>
-                              _selectFilter(_EventFilterMode.favorites),
-                        ),
-                        ThudoFilterPill(
-                          key: const Key('info_events_date_picker_pill'),
-                          label: _selectedDate ?? '单日活动',
-                          icon: Icons.calendar_today_rounded,
-                          selected: _selectedDate != null,
-                          expand: true,
-                          onPressed: _pickDate,
-                        ),
-                        ThudoFilterPill(
-                          key: const Key('info_events_week_view_pill'),
-                          label: '周视图',
-                          icon: Icons.view_week_outlined,
-                          selected: false,
-                          expand: true,
-                          onPressed: _openWeekCalendarSheet,
-                        ),
                         if (_selectedFilter.isFavorites &&
                             _activeKeyword.isEmpty &&
                             _selectedDate == null) ...[
@@ -761,7 +802,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                             label: '全部收藏',
                             selected:
                                 _favoriteLookupMode == _FavoriteLookupMode.all,
-                            expand: true,
+                            expand: false,
                             onPressed: () {
                               setState(
                                 () => _favoriteLookupMode =
@@ -776,7 +817,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                             selected:
                                 _favoriteLookupMode ==
                                 _FavoriteLookupMode.byDay,
-                            expand: true,
+                            expand: false,
                             onPressed: () {
                               setState(
                                 () => _favoriteLookupMode =
@@ -791,7 +832,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                             selected:
                                 _favoriteLookupMode ==
                                 _FavoriteLookupMode.byMonth,
-                            expand: true,
+                            expand: false,
                             onPressed: () {
                               setState(
                                 () => _favoriteLookupMode =
@@ -833,7 +874,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                                 selected:
                                     _selectedDepartmentCode != null ||
                                     _departmentFilterExpanded,
-                                expand: true,
+                                expand: false,
                                 onPressed: () {
                                   setState(() {
                                     _departmentFilterExpanded =
@@ -850,7 +891,7 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                           label: '订阅规则管理',
                           icon: Icons.tune_rounded,
                           selected: false,
-                          expand: true,
+                          expand: false,
                           onPressed: () =>
                               _openSubscriptionRulesDialog(dynamicFilters),
                         ),
@@ -890,51 +931,60 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                                       )
                                       .firstOrNull
                                 : null;
-                            return ThudoEqualRow(
-                              spacing: 6,
-                              runSpacing: 6,
-                              minItemWidth: 120,
-                              maxColumns: 6,
-                              children: [
-                                ThudoFilterPill(
-                                  key: const Key('info_events_department_all'),
-                                  label: '全部部门',
-                                  selected: _selectedDepartmentCode == null,
-                                  expand: true,
-                                  onPressed: () => _selectDepartment(null),
-                                ),
-                                if (myDept != null)
+                            return SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
                                   ThudoFilterPill(
-                                    key: const Key('info_events_my_dept_pill'),
-                                    label: '我的院系 · ${myDept.name}',
-                                    icon: Icons.school_outlined,
-                                    selected:
-                                        _selectedDepartmentCode == myDept.code,
-                                    expand: true,
-                                    onPressed: () => _selectDepartment(
-                                      _selectedDepartmentCode == myDept.code
-                                          ? null
-                                          : myDept.code,
+                                    key: const Key(
+                                      'info_events_department_all',
                                     ),
+                                    label: '全部部门',
+                                    selected: _selectedDepartmentCode == null,
+                                    expand: false,
+                                    onPressed: () => _selectDepartment(null),
                                   ),
-                                for (final dept in dynamicDepartments)
-                                  if (myDept == null ||
-                                      dept.code != myDept.code)
+                                  if (myDept != null) ...[
+                                    const SizedBox(width: 6),
                                     ThudoFilterPill(
-                                      key: Key(
-                                        'info_events_department_${dept.code}',
+                                      key: const Key(
+                                        'info_events_my_dept_pill',
                                       ),
-                                      label: dept.name,
+                                      label: '我的院系 · ${myDept.name}',
+                                      icon: Icons.school_outlined,
                                       selected:
-                                          _selectedDepartmentCode == dept.code,
-                                      expand: true,
+                                          _selectedDepartmentCode ==
+                                          myDept.code,
+                                      expand: false,
                                       onPressed: () => _selectDepartment(
-                                        _selectedDepartmentCode == dept.code
+                                        _selectedDepartmentCode == myDept.code
                                             ? null
-                                            : dept.code,
+                                            : myDept.code,
                                       ),
                                     ),
-                              ],
+                                  ],
+                                  for (final dept in dynamicDepartments)
+                                    if (myDept == null ||
+                                        dept.code != myDept.code) ...[
+                                      const SizedBox(width: 6),
+                                      ThudoFilterPill(
+                                        key: Key(
+                                          'info_events_department_${dept.code}',
+                                        ),
+                                        label: dept.name,
+                                        selected:
+                                            _selectedDepartmentCode ==
+                                            dept.code,
+                                        expand: false,
+                                        onPressed: () => _selectDepartment(
+                                          _selectedDepartmentCode == dept.code
+                                              ? null
+                                              : dept.code,
+                                        ),
+                                      ),
+                                    ],
+                                ],
+                              ),
                             );
                           },
                         ),
@@ -1082,24 +1132,22 @@ class _InfoEventsPageState extends ConsumerState<InfoEventsPage> {
                 if (_hasMore)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: ThudoEqualRow(
-                      children: [
-                        ThudoButton(
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.max,
-                          loading: _loadingMore,
-                          loadingLabel: '正在加载更多…',
-                          onPress: _loadingMore
-                              ? null
-                              : () => _loadEvents(reset: false),
-                          prefix: const Icon(
-                            Icons.expand_more_rounded,
-                            size: 16,
-                          ),
-                          child: const Text('加载更多活动'),
+                    child: Center(
+                      child: ThudoButton(
+                        variant: FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
+                        loading: _loadingMore,
+                        loadingLabel: '正在加载更多…',
+                        onPress: _loadingMore
+                            ? null
+                            : () => _loadEvents(reset: false),
+                        prefix: const Icon(
+                          Icons.expand_more_rounded,
+                          size: 16,
                         ),
-                      ],
+                        child: const Text('加载更多活动'),
+                      ),
                     ),
                   ),
               ],
@@ -1794,19 +1842,27 @@ class _EventDetailDialogBodyState
                       ),
                     ),
                     const SizedBox(height: 8),
-                    for (final (idx, wjid)
-                        in _extractAttachmentIds().indexed) ...[
-                      ThudoButton(
-                        key: ValueKey('info_event_attachment_open_$idx'),
-                        variant: FButtonVariant.secondary,
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.max,
-                        onPress: () => unawaited(_openEventAttachment(wjid)),
-                        prefix: const Icon(Icons.attach_file_rounded, size: 16),
-                        child: Text('打开活动附件 ${idx + 1}'),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (idx, wjid)
+                            in _extractAttachmentIds().indexed)
+                          ThudoButton(
+                            key: ValueKey('info_event_attachment_open_$idx'),
+                            variant: FButtonVariant.secondary,
+                            size: FButtonSizeVariant.sm,
+                            mainAxisSize: MainAxisSize.min,
+                            onPress: () =>
+                                unawaited(_openEventAttachment(wjid)),
+                            prefix: const Icon(
+                              Icons.attach_file_rounded,
+                              size: 16,
+                            ),
+                            child: Text('打开活动附件 ${idx + 1}'),
+                          ),
+                      ],
+                    ),
                   ],
                                     if (externalLinks.isNotEmpty) ...[
                     const SizedBox(height: 16),
@@ -1818,14 +1874,15 @@ class _EventDetailDialogBodyState
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        for (var i = 0; i < externalLinks.length; i++) ...[
+                        for (var i = 0; i < externalLinks.length; i++)
                           ThudoButton(
                             variant: FButtonVariant.outline,
                             size: FButtonSizeVariant.sm,
-                            mainAxisSize: MainAxisSize.max,
+                            mainAxisSize: MainAxisSize.min,
                             onPress: () => _openExternalLink(externalLinks[i]),
                             prefix: const Icon(
                               Icons.open_in_browser_rounded,
@@ -1838,8 +1895,6 @@ class _EventDetailDialogBodyState
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                        ],
                       ],
                     ),
                   ],
@@ -1851,23 +1906,22 @@ class _EventDetailDialogBodyState
         const SizedBox(height: 10),
         const ThudoDivider(),
         const SizedBox(height: 10),
-        ThudoEqualRow(
-          children: [
-            ThudoButton(
-              variant: FButtonVariant.primary,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
-              onPress: _exportingIcs ? null : _exportIcs,
-              prefix: _exportingIcs
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: ThudoActivityIndicator(size: 14),
-                    )
-                  : const Icon(Icons.calendar_today_rounded, size: 15),
-              child: Text(_exportingIcs ? '正在导出…' : '导出 ICS 日历'),
-            ),
-          ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: ThudoButton(
+            variant: FButtonVariant.primary,
+            size: FButtonSizeVariant.sm,
+            mainAxisSize: MainAxisSize.min,
+            onPress: _exportingIcs ? null : _exportIcs,
+            prefix: _exportingIcs
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: ThudoActivityIndicator(size: 14),
+                  )
+                : const Icon(Icons.calendar_today_rounded, size: 15),
+            child: Text(_exportingIcs ? '正在导出…' : '导出 ICS 日历'),
+          ),
         ),
       ],
     );
@@ -2030,16 +2084,15 @@ class _EventsErrorCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 14),
-          ThudoEqualRow(
-            spacing: 10,
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
             runSpacing: 8,
-            minItemWidth: 120,
-            maxColumns: 2,
             children: [
               ThudoButton(
                 variant: FButtonVariant.primary,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 onPress: onRetry,
                 prefix: const Icon(Icons.refresh_rounded, size: 16),
                 child: const Text('重试'),
@@ -2047,7 +2100,7 @@ class _EventsErrorCard extends StatelessWidget {
               ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 onPress: onOpenWebView,
                 prefix: const Icon(Icons.open_in_browser_rounded, size: 16),
                 child: const Text('网页版查看'),
@@ -2418,11 +2471,9 @@ class _EventSubscriptionRulesDialogState
                             ),
                             if (categories.isNotEmpty) ...[
                               const SizedBox(height: 10),
-                              ThudoEqualRow(
+                              Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
-                                minItemWidth: 110,
-                                maxColumns: 4,
                                 children: [
                                   for (final cat in categories)
                                     ThudoFilterPill(
@@ -2432,7 +2483,7 @@ class _EventSubscriptionRulesDialogState
                                       label: cat.name,
                                       selected:
                                           _selectedCategoryCode == cat.code,
-                                      expand: true,
+                                      expand: false,
                                       onPressed: () => setState(() {
                                         _selectedCategoryCode =
                                             _selectedCategoryCode == cat.code
@@ -2445,11 +2496,9 @@ class _EventSubscriptionRulesDialogState
                             ],
                             if (departments.isNotEmpty) ...[
                               const SizedBox(height: 8),
-                              ThudoEqualRow(
+                              Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
-                                minItemWidth: 120,
-                                maxColumns: 4,
                                 children: [
                                   for (final dept in departments)
                                     ThudoFilterPill(
@@ -2459,7 +2508,7 @@ class _EventSubscriptionRulesDialogState
                                       label: dept.name,
                                       selected:
                                           _selectedDepartmentCode == dept.code,
-                                      expand: true,
+                                      expand: false,
                                       onPressed: () => setState(() {
                                         _selectedDepartmentCode =
                                             _selectedDepartmentCode == dept.code
@@ -2471,20 +2520,19 @@ class _EventSubscriptionRulesDialogState
                               ),
                             ],
                             const SizedBox(height: 14),
-                            ThudoEqualRow(
-                              children: [
-                                ThudoButton(
-                                  key: const Key('info_events_add_rule_button'),
-                                  variant: FButtonVariant.primary,
-                                  size: FButtonSizeVariant.sm,
-                                  mainAxisSize: MainAxisSize.max,
-                                  onPress: _submitting ? null : _addRule,
-                                  prefix: _submitting
-                                      ? const ThudoActivityIndicator(size: 14)
-                                      : const Icon(Icons.add_rounded, size: 16),
-                                  child: Text(_submitting ? '添加中…' : '添加订阅规则'),
-                                ),
-                              ],
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: ThudoButton(
+                                key: const Key('info_events_add_rule_button'),
+                                variant: FButtonVariant.primary,
+                                size: FButtonSizeVariant.sm,
+                                mainAxisSize: MainAxisSize.min,
+                                onPress: _submitting ? null : _addRule,
+                                prefix: _submitting
+                                    ? const ThudoActivityIndicator(size: 14)
+                                    : const Icon(Icons.add_rounded, size: 16),
+                                child: Text(_submitting ? '添加中…' : '添加订阅规则'),
+                              ),
                             ),
                           ],
                         ),

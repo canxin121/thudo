@@ -568,14 +568,13 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
     required FButtonVariant variant,
     required VoidCallback? onPress,
     required Widget prefix,
-    bool expand = false,
     required Widget child,
   }) {
     final button = FButton(
       key: key,
       variant: variant,
       size: FButtonSizeVariant.sm,
-      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisSize: MainAxisSize.min,
       onPress: onPress,
       prefix: prefix,
       child: child,
@@ -625,34 +624,39 @@ class _TermIcsExportBarState extends State<_TermIcsExportBar> {
             ],
           ),
           const SizedBox(height: 8),
-          ThudoEqualRow(
-            spacing: 8,
-            runSpacing: 8,
-            minItemWidth: 110,
-            children: [
-              _foruiButton(
-                context,
-                key: const ValueKey<String>('learn-calendar-export-ics-button'),
-                variant: FButtonVariant.secondary,
-                expand: true,
-                onPress: _busy ? null : _exportToFile,
-                prefix: _activeAction == _IcsAction.exportFile
-                    ? const ThudoActivityIndicator(size: 14)
-                    : const Icon(Icons.download_outlined, size: 15),
-                child: const Text('导出 .ics'),
-              ),
-              _foruiButton(
-                context,
-                key: const ValueKey<String>('learn-calendar-copy-ics-button'),
-                variant: FButtonVariant.outline,
-                expand: true,
-                onPress: _busy ? null : _copyToClipboard,
-                prefix: _activeAction == _IcsAction.copyClipboard
-                    ? const ThudoActivityIndicator(size: 14)
-                    : const Icon(Icons.copy_outlined, size: 15),
-                child: const Text('复制 .ics'),
-              ),
-            ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                _foruiButton(
+                  context,
+                  key: const ValueKey<String>(
+                    'learn-calendar-export-ics-button',
+                  ),
+                  variant: FButtonVariant.secondary,
+                  onPress: _busy ? null : _exportToFile,
+                  prefix: _activeAction == _IcsAction.exportFile
+                      ? const ThudoActivityIndicator(size: 14)
+                      : const Icon(Icons.download_outlined, size: 15),
+                  child: const Text('导出 .ics'),
+                ),
+                _foruiButton(
+                  context,
+                  key: const ValueKey<String>(
+                    'learn-calendar-copy-ics-button',
+                  ),
+                  variant: FButtonVariant.outline,
+                  onPress: _busy ? null : _copyToClipboard,
+                  prefix: _activeAction == _IcsAction.copyClipboard
+                      ? const ThudoActivityIndicator(size: 14)
+                      : const Icon(Icons.copy_outlined, size: 15),
+                  child: const Text('复制 .ics'),
+                ),
+              ],
+            ),
           ),
           if (_statusMessage != null) ...[
             const SizedBox(height: 8),

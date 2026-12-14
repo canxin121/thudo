@@ -30,6 +30,7 @@ import '../state/thukit_finance_controller.dart';
 import '../state/thukit_laundry_controller.dart';
 import '../state/thukit_sports_controller.dart';
 import 'app_storage_layout.dart';
+import 'service_glance_cache.dart';
 import 'campus_runtime.dart';
 
 /// Resolves the private Rust application-data directory (overridable in tests
@@ -92,6 +93,7 @@ Future<AppDataResetReport> resetAllLocalAppData(
   WidgetRef ref, {
   void Function()? onAfterInvalidate,
 }) async {
+  ServiceGlanceCacheStore.instance.clearMemory();
   // 1. Quiesce any currently live local runtime handles without issuing HTTP
   // requests so files/locks are released before wiping disk storage.
   final activeRuntime = ref.read(campusRuntimeProvider).value;

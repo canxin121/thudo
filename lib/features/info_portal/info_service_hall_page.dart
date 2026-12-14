@@ -587,17 +587,15 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   children: [
                     _ServiceHallStatsBar(countState: countState),
                     const SizedBox(height: 10),
-                    ThudoEqualRow(
-                      spacing: 8,
-                      runSpacing: 8,
-                      minItemWidth: 96,
-                      maxColumns: 3,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
                         ThudoFilterPill(
                           label: '全部事项',
                           icon: Icons.list_alt_rounded,
                           selected: _viewIndex == 0,
-                          expand: true,
+                          expand: false,
                           onPressed: () {
                             if (_viewIndex != 0) {
                               setState(() => _viewIndex = 0);
@@ -608,7 +606,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                           label: '常用服务',
                           icon: Icons.bolt_rounded,
                           selected: _viewIndex == 1,
-                          expand: true,
+                          expand: false,
                           onPressed: () {
                             if (_viewIndex != 1) {
                               setState(() => _viewIndex = 1);
@@ -619,7 +617,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                           label: '收藏服务',
                           icon: Icons.star_outline_rounded,
                           selected: _viewIndex == 2,
-                          expand: true,
+                          expand: false,
                           onPressed: () {
                             if (_viewIndex != 2) {
                               setState(() => _viewIndex = 2);
@@ -749,12 +747,10 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   ),
                   if (_searchTips.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    ThudoEqualRow(
+                    Wrap(
                       key: const Key('info_service_hall_search_tips'),
                       spacing: 6,
                       runSpacing: 6,
-                      minItemWidth: 110,
-                      maxColumns: 4,
                       children: [
                         for (final tip in _searchTips.take(8))
                           if (_pickServiceMapText(tip, const [
@@ -779,7 +775,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                                   label: label,
                                   icon: Icons.search_rounded,
                                   selected: false,
-                                  expand: true,
+                                  expand: false,
                                   onPressed: () {
                                     _searchController.text = label;
                                     _submitSearch();
@@ -824,18 +820,28 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    ThudoEqualRow(
-                      key: const Key('info_service_hall_dept_filters'),
-                      spacing: 6,
-                      runSpacing: 6,
-                      minItemWidth: 130,
-                      maxColumns: 6,
-                      children: _deptFiltersExpanded
-                          ? _buildDepartmentChips(departments)
-                          : _buildDepartmentChips(
+                    if (_deptFiltersExpanded)
+                      Wrap(
+                        key: const Key('info_service_hall_dept_filters'),
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _buildDepartmentChips(departments),
+                      )
+                    else
+                      SingleChildScrollView(
+                        key: const Key('info_service_hall_dept_filters'),
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final (idx, chip) in _buildDepartmentChips(
                               departments.take(10).toList(growable: false),
-                            ),
-                    ),
+                            ).indexed) ...[
+                              if (idx > 0) const SizedBox(width: 6),
+                              chip,
+                            ],
+                          ],
+                        ),
+                      ),
                   ],
                 ],
               ),
@@ -983,21 +989,19 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                 ),
               if (hasMore) ...[
                 const SizedBox(height: 12),
-                ThudoEqualRow(
-                  children: [
-                    ThudoButton(
-                      key: const Key('info_service_hall_load_more_button'),
-                      variant: FButtonVariant.outline,
-                      size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.max,
-                      loading: _loadingMore,
-                      loadingLabel: '正在加载更多…',
-                      onPress: _loadingMore
-                          ? null
-                          : () => _loadServiceList(reset: false),
-                      child: const Text('加载更多'),
-                    ),
-                  ],
+                Center(
+                  child: ThudoButton(
+                    key: const Key('info_service_hall_load_more_button'),
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    mainAxisSize: MainAxisSize.min,
+                    loading: _loadingMore,
+                    loadingLabel: '正在加载更多…',
+                    onPress: _loadingMore
+                        ? null
+                        : () => _loadServiceList(reset: false),
+                    child: const Text('加载更多'),
+                  ),
                 ),
               ],
             ],
@@ -1053,7 +1057,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
         key: const Key('info_service_hall_dept_chip_all'),
         label: '全部部门',
         selected: _selectedDepartmentCode == null,
-        expand: true,
+        expand: false,
         onPressed: () => _selectDepartment(null),
       ),
       if (myDept != null)
@@ -1062,7 +1066,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
           label: '我的院系 · ${myDept.name}',
           icon: Icons.school_outlined,
           selected: _selectedDepartmentCode == myDept.filterKey,
-          expand: true,
+          expand: false,
           onPressed: () => _selectDepartment(
             _selectedDepartmentCode == myDept.filterKey
                 ? null
@@ -1077,7 +1081,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
           key: Key('info_service_hall_dept_chip_${entry.filterKey}'),
           label: entry.name,
           selected: _selectedDepartmentCode == entry.filterKey,
-          expand: true,
+          expand: false,
           onPressed: () => _selectDepartment(
             _selectedDepartmentCode == entry.filterKey ? null : entry.filterKey,
           ),
@@ -1134,17 +1138,15 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 8),
-        ThudoEqualRow(
+        Wrap(
           spacing: 6,
           runSpacing: 6,
-          minItemWidth: 100,
-          maxColumns: 6,
           children: [
             if (hasRoles) ...[
               ThudoFilterPill(
                 label: '全部对象',
                 selected: _selectedRoleCode == null,
-                expand: true,
+                expand: false,
                 onPressed: () => _selectRole(null),
               ),
               if (myRole != null)
@@ -1153,7 +1155,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                   label: '与我相关 · ${myRole.name}',
                   icon: Icons.person_outline_rounded,
                   selected: _selectedRoleCode == myRole.code,
-                  expand: true,
+                  expand: false,
                   onPressed: () => _selectRole(
                     _selectedRoleCode == myRole.code ? null : myRole.code,
                   ),
@@ -1164,7 +1166,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     key: Key('info_service_hall_role_${role.code}'),
                     label: role.name,
                     selected: _selectedRoleCode == role.code,
-                    expand: true,
+                    expand: false,
                     onPressed: () => _selectRole(
                       _selectedRoleCode == role.code ? null : role.code,
                     ),
@@ -1183,7 +1185,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     : Icons.tune_rounded,
                 selected:
                     _modeFiltersExpanded || _selectedHandlingModeCode != null,
-                expand: true,
+                expand: false,
                 onPressed: () {
                   setState(() {
                     _modeFiltersExpanded = !_modeFiltersExpanded;
@@ -1196,16 +1198,14 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
           expanded: showModeRow,
           child: Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: ThudoEqualRow(
+            child: Wrap(
               spacing: 6,
               runSpacing: 6,
-              minItemWidth: 110,
-              maxColumns: 6,
               children: [
                 ThudoFilterPill(
                   label: '全部办理方式',
                   selected: _selectedHandlingModeCode == null,
-                  expand: true,
+                  expand: false,
                   onPressed: () => _selectHandlingMode(null),
                 ),
                 for (final mode in codes.handlingModes)
@@ -1213,7 +1213,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     key: Key('info_service_hall_mode_${mode.code}'),
                     label: mode.name,
                     selected: _selectedHandlingModeCode == mode.code,
-                    expand: true,
+                    expand: false,
                     onPressed: () => _selectHandlingMode(
                       _selectedHandlingModeCode == mode.code ? null : mode.code,
                     ),
@@ -1530,36 +1530,38 @@ class _ServiceHallItemCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          ThudoEqualRow(
-            spacing: 8,
-            runSpacing: 6,
-            minItemWidth: 120,
-            maxColumns: 2,
-            children: [
-              ThudoButton(
-                key: Key('info_service_hall_guide_${item.sxid}'),
-                variant: FButtonVariant.outline,
-                size: FButtonSizeVariant.xs,
-                mainAxisSize: MainAxisSize.max,
-                loading: openingGuide,
-                loadingLabel: '打开中…',
-                onPress: openingGuide ? null : onOpenGuide,
-                prefix: const Icon(Icons.menu_book_outlined, size: 14),
-                child: const Text('办事指南'),
-              ),
-              if (onOpenApply != null)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
                 ThudoButton(
-                  key: Key('info_service_hall_apply_${item.sxid}'),
-                  variant: FButtonVariant.primary,
+                  key: Key('info_service_hall_guide_${item.sxid}'),
+                  variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.xs,
-                  mainAxisSize: MainAxisSize.max,
-                  loading: openingApply,
-                  loadingLabel: '跳转中…',
-                  onPress: openingApply ? null : onOpenApply,
-                  prefix: const Icon(Icons.open_in_new_rounded, size: 14),
-                  child: const Text('立即办理'),
+                  mainAxisSize: MainAxisSize.min,
+                  loading: openingGuide,
+                  loadingLabel: '打开中…',
+                  onPress: openingGuide ? null : onOpenGuide,
+                  prefix: const Icon(Icons.menu_book_outlined, size: 14),
+                  child: const Text('办事指南'),
                 ),
-            ],
+                if (onOpenApply != null)
+                  ThudoButton(
+                    key: Key('info_service_hall_apply_${item.sxid}'),
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.xs,
+                    mainAxisSize: MainAxisSize.min,
+                    loading: openingApply,
+                    loadingLabel: '跳转中…',
+                    onPress: openingApply ? null : onOpenApply,
+                    prefix: const Icon(Icons.open_in_new_rounded, size: 14),
+                    child: const Text('立即办理'),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

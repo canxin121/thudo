@@ -426,26 +426,23 @@ class _ReservesTab extends ConsumerWidget {
                       const SizedBox(height: 10),
                     ],
                     if (hasPrev || hasNext)
-                      ThudoEqualRow(
-                        spacing: 8,
-                        runSpacing: 8,
-                        minItemWidth: 110,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           _foruiButton(
                             context,
                             variant: FButtonVariant.outline,
                             size: FButtonSizeVariant.sm,
-                            expand: true,
                             onPress: hasPrev
                                 ? () => submit(result.page - 1)
                                 : null,
                             child: const Text('上一页'),
                           ),
+                          const SizedBox(width: 10),
                           _foruiButton(
                             context,
                             variant: FButtonVariant.outline,
                             size: FButtonSizeVariant.sm,
-                            expand: true,
                             onPress: hasNext
                                 ? () => submit(result.page + 1)
                                 : null,
@@ -1243,17 +1240,15 @@ class _LibraryRoomKindCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 10),
-          ThudoEqualRow(
+          Wrap(
             spacing: 8,
-            runSpacing: 8,
-            minItemWidth: 130,
+            runSpacing: 6,
             children: [
               _foruiButton(
                 context,
                 key: ValueKey('library-room-native-reserve-${kind.kindId}'),
                 variant: FButtonVariant.secondary,
                 size: FButtonSizeVariant.sm,
-                expand: true,
                 onPress: kind.rooms.isEmpty
                     ? null
                     : () => _openNativeReserve(context, ref),
@@ -1265,7 +1260,6 @@ class _LibraryRoomKindCard extends ConsumerWidget {
                 key: ValueKey('library-room-web-reserve-${kind.kindId}'),
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                expand: true,
                 onPress: () => openAuthenticatedWebView(
                   context,
                   title: '研讨间预约 · ${kind.kindName}',
@@ -1873,14 +1867,13 @@ class _WaterOrderingGuideCard extends StatelessWidget {
           ),
           if (hasCopyableInfo) ...[
             const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
+            Align(
+              alignment: Alignment.centerLeft,
               child: _foruiButton(
                 context,
                 key: const ValueKey('dorm-water-copy-info'),
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                expand: true,
                 onPress: () => _copyInfo(context),
                 prefix: const Icon(Icons.copy_rounded, size: 16),
                 child: const Text('复制配送信息'),
@@ -2614,11 +2607,9 @@ class _LibraryRoomReserveDialogState
                 ),
               ),
               const SizedBox(height: 6),
-              ThudoEqualRow(
+              Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                minItemWidth: 80,
-                maxColumns: 4,
                 children: [
                   for (final option in quickDates)
                     ThudoFilterPill(
@@ -2626,7 +2617,7 @@ class _LibraryRoomReserveDialogState
                       label: option.label,
                       selected: _formatDate(_selectedDate) ==
                           _formatDate(option.date),
-                      expand: true,
+                      expand: false,
                       onPressed: _submitting
                           ? null
                           : () => setState(() => _selectedDate = option.date),
@@ -2641,11 +2632,9 @@ class _LibraryRoomReserveDialogState
                 ),
               ),
               const SizedBox(height: 6),
-              ThudoEqualRow(
+              Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                minItemWidth: 80,
-                maxColumns: 3,
                 children: [
                   for (final hours in const [1, 2, 3])
                     ThudoFilterPill(
@@ -2654,7 +2643,7 @@ class _LibraryRoomReserveDialogState
                       selected:
                           _slotMinutes(_endTime) - _slotMinutes(_beginTime) ==
                           hours * 60,
-                      expand: true,
+                      expand: false,
                       onPressed: _submitting
                           ? null
                           : () => _applyDurationHours(hours),
@@ -2830,7 +2819,6 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
-  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -2839,7 +2827,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

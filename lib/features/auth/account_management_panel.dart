@@ -287,12 +287,12 @@ class _AccountManagementPanelState
                 children: [
                   Text('登录状态暂时无法读取，请重试。', style: TextStyle(color: scheme.error)),
                   const SizedBox(height: 6),
-                  SizedBox(
-                    width: double.infinity,
+                  Align(
+                    alignment: Alignment.centerLeft,
                     child: ThudoButton(
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.sm,
-                      mainAxisSize: MainAxisSize.max,
+                      mainAxisSize: MainAxisSize.min,
                       onPress: busy
                           ? null
                           : () => ref.invalidate(campusAccountSessionsProvider),
@@ -354,9 +354,11 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<ThemeMode>(
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: SegmentedButton<ThemeMode>(
               key: const ValueKey<String>('settings-theme-mode'),
               showSelectedIcon: false,
               style: compactSegmentStyle,
@@ -384,6 +386,7 @@ class _AccountManagementPanelState
                 );
               },
             ),
+            ),
           ),
           const ThudoDivider(),
           Wrap(
@@ -408,9 +411,11 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<AcademicStage>(
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: SegmentedButton<AcademicStage>(
               key: const ValueKey<String>('settings-academic-stage'),
               showSelectedIcon: false,
               emptySelectionAllowed: true,
@@ -433,6 +438,7 @@ class _AccountManagementPanelState
                       unawaited(_selectAcademicStage(selected.first));
                     },
             ),
+            ),
           ),
           const ThudoDivider(),
           Text('桌面小组件', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
@@ -444,13 +450,13 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
+          Align(
+            alignment: Alignment.centerLeft,
             child: FButton(
               key: const ValueKey<String>('settings-widget-center-button'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               onPress: () => unawaited(showThudoWidgetCenterDialog(context)),
               child: const Text('管理桌面小组件'),
             ),
@@ -465,13 +471,13 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
+          Align(
+            alignment: Alignment.centerLeft,
             child: FButton(
               key: const ValueKey<String>('account-check-update'),
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               prefix: const Icon(Icons.system_update_alt_rounded, size: 16),
               onPress: () => unawaited(showAppUpdateDialog(context)),
               child: const Text('检查更新'),
@@ -492,16 +498,15 @@ class _AccountManagementPanelState
             ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          ThudoEqualRow(
+          Wrap(
             spacing: 8,
             runSpacing: 8,
-            minItemWidth: 150,
             children: [
               ThudoButton(
                 key: const ValueKey<String>('settings-cloud-sync-button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 onPress: () => unawaited(showCloudSyncDialog(context, ref)),
                 prefix: const Icon(Icons.cloud_sync_outlined, size: 16),
                 child: const Text('云盘同步', overflow: TextOverflow.ellipsis),
@@ -510,7 +515,7 @@ class _AccountManagementPanelState
                 key: const ValueKey<String>('settings-clear-cache-button'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 loading: _clearingCache,
                 loadingLabel: '正在清除缓存',
                 onPress: _clearingCache || _resettingAllData
@@ -526,7 +531,7 @@ class _AccountManagementPanelState
                 key: const ValueKey<String>('settings-reset-all-data-button'),
                 variant: FButtonVariant.destructive,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 loading: _resettingAllData,
                 loadingLabel: '正在重置全部本地数据',
                 onPress: _resettingAllData || _clearingCache || busy
@@ -601,6 +606,7 @@ class _AccountManagementPanelState
                         ),
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
                         onPress: () => openAuthenticatedWebView(
                           context,
                           title: '修改统一身份密码',
@@ -619,6 +625,7 @@ class _AccountManagementPanelState
                         ),
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
                         onPress: () => openAuthenticatedWebView(
                           context,
                           title: '个人信息维护',
@@ -640,6 +647,7 @@ class _AccountManagementPanelState
                         ),
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
+                        mainAxisSize: MainAxisSize.min,
                         onPress: () => openAuthenticatedWebView(
                           context,
                           title: '校园卡门禁授权',
@@ -653,10 +661,9 @@ class _AccountManagementPanelState
                         ),
                       ),
                     ];
-                    return ThudoEqualRow(
+                    return Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      minItemWidth: 150,
                       children: buttons,
                     );
                   },
@@ -814,16 +821,15 @@ class _AccountRow extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          ThudoEqualRow(
+          Wrap(
             spacing: 8,
             runSpacing: 8,
-            minItemWidth: 120,
             children: [
               FButton(
                 key: ValueKey('$id-login'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 onPress: busy ? null : onLogin,
                 prefix: const Icon(Icons.login, size: 16),
                 child: Text(loginLabel ?? (selected ? '重新登录' : '登录')),
@@ -833,7 +839,7 @@ class _AccountRow extends StatelessWidget {
                   key: ValueKey('$id-logout'),
                   variant: FButtonVariant.ghost,
                   size: FButtonSizeVariant.sm,
-                  mainAxisSize: MainAxisSize.max,
+                  mainAxisSize: MainAxisSize.min,
                   onPress: busy ? null : onLogout,
                   child: const Text('退出此账号'),
                 ),

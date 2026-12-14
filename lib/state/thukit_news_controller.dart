@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 import 'package:thukit/core.dart' show ThuKitClient;
 import 'package:thukit/info_portal.dart' as info_sdk;
 import 'package:thukit/news.dart' as sdk;
@@ -64,7 +65,7 @@ class ThuKitNewsFeedController
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
     final requestedPage = state.value?.data.page ?? 1;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final read = await ref.read(thuKitNewsReadProvider.future);

@@ -6,7 +6,8 @@ import '../../../core/core.dart'
         ThudoCardHeaderInfoIcon,
         ThudoCardHeaderStatusPill,
         ThudoIconButton,
-        ThudoTappable;
+        ThudoTappable,
+        ThudoThemeExtension;
 import '../../../data/campus_clock.dart';
 import '../overview_data.dart';
 
@@ -100,95 +101,97 @@ class OverviewFreshnessBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final recency = overviewRecency(generatedAt, now: now);
-    final stale = freshness == OverviewFreshness.stale;
-    final alert = hasError || stale || overviewRecencyIsAged(recency);
-    final accent = alert ? scheme.tertiary : scheme.onSurfaceVariant;
-    final tag = showTag ? overviewRecencyTag(recency) : null;
+    final tokens = Theme.of(context).extension<ThudoThemeExtension>();
+    final danger = tokens?.danger ?? scheme.error;
+    final success = tokens?.success ?? scheme.primary;
+    final referenceNow = now ?? DateTime.now();
+    final recency = overviewRecency(generatedAt, now: referenceNow);
+    final cacheExpired =
+        source == OverviewSource.cache &&
+        generatedAt != null &&
+        referenceNow.difference(generatedAt!).inMinutes >= 15;
+    final stale =
+        freshness == OverviewFreshness.stale ||
+        overviewRecencyIsAged(recency) ||
+        cacheExpired;
+    final alert = hasError || stale;
+    final accent = alert ? danger : scheme.onSurfaceVariant;
+    final clock = generatedAt == null
+        ? ''
+        : DateFormat('HH:mm').format(campusWallTime(generatedAt!));
+    final String? pillLabel;
+    if (!showTag) {
+      pillLabel = null;
+    } else if (alert) {
+      pillLabel = clock.isNotEmpty ? '过期 $clock' : '已过期';
+    } else if (source == OverviewSource.live) {
+      pillLabel = clock.isNotEmpty ? '在线 $clock' : '在线';
+    } else if (source == OverviewSource.cache) {
+      pillLabel = clock.isNotEmpty ? '缓存 $clock' : '缓存';
+    } else {
+      pillLabel = null;
+    }
     final detail = overviewFreshnessDetail(
       scope: scope,
       source: source,
-      freshness: freshness,
+      freshness: stale ? OverviewFreshness.stale : freshness,
       generatedAt: generatedAt,
-      now: now,
+      now: referenceNow,
     );
-    final statusIconData = (hasError || stale)
+    final statusIconData = alert
         ? Icons.error_outline
         : switch (source) {
             OverviewSource.cache => Icons.history,
             OverviewSource.live => Icons.info_outline,
             OverviewSource.unknown => Icons.help_outline,
           };
+    final dotColor = alert
+        ? danger
+        : source == OverviewSource.live
+        ? success
+        : scheme.onSurfaceVariant.withValues(alpha: 0.6);
 
     if (onTap != null) {
       final resolvedTooltip = tooltip ?? detail;
-      if (tag == null) {
+      if (pillLabel == null) {
         return ThudoIconButton(
           tooltip: resolvedTooltip,
           onPressed: onTap,
           icon: Icon(statusIconData, size: 18, color: accent),
         );
       }
-      final dotColor = alert
-          ? scheme.tertiary
-          : source == OverviewSource.live
-          ? scheme.primary
-          : scheme.onSurfaceVariant.withValues(alpha: 0.5);
       return Tooltip(
         message: resolvedTooltip,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: ThudoTappable(
             onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  ThudoCardHeaderStatusPill(
-                    label: tag,
-                    dotColor: dotColor,
-                    textColor: accent,
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(statusIconData, size: 15, color: accent),
-                ],
-              ),
+            child: ThudoCardHeaderStatusPill(
+              label: pillLabel,
+              dotColor: dotColor,
+              textColor: accent,
+              isStale: alert,
             ),
           ),
         ),
       );
     }
 
-    final infoIcon = ThudoCardHeaderInfoIcon(
-      message: detail,
-      icon: Icon(statusIconData, size: 15, color: accent),
-    );
-    if (tag == null) {
-      return infoIcon;
+    if (pillLabel == null) {
+      return ThudoCardHeaderInfoIcon(
+        message: detail,
+        icon: Icon(statusIconData, size: 15, color: accent),
+      );
     }
-    final dotColor = alert
-        ? scheme.tertiary
-        : source == OverviewSource.live
-        ? scheme.primary
-        : scheme.onSurfaceVariant.withValues(alpha: 0.5);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Tooltip(
-          message: detail,
-          triggerMode: TooltipTriggerMode.tap,
-          child: ThudoCardHeaderStatusPill(
-            label: tag,
-            dotColor: dotColor,
-            textColor: accent,
-          ),
-        ),
-        const SizedBox(width: 2),
-        infoIcon,
-      ],
+    return Tooltip(
+      message: detail,
+      triggerMode: TooltipTriggerMode.tap,
+      child: ThudoCardHeaderStatusPill(
+        label: pillLabel,
+        dotColor: dotColor,
+        textColor: accent,
+        isStale: alert,
+      ),
     );
   }
 }

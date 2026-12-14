@@ -251,31 +251,29 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ThudoEqualRow(
-                  spacing: 8,
-                  runSpacing: 8,
-                  minItemWidth: 96,
-                  maxColumns: 4,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     ThudoFilterPill(
                       key: const ValueKey('news-tab-feed'),
                       label: '全部通知',
                       selected: _tab == _NewsTab.feed,
-                      expand: true,
+                      expand: false,
                       onPressed: () => setState(() => _tab = _NewsTab.feed),
                     ),
                     ThudoFilterPill(
                       key: const ValueKey('news-tab-recent'),
                       label: '最新动态',
                       selected: _tab == _NewsTab.recent,
-                      expand: true,
+                      expand: false,
                       onPressed: () => setState(() => _tab = _NewsTab.recent),
                     ),
                     ThudoFilterPill(
                       key: const ValueKey('news-tab-favorites'),
                       label: '我的收藏',
                       selected: _tab == _NewsTab.favorites,
-                      expand: true,
+                      expand: false,
                       onPressed: () =>
                           setState(() => _tab = _NewsTab.favorites),
                     ),
@@ -283,7 +281,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                       key: const ValueKey('news-tab-subscriptions'),
                       label: '我的订阅',
                       selected: _tab == _NewsTab.subscriptions,
-                      expand: true,
+                      expand: false,
                       onPressed: () =>
                           setState(() => _tab = _NewsTab.subscriptions),
                     ),
@@ -433,98 +431,130 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
               const SizedBox(height: 10),
             ],
             if (departments.isNotEmpty) ...[
-              ThudoEqualRow(
+              Row(
                 key: const ValueKey('news-dept-filters'),
-                spacing: 6,
-                runSpacing: 6,
-                minItemWidth: 120,
-                maxColumns: 6,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  ThudoFilterPill(
-                    label: '全部单位',
-                    selected: _selectedDepartmentFilter == null,
-                    expand: true,
-                    onPressed: () =>
-                        setState(() => _selectedDepartmentFilter = null),
+                  Text(
+                    '单位',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  for (final dept in departments.take(20))
-                    if (_pickMapText(dept, const [
-                      'dwmc',
-                      'name',
-                      'mc',
-                      'label',
-                    ]).isNotEmpty)
-                      Builder(
-                        builder: (context) {
-                          final label = _pickMapText(dept, const [
-                            'dwmc',
-                            'name',
-                            'mc',
-                            'label',
-                          ]);
-                          return ThudoFilterPill(
-                            label: label,
-                            selected: _selectedDepartmentFilter == label,
-                            expand: true,
-                            onPressed: () => setState(() {
-                              _selectedDepartmentFilter =
-                                  _selectedDepartmentFilter == label
-                                  ? null
-                                  : label;
-                            }),
-                          );
-                        },
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ThudoFilterPill(
+                            label: '全部单位',
+                            selected: _selectedDepartmentFilter == null,
+                            expand: false,
+                            onPressed: () =>
+                                setState(() => _selectedDepartmentFilter = null),
+                          ),
+                          for (final dept in departments.take(20))
+                            if (_pickMapText(dept, const [
+                              'dwmc',
+                              'name',
+                              'mc',
+                              'label',
+                            ]).isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Builder(
+                                builder: (context) {
+                                  final label = _pickMapText(dept, const [
+                                    'dwmc',
+                                    'name',
+                                    'mc',
+                                    'label',
+                                  ]);
+                                  return ThudoFilterPill(
+                                    label: label,
+                                    selected: _selectedDepartmentFilter == label,
+                                    expand: false,
+                                    onPressed: () => setState(() {
+                                      _selectedDepartmentFilter =
+                                          _selectedDepartmentFilter == label
+                                          ? null
+                                          : label;
+                                    }),
+                                  );
+                                },
+                              ),
+                            ],
+                        ],
                       ),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
             ],
             if (subcategories.isNotEmpty) ...[
-              ThudoEqualRow(
+              Row(
                 key: const ValueKey('news-subcat-filters'),
-                spacing: 6,
-                runSpacing: 6,
-                minItemWidth: 120,
-                maxColumns: 6,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  ThudoFilterPill(
-                    label: '全部分类',
-                    selected: _selectedSubcategoryFilter == null,
-                    expand: true,
-                    onPressed: () =>
-                        setState(() => _selectedSubcategoryFilter = null),
+                  Text(
+                    '分类',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  for (final sub in subcategories.take(20))
-                    if (_pickMapText(sub, const [
-                      'lmmc',
-                      'name',
-                      'mc',
-                      'label',
-                    ]).isNotEmpty)
-                      Builder(
-                        builder: (context) {
-                          final label = _pickMapText(sub, const [
-                            'lmmc',
-                            'name',
-                            'mc',
-                            'label',
-                          ]);
-                          return ThudoFilterPill(
-                            label: label,
-                            selected: _selectedSubcategoryFilter == label,
-                            expand: true,
-                            onPressed: () => setState(() {
-                              _selectedSubcategoryFilter =
-                                  _selectedSubcategoryFilter == label
-                                  ? null
-                                  : label;
-                            }),
-                          );
-                        },
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ThudoFilterPill(
+                            label: '全部分类',
+                            selected: _selectedSubcategoryFilter == null,
+                            expand: false,
+                            onPressed: () =>
+                                setState(() => _selectedSubcategoryFilter = null),
+                          ),
+                          for (final sub in subcategories.take(20))
+                            if (_pickMapText(sub, const [
+                              'lmmc',
+                              'name',
+                              'mc',
+                              'label',
+                            ]).isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Builder(
+                                builder: (context) {
+                                  final label = _pickMapText(sub, const [
+                                    'lmmc',
+                                    'name',
+                                    'mc',
+                                    'label',
+                                  ]);
+                                  return ThudoFilterPill(
+                                    label: label,
+                                    selected: _selectedSubcategoryFilter == label,
+                                    expand: false,
+                                    onPressed: () => setState(() {
+                                      _selectedSubcategoryFilter =
+                                          _selectedSubcategoryFilter == label
+                                          ? null
+                                          : label;
+                                    }),
+                                  );
+                                },
+                              ),
+                            ],
+                        ],
                       ),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
             ],
             Expanded(
               child: filtered.isEmpty
@@ -566,28 +596,26 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ThudoEqualRow(
-          spacing: 8,
+        Wrap(
+          spacing: 6,
           runSpacing: 6,
-          minItemWidth: 96,
-          maxColumns: 3,
           children: [
             ThudoFilterPill(
               label: '全部动态',
               selected: _recentOType == 'all',
-              expand: true,
+              expand: false,
               onPressed: () => setState(() => _recentOType = 'all'),
             ),
             ThudoFilterPill(
               label: '通知公告',
               selected: _recentOType == 'notice',
-              expand: true,
+              expand: false,
               onPressed: () => setState(() => _recentOType = 'notice'),
             ),
             ThudoFilterPill(
               label: '新闻资讯',
               selected: _recentOType == 'news',
-              expand: true,
+              expand: false,
               onPressed: () => setState(() => _recentOType = 'news'),
             ),
           ],

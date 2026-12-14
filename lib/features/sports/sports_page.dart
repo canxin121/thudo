@@ -493,19 +493,6 @@ class _SportsPageState extends ConsumerState<SportsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: _foruiButton(
-            context,
-            key: const ValueKey('sports-period-availability-button'),
-            variant: FButtonVariant.outline,
-            expand: true,
-            onPress: _openPeriodAvailabilityDialog,
-            prefix: const Icon(Icons.schedule_outlined, size: 15),
-            child: const Text('分时段精细查询'),
-          ),
-        ),
-        const SizedBox(height: 8),
         _QueryControlsCard(
           query: query,
           baseDay: _baseDay,
@@ -514,6 +501,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
           favoriteVenueKeys: _favoriteVenueKeys,
           gymIdController: _gymIdController,
           itemIdController: _itemIdController,
+          onOpenPeriodAvailability: _openPeriodAvailabilityDialog,
           onSelectPreset: _selectPreset,
           onToggleFavoriteVenue: _toggleFavoriteCurrentVenue,
           onToggleCustomIds: () =>
@@ -789,6 +777,7 @@ class _QueryControlsCard extends StatelessWidget {
     required this.favoriteVenueKeys,
     required this.gymIdController,
     required this.itemIdController,
+    required this.onOpenPeriodAvailability,
     required this.onSelectPreset,
     required this.onToggleFavoriteVenue,
     required this.onToggleCustomIds,
@@ -804,6 +793,7 @@ class _QueryControlsCard extends StatelessWidget {
   final Set<String> favoriteVenueKeys;
   final TextEditingController gymIdController;
   final TextEditingController itemIdController;
+  final VoidCallback onOpenPeriodAvailability;
   final ValueChanged<SportsVenuePreset> onSelectPreset;
   final VoidCallback onToggleFavoriteVenue;
   final VoidCallback onToggleCustomIds;
@@ -837,11 +827,34 @@ class _QueryControlsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ThudoEqualRow(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  '场馆与日期',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _foruiButton(
+                context,
+                key: const ValueKey('sports-period-availability-button'),
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                onPress: onOpenPeriodAvailability,
+                prefix: const Icon(Icons.schedule_outlined, size: 15),
+                child: const Text('分时段精细查询'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
             spacing: 6,
             runSpacing: 6,
-            minItemWidth: 108,
-            maxColumns: 4,
             children: [
               for (final preset in orderedPresets)
                 ThudoFilterPill(
@@ -854,16 +867,15 @@ class _QueryControlsCard extends StatelessWidget {
                   selected:
                       query.gymId == preset.gymId &&
                       query.itemId == preset.itemId,
-                  expand: true,
+                  expand: false,
                   onPressed: () => onSelectPreset(preset),
                 ),
             ],
           ),
           const SizedBox(height: 6),
-          ThudoEqualRow(
+          Wrap(
             spacing: 6,
             runSpacing: 6,
-            minItemWidth: 110,
             children: [
               _foruiButton(
                 context,
@@ -872,7 +884,6 @@ class _QueryControlsCard extends StatelessWidget {
                     ? FButtonVariant.secondary
                     : FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                expand: true,
                 onPress: onToggleFavoriteVenue,
                 prefix: Icon(
                   isCurrentVenueFavorite
@@ -886,7 +897,6 @@ class _QueryControlsCard extends StatelessWidget {
                 context,
                 variant: FButtonVariant.ghost,
                 size: FButtonSizeVariant.sm,
-                expand: true,
                 onPress: onToggleCustomIds,
                 prefix: ThudoExpandChevron(expanded: showCustomIds, size: 15),
                 child: Text(showCustomIds ? '收起编号' : '自定义编号'),
@@ -912,7 +922,6 @@ class _QueryControlsCard extends StatelessWidget {
                   final applyButton = _foruiButton(
                     context,
                     variant: FButtonVariant.primary,
-                    expand: true,
                     onPress: onApplyCustomIds,
                     child: const Text('查询'),
                   );
@@ -928,7 +937,10 @@ class _QueryControlsCard extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(width: double.infinity, child: applyButton),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: applyButton,
+                        ),
                       ],
                     );
                   }
@@ -950,24 +962,22 @@ class _QueryControlsCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: ThudoEqualRow(
+                child: Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  minItemWidth: 92,
-                  maxColumns: 5,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     for (final day in quickDays)
                       ThudoFilterPill(
                         label: day.label,
                         selected: formatSportsDate(day.date) == query.date,
-                        expand: true,
+                        expand: false,
                         onPressed: () => onSelectDate(day.date),
                       ),
                     _foruiButton(
                       context,
                       variant: FButtonVariant.outline,
                       size: FButtonSizeVariant.sm,
-                      expand: true,
                       onPress: onPickDate,
                       prefix: const Icon(
                         Icons.calendar_today_rounded,
@@ -1110,16 +1120,16 @@ class _VenueSummaryCard extends StatelessWidget {
                 ),
             ],
           ),
-          ThudoEqualRow(
-            spacing: 8,
-            runSpacing: 8,
-            minItemWidth: 96,
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ThudoFilterPill(
                 key: const ValueKey('sports-only-bookable-toggle'),
                 label: '仅看可预约',
                 selected: onlyBookable,
-                expand: true,
+                expand: false,
                 onPressed: onToggleOnlyBookable,
               ),
               _ViewModeChip(
@@ -1177,7 +1187,7 @@ class _ViewModeChip extends StatelessWidget {
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.max,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
@@ -2488,18 +2498,16 @@ class _SportsHistorySection extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ThudoEqualRow(
-                    spacing: 8,
+                  Wrap(
+                    spacing: 6,
                     runSpacing: 6,
-                    minItemWidth: 84,
-                    maxColumns: 4,
                     children: [
                       for (final year in yearOptions)
                         ThudoFilterPill(
                           key: ValueKey<String>('sports-history-year-$year'),
                           label: '$year 年',
                           selected: year == selectedYear,
-                          expand: true,
+                          expand: false,
                           onPressed: () => onSelectYear(year),
                         ),
                     ],
@@ -2590,26 +2598,24 @@ class _SportsHistorySection extends StatelessWidget {
                             if (pageNum > 1 || hasNextPage) ...[
                               const SizedBox(height: 10),
                               Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Expanded(
-                                    child: _foruiButton(
-                                      context,
-                                      key: const ValueKey(
-                                        'sports-history-prev-page',
-                                      ),
-                                      variant: FButtonVariant.outline,
-                                      expand: true,
-                                      onPress: pageNum > 1
-                                          ? () => onChangePage(pageNum - 1)
-                                          : null,
-                                      prefix: const Icon(
-                                        Icons.chevron_left_rounded,
-                                        size: 16,
-                                      ),
-                                      child: const Text('上一页'),
+                                  _foruiButton(
+                                    context,
+                                    key: const ValueKey(
+                                      'sports-history-prev-page',
                                     ),
+                                    variant: FButtonVariant.outline,
+                                    onPress: pageNum > 1
+                                        ? () => onChangePage(pageNum - 1)
+                                        : null,
+                                    prefix: const Icon(
+                                      Icons.chevron_left_rounded,
+                                      size: 16,
+                                    ),
+                                    child: const Text('上一页'),
                                   ),
-                                  const SizedBox(width: 10),
+                                  const SizedBox(width: 12),
                                   Text(
                                     '第 $pageNum 页',
                                     style: theme.textTheme.bodySmall?.copyWith(
@@ -2617,20 +2623,17 @@ class _SportsHistorySection extends StatelessWidget {
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: _foruiButton(
-                                      context,
-                                      key: const ValueKey(
-                                        'sports-history-next-page',
-                                      ),
-                                      variant: FButtonVariant.outline,
-                                      expand: true,
-                                      onPress: hasNextPage
-                                          ? () => onChangePage(pageNum + 1)
-                                          : null,
-                                      child: const Text('下一页'),
+                                  const SizedBox(width: 12),
+                                  _foruiButton(
+                                    context,
+                                    key: const ValueKey(
+                                      'sports-history-next-page',
                                     ),
+                                    variant: FButtonVariant.outline,
+                                    onPress: hasNextPage
+                                        ? () => onChangePage(pageNum + 1)
+                                        : null,
+                                    child: const Text('下一页'),
                                   ),
                                 ],
                               ),
@@ -3225,18 +3228,16 @@ class _SportsPeriodAvailabilityDialogState
                 ),
               ),
               const SizedBox(height: 6),
-              ThudoEqualRow(
-                spacing: 8,
+              Wrap(
+                spacing: 6,
                 runSpacing: 6,
-                minItemWidth: 88,
-                maxColumns: 4,
                 children: [
                   for (final option in _kSportsSiteTypeOptions)
                     ThudoFilterPill(
                       key: ValueKey('sports-period-site-type-${option.code}'),
                       label: option.label,
                       selected: _siteType == option.code,
-                      expand: true,
+                      expand: false,
                       onPressed: _loading
                           ? null
                           : () => setState(() => _siteType = option.code),
@@ -3251,18 +3252,16 @@ class _SportsPeriodAvailabilityDialogState
                 ),
               ),
               const SizedBox(height: 6),
-              ThudoEqualRow(
+              Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                minItemWidth: 72,
-                maxColumns: 4,
                 children: [
                   ThudoFilterPill(
                     label: '今天',
                     selected:
                         startDateText == todayText &&
                         endDateText == todayText,
-                    expand: true,
+                    expand: false,
                     onPressed: _loading ? null : () => _applyQuickDate(0),
                   ),
                   ThudoFilterPill(
@@ -3270,7 +3269,7 @@ class _SportsPeriodAvailabilityDialogState
                     selected:
                         startDateText == tomorrowText &&
                         endDateText == tomorrowText,
-                    expand: true,
+                    expand: false,
                     onPressed: _loading ? null : () => _applyQuickDate(1),
                   ),
                   ThudoFilterPill(
@@ -3278,7 +3277,7 @@ class _SportsPeriodAvailabilityDialogState
                     selected:
                         startDateText == dayAfterText &&
                         endDateText == dayAfterText,
-                    expand: true,
+                    expand: false,
                     onPressed: _loading ? null : () => _applyQuickDate(2),
                   ),
                   ThudoFilterPill(
@@ -3286,7 +3285,7 @@ class _SportsPeriodAvailabilityDialogState
                     selected:
                         startDateText == todayText &&
                         endDateText == dayAfterText,
-                    expand: true,
+                    expand: false,
                     onPressed: _loading
                         ? null
                         : () => _applyQuickDate(0, spanDays: 3),
@@ -3375,7 +3374,6 @@ class _SportsPeriodAvailabilityDialogState
                     context,
                     key: const ValueKey('sports-period-submit-button'),
                     variant: FButtonVariant.primary,
-                    expand: true,
                     onPress: _loading ? null : () => unawaited(_runQuery()),
                     prefix: _loading
                         ? const ThudoActivityIndicator(size: 14)
@@ -3394,7 +3392,10 @@ class _SportsPeriodAvailabilityDialogState
                           ],
                         ),
                         const SizedBox(height: 10),
-                        SizedBox(width: double.infinity, child: submitButton),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: submitButton,
+                        ),
                       ],
                     );
                   }
@@ -3405,19 +3406,18 @@ class _SportsPeriodAvailabilityDialogState
                       const SizedBox(width: 10),
                       Expanded(child: endDropdown),
                       const SizedBox(width: 10),
-                      Expanded(child: submitButton),
+                      submitButton,
                     ],
                   );
                 },
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
+              Align(
+                alignment: Alignment.centerLeft,
                 child: _foruiButton(
                   context,
                   key: const ValueKey('sports-period-advanced-toggle'),
                   variant: FButtonVariant.ghost,
-                  expand: true,
                   onPress: () =>
                       setState(() => _showAdvancedUuid = !_showAdvancedUuid),
                   prefix: ThudoExpandChevron(
@@ -3569,11 +3569,9 @@ class _SportsPeriodAvailabilityDialogState
                               ),
                             )
                           else
-                            ThudoEqualRow(
+                            Wrap(
                               spacing: 6,
                               runSpacing: 6,
-                              minItemWidth: 96,
-                              maxColumns: 3,
                               children: [
                                 for (final range in slot.openRanges)
                                   InkWell(
@@ -3614,7 +3612,6 @@ class _SportsPeriodAvailabilityDialogState
         _foruiButton(
           context,
           variant: FButtonVariant.ghost,
-          expand: true,
           onPress: () => Navigator.of(context).pop(),
           child: const Text('关闭'),
         ),
@@ -3629,28 +3626,18 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
-  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
 }) {
-  final content = expand
-      ? Flexible(
-          child: DefaultTextStyle.merge(
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            child: child,
-          ),
-        )
-      : child;
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
-    child: content,
+    child: child,
   );
   if (hasForuiTheme(context)) return button;
   final isDark = Theme.of(context).brightness == Brightness.dark;

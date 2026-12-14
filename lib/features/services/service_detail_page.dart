@@ -54,16 +54,8 @@ class ServiceDetailPage extends StatelessWidget {
     return ThudoPageScaffold(
       title: Text(title),
       maxWidth: ThudoBreakpoints.maxContentWidth,
-      showBackButton: false,
-      leading: onBack == null
-          ? null
-          : ThudoButton.icon(
-              variant: FButtonVariant.ghost,
-              size: FButtonSizeVariant.sm,
-              semanticsLabel: '返回',
-              onPress: onBack,
-              child: const Icon(Icons.arrow_back),
-            ),
+      showBackButton: onBack != null,
+      onBack: onBack,
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -457,18 +449,16 @@ class _ServiceHero extends StatelessWidget {
               ],
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: ThudoSpacing.lg),
-                ThudoEqualRow(
-                  spacing: ThudoSpacing.sm,
-                  runSpacing: ThudoSpacing.sm,
-                  minItemWidth: 140,
-                  maxColumns: 4,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final action in actions)
                       ThudoButton(
                         key: ValueKey<String>('service-action-${action.id}'),
                         variant: _buttonVariant(action.style),
                         size: FButtonSizeVariant.md,
-                        mainAxisSize: MainAxisSize.max,
+                        mainAxisSize: MainAxisSize.min,
                         semanticsLabel: action.label,
                         onPress: onAction == null || !action.enabled
                             ? null

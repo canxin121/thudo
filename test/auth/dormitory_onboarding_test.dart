@@ -257,6 +257,16 @@ void main() {
         find.text('用于默认展示宿舍电费与洗衣机状态，也可以随时在设置中修改'),
         findsOneWidget,
       );
+      // Only a single unified search field should be rendered (no duplicate
+      // inner ResidenceBuildingPicker search box).
+      expect(
+        find.byKey(const ValueKey('dormitory-onboarding-search')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('宿舍-building-search')),
+        findsNothing,
+      );
 
       // Automatic status echo for the same authenticated user keeps the prompt visible,
       // and reconcileSession is guarded while needsDormitorySetup is active.

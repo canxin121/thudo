@@ -94,7 +94,6 @@ class ExtraCampusServicesPage extends StatelessWidget {
 class _PublicCampusServicePageState
     extends ConsumerState<PublicCampusServicePage> {
   SwrController<LibraryTrafficDto>? _trafficCtrl;
-  SwrController<CloudServerInfoDto>? _cloudCtrl;
   SwrController<CampusBusInfoDto>? _busCtrl;
   SwrController<List<HallEventDto>>? _hallCtrl;
   SwrController<List<CareerTalkDto>>? _careerCtrl;
@@ -190,21 +189,7 @@ class _PublicCampusServicePageState
         );
         unawaited(_trafficCtrl!.load());
       case PublicCampusServiceKind.cloud:
-        _cloudCtrl = SwrController<CloudServerInfoDto>(
-          loadCache: () => widget.repository.fetchCloudServerInfoWithPolicy(
-            policy: ExtraReadPolicy.cacheOnly,
-          ),
-          fetchLive: () async {
-            final res = await widget.repository.fetchCloudServerInfoWithPolicy(
-              policy: ExtraReadPolicy.refresh,
-            );
-            if (res == null) {
-              throw StateError('未返回清华云盘服务信息');
-            }
-            return res;
-          },
-        );
-        unawaited(_cloudCtrl!.load());
+        break;
       case PublicCampusServiceKind.hall:
         _hallCtrl = SwrController<List<HallEventDto>>(
           loadCache: () => widget.repository.fetchHallEventsWithPolicy(
@@ -333,8 +318,6 @@ class _PublicCampusServicePageState
   void _disposeActiveService() {
     _trafficCtrl?.dispose();
     _trafficCtrl = null;
-    _cloudCtrl?.dispose();
-    _cloudCtrl = null;
     _busCtrl?.dispose();
     _busCtrl = null;
     _hallCtrl?.dispose();
@@ -368,11 +351,14 @@ class _PublicCampusServicePageState
 
   final GlobalKey<CampusExtrasOverviewSectionState> _campusExtrasKey =
       GlobalKey<CampusExtrasOverviewSectionState>();
+  final GlobalKey<CloudLibrariesBrowserCardState> _cloudLibrariesKey =
+      GlobalKey<CloudLibrariesBrowserCardState>();
 
   Future<void> _handleRefresh() {
     return switch (widget.kind) {
       PublicCampusServiceKind.libraryTraffic => _trafficCtrl!.refresh(),
-      PublicCampusServiceKind.cloud => _cloudCtrl!.refresh(),
+      PublicCampusServiceKind.cloud =>
+        _cloudLibrariesKey.currentState?.refresh() ?? Future<void>.value(),
       PublicCampusServiceKind.hall => _hallCtrl!.refresh(),
       PublicCampusServiceKind.career => _careerCtrl!.refresh(),
       PublicCampusServiceKind.bus => _busCtrl!.refresh(),
@@ -724,14 +710,9 @@ class _PublicCampusServicePageState
     );
   }
 
-  Widget _buildCloudCompactStatusBar(
-    BuildContext context,
-    SwrState<CloudServerInfoDto> state,
-    VoidCallback onRetry,
-  ) {
+  Widget _buildCloudWebAccessBar(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final data = state.data;
     final openWebButton = _foruiButton(
       context,
       variant: FButtonVariant.primary,
@@ -746,88 +727,46 @@ class _PublicCampusServicePageState
       child: const Text('免登录打开清华云盘'),
     );
 
-    Widget statusContent;
-    if (state.isInitialLoading) {
-      statusContent = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ThudoActivityIndicator(size: 14),
-          const SizedBox(width: 8),
-          Text(
-            '正在加载清华云盘信息…',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+    final infoContent = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.cloud_outlined, size: 18, color: scheme.primary),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '网页版清华云盘',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '支持完整文件管理、在线编辑与分享管理',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-        ],
-      );
-    } else if (state.error != null && !state.hasData) {
-      statusContent = Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Icon(Icons.error_outline_rounded, size: 16, color: scheme.error),
-          Text(
-            '清华云盘信息加载失败',
-            style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-          ),
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: onRetry,
-            child: const Text('重试'),
-          ),
-        ],
-      );
-    } else if (data == null) {
-      statusContent = Text(
-        '暂无云盘服务信息',
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: scheme.onSurfaceVariant,
         ),
-      );
-    } else {
-      statusContent = Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Icon(Icons.dns_outlined, size: 15, color: scheme.primary),
-          Text(
-            'Seafile ${data.version}',
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          ThudoStatusPill(
-            label: '已启用特性：${data.features.length} 项',
-            tone: ThudoStatusTone.success,
-            compact: true,
-          ),
-          for (final feature in data.features)
-            ThudoStatusPill(
-              label: feature,
-              tone: ThudoStatusTone.neutral,
-              compact: true,
-            ),
-        ],
-      );
-    }
+      ],
+    );
 
     return ThudoSurface(
       tone: ThudoSurfaceTone.subtle,
       leadingAccentColor: scheme.primary,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 560) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(child: statusContent),
+                Expanded(child: infoContent),
                 const SizedBox(width: 12),
                 openWebButton,
               ],
@@ -836,8 +775,8 @@ class _PublicCampusServicePageState
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              statusContent,
-              const SizedBox(height: 8),
+              infoContent,
+              const SizedBox(height: 10),
               openWebButton,
             ],
           );
@@ -847,29 +786,13 @@ class _PublicCampusServicePageState
   }
 
   Widget _buildCloudBody(BuildContext context) {
-    final ctrl = _cloudCtrl!;
-    return ListenableBuilder(
-      listenable: ctrl,
-      builder: (context, _) {
-        final state = ctrl.state;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (state.hasData)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SwrStatusBanner<CloudServerInfoDto>(
-                  state: state,
-                  onRetry: ctrl.refresh,
-                  onDismissError: ctrl.dismissRefreshError,
-                ),
-              ),
-            const CloudLibrariesBrowserCard(),
-            const SizedBox(height: 10),
-            _buildCloudCompactStatusBar(context, state, ctrl.refresh),
-          ],
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CloudLibrariesBrowserCard(key: _cloudLibrariesKey),
+        const SizedBox(height: 12),
+        _buildCloudWebAccessBar(context),
+      ],
     );
   }
 
@@ -1180,15 +1103,14 @@ class _PublicCampusServicePageState
             ],
           ),
           const SizedBox(height: 8),
-          ThudoEqualRow(
+          Wrap(
             spacing: 8,
             runSpacing: 8,
-            minItemWidth: 130,
             children: [
               ThudoButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 onPress: () =>
                     unawaited(showDiscoverLibraryAccountDialog(context)),
                 prefix: const Icon(Icons.account_balance_outlined, size: 16),
@@ -1197,7 +1119,7 @@ class _PublicCampusServicePageState
               ThudoButton(
                 variant: FButtonVariant.secondary,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: MainAxisSize.max,
+                mainAxisSize: MainAxisSize.min,
                 onPress: canRenewAll
                     ? () => unawaited(
                           _renewLoans(renewableLoanIds, isBatch: true),
@@ -2480,15 +2402,14 @@ class _CourseSelectionReadDialogState
               tone: ThudoSurfaceTone.subtle,
               leadingAccentColor: scheme.primary,
               padding: const EdgeInsets.all(10),
-              child: ThudoEqualRow(
-                spacing: 10,
+              child: Wrap(
+                spacing: 8,
                 runSpacing: 8,
-                minItemWidth: 140,
                 children: [
                   ThudoButton(
                     variant: FButtonVariant.primary,
                     size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: () => openAuthenticatedWebView(
                       context,
                       title: '研究生选课系统',
@@ -2504,7 +2425,7 @@ class _CourseSelectionReadDialogState
                   ThudoButton(
                     variant: FButtonVariant.outline,
                     size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
+                    mainAxisSize: MainAxisSize.min,
                     onPress: () => openAuthenticatedWebView(
                       context,
                       title: '本科生选课',
@@ -2566,28 +2487,26 @@ class _CourseSelectionReadDialogState
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ThudoEqualRow(
-                        spacing: 8,
-                        runSpacing: 8,
-                        minItemWidth: 88,
-                        maxColumns: 3,
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
                         children: [
                           ThudoFilterPill(
                             label: '已选课程',
                             selected: _activeTabIndex == 0,
-                            expand: true,
+                            expand: false,
                             onPressed: () => _handleTabChange(0),
                           ),
                           ThudoFilterPill(
                             label: '课程目录',
                             selected: _activeTabIndex == 1,
-                            expand: true,
+                            expand: false,
                             onPressed: () => _handleTabChange(1),
                           ),
                           ThudoFilterPill(
                             label: '志愿单',
                             selected: _activeTabIndex == 2,
-                            expand: true,
+                            expand: false,
                             onPressed: () => _handleTabChange(2),
                           ),
                         ],
@@ -4897,15 +4816,14 @@ class _CareerJobPostTabsSectionState
             crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (categories.isNotEmpty) ...[
-                  ThudoEqualRow(
+                  Wrap(
                     spacing: 6,
                     runSpacing: 6,
-                    minItemWidth: 96,
                     children: [
                       ThudoFilterPill(
                         label: '全部 (${_posts.length})',
                         selected: _selectedCategory == null,
-                        expand: true,
+                        expand: false,
                         onPressed: () =>
                             setState(() => _selectedCategory = null),
                       ),
@@ -4913,7 +4831,7 @@ class _CareerJobPostTabsSectionState
                         ThudoFilterPill(
                           label: cat,
                           selected: _selectedCategory == cat,
-                          expand: true,
+                          expand: false,
                           onPressed: () => setState(() {
                             _selectedCategory =
                                 _selectedCategory == cat ? null : cat;
@@ -5858,12 +5776,12 @@ class CampusExtrasOverviewSectionState
         ],
         if (sourceUrl != null) ...[
           const SizedBox(height: 6),
-          SizedBox(
-            width: double.infinity,
+          Align(
+            alignment: Alignment.centerLeft,
             child: ThudoButton(
               variant: FButtonVariant.outline,
               size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
+              mainAxisSize: MainAxisSize.min,
               prefix: const Icon(Icons.open_in_new_rounded, size: 15),
               onPress: () => unawaited(
                 _openUrl(

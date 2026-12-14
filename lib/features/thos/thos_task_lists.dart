@@ -93,17 +93,15 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                       _buildSummaryStrip(context, categories),
                       if (nonEmptyCategories.isNotEmpty) ...[
                         const SizedBox(height: 10),
-                        ThudoEqualRow(
+                        Wrap(
                           spacing: 6,
                           runSpacing: 6,
-                          minItemWidth: 96,
-                          maxColumns: 5,
                           children: [
                             if (nonEmptyCategories.length > 1)
                               ThudoFilterPill(
                                 label: '全部',
                                 selected: effectiveSelectedKind == null,
-                                expand: true,
+                                expand: false,
                                 onPressed: () =>
                                     setState(() => _selectedKind = null),
                               ),
@@ -114,7 +112,7 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                                     effectiveSelectedKind == cat.kind ||
                                     (nonEmptyCategories.length == 1 &&
                                         effectiveSelectedKind == null),
-                                expand: true,
+                                expand: false,
                                 onPressed: () => setState(() {
                                   _selectedKind =
                                       effectiveSelectedKind == cat.kind
@@ -261,13 +259,12 @@ class _ThosTaskListsPageState extends ConsumerState<ThosTaskListsPage> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
+                        Align(
+                          alignment: Alignment.centerLeft,
                           child: _foruiButton(
                             context,
                             variant: FButtonVariant.outline,
                             size: FButtonSizeVariant.sm,
-                            expand: true,
                             onPress: () => _refreshKind(cat.kind),
                             prefix: const Icon(Icons.refresh, size: 16),
                             child: const Text('重试'),
@@ -593,13 +590,12 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                 ),
               ],
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
+              Align(
+                alignment: Alignment.centerRight,
                 child: _foruiButton(
                   context,
                   variant: FButtonVariant.secondary,
                   size: FButtonSizeVariant.sm,
-                  expand: true,
                   onPress: () => openAuthenticatedWebView(
                     context,
                     title: widget.task.title,
@@ -804,13 +800,12 @@ class _TaskRowState extends ConsumerState<_TaskRow> {
                               },
                             ),
                           const SizedBox(height: 6),
-                          SizedBox(
-                            width: double.infinity,
+                          Align(
+                            alignment: Alignment.centerLeft,
                             child: _foruiButton(
                               context,
                               variant: FButtonVariant.ghost,
                               size: FButtonSizeVariant.sm,
-                              expand: true,
                               onPress: () => _requestSteps(true),
                               prefix: const Icon(Icons.refresh, size: 15),
                               child: const Text('刷新步骤'),
@@ -886,7 +881,6 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
-  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -895,7 +889,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

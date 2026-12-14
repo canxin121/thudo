@@ -1136,7 +1136,9 @@ void main() {
       await container.read(thosPendingProvider.future);
       // Reading coordinator when auth is already authenticated must flush right away.
       container.read(thudoWidgetCoordinatorProvider);
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      for (var i = 0; i < 40 && !await sharedFile.exists(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
 
       expect(await sharedFile.exists(), true);
       final diskSnapshot = ThudoWidgetSnapshot.tryDecode(

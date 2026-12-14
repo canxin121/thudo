@@ -192,7 +192,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     _selected = _features.any((item) => item.key == initialFeature)
         ? initialFeature!
         : (_features.isEmpty ? '' : _features.first.key);
-    unawaited(_load(quiet: widget.initialService != null));
+    unawaited(_load(quiet: widget.initialService != null, preserveOnError: widget.initialService != null));
   }
 
   @override
@@ -237,6 +237,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     bool resetContent = false,
     bool quiet = false,
     bool refreshSelected = false,
+    bool preserveOnError = false,
   }) async {
     final generation = ++_generation;
     if (!mounted) return;
@@ -319,7 +320,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
-        if (quiet && _service != null) {
+        if (preserveOnError && _service != null) {
           return;
         }
         // An unsuccessful foreground status check is not permission to keep
@@ -665,24 +666,28 @@ class _WorkspaceConnectionCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 22),
-                SizedBox(
-                  width: double.infinity,
-                  child: ThudoButton(
-                    key: const ValueKey('workspace-connect'),
-                    variant: FButtonVariant.primary,
-                    size: FButtonSizeVariant.md,
-                    mainAxisSize: MainAxisSize.max,
-                    onPress: onConnect,
-                    prefix: Icon(
-                      secondFactor ? Icons.verified_user_outlined : Icons.login,
-                      size: 18,
-                    ),
-                    child: Text(
-                      secondFactor
-                          ? '继续验证'
-                          : service.availability == 'requires_service_session'
-                          ? '登录并查看'
-                          : '登录',
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 112),
+                    child: ThudoButton(
+                      key: const ValueKey('workspace-connect'),
+                      variant: FButtonVariant.primary,
+                      size: FButtonSizeVariant.md,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: onConnect,
+                      prefix: Icon(
+                        secondFactor
+                            ? Icons.verified_user_outlined
+                            : Icons.login,
+                        size: 18,
+                      ),
+                      child: Text(
+                        secondFactor
+                            ? '继续验证'
+                            : service.availability == 'requires_service_session'
+                            ? '登录并查看'
+                            : '登录',
+                      ),
                     ),
                   ),
                 ),

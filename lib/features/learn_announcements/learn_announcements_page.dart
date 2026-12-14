@@ -794,28 +794,26 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       ],
     );
 
-    Widget buildFilterPills() => ThudoEqualRow(
+    Widget buildFilterPills() => Wrap(
       spacing: 6,
       runSpacing: 6,
-      minItemWidth: 88,
-      maxColumns: 3,
       children: [
         ThudoFilterPill(
           label: '全部 (${_announcements.length})',
           selected: _filter == 'all',
-          expand: true,
+          expand: false,
           onPressed: () => setState(() => _filter = 'all'),
         ),
         ThudoFilterPill(
           label: '未读 ($unreadCount)',
           selected: _filter == 'unread',
-          expand: true,
+          expand: false,
           onPressed: () => setState(() => _filter = 'unread'),
         ),
         ThudoFilterPill(
           label: '重要 ($importantCount)',
           selected: _filter == 'important',
-          expand: true,
+          expand: false,
           onPressed: () => setState(() => _filter = 'important'),
         ),
       ],
@@ -827,7 +825,6 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          expand: widget.embedded,
           onPress: _isBusy
               ? null
               : () {
@@ -843,7 +840,6 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          expand: widget.embedded,
           onPress: _refreshing ? null : _retry,
           prefix: _refreshing
               ? const ThudoActivityIndicator(size: 16)
@@ -855,21 +851,30 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           context,
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          expand: widget.embedded,
           onPress: _retry,
           child: const Text('重试'),
         ),
     ];
 
+    final showToolbar =
+        _phase == _LearnAnnouncementsPhase.ready && _announcements.isNotEmpty;
+    final inlineEmbeddedActions =
+        widget.embedded && actionButtons.isNotEmpty && isWide && showToolbar;
+
     final bodyColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.embedded && actionButtons.isNotEmpty) ...[
-          ThudoEqualRow(
-            spacing: 8,
-            runSpacing: 6,
-            minItemWidth: 120,
-            children: actionButtons,
+        if (widget.embedded &&
+            actionButtons.isNotEmpty &&
+            !inlineEmbeddedActions) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: actionButtons,
+            ),
           ),
           const SizedBox(height: 6),
         ],
@@ -914,15 +919,18 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
             ),
           const SizedBox(height: 6),
         ],
-        if (_phase == _LearnAnnouncementsPhase.ready &&
-            _announcements.isNotEmpty) ...[
+        if (showToolbar) ...[
           if (isWide)
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(flex: 3, child: buildSearchRow()),
+                Expanded(child: buildSearchRow()),
                 const SizedBox(width: 8),
-                Expanded(flex: 2, child: buildFilterPills()),
+                buildFilterPills(),
+                if (inlineEmbeddedActions) ...[
+                  const SizedBox(width: 8),
+                  Wrap(spacing: 6, runSpacing: 6, children: actionButtons),
+                ],
               ],
             )
           else ...[
@@ -2333,10 +2341,9 @@ class _LearnAnnouncementDetailDialogState
                 ),
                 if (_lastSavedAttachmentPath != null) ...[
                   const SizedBox(height: 8),
-                  ThudoEqualRow(
+                  Wrap(
                     spacing: 8,
                     runSpacing: 6,
-                    minItemWidth: 120,
                     children: [
                       _foruiButton(
                         context,
@@ -2345,7 +2352,6 @@ class _LearnAnnouncementDetailDialogState
                         ),
                         variant: FButtonVariant.secondary,
                         size: FButtonSizeVariant.sm,
-                        expand: true,
                         onPress: _openSavedAttachment,
                         prefix: const Icon(
                           Icons.open_in_new_rounded,
@@ -2360,7 +2366,6 @@ class _LearnAnnouncementDetailDialogState
                         ),
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
-                        expand: true,
                         onPress: _copySavedAttachmentPath,
                         prefix: const Icon(Icons.copy_rounded, size: 16),
                         child: const Text('复制路径'),
@@ -3283,14 +3288,13 @@ Widget _foruiButton(
   FButtonSizeVariant size = FButtonSizeVariant.sm,
   required VoidCallback? onPress,
   Widget? prefix,
-  bool expand = false,
   required Widget child,
 }) {
   final button = FButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

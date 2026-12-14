@@ -113,7 +113,8 @@ class ThudoSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 260;
+        final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final compact = constraints.maxWidth < 260 * textScale.clamp(1.0, 2.0);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [

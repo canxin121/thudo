@@ -289,10 +289,10 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
           ),
         ),
         const SizedBox(height: 8),
-        ThudoEqualRow(
-          spacing: 8,
-          runSpacing: 8,
-          minItemWidth: 130,
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (serverItems != null)
               _foruiButton(
@@ -300,7 +300,6 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
                 key: const ValueKey('thos-services-clear-server-search'),
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                expand: true,
                 onPress: _clearServerSearch,
                 child: const Text('恢复目录'),
               ),
@@ -308,7 +307,7 @@ class _ThosServicesPageState extends ConsumerState<ThosServicesPage> {
               key: const ValueKey('thos-services-only-open-toggle'),
               label: '仅看当前开放办理 ($openCount)',
               selected: _onlyOpen,
-              expand: true,
+              expand: false,
               onPressed: () {
                 setState(() => _onlyOpen = !_onlyOpen);
                 if (_serverItems != null) {
@@ -485,7 +484,6 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
-  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -494,7 +492,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

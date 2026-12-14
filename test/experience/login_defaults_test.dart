@@ -163,7 +163,7 @@ void main() {
     expect(find.text('重试连接'), findsOneWidget);
     expect(
       tester
-          .widget<FButton>(find.byKey(const ValueKey('login-campus-submit')))
+          .widget<ThudoButton>(find.byKey(const ValueKey('login-campus-submit')))
           .onPress,
       isNull,
     );

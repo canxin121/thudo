@@ -352,12 +352,13 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                           padding: const EdgeInsets.only(
                             bottom: ThudoSpacing.md,
                           ),
-                          child: SizedBox(
-                            width: double.infinity,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
                             child: ThudoButton(
                               key: const ValueKey('second-factor-send-button'),
                               variant: FButtonVariant.outline,
-                              mainAxisSize: MainAxisSize.max,
+                              size: FButtonSizeVariant.sm,
+                              mainAxisSize: MainAxisSize.min,
                               loading: _sending,
                               loadingLabel: '正在发送',
                               onPress:
@@ -407,27 +408,28 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                         ),
                       ),
                     ],
-                    if (methods.isEmpty && widget.onRetry != null) ...[
-                      const SizedBox(height: ThudoSpacing.md),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FButton(
-                          variant: .outline,
-                          onPress: _busy ? null : widget.onRetry,
-                          child: const Text('重新读取认证状态'),
+                    const SizedBox(height: ThudoSpacing.md),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (methods.isEmpty && widget.onRetry != null)
+                          FButton(
+                            variant: FButtonVariant.outline,
+                            size: FButtonSizeVariant.sm,
+                            mainAxisSize: MainAxisSize.min,
+                            onPress: _busy ? null : widget.onRetry,
+                            child: const Text('重新读取认证状态'),
+                          ),
+                        FButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          onPress: _busy ? null : widget.onLogout,
+                          child: const Text('返回登录'),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: ThudoSpacing.sm),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FButton(
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.max,
-                        onPress: _busy ? null : widget.onLogout,
-                        child: const Text('返回登录'),
-                      ),
+                      ],
                     ),
                   ],
                 ),

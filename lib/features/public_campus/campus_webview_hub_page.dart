@@ -317,53 +317,66 @@ class _CampusWebViewHubPageState extends ConsumerState<CampusWebViewHubPage> {
                 ],
               ),
               const SizedBox(height: 8),
-              TextField(
-                key: const Key('webview_hub_search_field'),
-                controller: _searchController,
-                onChanged: (value) => setState(() => _searchQuery = value),
-                decoration: InputDecoration(
-                  hintText: '搜索高危与审批服务（名称、分类、域名或标识）',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: _searchQuery.isEmpty
-                      ? null
-                      : IconButton(
-                          key: const Key('webview_hub_search_clear'),
-                          tooltip: '清空搜索',
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth >= 720;
+                  final searchField = TextField(
+                    key: const Key('webview_hub_search_field'),
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _searchQuery = value),
+                    decoration: InputDecoration(
+                      hintText: '搜索高危与审批服务（名称、分类、域名或标识）',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      suffixIcon: _searchQuery.isEmpty
+                          ? null
+                          : IconButton(
+                              key: const Key('webview_hub_search_clear'),
+                              tooltip: '清空搜索',
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            ),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  );
+                  if (!isWide) {
+                    return searchField;
+                  }
+                  return Align(
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: searchField,
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 8),
               if (groupLabels.length > 1) ...[
-                ThudoEqualRow(
+                Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  minItemWidth: 110,
-                  maxColumns: 6,
                   children: [
                     ThudoFilterPill(
                       label: '全部 (${filteredEntries.length})',
                       selected: effectiveSelectedGroup == null,
-                      expand: true,
+                      expand: false,
                       onPressed: () => setState(() => _selectedGroup = null),
                     ),
                     for (final label in groupLabels)
                       ThudoFilterPill(
                         label: '$label (${grouped[label]?.length ?? 0})',
                         selected: effectiveSelectedGroup == label,
-                        expand: true,
+                        expand: false,
                         onPressed: () => setState(() {
                           _selectedGroup = effectiveSelectedGroup == label
                               ? null

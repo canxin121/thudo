@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart'
     show
         ThudoActivityIndicator,
+        ThudoButton,
         ThudoDialog,
         ThudoIconButton,
         ThudoMenuItem,
@@ -1156,15 +1157,46 @@ class _OverviewContent extends StatelessWidget {
                     if (recoveryNotice != null)
                       recoveryNotice!
                     else if (cacheOnly && onLogin != null)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FButton(
-                          variant: FButtonVariant.outline,
-                          size: FButtonSizeVariant.sm,
-                          mainAxisSize: MainAxisSize.max,
-                          onPress: onLogin,
-                          prefix: const Icon(Icons.login, size: 16),
-                          child: const Text('登录'),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: ThudoSurface(
+                          tone: ThudoSurfaceTone.subtle,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.cloud_off_outlined,
+                                size: 18,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '当前展示本地缓存，登录后可同步最新概览数据',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              ThudoButton(
+                                variant: FButtonVariant.outline,
+                                size: FButtonSizeVariant.sm,
+                                mainAxisSize: MainAxisSize.min,
+                                onPress: onLogin,
+                                prefix: const Icon(Icons.login, size: 16),
+                                child: const Text('登录'),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     if (preferencesError != null)
@@ -1301,7 +1333,7 @@ class _OverviewHeader extends StatelessWidget {
                     color:
                         data.refreshError != null ||
                             data.freshness == OverviewFreshness.stale
-                        ? Theme.of(context).colorScheme.tertiary
+                        ? Theme.of(context).colorScheme.error
                         : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),

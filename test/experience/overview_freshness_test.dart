@@ -138,9 +138,13 @@ void main() {
 
     expect(find.text('数据库原理'), findsOneWidget);
     expect(find.byTooltip('刷新今日课程'), findsOneWidget);
-    // The recency verdict is the only visible marker; provenance stays behind
-    // the tooltip.
-    expect(find.text('今天'), findsOneWidget);
+    // Stale cache shows a prominent red stale pill with time in the top-right
+    // header; full provenance stays behind the tooltip.
+    expect(find.textContaining('过期'), findsOneWidget);
+    final pill = tester.widget<ThudoCardHeaderStatusPill>(
+      find.byType(ThudoCardHeaderStatusPill),
+    );
+    expect(pill.isStale, isTrue);
     expect(find.textContaining('本地缓存'), findsNothing);
     expect(find.textContaining('在线数据'), findsNothing);
     expect(find.textContaining('更新'), findsNothing);
@@ -165,10 +169,11 @@ void main() {
       ),
     );
 
-    final button = tester.widget<IconButton>(
-      find.widgetWithIcon(IconButton, Icons.refresh_rounded),
+    final button = tester.widget<ThudoCardHeaderIconButton>(
+      find.byType(ThudoCardHeaderIconButton),
     );
     expect(button.tooltip, '刷新今日课程');
+    expect(button.loading, isTrue);
     expect(button.onPressed, isNull);
     expect(refreshes, 0);
   });

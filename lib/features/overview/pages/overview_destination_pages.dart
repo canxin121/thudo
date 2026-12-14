@@ -368,10 +368,11 @@ class SettingsPage extends StatelessWidget {
           ),
           if (accountManagement == null && onLogout != null) ...[
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
+            Align(
+              alignment: Alignment.centerLeft,
               child: FButton(
                 variant: .outline,
+                mainAxisSize: MainAxisSize.min,
                 onPress: onLogout,
                 child: const Text('退出登录'),
               ),
@@ -413,7 +414,7 @@ class _ResidencePreferencesCard extends StatelessWidget {
           _SettingsCardHeader(
             title: '宿舍位置',
             description: '选择常住宿舍和默认洗衣楼栋。',
-            actionsBuilder: (fullWidth) => [
+            actionsBuilder: (_) => [
               if (onOpenLaundry != null)
                 core.ThudoIconButton(
                   variant: FButtonVariant.secondary,
@@ -424,7 +425,7 @@ class _ResidencePreferencesCard extends StatelessWidget {
               FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisSize: MainAxisSize.min,
                 onPress: ready ? onEdit : null,
                 prefix: const Icon(Icons.edit_location_alt_outlined, size: 16),
                 child: Text(ready ? '设置位置' : '正在读取'),
@@ -576,11 +577,11 @@ class _HomePreferencesCard extends StatelessWidget {
           _SettingsCardHeader(
             title: '首页与常用服务',
             description: '已启用内容会直接显示在首页入口卡片中。',
-            actionsBuilder: (fullWidth) => [
+            actionsBuilder: (_) => [
               FButton(
                 variant: FButtonVariant.outline,
                 size: FButtonSizeVariant.sm,
-                mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisSize: MainAxisSize.min,
                 onPress: ready ? onCustomize : null,
                 prefix: const Icon(Icons.tune_rounded, size: 16),
                 child: Text(error == null ? '定制首页' : '重新设置'),
@@ -783,15 +784,14 @@ class _SettingsCardHeader extends StatelessWidget {
       );
       if (constraints.maxWidth < 560) {
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             heading,
             const SizedBox(height: 8),
-            core.ThudoEqualRow(
+            Wrap(
               spacing: 8,
               runSpacing: 8,
-              minItemWidth: 120,
-              children: actionsBuilder(true),
+              children: actionsBuilder(false),
             ),
           ],
         );
@@ -801,7 +801,7 @@ class _SettingsCardHeader extends StatelessWidget {
         children: [
           Expanded(child: heading),
           const SizedBox(width: 12),
-          Wrap(spacing: 6, runSpacing: 6, children: actionsBuilder(false)),
+          Wrap(spacing: 8, runSpacing: 8, children: actionsBuilder(false)),
         ],
       );
     },

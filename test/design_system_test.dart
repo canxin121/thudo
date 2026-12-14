@@ -218,20 +218,20 @@ void main() {
 
       final titleRect = tester.getRect(find.text('网络学堂'));
       final headlineRect = tester.getRect(find.text('9 门在修课程'));
-      final statusFinder = find.text('缓存 19:47');
+      final statusFinder = find.text('过期 19:47');
       expect(statusFinder, findsOneWidget);
       final statusRect = tester.getRect(statusFinder);
       final refreshRect = tester.getRect(
         find.byType(ThudoCardHeaderIconButton),
       );
 
-      // Refresh sits aligned with the title in the top header row above the headline.
+      // Refresh and status pill sit aligned with the title in the top-right header row above the headline.
       expect(refreshRect.center.dy, closeTo(titleRect.center.dy, 2.0));
       expect(refreshRect.left, greaterThan(titleRect.right));
       expect(refreshRect.bottom, lessThanOrEqualTo(headlineRect.top));
-
-      // Provenance status sits in the footer below the headline with tooltip metadata.
-      expect(statusRect.top, greaterThanOrEqualTo(headlineRect.bottom));
+      expect(statusRect.center.dy, closeTo(titleRect.center.dy, 2.0));
+      expect(statusRect.left, greaterThan(titleRect.right));
+      expect(statusRect.bottom, lessThanOrEqualTo(headlineRect.top));
       expect(
         find.ancestor(of: statusFinder, matching: find.byType(Tooltip)),
         findsOneWidget,
@@ -241,42 +241,96 @@ void main() {
   );
 
   testWidgets(
-    'ThudoPageScaffold with maxWidth aligns header title with body content on wide desktop',
+    'ThudoPageScaffold keeps back button and title pixels identical regardless of maxWidth or platform',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1800, 720));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThudoTheme.dark(),
-          home: FTheme(
-            data: FTheme.neutral.dark.desktop,
-            platform: FPlatformVariant.macOS,
-            child: ThudoPageScaffold(
-              title: const Text('校园资讯'),
-              maxWidth: ThudoBreakpoints.maxContentWidth,
-              showBackButton: false,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Container(
-                  key: const ValueKey('body-card'),
-                  height: 80,
-                ),
-              ),
+      Future<({Rect back, Rect title, Rect body})> pumpAndMeasure({
+        required double? maxWidth,
+        FThemeData? foruiTheme,
+      }) async {
+        final page = ThudoPageScaffold(
+          title: const Text('校园资讯'),
+          maxWidth: maxWidth,
+          backButtonKey: const ValueKey('back-btn'),
+          onBack: () {},
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Container(
+              key: const ValueKey('body-card'),
+              height: 80,
             ),
           ),
-        ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThudoTheme.dark(),
+            home: foruiTheme == null
+                ? page
+                : FTheme(
+                    data: foruiTheme,
+                    platform: FPlatformVariant.macOS,
+                    child: page,
+                  ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return (
+          back: tester.getRect(find.byKey(const ValueKey('back-btn'))),
+          title: tester.getRect(find.text('校园资讯')),
+          body: tester.getRect(find.byKey(const ValueKey('body-card'))),
+        );
+      }
+
+      final constrainedDesktop = await pumpAndMeasure(
+        maxWidth: ThudoBreakpoints.maxContentWidth,
+        foruiTheme: FTheme.neutral.dark.desktop,
       );
-      await tester.pumpAndSettle();
+      final fullWidthDesktop = await pumpAndMeasure(
+        maxWidth: null,
+        foruiTheme: FTheme.neutral.dark.desktop,
+      );
+      final touchTheme = await pumpAndMeasure(
+        maxWidth: ThudoBreakpoints.maxContentWidth,
+        foruiTheme: FTheme.neutral.dark.touch,
+      );
+      final materialFallback = await pumpAndMeasure(
+        maxWidth: ThudoBreakpoints.maxContentWidth,
+        foruiTheme: null,
+      );
 
-      final titleRect = tester.getRect(find.text('校园资讯'));
-      final bodyRect = tester.getRect(find.byKey(const ValueKey('body-card')));
+      // Body still respects maxWidth when configured.
+      expect(
+        constrainedDesktop.body.width,
+        closeTo(ThudoBreakpoints.maxContentWidth - 32, 2.0),
+      );
 
-      // Header title and body share the same centered maxWidth column
-      // (within FHeader.nested's desktop horizontal padding).
-      expect(titleRect.left, closeTo(bodyRect.left, 8.0));
-      expect(titleRect.left, greaterThan(100));
-      expect(bodyRect.width, closeTo(ThudoBreakpoints.maxContentWidth - 32, 2.0));
+      // Back button box and title left edge are pixel-identical across all modes.
+      for (final sample in [
+        constrainedDesktop,
+        fullWidthDesktop,
+        touchTheme,
+        materialFallback,
+      ]) {
+        expect(
+          sample.back.left,
+          closeTo(ThudoHeaderMetrics.horizontalPadding, 0.5),
+        );
+        expect(
+          sample.back.width,
+          closeTo(ThudoHeaderMetrics.backButtonSize, 0.5),
+        );
+        expect(
+          sample.title.left,
+          closeTo(
+            ThudoHeaderMetrics.horizontalPadding +
+                ThudoHeaderMetrics.backButtonSize +
+                ThudoHeaderMetrics.titleSpacing,
+            0.5,
+          ),
+        );
+      }
       expect(tester.takeException(), isNull);
     },
   );

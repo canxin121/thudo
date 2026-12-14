@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 import 'package:thukit/bank.dart' as bank_sdk;
 import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/invoice.dart' as invoice_sdk;
@@ -311,7 +312,7 @@ class GraduateIncomeController
 
   Future<void> _reload({required String begin, required String end}) {
     final generation = ++_generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     final future = () async {
       try {
         final gateway = await ref.read(thuKitFinanceGatewayProvider.future);
@@ -380,7 +381,7 @@ class BankPaymentLedgerController
 
   Future<void> _reload(bank_sdk.BankLedger ledger) {
     final generation = ++_generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     final future = () async {
       try {
         final gateway = await ref.read(thuKitFinanceGatewayProvider.future);
@@ -454,7 +455,7 @@ class InvoiceListController
 
   Future<void> _reload(int page) {
     final generation = ++_generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     final future = () async {
       try {
         final gateway = await ref.read(thuKitFinanceGatewayProvider.future);
@@ -723,7 +724,7 @@ abstract class _BankExtendedMapController
     if (_activeRequest != null) return _activeRequest!;
     if (state.isLoading) return Future<void>.value();
     final future = () async {
-      state = const AsyncLoading();
+      state = state.toSwrLoading();
       state = await AsyncValue.guard(() async {
         final gateway = await ref.read(
           thuKitBankExtendedGatewayProvider.future,

@@ -384,46 +384,47 @@ class _InfoPortalDirectoryPageState
               constraints: const BoxConstraints(maxWidth: 1440),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
-                child: ThudoEqualRow(
-                  spacing: 8,
-                  runSpacing: 8,
-                  minItemWidth: 112,
-                  maxColumns: 3,
-                  children: [
-                    ThudoFilterPill(
-                      label: '应用导航',
-                      icon: Icons.apps_rounded,
-                      selected: _viewIndex == 0,
-                      expand: true,
-                      onPressed: () {
-                        if (_viewIndex != 0) {
-                          setState(() => _viewIndex = 0);
-                        }
-                      },
-                    ),
-                    ThudoFilterPill(
-                      label: '院系服务与电话',
-                      icon: Icons.contact_phone_outlined,
-                      selected: _viewIndex == 1,
-                      expand: true,
-                      onPressed: () {
-                        if (_viewIndex != 1) {
-                          setState(() => _viewIndex = 1);
-                        }
-                      },
-                    ),
-                    ThudoFilterPill(
-                      label: '全站搜索',
-                      icon: Icons.search_rounded,
-                      selected: _viewIndex == 2,
-                      expand: true,
-                      onPressed: () {
-                        if (_viewIndex != 2) {
-                          setState(() => _viewIndex = 2);
-                        }
-                      },
-                    ),
-                  ],
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ThudoFilterPill(
+                        label: '应用导航',
+                        icon: Icons.apps_rounded,
+                        selected: _viewIndex == 0,
+                        expand: false,
+                        onPressed: () {
+                          if (_viewIndex != 0) {
+                            setState(() => _viewIndex = 0);
+                          }
+                        },
+                      ),
+                      ThudoFilterPill(
+                        label: '院系服务与电话',
+                        icon: Icons.contact_phone_outlined,
+                        selected: _viewIndex == 1,
+                        expand: false,
+                        onPressed: () {
+                          if (_viewIndex != 1) {
+                            setState(() => _viewIndex = 1);
+                          }
+                        },
+                      ),
+                      ThudoFilterPill(
+                        label: '全站搜索',
+                        icon: Icons.search_rounded,
+                        selected: _viewIndex == 2,
+                        expand: false,
+                        onPressed: () {
+                          if (_viewIndex != 2) {
+                            setState(() => _viewIndex = 2);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -566,27 +567,99 @@ class _InfoPortalDirectoryPageState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ThudoTextField(
-                        key: const Key('info_portal_apps_search_field'),
-                        controller: _appSearchController,
-                        hint: '搜索应用名称、英文名或归属部门（共 $totalAppsCount 项）',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                        suffixIcon: _appQuery.isEmpty
-                            ? null
-                            : ThudoIconButton(
-                                tooltip: '清空搜索',
-                                onPressed: () {
-                                  _appSearchController.clear();
-                                  setState(() => _appQuery = '');
-                                },
-                                icon: const Icon(Icons.close_rounded, size: 16),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isWide = constraints.maxWidth >= 720;
+                          final searchField = ThudoTextField(
+                            key: const Key('info_portal_apps_search_field'),
+                            controller: _appSearchController,
+                            hint: '搜索应用名称、英文名或归属部门（共 $totalAppsCount 项）',
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                            ),
+                            suffixIcon: _appQuery.isEmpty
+                                ? null
+                                : ThudoIconButton(
+                                    tooltip: '清空搜索',
+                                    onPressed: () {
+                                      _appSearchController.clear();
+                                      setState(() => _appQuery = '');
+                                    },
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                    ),
+                                  ),
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: (value) {
+                              setState(() => _appQuery = value);
+                              unawaited(_recordSearchKeyword(value));
+                            },
+                            onChanged: (value) =>
+                                setState(() => _appQuery = value),
+                          );
+                          final favoriteToggle = ThudoFilterPill(
+                            label: '仅看收藏',
+                            icon: Icons.star_rounded,
+                            selected: _favoritesOnly,
+                            expand: false,
+                            onPressed: () => setState(() {
+                              _favoritesOnly = !_favoritesOnly;
+                            }),
+                          );
+                          final likedToggle = ThudoFilterPill(
+                            key: const Key('info_portal_liked_only_pill'),
+                            label: selfLikedIds.isEmpty
+                                ? '已点赞'
+                                : '已点赞 (${selfLikedIds.length})',
+                            icon: Icons.thumb_up_rounded,
+                            selected: _likedOnly,
+                            expand: false,
+                            onPressed: () => setState(() {
+                              _likedOnly = !_likedOnly;
+                            }),
+                          );
+                          if (isWide) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 400,
+                                  ),
+                                  child: searchField,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        favoriteToggle,
+                                        likedToggle,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              searchField,
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [favoriteToggle, likedToggle],
                               ),
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (value) {
-                          setState(() => _appQuery = value);
-                          unawaited(_recordSearchKeyword(value));
+                            ],
+                          );
                         },
-                        onChanged: (value) => setState(() => _appQuery = value),
                       ),
                       if (historyKeywords.isNotEmpty) ...[
                         const SizedBox(height: 7),
@@ -606,11 +679,9 @@ class _InfoPortalDirectoryPageState
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: ThudoEqualRow(
+                              child: Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
-                                minItemWidth: 96,
-                                maxColumns: 6,
                                 children: [
                                   for (final kw in historyKeywords)
                                     ThudoFilterPill(
@@ -619,7 +690,7 @@ class _InfoPortalDirectoryPageState
                                       ),
                                       label: kw,
                                       selected: _appQuery.trim() == kw,
-                                      expand: true,
+                                      expand: false,
                                       onPressed: () {
                                         _appSearchController.text = kw;
                                         setState(() => _appQuery = kw);
@@ -632,11 +703,9 @@ class _InfoPortalDirectoryPageState
                         ),
                       ],
                       const SizedBox(height: 8),
-                      ThudoEqualRow(
-                        spacing: 8,
+                      Wrap(
+                        spacing: 6,
                         runSpacing: 6,
-                        minItemWidth: 108,
-                        maxColumns: 6,
                         children: [
                           ThudoFilterPill(
                             label: '全部',
@@ -645,7 +714,7 @@ class _InfoPortalDirectoryPageState
                                 !_likedOnly &&
                                 _selectedCategory == null &&
                                 _selectedDepartment == null,
-                            expand: true,
+                            expand: false,
                             onPressed: () => setState(() {
                               _favoritesOnly = false;
                               _likedOnly = false;
@@ -654,33 +723,12 @@ class _InfoPortalDirectoryPageState
                               _selectedDepartmentCode = null;
                             }),
                           ),
-                          ThudoFilterPill(
-                            label: '仅看收藏',
-                            icon: Icons.star_rounded,
-                            selected: _favoritesOnly,
-                            expand: true,
-                            onPressed: () => setState(() {
-                              _favoritesOnly = !_favoritesOnly;
-                            }),
-                          ),
-                          ThudoFilterPill(
-                            key: const Key('info_portal_liked_only_pill'),
-                            label: selfLikedIds.isEmpty
-                                ? '已点赞'
-                                : '已点赞 (${selfLikedIds.length})',
-                            icon: Icons.thumb_up_rounded,
-                            selected: _likedOnly,
-                            expand: true,
-                            onPressed: () => setState(() {
-                              _likedOnly = !_likedOnly;
-                            }),
-                          ),
                           for (final category in categories)
                             ThudoFilterPill(
                               key: Key('info_portal_cat_filter_$category'),
                               label: category,
                               selected: _selectedCategory == category,
-                              expand: true,
+                              expand: false,
                               onPressed: () => setState(() {
                                 _selectedCategory =
                                     _selectedCategory == category
@@ -692,17 +740,15 @@ class _InfoPortalDirectoryPageState
                       ),
                       if (treeDepartments.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        ThudoEqualRow(
-                          spacing: 8,
+                        Wrap(
+                          spacing: 6,
                           runSpacing: 6,
-                          minItemWidth: 120,
-                          maxColumns: 6,
                           children: [
                             ThudoFilterPill(
                               key: const Key('info_portal_dept_filter_all'),
                               label: '全部部门',
                               selected: _selectedDepartment == null,
-                              expand: true,
+                              expand: false,
                               onPressed: () => setState(() {
                                 _selectedDepartment = null;
                                 _selectedDepartmentCode = null;
@@ -715,7 +761,7 @@ class _InfoPortalDirectoryPageState
                                 ),
                                 label: dept.name,
                                 selected: _selectedDepartment == dept.name,
-                                expand: true,
+                                expand: false,
                                 onPressed: () => setState(() {
                                   final same = _selectedDepartment == dept.name;
                                   _selectedDepartment = same ? null : dept.name;
@@ -1023,29 +1069,28 @@ class _InfoPortalDirectoryPageState
                         ],
                       ),
                       const SizedBox(height: 8),
-                      ThudoEqualRow(
-                        minItemWidth: 160,
-                        children: [
-                          ThudoButton(
-                            key: const Key(
-                              'info_portal_open_phonebook_button',
-                            ),
-                            variant: FButtonVariant.secondary,
-                            size: FButtonSizeVariant.sm,
-                            prefix: const Icon(
-                              Icons.phone_in_talk_rounded,
-                              size: 15,
-                            ),
-                            onPress: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const PhonebookPage(),
-                                ),
-                              );
-                            },
-                            child: const Text('前往 93001 校内电话查号'),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: ThudoButton(
+                          key: const Key(
+                            'info_portal_open_phonebook_button',
                           ),
-                        ],
+                          variant: FButtonVariant.secondary,
+                          size: FButtonSizeVariant.sm,
+                          mainAxisSize: MainAxisSize.min,
+                          prefix: const Icon(
+                            Icons.phone_in_talk_rounded,
+                            size: 15,
+                          ),
+                          onPress: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const PhonebookPage(),
+                              ),
+                            );
+                          },
+                          child: const Text('前往 93001 校内电话查号'),
+                        ),
                       ),
                     ],
                   ),
@@ -1313,11 +1358,9 @@ class _InfoPortalDirectoryPageState
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: ThudoEqualRow(
+                              child: Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
-                                minItemWidth: 96,
-                                maxColumns: 6,
                                 children: [
                                   for (final kw in unifiedHistory)
                                     ThudoFilterPill(
@@ -1326,7 +1369,7 @@ class _InfoPortalDirectoryPageState
                                       ),
                                       label: kw,
                                       selected: _activeUnifiedQuery == kw,
-                                      expand: true,
+                                      expand: false,
                                       onPressed: () {
                                         _unifiedSearchController.text = kw;
                                         unawaited(
@@ -1344,44 +1387,42 @@ class _InfoPortalDirectoryPageState
                   ),
                   if (counts != null) ...[
                     const SizedBox(height: 12),
-                    ThudoEqualRow(
-                      spacing: 8,
+                    Wrap(
+                      spacing: 6,
                       runSpacing: 6,
-                      minItemWidth: 96,
-                      maxColumns: 5,
                       children: [
                         ThudoFilterPill(
                           label: '全部 (${counts.allTotal})',
                           selected: _unifiedKindFilter == null,
-                          expand: true,
+                          expand: false,
                           onPressed: () =>
                               setState(() => _unifiedKindFilter = null),
                         ),
                         ThudoFilterPill(
                           label: '新闻 (${counts.newsTotal})',
                           selected: _unifiedKindFilter == 'news',
-                          expand: true,
+                          expand: false,
                           onPressed: () =>
                               setState(() => _unifiedKindFilter = 'news'),
                         ),
                         ThudoFilterPill(
                           label: '活动 (${counts.eventsTotal})',
                           selected: _unifiedKindFilter == 'event',
-                          expand: true,
+                          expand: false,
                           onPressed: () =>
                               setState(() => _unifiedKindFilter = 'event'),
                         ),
                         ThudoFilterPill(
                           label: '应用 (${counts.appsTotal})',
                           selected: _unifiedKindFilter == 'app',
-                          expand: true,
+                          expand: false,
                           onPressed: () =>
                               setState(() => _unifiedKindFilter = 'app'),
                         ),
                         ThudoFilterPill(
                           label: '个人 (${counts.personalTotal})',
                           selected: _unifiedKindFilter == 'personal',
-                          expand: true,
+                          expand: false,
                           onPressed: () =>
                               setState(() => _unifiedKindFilter = 'personal'),
                         ),
@@ -1435,24 +1476,22 @@ class _InfoPortalDirectoryPageState
               if (_unifiedHasMore && _unifiedKindFilter == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: ThudoEqualRow(
-                    children: [
-                      ThudoButton(
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        mainAxisSize: MainAxisSize.max,
-                        loading: _loadingMoreUnified,
-                        loadingLabel: '正在加载更多…',
-                        onPress: _loadingMoreUnified
-                            ? null
-                            : () => _runUnifiedSearch(reset: false),
-                        prefix: const Icon(
-                          Icons.expand_more_rounded,
-                          size: 16,
-                        ),
-                        child: const Text('加载更多结果'),
+                  child: Center(
+                    child: ThudoButton(
+                      variant: FButtonVariant.outline,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      loading: _loadingMoreUnified,
+                      loadingLabel: '正在加载更多…',
+                      onPress: _loadingMoreUnified
+                          ? null
+                          : () => _runUnifiedSearch(reset: false),
+                      prefix: const Icon(
+                        Icons.expand_more_rounded,
+                        size: 16,
                       ),
-                    ],
+                      child: const Text('加载更多结果'),
+                    ),
                   ),
                 ),
             ],
@@ -2613,28 +2652,30 @@ class _PortalAppDescriptionDialogState
                 },
               ),
               const SizedBox(height: 16),
-              ThudoEqualRow(
-                spacing: 8,
-                runSpacing: 8,
-                minItemWidth: 120,
-                maxColumns: 2,
-                children: [
-                  ThudoButton(
-                    variant: FButtonVariant.ghost,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
-                    onPress: () => Navigator.of(context).pop(),
-                    child: const Text('关闭'),
-                  ),
-                  ThudoButton(
-                    variant: FButtonVariant.primary,
-                    size: FButtonSizeVariant.sm,
-                    mainAxisSize: MainAxisSize.max,
-                    onPress: widget.onOpenApp,
-                    prefix: const Icon(Icons.open_in_new_rounded, size: 15),
-                    child: const Text('打开应用'),
-                  ),
-                ],
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ThudoButton(
+                      variant: FButtonVariant.ghost,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: () => Navigator.of(context).pop(),
+                      child: const Text('关闭'),
+                    ),
+                    ThudoButton(
+                      variant: FButtonVariant.primary,
+                      size: FButtonSizeVariant.sm,
+                      mainAxisSize: MainAxisSize.min,
+                      onPress: widget.onOpenApp,
+                      prefix: const Icon(Icons.open_in_new_rounded, size: 15),
+                      child: const Text('打开应用'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

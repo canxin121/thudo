@@ -152,21 +152,26 @@ class _ThosContents extends StatelessWidget {
                   subtitle: '目前没有需要你审批或办理的线上流程。',
                 ),
                 const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: _foruiButton(
-                    context,
-                    key: const ValueKey('thos-pending-browse-services'),
-                    variant: FButtonVariant.secondary,
-                    size: FButtonSizeVariant.sm,
-                    expand: true,
-                    onPress: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ThosServicesPage(),
+                Center(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      _foruiButton(
+                        context,
+                        key: const ValueKey('thos-pending-browse-services'),
+                        variant: FButtonVariant.secondary,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ThosServicesPage(),
+                          ),
+                        ),
+                        prefix: const Icon(Icons.apps_outlined, size: 16),
+                        child: const Text('浏览服务目录'),
                       ),
-                    ),
-                    prefix: const Icon(Icons.apps_outlined, size: 16),
-                    child: const Text('浏览服务目录'),
+                    ],
                   ),
                 ),
               ],
@@ -208,14 +213,13 @@ class _ThosContents extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
+              Align(
+                alignment: Alignment.centerRight,
                 child: _foruiButton(
                   context,
                   key: const ValueKey('thos-pending-open-task-lists'),
                   variant: FButtonVariant.outline,
                   size: FButtonSizeVariant.sm,
-                  expand: true,
                   onPress: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const ThosTaskListsPage(),
@@ -447,13 +451,12 @@ class _TaskTileState extends State<_TaskTile> {
                 ),
               ],
               const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
+              Align(
+                alignment: Alignment.centerRight,
                 child: _foruiButton(
                   context,
                   variant: FButtonVariant.secondary,
                   size: FButtonSizeVariant.sm,
-                  expand: true,
                   onPress: () => openAuthenticatedWebView(
                     context,
                     title: task.title,
@@ -530,7 +533,6 @@ Widget _foruiButton(
   Key? key,
   required FButtonVariant variant,
   FButtonSizeVariant size = FButtonSizeVariant.sm,
-  bool expand = false,
   required VoidCallback? onPress,
   Widget? prefix,
   required Widget child,
@@ -539,7 +541,7 @@ Widget _foruiButton(
     key: key,
     variant: variant,
     size: size,
-    mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+    mainAxisSize: MainAxisSize.min,
     onPress: onPress,
     prefix: prefix,
     child: child,

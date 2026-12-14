@@ -1,9 +1,21 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../state/app_settings_controller.dart';
+import '../../state/campus_auth_controller.dart';
+import '../../state/thukit_client_provider.dart';
+import '../../state/thukit_info_portal_controller.dart';
 
 /// Foreground events request Rust-owned session reconciliation. This widget
 /// never handles credentials or implements network/authentication retries.
-class SessionLifecycleObserver extends StatefulWidget {
+///
+/// It also observes authenticated session transitions so that after login
+/// completes, the user's profile (real student ID and academic stage) is
+/// automatically fetched from the INFO backend and persisted without requiring
+/// manual undergraduate/graduate selection during login or onboarding.
+class SessionLifecycleObserver extends ConsumerStatefulWidget {
   const SessionLifecycleObserver({
     super.key,
     required this.onResume,
@@ -14,21 +26,103 @@ class SessionLifecycleObserver extends StatefulWidget {
   final VoidCallback? onBackground;
   final Widget child;
   @override
-  State<SessionLifecycleObserver> createState() =>
+  ConsumerState<SessionLifecycleObserver> createState() =>
       _SessionLifecycleObserverState();
 }
 
-class _SessionLifecycleObserverState extends State<SessionLifecycleObserver>
+class _SessionLifecycleObserverState
+    extends ConsumerState<SessionLifecycleObserver>
     with WidgetsBindingObserver {
   bool _backgrounded = false;
+  ProviderSubscription<AsyncValue<CampusAuthState>>? _authSubscription;
+  String? _syncedUsername;
+  int _profileSyncGeneration = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _authSubscription = ref.listenManual<AsyncValue<CampusAuthState>>(
+      campusAuthProvider,
+      (previous, next) {
+        final prevAuth = previous?.value;
+        final nextAuth = next.value;
+        if (nextAuth == null || !nextAuth.isAuthenticated) {
+          _syncedUsername = null;
+          _profileSyncGeneration++;
+          return;
+        }
+        final username = nextAuth.username?.trim();
+        if (username == null || username.isEmpty) return;
+        final isFreshLoginOrSwitch =
+            prevAuth?.isAuthenticated != true ||
+            prevAuth?.username?.trim() != username;
+        if (!isFreshLoginOrSwitch && _syncedUsername == username) return;
+        _syncedUsername = username;
+        unawaited(
+          Future<void>.microtask(
+            () => _syncAuthenticatedUserProfile(
+              username: username,
+              forceUpdateStage: isFreshLoginOrSwitch,
+            ),
+          ),
+        );
+      },
+      fireImmediately: true,
+    );
+  }
+
+  Future<void> _syncAuthenticatedUserProfile({
+    required String username,
+    required bool forceUpdateStage,
+  }) async {
+    final generation = ++_profileSyncGeneration;
+    try {
+      if (forceUpdateStage) {
+        ref.invalidate(thuKitClientProvider);
+        ref.invalidate(infoUserProfileProvider);
+      }
+      final profile = await ref.read(infoUserProfileProvider.future);
+      if (!mounted || generation != _profileSyncGeneration) return;
+
+      AcademicStage? resolvedStage = switch (profile.academicStage
+          ?.trim()
+          .toLowerCase()) {
+        'graduate' => AcademicStage.graduate,
+        'undergraduate' => AcademicStage.undergraduate,
+        _ => null,
+      };
+
+      if (resolvedStage == null) {
+        final studentId = profile.userId.trim();
+        final candidate = studentId.isNotEmpty ? studentId : username;
+        final inferred = await ref
+            .read(campusAuthProvider.notifier)
+            .inferAcademicStage(candidate);
+        if (!mounted || generation != _profileSyncGeneration) return;
+        if (inferred != null) {
+          resolvedStage = AcademicStage.fromGraduateFlag(inferred);
+        }
+      }
+
+      if (resolvedStage == null) return;
+      final currentStage = ref.read(appSettingsProvider).academicStage;
+      if (forceUpdateStage || currentStage == null) {
+        await syncAcademicStageToRuntime(ref, resolvedStage);
+        if (!mounted || generation != _profileSyncGeneration) return;
+        await ref
+            .read(appSettingsProvider.notifier)
+            .setAcademicStage(resolvedStage);
+      }
+    } on Object {
+      // Best-effort profile enrichment: never block login or onboarding in
+      // offline/test environments.
+    }
   }
 
   @override
   void dispose() {
+    _authSubscription?.close();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

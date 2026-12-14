@@ -323,45 +323,74 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
                       onBack: widget.onBack,
                     ),
                     const SizedBox(height: ThudoSpacing.md),
-                    ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _searchController,
-                      builder: (context, textValue, _) => ThudoTextField(
-                        controller: _searchController,
-                        onChanged: _onSearchChanged,
-                        textInputAction: TextInputAction.search,
-                        hint: '搜索校园服务、信息门户、选课、成绩单、访客报备、邮箱…',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                        suffixIcon: textValue.text.isEmpty
-                            ? null
-                            : ThudoIconButton(
-                                tooltip: '清空搜索',
-                                icon: const Icon(Icons.close_rounded, size: 18),
-                                onPressed: () {
-                                  _searchDebounce?.cancel();
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final searchField =
+                            ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _searchController,
+                              builder: (context, textValue, _) => ThudoTextField(
+                                controller: _searchController,
+                                onChanged: _onSearchChanged,
+                                textInputAction: TextInputAction.search,
+                                hint: '搜索校园服务、信息门户、选课、成绩单、访客报备、邮箱…',
+                                prefixIcon: const Icon(
+                                  Icons.search_rounded,
+                                  size: 20,
+                                ),
+                                suffixIcon: textValue.text.isEmpty
+                                    ? null
+                                    : ThudoIconButton(
+                                        tooltip: '清空搜索',
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          size: 18,
+                                        ),
+                                        onPressed: () {
+                                          _searchDebounce?.cancel();
+                                          _searchController.clear();
+                                          setState(() => _searchQuery = '');
+                                        },
+                                      ),
                               ),
-                      ),
+                            );
+                        final wide = constraints.maxWidth >= 720;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (wide)
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 420,
+                                  ),
+                                  child: searchField,
+                                ),
+                              )
+                            else
+                              searchField,
+                            if (query.isEmpty &&
+                                selectedCategory == null &&
+                                recentServices.isNotEmpty) ...[
+                              const SizedBox(height: ThudoSpacing.sm),
+                              _RecentlyUsedStrip(
+                                services: recentServices,
+                                tapHandlerFor: (service) =>
+                                    _tapHandlerFor(service, peerIds),
+                              ),
+                            ],
+                            if (categories.isNotEmpty) ...[
+                              const SizedBox(height: ThudoSpacing.sm),
+                              ServiceCategoryFilter(
+                                categories: categories,
+                                selectedCategory: selectedCategory,
+                                onChanged: _selectCategory,
+                              ),
+                            ],
+                          ],
+                        );
+                      },
                     ),
-                    if (query.isEmpty &&
-                        selectedCategory == null &&
-                        recentServices.isNotEmpty) ...[
-                      const SizedBox(height: ThudoSpacing.sm),
-                      _RecentlyUsedStrip(
-                        services: recentServices,
-                        tapHandlerFor: (service) =>
-                            _tapHandlerFor(service, peerIds),
-                      ),
-                    ],
-                    if (categories.isNotEmpty) ...[
-                      const SizedBox(height: ThudoSpacing.sm),
-                      ServiceCategoryFilter(
-                        categories: categories,
-                        selectedCategory: selectedCategory,
-                        onChanged: _selectCategory,
-                      ),
-                    ],
                     const SizedBox(height: ThudoSpacing.md),
                     if (services.isEmpty)
                       _EmptyCatalogStateView(
@@ -733,10 +762,9 @@ class _RecentlyUsedStrip extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: ThudoEqualRow(
+          child: Wrap(
             spacing: 6,
             runSpacing: 6,
-            minItemWidth: 96,
             children: [
               for (final service in services)
                 _RecentServiceChip(
@@ -790,20 +818,17 @@ class _RecentServiceChip extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.max,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, size: 13.5, color: iconColor),
               const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: textColor,
-                    fontWeight: FontWeight.w500,
-                  ),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: textColor,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -991,16 +1016,18 @@ class _UnifiedServiceTilesGridState extends State<_UnifiedServiceTilesGrid> {
         ),
         if (!widget.isFiltered && hiddenCount > 0) ...[
           const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: ThudoButton(
-              variant: FButtonVariant.outline,
-              size: FButtonSizeVariant.sm,
-              mainAxisSize: MainAxisSize.max,
-              prefix: ThudoExpandChevron(expanded: isExpanded, size: 16),
-              onPress: () => setState(() => _expanded = !_expanded),
-              child: Text(
-                isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 120),
+              child: ThudoButton(
+                variant: FButtonVariant.outline,
+                size: FButtonSizeVariant.sm,
+                mainAxisSize: MainAxisSize.min,
+                prefix: ThudoExpandChevron(expanded: isExpanded, size: 16),
+                onPress: () => setState(() => _expanded = !_expanded),
+                child: Text(
+                  isExpanded ? '收起部分入口' : '展开其余 $hiddenCount 项',
+                ),
               ),
             ),
           ),

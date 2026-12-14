@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'swr_async_value.dart';
 import 'package:thukit/core.dart' show ThuKitException;
 import 'package:thukit/read.dart'
     show CacheFreshness, ReadCoverage, ReadMetadata, ReadResult, ReadSource;
@@ -721,7 +722,7 @@ class SportsRecordsController
     if (_refresh != null) return _refresh!;
     if (state.isLoading) return Future<void>.value();
     final generation = _generation;
-    state = const AsyncLoading();
+    state = state.toSwrLoading();
     return _refresh = () async {
       try {
         final gateway = await ref.read(thuKitSportsGatewayProvider.future);

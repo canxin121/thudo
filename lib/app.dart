@@ -16,6 +16,7 @@ import 'data/residence_preferences.dart';
 import 'data/semester_schedule_repository.dart' show validateSemesterSchedule;
 import 'data/registrar_repository.dart';
 import 'data/service_catalog_repository.dart';
+import 'data/service_glance_cache.dart';
 import 'data/thukit_extra_services.dart';
 import 'features/auth/dormitory_onboarding_page.dart';
 import 'features/auth/login_page.dart';
@@ -1116,25 +1117,32 @@ class ThudoApp extends ConsumerWidget {
           throw StateError('当前运行时不支持该服务摘要');
         },
         onPeekServiceGlance: (serviceId) async {
-          if (serviceId == 'laundry') return null;
-          if (_isPublicExtraGlanceId(serviceId)) {
-            return _loadPublicExtraGlance(
-              serviceId,
-              policy: ExtraReadPolicy.cacheOnly,
-            );
-          }
-          final current = gateway;
-          if (current is SwrGlanceRuntimeGateway) {
-            final data = await (current as SwrGlanceRuntimeGateway)
-                .peekServiceGlance(serviceId);
-            if (data != null) {
-              ref
-                  .read(thudoWidgetCoordinatorProvider.notifier)
-                  .recordServiceGlance(serviceId, data);
+          final accountScope = session.username;
+          ServiceGlanceData? data;
+          if (serviceId != 'laundry') {
+            if (_isPublicExtraGlanceId(serviceId)) {
+              data = await _loadPublicExtraGlance(
+                serviceId,
+                policy: ExtraReadPolicy.cacheOnly,
+              );
+            } else {
+              final current = gateway;
+              if (current is SwrGlanceRuntimeGateway) {
+                data = await (current as SwrGlanceRuntimeGateway)
+                    .peekServiceGlance(serviceId);
+              }
             }
-            return data;
           }
-          return null;
+          data ??= await ServiceGlanceCacheStore.instance.read(
+            account: accountScope,
+            serviceId: serviceId,
+          );
+          if (data != null) {
+            ref
+                .read(thudoWidgetCoordinatorProvider.notifier)
+                .recordServiceGlance(serviceId, data);
+          }
+          return data;
         },
         onRefreshServiceGlance: (serviceId) async {
           if (serviceId == 'laundry') {
