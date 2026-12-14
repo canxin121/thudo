@@ -550,12 +550,15 @@ void main() {
 
     await tester.tap(find.text('网络学堂').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('service-action-read_courses')));
-    await tester.pumpAndSettle();
+    final coursesTab = find.byKey(const ValueKey('service-action-read_courses'));
+    if (coursesTab.evaluate().isNotEmpty) {
+      await tester.tap(coursesTab);
+      await tester.pumpAndSettle();
+    }
 
     expect(runtime.courseCalls, 1);
-    expect(find.text('真实课程 DTO'), findsOneWidget);
-    expect(find.text('REAL-001'), findsOneWidget);
+    expect(find.text('真实课程 DTO'), findsAtLeastNWidgets(1));
+    expect(find.text('REAL-001'), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
   });
 
@@ -592,11 +595,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('网络学堂').first);
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('service-action-read_schedule')),
-    );
+    await tester.tap(find.text('课表').first);
     await tester.pumpAndSettle();
 
     expect(runtime.scheduleCalls, 1);

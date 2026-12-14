@@ -165,6 +165,7 @@ class LearnCourseFilesDialog extends StatefulWidget {
     this.onRequestError,
     this.savePathPicker,
     this.fileOpener,
+    this.embedded = false,
   });
 
   final LearnCourse course;
@@ -177,6 +178,7 @@ class LearnCourseFilesDialog extends StatefulWidget {
 
   /// Override only for deterministic widget tests; production uses desktop OS open.
   final Future<bool> Function(String filePath)? fileOpener;
+  final bool embedded;
 
   @override
   State<LearnCourseFilesDialog> createState() => _LearnCourseFilesDialogState();
@@ -431,73 +433,79 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
     final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
 
-    return ServiceFeatureFrame(
-      title: const Text('网络学堂 · 课程资料'),
-      actions: [
+    final actions = <Widget>[
+      _foruiButton(
+        context,
+        key: const ValueKey<String>('learn-files-open-webview'),
+        variant: FButtonVariant.outline,
+        size: FButtonSizeVariant.sm,
+        onPress: () => openAuthenticatedWebView(
+          context,
+          title: '${widget.course.title} · 课程文件',
+          url: CampusWebViewRegistry.learnCourseFilesUrl(
+            widget.course.courseId,
+          ),
+          subtitle: '网络学堂 · 免登录文件页',
+        ),
+        prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+        child: const Text('学堂文件页'),
+      ),
+      if (!_loading && _error == null && _result != null)
         _foruiButton(
           context,
-          key: const ValueKey<String>('learn-files-open-webview'),
-          variant: FButtonVariant.outline,
+          variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          onPress: () => openAuthenticatedWebView(
-            context,
-            title: '${widget.course.title} · 课程文件',
-            url: CampusWebViewRegistry.learnCourseFilesUrl(
-              widget.course.courseId,
-            ),
-            subtitle: '网络学堂 · 免登录文件页',
-          ),
-          prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
-          child: const Text('学堂文件页'),
+          onPress: _downloadingFileId == null ? _load : null,
+          prefix: const Icon(Icons.refresh, size: 16),
+          child: const Text('刷新资料'),
         ),
-        if (!_loading && _error == null && _result != null)
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: _downloadingFileId == null ? _load : null,
-            prefix: const Icon(Icons.refresh, size: 16),
-            child: const Text('刷新资料'),
+    ];
+
+    final bodyColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.embedded) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Wrap(spacing: 6, runSpacing: 4, children: actions),
+            ],
           ),
-      ],
-      content: SizedBox(
-        width: dialogWidth,
-        height: dialogHeight,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.course.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            if (_loading)
-              const Expanded(child: Center(child: ThudoActivityIndicator()))
-            else if (_error != null)
-              Expanded(
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        onPress: _load,
-                        prefix: const Icon(Icons.refresh, size: 16),
-                        child: const Text('重试'),
-                      ),
-                    ],
+          const SizedBox(height: 8),
+        ] else ...[
+          Text(
+            widget.course.title,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_loading)
+          const Expanded(child: Center(child: ThudoActivityIndicator()))
+        else if (_error != null)
+          Expanded(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
-                ),
-              )
+                  const SizedBox(height: 12),
+                  _foruiButton(
+                    context,
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _load,
+                    prefix: const Icon(Icons.refresh, size: 16),
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
+            ),
+          )
             else if (_result != null) ...[
               if (_result!.files.isNotEmpty) ...[
                 Row(
@@ -683,7 +691,22 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
               ),
             ],
           ],
-        ),
+        );
+
+    if (widget.embedded) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: bodyColumn,
+      );
+    }
+
+    return ServiceFeatureFrame(
+      title: const Text('网络学堂 · 课程资料'),
+      actions: actions,
+      content: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: bodyColumn,
       ),
     );
   }

@@ -33,8 +33,12 @@ void main() {
           }
         }
       }
-      expect(destinationCount, 13);
-      expect(capabilityCount, 18);
+      expect(destinationCount, 9);
+      expect(capabilityCount, 15);
+      expect(
+        serviceWorkspaceFeatureKey('learn', 'read_announcements'),
+        'read_courses',
+      );
       expect(
         serviceWorkspaceFeatureKey('electricity', 'read_electricity_history'),
         'read_electricity_remainder',

@@ -13,7 +13,9 @@ import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/data/semester_schedule_repository.dart';
+import 'package:thudo/features/learn_calendar/learn_term_calendar_dialog.dart';
 import 'package:thudo/features/schedule/schedule_layout.dart';
+import 'package:thudo/features/school_calendar/school_calendar_page.dart';
 import 'schedule_editor.dart';
 import 'package:thudo/src/rust/api/campus.dart' as campus_api;
 import '../services/widgets/service_feature_frame.dart';
@@ -638,7 +640,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
           title: const Text('课表'),
           actions: [
             _foruiButton(
-        context,
+              context,
               key: const ValueKey('schedule-semester-switcher'),
               variant: FButtonVariant.ghost,
               size: FButtonSizeVariant.sm,
@@ -650,6 +652,41 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
                     : _semesterLabel(_selectedSemester),
               ),
             ),
+            if (widget.gateway is SchoolCalendarRuntimeGateway)
+              _foruiButton(
+                context,
+                key: const ValueKey('schedule-school-calendar-btn'),
+                variant: FButtonVariant.ghost,
+                size: FButtonSizeVariant.sm,
+                onPress: () => showServicePage<void>(
+                  context: context,
+                  builder: (_) => SchoolCalendarPage(
+                    gateway: widget.gateway as SchoolCalendarRuntimeGateway,
+                    onSessionExpired: widget.onSessionExpired,
+                  ),
+                ),
+                prefix: const Icon(Icons.calendar_view_month_outlined, size: 16),
+                child: const Text('校历'),
+              ),
+            if (widget.gateway is LearnCalendarRuntimeGateway)
+              Tooltip(
+                message: '学期时间线',
+                child: _foruiButton(
+                  context,
+                  key: const ValueKey('schedule-term-calendar-btn'),
+                  variant: FButtonVariant.ghost,
+                  size: FButtonSizeVariant.sm,
+                  onPress: () => showServicePage<void>(
+                    context: context,
+                    builder: (_) => LearnTermCalendarDialog(
+                      gateway: widget.gateway as LearnCalendarRuntimeGateway,
+                      onSessionExpired: widget.onSessionExpired,
+                    ),
+                  ),
+                  prefix: const Icon(Icons.date_range_outlined, size: 16),
+                  child: const Text('学期'),
+                ),
+              ),
             if (_workspace != null &&
                 widget.gateway is ScheduleEditingRuntimeGateway) ...[
               ThudoIconButton(

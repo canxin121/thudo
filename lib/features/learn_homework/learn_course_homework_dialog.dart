@@ -23,12 +23,14 @@ class LearnCourseHomeworkDialog extends StatefulWidget {
     required this.gateway,
     required this.onSessionExpired,
     this.onRequestError,
+    this.embedded = false,
   });
 
   final LearnCourse course;
   final LearnHomeworkRuntimeGateway gateway;
   final VoidCallback onSessionExpired;
   final void Function(Object error)? onRequestError;
+  final bool embedded;
 
   @override
   State<LearnCourseHomeworkDialog> createState() =>
@@ -321,46 +323,85 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
     final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
 
-    return ServiceFeatureFrame(
-      title: const Text('网络学堂 · 课程作业'),
-      actions: [
+    final actions = <Widget>[
+      _foruiButton(
+        context,
+        variant: FButtonVariant.outline,
+        size: FButtonSizeVariant.sm,
+        onPress: () => openAuthenticatedWebView(
+          context,
+          title: '${widget.course.title} · 作业',
+          url: CampusWebViewRegistry.learnCourseHomeworkListUrl(
+            widget.course.courseId,
+          ),
+          subtitle: '网络学堂 · 免登录作业页',
+          onClosed: () {
+            final current = _selected;
+            if (current != null) {
+              unawaited(_refreshAfterWebView(current));
+            } else {
+              unawaited(_loadList());
+            }
+          },
+        ),
+        prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
+        child: const Text('学堂作业页'),
+      ),
+      if (_selected == null &&
+          _listError == null &&
+          (_list != null || _listLoading))
         _foruiButton(
           context,
-          variant: FButtonVariant.outline,
+          variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          onPress: () => openAuthenticatedWebView(
-            context,
-            title: '${widget.course.title} · 作业',
-            url: CampusWebViewRegistry.learnCourseHomeworkListUrl(
-              widget.course.courseId,
-            ),
-            subtitle: '网络学堂 · 免登录作业页',
-            onClosed: () {
-              final current = _selected;
-              if (current != null) {
-                unawaited(_refreshAfterWebView(current));
-              } else {
-                unawaited(_loadList());
-              }
-            },
-          ),
-          prefix: const Icon(Icons.open_in_browser_outlined, size: 16),
-          child: const Text('学堂作业页'),
+          onPress: _listLoading ? null : _loadList,
+          prefix: _listLoading
+              ? const ThudoActivityIndicator(size: 16)
+              : const Icon(Icons.refresh, size: 16),
+          child: Text(_listLoading ? '正在更新' : '刷新作业'),
         ),
-        if (_selected == null &&
-            _listError == null &&
-            (_list != null || _listLoading))
-          _foruiButton(
+    ];
+
+    final backButton = _selected == null
+        ? null
+        : _foruiButton(
             context,
             variant: FButtonVariant.ghost,
             size: FButtonSizeVariant.sm,
-            onPress: _listLoading ? null : _loadList,
-            prefix: _listLoading
-                ? const ThudoActivityIndicator(size: 16)
-                : const Icon(Icons.refresh, size: 16),
-            child: Text(_listLoading ? '正在更新' : '刷新作业'),
-          ),
-      ],
+            onPress: () => setState(() {
+              _detailGeneration++;
+              _selected = null;
+              _detail = null;
+              _detailError = null;
+              _detailLoading = false;
+            }),
+            prefix: const Icon(Icons.arrow_back, size: 16),
+            child: const Text('返回作业列表'),
+          );
+
+    if (widget.embedded) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                ?backButton,
+                const Spacer(),
+                Wrap(spacing: 6, runSpacing: 4, children: actions),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(child: _selected == null ? _listBody() : _detailBody()),
+          ],
+        ),
+      );
+    }
+
+    return ServiceFeatureFrame(
+      title: const Text('网络学堂 · 课程作业'),
+      actions: actions,
       content: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
@@ -372,24 +413,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            if (_selected != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: _foruiButton(
-                  context,
-                  variant: FButtonVariant.ghost,
-                  size: FButtonSizeVariant.sm,
-                  onPress: () => setState(() {
-                    _detailGeneration++;
-                    _selected = null;
-                    _detail = null;
-                    _detailError = null;
-                    _detailLoading = false;
-                  }),
-                  prefix: const Icon(Icons.arrow_back, size: 16),
-                  child: const Text('返回作业列表'),
-                ),
-              ),
+            if (backButton != null)
+              Align(alignment: Alignment.centerLeft, child: backButton),
             Expanded(child: _selected == null ? _listBody() : _detailBody()),
           ],
         ),

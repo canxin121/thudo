@@ -84,6 +84,7 @@ class LearnAnnouncementsDialog extends StatefulWidget {
     this.fileOpener,
     this.p3Gateway,
     this.learnActions,
+    this.embedded = false,
   });
 
   final Future<LearnAnnouncementsRuntimeGateway> gatewayFuture;
@@ -103,6 +104,7 @@ class LearnAnnouncementsDialog extends StatefulWidget {
   /// Optional `package:thukit/learn.dart` action surface for mark-read and
   /// favorite mutations (overrides provider lookup in tests).
   final ThuKitLearnActions? learnActions;
+  final bool embedded;
 
   @override
   State<LearnAnnouncementsDialog> createState() =>
@@ -256,6 +258,22 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         return;
       }
       _gateway = gateway;
+
+      final embeddedCourseId = widget.initialCourseId?.trim();
+      if (widget.embedded &&
+          embeddedCourseId != null &&
+          embeddedCourseId.isNotEmpty) {
+        _selectedCourseId = embeddedCourseId;
+        setState(() {
+          _phase = _LearnAnnouncementsPhase.loadingAnnouncements;
+          _errorMessage = null;
+        });
+        await _loadSelectedAnnouncements(
+          generation: generation,
+          forceRefresh: forceRefresh,
+        );
+        return;
+      }
 
       if (!forceRefresh && gateway is SwrPolicyRuntimeGateway) {
         try {
@@ -641,11 +659,11 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final showCourseSelector = _courses.isNotEmpty;
+    final showCourseSelector = !widget.embedded && _courses.isNotEmpty;
     final screen = MediaQuery.sizeOf(context);
     final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
     final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
-    final isWide = dialogWidth >= 680;
+    final isWide = widget.embedded ? screen.width >= 960 : dialogWidth >= 680;
     final unreadCount = _announcements.where((a) => a.read == false).length;
     final importantCount = _announcements
         .where((a) => a.important == true)
@@ -701,113 +719,135 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       ),
     );
 
+    final actionButtons = <Widget>[
+      if (_hasSessionProblem)
+        _foruiButton(
+          context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _isBusy
+              ? null
+              : () {
+                  recoverServiceSession(context, widget.onSessionExpired);
+                },
+          child: const Text('登录'),
+        ),
+      if (!_isBusy &&
+          (_phase == _LearnAnnouncementsPhase.ready ||
+              _phase == _LearnAnnouncementsPhase.emptyAnnouncements ||
+              _phase == _LearnAnnouncementsPhase.emptyCourses))
+        _foruiButton(
+          context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _refreshing ? null : _retry,
+          prefix: _refreshing
+              ? const ThudoActivityIndicator(size: 16)
+              : const Icon(Icons.refresh, size: 16),
+          child: Text(_refreshing ? '正在更新' : '刷新'),
+        ),
+      if (_phase == _LearnAnnouncementsPhase.error)
+        _foruiButton(
+          context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: _retry,
+          child: const Text('重试'),
+        ),
+    ];
+
+    final bodyColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.embedded && actionButtons.isNotEmpty) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Wrap(spacing: 6, runSpacing: 4, children: actionButtons),
+            ],
+          ),
+          const SizedBox(height: 6),
+        ],
+        if (_isBusy || _refreshing) const LinearProgressIndicator(),
+        if (_isBusy || _refreshing) const SizedBox(height: 8),
+        if (_refreshError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              _refreshError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (showCourseSelector) ...[
+          ThudoSelect<String>(
+            key: const ValueKey<String>('learn-announcements-course'),
+            label: '课程',
+            value: _selectedCourseId,
+            enabled: !_isBusy,
+            options: [
+              for (final course in _courses)
+                ThudoSelectOption<String>(
+                  value: course.courseId,
+                  label: _courseLabel(course),
+                ),
+            ],
+            onChanged: _isBusy ? null : _selectCourse,
+          ),
+          if (_courseSource == 'cache')
+            ServiceReadMetadata(
+              label: _courseStatus == 'stale'
+                  ? '课程列表：已验证缓存（实时服务暂不可用）'
+                  : '课程列表：缓存数据',
+            ),
+          if (_announcementSource == 'cache')
+            ServiceReadMetadata(
+              key: const ValueKey<String>(
+                'learn-announcements-cache-provenance',
+              ),
+              label: _announcementStatus == 'stale'
+                  ? '公告列表：已验证过期缓存（实时服务暂时不可用）'
+                  : '公告列表：已验证缓存',
+            ),
+          const SizedBox(height: 6),
+        ],
+        if (_phase == _LearnAnnouncementsPhase.ready &&
+            _announcements.isNotEmpty) ...[
+          if (isWide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: buildSearchRow()),
+                const SizedBox(width: 8),
+                buildFilterPills(),
+              ],
+            )
+          else ...[
+            buildSearchRow(),
+            const SizedBox(height: 6),
+            buildFilterPills(),
+          ],
+          const SizedBox(height: 6),
+        ],
+        Expanded(child: _buildBody()),
+      ],
+    );
+
+    if (widget.embedded) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: bodyColumn,
+      );
+    }
+
     return ServiceFeatureFrame(
       title: const Text('网络学堂公告'),
       content: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_isBusy || _refreshing) const LinearProgressIndicator(),
-            if (_isBusy || _refreshing) const SizedBox(height: 8),
-            if (_refreshError != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  _refreshError!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            if (showCourseSelector) ...[
-              ThudoSelect<String>(
-                key: const ValueKey<String>('learn-announcements-course'),
-                label: '课程',
-                value: _selectedCourseId,
-                enabled: !_isBusy,
-                options: [
-                  for (final course in _courses)
-                    ThudoSelectOption<String>(
-                      value: course.courseId,
-                      label: _courseLabel(course),
-                    ),
-                ],
-                onChanged: _isBusy ? null : _selectCourse,
-              ),
-              if (_courseSource == 'cache')
-                ServiceReadMetadata(
-                  label: _courseStatus == 'stale'
-                      ? '课程列表：已验证缓存（实时服务暂不可用）'
-                      : '课程列表：缓存数据',
-                ),
-              if (_announcementSource == 'cache')
-                ServiceReadMetadata(
-                  key: const ValueKey<String>(
-                    'learn-announcements-cache-provenance',
-                  ),
-                  label: _announcementStatus == 'stale'
-                      ? '公告列表：已验证过期缓存（实时服务暂时不可用）'
-                      : '公告列表：已验证缓存',
-                ),
-              const SizedBox(height: 6),
-            ],
-            if (_phase == _LearnAnnouncementsPhase.ready &&
-                _announcements.isNotEmpty) ...[
-              if (isWide)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(child: buildSearchRow()),
-                    const SizedBox(width: 8),
-                    buildFilterPills(),
-                  ],
-                )
-              else ...[
-                buildSearchRow(),
-                const SizedBox(height: 6),
-                buildFilterPills(),
-              ],
-              const SizedBox(height: 6),
-            ],
-            Expanded(child: _buildBody()),
-          ],
-        ),
+        child: bodyColumn,
       ),
       actions: [
-        if (_hasSessionProblem)
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: _isBusy
-                ? null
-                : () {
-                    recoverServiceSession(context, widget.onSessionExpired);
-                  },
-            child: const Text('登录'),
-          ),
-        if (!_isBusy &&
-            (_phase == _LearnAnnouncementsPhase.ready ||
-                _phase == _LearnAnnouncementsPhase.emptyAnnouncements ||
-                _phase == _LearnAnnouncementsPhase.emptyCourses))
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: _refreshing ? null : _retry,
-            prefix: _refreshing
-                ? const ThudoActivityIndicator(size: 16)
-                : const Icon(Icons.refresh, size: 16),
-            child: Text(_refreshing ? '正在更新' : '刷新'),
-          ),
-        if (_phase == _LearnAnnouncementsPhase.error)
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: _retry,
-            child: const Text('重试'),
-          ),
+        ...actionButtons,
         ServiceCloseButton(enabled: !_isBusy),
       ],
     );

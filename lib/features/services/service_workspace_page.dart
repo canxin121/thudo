@@ -44,15 +44,12 @@ class ServiceFeature {
 /// the current Rust catalog advertises the selected capability.
 const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
   'learn': [
-    ServiceFeature('read_courses', '我的课程', Icons.auto_stories_outlined),
-    ServiceFeature('read_term_calendar', '学期时间线', Icons.date_range_outlined),
     ServiceFeature(
-      'read_school_calendar',
-      '学校校历',
-      Icons.calendar_view_month_outlined,
+      'read_courses',
+      '我的课程',
+      Icons.auto_stories_outlined,
+      requiredAnyCapabilities: ['read_courses', 'read_announcements'],
     ),
-    ServiceFeature('read_announcements', '课程公告', Icons.campaign_outlined),
-    ServiceFeature('read_schedule', '课表', Icons.calendar_month_outlined),
   ],
   'registrar': [
     ServiceFeature(
@@ -115,6 +112,7 @@ const serviceWorkspaceFeatures = <String, List<ServiceFeature>>{
 /// Supporting views are consolidated into single scrollable pages.
 String? serviceWorkspaceFeatureKey(String serviceId, String? feature) =>
     switch ((serviceId, feature)) {
+      ('learn', 'read_announcements') => 'read_courses',
       ('library', 'read_library_areas' || 'read_library_socket_status') =>
         'read_library_seats',
       ('electricity', 'read_electricity_history') =>
@@ -448,6 +446,7 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
       key: ValueKey('workspace-${widget.serviceId}'),
       title: Text(selected?.title ?? '校园服务'),
       showBack: !widget.embedded,
+      maxWidth: null,
       onLogin: () => unawaited(_connect()),
       readRefreshRevision: _readerRefreshRevision,
       child: SafeArea(

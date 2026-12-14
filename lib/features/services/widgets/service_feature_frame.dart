@@ -119,6 +119,7 @@ class ServicePageHost extends StatefulWidget {
     this.readRefreshRevision = 0,
     this.onLogin,
     this.actions = const [],
+    this.maxWidth = ThudoBreakpoints.maxContentWidth,
   });
   final Widget child;
   final Widget? title;
@@ -126,6 +127,7 @@ class ServicePageHost extends StatefulWidget {
   final int readRefreshRevision;
   final VoidCallback? onLogin;
   final List<Widget> actions;
+  final double? maxWidth;
 
   @override
   State<ServicePageHost> createState() => _ServicePageHostState();
@@ -157,7 +159,7 @@ class _ServicePageHostState extends State<ServicePageHost> {
               metadata.isNotEmpty && constraints.maxWidth >= 640;
           return ThudoPageScaffold(
             showBackButton: widget.showBack,
-            maxWidth: ThudoBreakpoints.maxContentWidth,
+            maxWidth: widget.maxWidth,
             title: DefaultTextStyle.merge(
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

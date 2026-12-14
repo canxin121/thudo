@@ -411,7 +411,7 @@ void main() {
                 category: ServiceCategory.academics,
                 status: ServiceStatus.available,
                 availability: 'available',
-                capabilities: ['read_announcements'],
+                capabilities: ['read_schedule'],
               ),
             ],
             connect: (_) async {},

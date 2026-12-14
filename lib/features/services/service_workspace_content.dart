@@ -418,6 +418,57 @@ Widget _workspaceFeature(
                               ),
                             )
                           : null,
+                      homeworkBuilder: gateway is LearnHomeworkRuntimeGateway
+                          ? (course) => LearnCourseHomeworkDialog(
+                              key: ValueKey(
+                                'course_detail_${course.courseId}_homework',
+                              ),
+                              course: course,
+                              gateway: gateway as LearnHomeworkRuntimeGateway,
+                              onSessionExpired: recover,
+                              onRequestError: error,
+                              embedded: true,
+                            )
+                          : null,
+                      announcementsBuilder: (course) =>
+                          LearnAnnouncementsDialog(
+                            key: ValueKey(
+                              'course_detail_${course.courseId}_announcements',
+                            ),
+                            gatewayFuture: Future.value(
+                              gateway as LearnAnnouncementsRuntimeGateway,
+                            ),
+                            initialCourseId: course.courseId,
+                            onSessionExpired: recover,
+                            onRequestError: error,
+                            embedded: true,
+                          ),
+                      filesBuilder: gateway is LearnFilesRuntimeGateway
+                          ? (course) => LearnCourseFilesDialog(
+                              key: ValueKey(
+                                'course_detail_${course.courseId}_files',
+                              ),
+                              course: course,
+                              gateway: gateway as LearnFilesRuntimeGateway,
+                              onSessionExpired: recover,
+                              onRequestError: error,
+                              embedded: true,
+                            )
+                          : null,
+                      discussionsBuilder:
+                          gateway is LearnDiscussionsRuntimeGateway
+                          ? (course) => LearnCourseDiscussionsDialog(
+                              key: ValueKey(
+                                'course_detail_${course.courseId}_discussions',
+                              ),
+                              course: course,
+                              gateway:
+                                  gateway as LearnDiscussionsRuntimeGateway,
+                              onSessionExpired: recover,
+                              onRequestError: error,
+                              embedded: true,
+                            )
+                          : null,
                     ),
             ),
           ],
@@ -810,6 +861,43 @@ class _FactTile extends StatelessWidget {
   }
 }
 
+enum _CourseDetailTab {
+  homework('作业', Icons.assignment_outlined),
+  announcements('公告', Icons.campaign_outlined),
+  files('资料', Icons.folder_outlined),
+  discussions('讨论', Icons.forum_outlined);
+
+  const _CourseDetailTab(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+String? _sharedCourseSemester(List<LearnCourse> courses) {
+  final counts = <String, int>{};
+  for (final course in courses) {
+    final sem = course.semester?.trim() ?? '';
+    if (sem.isNotEmpty) {
+      counts[sem] = (counts[sem] ?? 0) + 1;
+    }
+  }
+  if (counts.isEmpty) return null;
+  String? best;
+  var bestCount = -1;
+  for (final entry in counts.entries) {
+    if (entry.value > bestCount) {
+      best = entry.key;
+      bestCount = entry.value;
+    }
+  }
+  return best;
+}
+
+Color _courseAccentColor(ColorScheme scheme, LearnCourse course) => [
+  scheme.primary,
+  scheme.secondary,
+  scheme.tertiary,
+][course.courseId.hashCode.abs() % 3];
+
 class _WorkspaceCourses extends StatefulWidget {
   const _WorkspaceCourses({
     required this.courses,
@@ -817,18 +905,76 @@ class _WorkspaceCourses extends StatefulWidget {
     this.onOpenFiles,
     this.onOpenHomework,
     this.onOpenDiscussions,
+    this.homeworkBuilder,
+    this.announcementsBuilder,
+    this.filesBuilder,
+    this.discussionsBuilder,
   });
   final List<LearnCourse> courses;
   final void Function(LearnCourse)? onOpen;
   final void Function(LearnCourse)? onOpenFiles;
   final void Function(LearnCourse)? onOpenHomework;
   final void Function(LearnCourse)? onOpenDiscussions;
+  final Widget Function(LearnCourse course)? homeworkBuilder;
+  final Widget Function(LearnCourse course)? announcementsBuilder;
+  final Widget Function(LearnCourse course)? filesBuilder;
+  final Widget Function(LearnCourse course)? discussionsBuilder;
+
   @override
   State<_WorkspaceCourses> createState() => _WorkspaceCoursesState();
 }
 
 class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
   String _query = '';
+  String? _selectedCourseId;
+  _CourseDetailTab _activeTab = _CourseDetailTab.homework;
+
+  List<_CourseDetailTab> get _availableTabs => [
+    if (widget.homeworkBuilder != null) _CourseDetailTab.homework,
+    if (widget.announcementsBuilder != null) _CourseDetailTab.announcements,
+    if (widget.filesBuilder != null) _CourseDetailTab.files,
+    if (widget.discussionsBuilder != null) _CourseDetailTab.discussions,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.courses.isNotEmpty) {
+      _selectedCourseId = widget.courses.first.courseId;
+    }
+    final tabs = _availableTabs;
+    if (tabs.isNotEmpty && !tabs.contains(_activeTab)) {
+      _activeTab = tabs.first;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _WorkspaceCourses oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.courses.isEmpty) {
+      _selectedCourseId = null;
+    } else if (_selectedCourseId == null ||
+        !widget.courses.any((c) => c.courseId == _selectedCourseId)) {
+      _selectedCourseId = widget.courses.first.courseId;
+    }
+    final tabs = _availableTabs;
+    if (tabs.isNotEmpty && !tabs.contains(_activeTab)) {
+      _activeTab = tabs.first;
+    }
+  }
+
+  Widget _buildDetailContent(LearnCourse course, _CourseDetailTab tab) {
+    return switch (tab) {
+      _CourseDetailTab.homework =>
+        widget.homeworkBuilder?.call(course) ?? const SizedBox.shrink(),
+      _CourseDetailTab.announcements =>
+        widget.announcementsBuilder?.call(course) ?? const SizedBox.shrink(),
+      _CourseDetailTab.files =>
+        widget.filesBuilder?.call(course) ?? const SizedBox.shrink(),
+      _CourseDetailTab.discussions =>
+        widget.discussionsBuilder?.call(course) ?? const SizedBox.shrink(),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -840,6 +986,254 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                   .contains(_query.toLowerCase()),
         )
         .toList();
+    final sharedSemester = _sharedCourseSemester(widget.courses);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tabs = _availableTabs;
+        if (constraints.maxWidth >= 920 &&
+            tabs.isNotEmpty &&
+            widget.courses.isNotEmpty) {
+          return _buildMasterDetail(
+            context,
+            courses: courses,
+            sharedSemester: sharedSemester,
+            tabs: tabs,
+          );
+        }
+        return _buildNarrowGrid(
+          context,
+          courses: courses,
+          sharedSemester: sharedSemester,
+        );
+      },
+    );
+  }
+
+  Widget _buildMasterDetail(
+    BuildContext context, {
+    required List<LearnCourse> courses,
+    required String? sharedSemester,
+    required List<_CourseDetailTab> tabs,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+
+    final selectedCourse =
+        widget.courses
+            .where((c) => c.courseId == _selectedCourseId)
+            .firstOrNull ??
+        (courses.isNotEmpty ? courses.first : widget.courses.first);
+    final activeTab = tabs.contains(_activeTab) ? _activeTab : tabs.first;
+    final selectedAccent = _courseAccentColor(scheme, selectedCourse);
+    final selectedCode = selectedCourse.courseCode?.trim() ?? '';
+    final selectedInstructor = selectedCourse.instructor?.trim() ?? '';
+    final selectedSemester =
+        selectedCourse.semester?.trim().isNotEmpty == true
+        ? selectedCourse.semester!.trim()
+        : (sharedSemester ?? '');
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 320,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ThudoTextField(
+                  key: const ValueKey('course-search'),
+                  onChanged: (value) => setState(() => _query = value),
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                  hint: '搜索课程、课程号或教师',
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ThudoStatusPill(
+                      label: '${courses.length}/${widget.courses.length} 门课程',
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                    if (sharedSemester != null)
+                      ThudoStatusPill(
+                        icon: Icons.calendar_today_outlined,
+                        label: sharedSemester,
+                        tone: ThudoStatusTone.neutral,
+                        compact: true,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: courses.isEmpty
+                      ? const Center(child: Text('没有匹配的课程'))
+                      : ListView.separated(
+                          key: const PageStorageKey('course-master-list-scroll'),
+                          padding: const EdgeInsets.only(bottom: 8),
+                          itemCount: courses.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (context, index) {
+                            final course = courses[index];
+                            final selected =
+                                course.courseId == selectedCourse.courseId;
+                            return _MasterCourseListItem(
+                              key: ValueKey('course-master-${course.courseId}'),
+                              course: course,
+                              selected: selected,
+                              onTap: () => setState(
+                                () => _selectedCourseId = course.courseId,
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Container(
+          width: 1,
+          color: scheme.outlineVariant.withValues(alpha: 0.65),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: selectedAccent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Tooltip(
+                            message: selectedCourse.title,
+                            child: Text(
+                              selectedCourse.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (selectedInstructor.isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.person_outline,
+                                size: 14,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                selectedInstructor,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (selectedCode.isNotEmpty)
+                          ThudoStatusPill(
+                            icon: Icons.tag_outlined,
+                            label: selectedCode,
+                            tone: ThudoStatusTone.neutral,
+                            compact: true,
+                          ),
+                        if (selectedSemester.isNotEmpty)
+                          ThudoStatusPill(
+                            icon: Icons.calendar_today_outlined,
+                            label: selectedSemester,
+                            tone: ThudoStatusTone.primary,
+                            compact: true,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: tokens.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: scheme.outlineVariant.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var i = 0; i < tabs.length; i++) ...[
+                            if (i > 0) const SizedBox(width: 2),
+                            _CourseDetailTabChip(
+                              key: ValueKey(
+                                'course-detail-tab-${tabs[i].name}',
+                              ),
+                              tab: tabs[i],
+                              selected: tabs[i] == activeTab,
+                              onTap: () =>
+                                  setState(() => _activeTab = tabs[i]),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                height: 1,
+                color: scheme.outlineVariant.withValues(alpha: 0.5),
+              ),
+              Expanded(child: _buildDetailContent(selectedCourse, activeTab)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNarrowGrid(
+    BuildContext context, {
+    required List<LearnCourse> courses,
+    required String? sharedSemester,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -853,7 +1247,16 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                 hint: '搜索课程、课程号或教师',
               ),
             ),
-            const SizedBox(width: 12),
+            if (sharedSemester != null) ...[
+              const SizedBox(width: 8),
+              ThudoStatusPill(
+                icon: Icons.calendar_today_outlined,
+                label: sharedSemester,
+                tone: ThudoStatusTone.neutral,
+                compact: true,
+              ),
+            ],
+            const SizedBox(width: 8),
             ThudoStatusPill(
               label: '${courses.length}/${widget.courses.length}',
               tone: ThudoStatusTone.primary,
@@ -899,6 +1302,160 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
   }
 }
 
+class _MasterCourseListItem extends StatelessWidget {
+  const _MasterCourseListItem({
+    super.key,
+    required this.course,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final LearnCourse course;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = ThudoThemeExtension.of(context);
+    final accent = _courseAccentColor(scheme, course);
+    final instructor = course.instructor?.trim() ?? '';
+    final courseCode = course.courseCode?.trim() ?? '';
+    final meta = [
+      if (instructor.isNotEmpty) instructor,
+      if (courseCode.isNotEmpty) courseCode,
+    ].join(' · ');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: ThudoRadius.medium,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          decoration: BoxDecoration(
+            color: selected
+                ? scheme.primary.withValues(alpha: 0.11)
+                : tokens.surfaceRaised,
+            borderRadius: ThudoRadius.medium,
+            border: Border.all(
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.45)
+                  : scheme.outlineVariant.withValues(alpha: 0.55),
+              width: selected ? 1.2 : 0.9,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: ThudoRadius.medium,
+            child: Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 10, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        course.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          height: 1.28,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: selected ? scheme.primary : scheme.onSurface,
+                        ),
+                      ),
+                      if (meta.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 3,
+                  child: ColoredBox(color: accent),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CourseDetailTabChip extends StatelessWidget {
+  const _CourseDetailTabChip({
+    super.key,
+    required this.tab,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _CourseDetailTab tab;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(7),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? scheme.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+            border: selected
+                ? Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.65),
+                    width: 0.8,
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                tab.icon,
+                size: 15,
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                tab.label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WorkspaceCourseCard extends StatelessWidget {
   const _WorkspaceCourseCard({
     super.key,
@@ -916,13 +1473,8 @@ class _WorkspaceCourseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final accent = [
-      scheme.primary,
-      scheme.secondary,
-      scheme.tertiary,
-    ][course.courseId.hashCode.abs() % 3];
+    final accent = _courseAccentColor(scheme, course);
     final courseCode = course.courseCode?.trim() ?? '';
-    final semester = course.semester?.trim() ?? '';
     return _WorkspaceAccentSurface(
       leadingAccentColor: accent,
       onTap: onOpen,
@@ -945,26 +1497,18 @@ class _WorkspaceCourseCard extends StatelessWidget {
               icon: Icons.person_outline,
               text: course.instructor!,
             ),
-          if (courseCode.isNotEmpty || semester.isNotEmpty) ...[
+          if (courseCode.isNotEmpty) ...[
             const SizedBox(height: 6),
             Wrap(
               spacing: 6,
               runSpacing: 4,
               children: [
-                if (courseCode.isNotEmpty)
-                  ThudoStatusPill(
-                    icon: Icons.tag_outlined,
-                    label: courseCode,
-                    tone: ThudoStatusTone.neutral,
-                    compact: true,
-                  ),
-                if (semester.isNotEmpty)
-                  ThudoStatusPill(
-                    icon: Icons.calendar_today_outlined,
-                    label: semester,
-                    tone: ThudoStatusTone.primary,
-                    compact: true,
-                  ),
+                ThudoStatusPill(
+                  icon: Icons.tag_outlined,
+                  label: courseCode,
+                  tone: ThudoStatusTone.neutral,
+                  compact: true,
+                ),
               ],
             ),
           ],

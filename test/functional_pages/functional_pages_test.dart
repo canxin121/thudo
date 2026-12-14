@@ -1529,12 +1529,20 @@ void main() {
       await _app(tester, gateway);
       await tester.enterText(find.byKey(const ValueKey('course-search')), '程序');
       await tester.pumpAndSettle();
-      expect(find.text('线性代数'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('course-master-fixture-c1')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('course-master-fixture-c2')),
+        findsOneWidget,
+      );
       expect(gateway.calls['courses'], 1);
-      await tester.tap(find.text('程序设计'));
+      await tester.tap(find.byKey(const ValueKey('course-master-fixture-c2')));
       await tester.pumpAndSettle();
+      expect(find.text('线性代数'), findsNothing);
       expect(gateway.selectedCourse, 'fixture-c2');
-      expect(gateway.calls['announcements'], 1);
+      expect(gateway.calls['announcements'], 2);
       expect(find.byType(AlertDialog), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -1603,7 +1611,7 @@ void main() {
               category: ServiceCategory.academics,
               status: ServiceStatus.available,
               availability: 'available',
-              capabilities: ['read_courses'],
+              capabilities: ['read_schedule'],
             ),
           ],
           connect: (_) async {},
@@ -1619,54 +1627,58 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(loads, 1);
-    final announcementsTab = find.byKey(
-      const ValueKey('workspace-tab-read_announcements'),
-    );
-    await tester.ensureVisible(announcementsTab);
-    await tester.tap(announcementsTab);
-    await tester.pumpAndSettle();
-    expect(loads, 1);
-    expect(find.text('当前账户未开放课程公告'), findsOneWidget);
+    expect(loads, 0);
+    expect(find.text('当前账户未开放我的课程'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
     'functional late completion cannot overwrite a different selected destination',
     (tester) async {
       final first = Completer<int>();
+      final destination = ValueNotifier<String>('learn');
+      addTearDown(destination.dispose);
       await _size(tester, const Size(800, 700));
       await tester.pumpWidget(
         MaterialApp(
-          home: ServiceWorkspacePage(
-            serviceId: 'learn',
-            loadCatalog: () async => const [
-              ServiceItem(
-                id: 'learn',
-                title: '网络学堂',
-                category: ServiceCategory.academics,
-                status: ServiceStatus.available,
-                availability: 'available',
-                capabilities: ['read_courses', 'read_announcements'],
-              ),
-            ],
-            connect: (_) async {},
-            buildFeature: (_, _, feature, _, _) => ServiceActionDialog<int>(
-              title: feature.title,
-              load: () => feature.key == 'read_courses'
-                  ? first.future
-                  : Future.value(2),
-              contentBuilder: (_, value) => Text('visible-$value'),
+          home: ValueListenableBuilder<String>(
+            valueListenable: destination,
+            builder: (context, serviceId, _) => ServiceWorkspacePage(
+              key: ValueKey(serviceId),
+              serviceId: serviceId,
+              loadCatalog: () async => const [
+                ServiceItem(
+                  id: 'learn',
+                  title: '网络学堂',
+                  category: ServiceCategory.academics,
+                  status: ServiceStatus.available,
+                  availability: 'available',
+                  capabilities: ['read_courses'],
+                ),
+                ServiceItem(
+                  id: 'info',
+                  title: '校园资讯',
+                  category: ServiceCategory.campus,
+                  status: ServiceStatus.available,
+                  availability: 'available',
+                  capabilities: ['read_announcements'],
+                ),
+              ],
+              connect: (_) async {},
+              buildFeature: (_, service, feature, _, _) =>
+                  ServiceActionDialog<int>(
+                    title: feature.title,
+                    load: () => service.id == 'learn'
+                        ? first.future
+                        : Future.value(2),
+                    contentBuilder: (_, value) => Text('visible-$value'),
+                  ),
             ),
           ),
         ),
       );
       await tester.pump();
       await tester.pump();
-      final announcementsTab = find.byKey(
-        const ValueKey('workspace-tab-read_announcements'),
-      );
-      await tester.ensureVisible(announcementsTab);
-      await tester.tap(announcementsTab);
+      destination.value = 'info';
       await tester.pumpAndSettle();
       first.complete(1);
       await tester.pumpAndSettle();

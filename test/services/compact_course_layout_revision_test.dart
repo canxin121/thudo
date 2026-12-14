@@ -156,21 +156,36 @@ void main() {
             await tester.pumpAndSettle();
             expect(
               find.byKey(const ValueKey('workspace-tab-read_courses')),
-              findsOneWidget,
+              findsNothing,
             );
             expect(find.textContaining('点击课程查看公告'), findsNothing);
-            final first = tester.getRect(
-              find.byKey(const ValueKey('course-card-fixture-c1')),
-            );
-            final second = tester.getRect(
-              find.byKey(const ValueKey('course-card-fixture-c2')),
-            );
-            expect(first.width, closeTo(second.width, 0.01));
-            expect(first.height, closeTo(second.height, 0.01));
-            expect(first.height, lessThan(scale == 1 ? 210 : 330));
-            final title = tester.getRect(find.text('工程硕士数学'));
-            final instructor = tester.getRect(find.text('教师甲'));
-            expect(instructor.top - title.bottom, lessThan(20));
+            if (width >= 920) {
+              expect(
+                find.byKey(const ValueKey('course-master-fixture-c1')),
+                findsOneWidget,
+              );
+              expect(
+                find.byKey(const ValueKey('course-master-fixture-c2')),
+                findsOneWidget,
+              );
+              expect(
+                find.byKey(const ValueKey('course-detail-tab-homework')),
+                findsOneWidget,
+              );
+            } else {
+              final first = tester.getRect(
+                find.byKey(const ValueKey('course-card-fixture-c1')),
+              );
+              final second = tester.getRect(
+                find.byKey(const ValueKey('course-card-fixture-c2')),
+              );
+              expect(first.width, closeTo(second.width, 0.01));
+              expect(first.height, closeTo(second.height, 0.01));
+              expect(first.height, lessThan(scale == 1 ? 210 : 330));
+              final title = tester.getRect(find.text('工程硕士数学'));
+              final instructor = tester.getRect(find.text('教师甲'));
+              expect(instructor.top - title.bottom, lessThan(20));
+            }
             expect(gateway.calls['courses'], reads);
             expect(
               tester.takeException(),
@@ -217,14 +232,15 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(gateway.calls['semester-schedule'], isNull);
-      expect(find.text('学校校历'), findsOneWidget);
-      expect(find.text('学期时间线'), findsOneWidget);
-      expect(gateway.calls['semester-schedule'], isNull);
-      final scheduleTab = find.byKey(
-        const ValueKey('workspace-tab-read_schedule'),
+      expect(
+        find.byKey(const ValueKey('workspace-tab-read_schedule')),
+        findsNothing,
       );
-      await tester.ensureVisible(scheduleTab);
-      await tester.tap(scheduleTab);
+      expect(find.text('学校校历'), findsNothing);
+      expect(find.text('学期时间线'), findsNothing);
+      await tester.tap(find.byType(FHeaderAction).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('课表').first);
       await tester.pumpAndSettle();
       expect(gateway.calls['semester-schedule'], 1);
       expect(find.byKey(const ValueKey('schedule-week-strip')), findsOneWidget);

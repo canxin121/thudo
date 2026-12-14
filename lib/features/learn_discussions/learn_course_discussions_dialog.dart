@@ -34,6 +34,7 @@ class LearnCourseDiscussionsDialog extends StatefulWidget {
     required this.onSessionExpired,
     this.onRequestError,
     this.learnActions,
+    this.embedded = false,
   });
 
   final LearnCourse course;
@@ -44,6 +45,7 @@ class LearnCourseDiscussionsDialog extends StatefulWidget {
   /// Optional `package:thukit/learn.dart` action surface for creating posts
   /// and replying to discussions.
   final ThuKitLearnActions? learnActions;
+  final bool embedded;
 
   @override
   State<LearnCourseDiscussionsDialog> createState() =>
@@ -396,74 +398,97 @@ class _LearnCourseDiscussionsDialogState
     final dialogWidth = (screen.width * 0.90).clamp(320.0, 920.0);
     final dialogHeight = (screen.height * 0.85).clamp(400.0, 720.0);
 
-    return ServiceFeatureFrame(
-      title: const Text('网络学堂 · 课程讨论'),
-      actions: [
-        if (_canWrite)
-          _foruiButton(
-            context,
-            variant: FButtonVariant.secondary,
-            size: FButtonSizeVariant.sm,
-            onPress: _loading ? null : _openCreatePostDialog,
-            prefix: const Icon(Icons.edit_note_outlined, size: 16),
-            child: const Text('发起讨论'),
+    final actions = <Widget>[
+      if (_canWrite)
+        _foruiButton(
+          context,
+          variant: FButtonVariant.secondary,
+          size: FButtonSizeVariant.sm,
+          onPress: _loading ? null : _openCreatePostDialog,
+          prefix: const Icon(Icons.edit_note_outlined, size: 16),
+          child: const Text('发起讨论'),
+        ),
+      if (!_loading && _error == null && _result != null)
+        _foruiButton(
+          context,
+          variant: FButtonVariant.ghost,
+          size: FButtonSizeVariant.sm,
+          onPress: () => _load(preserveSelection: _selected != null),
+          prefix: const Icon(Icons.refresh, size: 16),
+          child: const Text('刷新讨论'),
+        ),
+    ];
+
+    final bodyColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.embedded) ...[
+          if (actions.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Wrap(spacing: 6, runSpacing: 4, children: actions),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+        ] else ...[
+          Text(
+            widget.course.title,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-        if (!_loading && _error == null && _result != null)
-          _foruiButton(
-            context,
-            variant: FButtonVariant.ghost,
-            size: FButtonSizeVariant.sm,
-            onPress: () => _load(preserveSelection: _selected != null),
-            prefix: const Icon(Icons.refresh, size: 16),
-            child: const Text('刷新讨论'),
+          const SizedBox(height: 8),
+        ],
+        if (_loading)
+          const Expanded(child: Center(child: ThudoActivityIndicator()))
+        else if (_error != null)
+          Expanded(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _foruiButton(
+                    context,
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: _load,
+                    prefix: const Icon(Icons.refresh, size: 16),
+                    child: const Text('重试'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (_result != null)
+          Expanded(
+            child: _selected != null
+                ? _buildDetailView(context, _selected!)
+                : _buildListView(context),
           ),
       ],
+    );
+
+    if (widget.embedded) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+        child: bodyColumn,
+      );
+    }
+
+    return ServiceFeatureFrame(
+      title: const Text('网络学堂 · 课程讨论'),
+      actions: actions,
       content: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.course.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            if (_loading)
-              const Expanded(child: Center(child: ThudoActivityIndicator()))
-            else if (_error != null)
-              Expanded(
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _foruiButton(
-                        context,
-                        variant: FButtonVariant.outline,
-                        size: FButtonSizeVariant.sm,
-                        onPress: _load,
-                        prefix: const Icon(Icons.refresh, size: 16),
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else if (_result != null)
-              Expanded(
-                child: _selected != null
-                    ? _buildDetailView(context, _selected!)
-                    : _buildListView(context),
-              ),
-          ],
-        ),
+        child: bodyColumn,
       ),
     );
   }

@@ -37,11 +37,19 @@ class _NineCourses extends FixtureGateway
 }
 
 final _courseScroll = find.byKey(const PageStorageKey('course-grid-scroll'));
-final _lastCard = find.byKey(const ValueKey('course-card-scroll-c9'));
-
-ScrollableState _scrollState(WidgetTester tester) => tester.state(
-  find.descendant(of: _courseScroll, matching: find.byType(Scrollable)),
+final _masterListScroll = find.byKey(
+  const PageStorageKey('course-master-list-scroll'),
 );
+final _lastCard = find.byKey(const ValueKey('course-card-scroll-c9'));
+final _lastMasterItem = find.byKey(const ValueKey('course-master-scroll-c9'));
+
+ScrollableState _scrollState(WidgetTester tester, [Finder? scrollFinder]) =>
+    tester.state(
+      find.descendant(
+        of: scrollFinder ?? _courseScroll,
+        matching: find.byType(Scrollable),
+      ),
+    );
 
 Future<_NineCourses> _openCourses(WidgetTester tester) async {
 
@@ -155,7 +163,6 @@ void main() {
         const Size(790, 600),
         const Size(390, 600),
         const Size(320, 480),
-        const Size(1280, 500),
       ]) {
         await tester.binding.setSurfaceSize(size);
         await tester.pumpAndSettle();
@@ -188,14 +195,59 @@ void main() {
         expect(gateway.calls['courses'], reads);
       }
 
+      // At wide desktop width (1280x500), courses switch to Master-Detail layout:
+      // verify touch scrolling reaches the ninth course in the master list and
+      // selecting it displays its detail tabs without overflow.
+      await tester.binding.setSurfaceSize(const Size(1280, 500));
+      await tester.pumpAndSettle();
+      expect(_masterListScroll, findsOneWidget);
+      final masterScroll = _scrollState(tester, _masterListScroll);
+      masterScroll.position.jumpTo(0);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 30; i++) {
+        final position = masterScroll.position;
+        if (position.pixels >= position.maxScrollExtent) break;
+        final frame = tester.getRect(find.byType(ServiceFeatureFrame));
+        final visible = tester.getRect(_masterListScroll).intersect(frame);
+        await tester.dragFrom(
+          Offset(visible.center.dx, visible.bottom - 12),
+          Offset(0, -(visible.height - 24)),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(
+        masterScroll.position.pixels,
+        masterScroll.position.maxScrollExtent,
+        reason: 'Touch scrolling at Size(1280, 500) must reach the end.',
+      );
+      expect(_lastMasterItem.hitTestable(), findsOneWidget);
+      await tester.tap(_lastMasterItem);
+      await tester.pumpAndSettle();
+      for (final tab in ['homework', 'announcements', 'files', 'discussions']) {
+        expect(
+          find
+              .byKey(ValueKey('course-detail-tab-$tab'))
+              .hitTestable(),
+          findsOneWidget,
+          reason: 'Detail tab $tab must be reachable in Master-Detail mode.',
+        );
+      }
+      expect(
+        find.byKey(const ValueKey('course-search')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(gateway.calls['courses'], reads);
+      expect(tester.takeException(), isNull);
+
       await tester.binding.setSurfaceSize(const Size(390, 860));
       await tester.pumpAndSettle();
+      final narrowScroll = _scrollState(tester);
       await tester.tap(find.byKey(const ValueKey('course-search')));
       tester.view.viewInsets = FakeViewPadding(
         bottom: 240 * tester.view.devicePixelRatio,
       );
       await tester.pumpAndSettle();
-      originalScroll.position.jumpTo(originalScroll.position.maxScrollExtent);
+      narrowScroll.position.jumpTo(narrowScroll.position.maxScrollExtent);
       await tester.pumpAndSettle();
       _expectLastCardVisible(tester);
       await tester.enterText(find.byKey(const ValueKey('course-search')), '三维');
