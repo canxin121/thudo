@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'thudo_spacing.dart';
-
 enum ThudoWindowSize { compact, medium, expanded }
 
 abstract final class ThudoBreakpoints {
   static const double compactMax = 599;
   static const double mediumMax = 839;
   static const double expandedMin = 840;
-  static const double maxContentWidth = 1280;
+  static const double maxContentWidth = 1440;
+  static const double wideContentWidth = 1600;
 
   static ThudoWindowSize fromWidth(double width) {
     if (width <= compactMax) {
@@ -28,11 +27,17 @@ abstract final class ThudoBreakpoints {
 
   static EdgeInsets pagePadding(double width) {
     return switch (fromWidth(width)) {
-      ThudoWindowSize.compact => ThudoSpacing.compactScreen,
-      ThudoWindowSize.medium => ThudoSpacing.screen,
+      ThudoWindowSize.compact => const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 16,
+      ),
+      ThudoWindowSize.medium => const EdgeInsets.symmetric(
+        horizontal: 20,
+        vertical: 20,
+      ),
       ThudoWindowSize.expanded => const EdgeInsets.symmetric(
-        horizontal: ThudoSpacing.xxl,
-        vertical: ThudoSpacing.xl,
+        horizontal: 24,
+        vertical: 20,
       ),
     };
   }

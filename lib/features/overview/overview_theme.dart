@@ -55,8 +55,8 @@ class OverviewColors {
 }
 
 abstract final class ThudoMetrics {
-  static const cardRadius = 22.0;
+  static const cardRadius = 16.0;
   static const smallRadius = 12.0;
   static const controlRadius = 14.0;
-  static const pageMaxWidth = 1240.0;
+  static const pageMaxWidth = 1440.0;
 }

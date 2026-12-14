@@ -9,6 +9,7 @@ final class ThudoThemeExtension extends ThemeExtension<ThudoThemeExtension> {
     required this.surfaceSubtle,
     required this.surfaceRaised,
     required this.surfaceSunken,
+    this.border = const Color(0xFF2B2F3E),
     required this.success,
     required this.onSuccess,
     required this.warning,
@@ -26,6 +27,7 @@ final class ThudoThemeExtension extends ThemeExtension<ThudoThemeExtension> {
       surfaceSubtle: colors.surfaceSubtle,
       surfaceRaised: colors.surfaceRaised,
       surfaceSunken: colors.surfaceSunken,
+      border: colors.border,
       success: colors.success,
       onSuccess: colors.onSuccess,
       warning: colors.warning,
@@ -42,6 +44,7 @@ final class ThudoThemeExtension extends ThemeExtension<ThudoThemeExtension> {
   final Color surfaceSubtle;
   final Color surfaceRaised;
   final Color surfaceSunken;
+  final Color border;
   final Color success;
   final Color onSuccess;
   final Color warning;
@@ -68,6 +71,7 @@ final class ThudoThemeExtension extends ThemeExtension<ThudoThemeExtension> {
     Color? surfaceSubtle,
     Color? surfaceRaised,
     Color? surfaceSunken,
+    Color? border,
     Color? success,
     Color? onSuccess,
     Color? warning,
@@ -83,6 +87,7 @@ final class ThudoThemeExtension extends ThemeExtension<ThudoThemeExtension> {
       surfaceSubtle: surfaceSubtle ?? this.surfaceSubtle,
       surfaceRaised: surfaceRaised ?? this.surfaceRaised,
       surfaceSunken: surfaceSunken ?? this.surfaceSunken,
+      border: border ?? this.border,
       success: success ?? this.success,
       onSuccess: onSuccess ?? this.onSuccess,
       warning: warning ?? this.warning,
@@ -105,6 +110,7 @@ final class ThudoThemeExtension extends ThemeExtension<ThudoThemeExtension> {
       surfaceSubtle: Color.lerp(surfaceSubtle, other.surfaceSubtle, t)!,
       surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t)!,
       surfaceSunken: Color.lerp(surfaceSunken, other.surfaceSunken, t)!,
+      border: Color.lerp(border, other.border, t)!,
       success: Color.lerp(success, other.success, t)!,
       onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
       warning: Color.lerp(warning, other.warning, t)!,

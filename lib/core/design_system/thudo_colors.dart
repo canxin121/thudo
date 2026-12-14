@@ -21,6 +21,7 @@ final class ThudoColors {
     required this.surfaceSubtle,
     required this.surfaceRaised,
     required this.surfaceSunken,
+    required this.border,
     required this.success,
     required this.onSuccess,
     required this.warning,
@@ -37,6 +38,7 @@ final class ThudoColors {
   final Color surfaceSubtle;
   final Color surfaceRaised;
   final Color surfaceSunken;
+  final Color border;
   final Color success;
   final Color onSuccess;
   final Color warning;
@@ -52,33 +54,36 @@ final class ThudoColors {
 
   static ThudoColors _create(Brightness brightness) {
     final isLight = brightness == Brightness.light;
-    final canvas = isLight ? const Color(0xFFF7F6F9) : const Color(0xFF111015);
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: ThudoPalette.brand,
-          brightness: brightness,
-        ).copyWith(
-          surface: canvas,
-          surfaceContainerLowest: isLight
-              ? Colors.white
-              : const Color(0xFF0C0B10),
-          surfaceContainerLow: isLight
-              ? const Color(0xFFF2EFF6)
-              : const Color(0xFF18161E),
-          surfaceContainer: isLight
-              ? const Color(0xFFECE8F2)
-              : const Color(0xFF1E1B26),
-          surfaceContainerHigh: isLight
-              ? const Color(0xFFE5DFEE)
-              : const Color(0xFF272331),
-          surfaceContainerHighest: isLight
-              ? const Color(0xFFDDD6E8)
-              : const Color(0xFF322D3E),
-          outline: isLight ? const Color(0xFF746B80) : const Color(0xFF968EA3),
-          outlineVariant: isLight
-              ? const Color(0xFFE3DDE9)
-              : const Color(0xFF3E384B),
-        );
+    final canvas = isLight ? const Color(0xFFF7F6F9) : const Color(0xFF0D0E12);
+    final border = isLight ? const Color(0xFFE3DDE9) : const Color(0xFF2B2F3E);
+    final baseScheme = ColorScheme.fromSeed(
+      seedColor: ThudoPalette.brand,
+      brightness: brightness,
+    );
+    final scheme = baseScheme.copyWith(
+      surface: canvas,
+      onSurface: isLight ? baseScheme.onSurface : const Color(0xFFECEEF4),
+      onSurfaceVariant: isLight
+          ? baseScheme.onSurfaceVariant
+          : const Color(0xFFA0A7BC),
+      surfaceContainerLowest: isLight
+          ? Colors.white
+          : const Color(0xFF090A0D),
+      surfaceContainerLow: isLight
+          ? const Color(0xFFF2EFF6)
+          : const Color(0xFF14161D),
+      surfaceContainer: isLight
+          ? const Color(0xFFECE8F2)
+          : const Color(0xFF171A23),
+      surfaceContainerHigh: isLight
+          ? const Color(0xFFE5DFEE)
+          : const Color(0xFF1B1E28),
+      surfaceContainerHighest: isLight
+          ? const Color(0xFFDDD6E8)
+          : const Color(0xFF232734),
+      outline: isLight ? const Color(0xFF746B80) : const Color(0xFF7A8299),
+      outlineVariant: border,
+    );
 
     return ThudoColors(
       scheme: scheme,
@@ -90,6 +95,7 @@ final class ThudoColors {
       surfaceSunken: isLight
           ? scheme.surfaceContainerHighest
           : scheme.surfaceContainerLowest,
+      border: border,
       success: isLight ? ThudoPalette.success : ThudoPalette.successDark,
       onSuccess: isLight ? Colors.white : const Color(0xFF003822),
       warning: isLight ? ThudoPalette.warning : ThudoPalette.warningDark,

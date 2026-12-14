@@ -13,7 +13,7 @@ class ThudoSurface extends StatelessWidget {
     super.key,
     required this.child,
     this.tone = ThudoSurfaceTone.raised,
-    this.padding = ThudoSpacing.card,
+    this.padding = ThudoSpacing.compactCard,
     this.borderRadius = ThudoRadius.large,
     this.border,
     this.elevation = 0,
@@ -39,9 +39,7 @@ class ThudoSurface extends StatelessWidget {
       ThudoSurfaceTone.raised => tokens.surfaceRaised,
     };
     final hairline = BorderSide(
-      color: theme.colorScheme.outlineVariant.withValues(
-        alpha: isLight ? 0.75 : 0.65,
-      ),
+      color: tokens.border.withValues(alpha: isLight ? 0.75 : 0.90),
       width: 1,
     );
     final shape = RoundedRectangleBorder(

@@ -15,8 +15,8 @@ abstract final class ThudoTheme {
     final scheme = colors.scheme;
     final isLight = scheme.brightness == Brightness.light;
     final textTheme = ThudoTypography.forScheme(scheme);
-    final hairlineBorder = scheme.outlineVariant.withValues(
-      alpha: isLight ? 0.75 : 0.65,
+    final hairlineBorder = colors.border.withValues(
+      alpha: isLight ? 0.75 : 0.90,
     );
     final cardShape = RoundedRectangleBorder(
       borderRadius: ThudoRadius.large,

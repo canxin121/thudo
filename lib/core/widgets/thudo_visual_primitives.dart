@@ -397,6 +397,7 @@ class ThudoSegmentedBar extends StatelessWidget {
   const ThudoSegmentedBar({
     super.key,
     required this.segments,
+    this.total,
     this.height = 8,
     this.gap = 2,
     this.borderRadius = 4,
@@ -405,6 +406,7 @@ class ThudoSegmentedBar extends StatelessWidget {
   });
 
   final List<ThudoSegment> segments;
+  final double? total;
   final double height;
   final double gap;
   final double borderRadius;
@@ -419,10 +421,11 @@ class ThudoSegmentedBar extends StatelessWidget {
         trackColor ??
         theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.45);
     final activeSegments = segments.where((s) => s.value > 0).toList();
-    final total = activeSegments.fold<double>(0, (sum, s) => sum + s.value);
+    final sum = activeSegments.fold<double>(0, (acc, s) => acc + s.value);
+    final effectiveTotal = total != null && total! > sum ? total! : sum;
 
     final Widget bar;
-    if (total <= 0) {
+    if (sum <= 0) {
       bar = Container(
         height: height,
         decoration: BoxDecoration(
@@ -437,7 +440,7 @@ class ThudoSegmentedBar extends StatelessWidget {
           children.add(SizedBox(width: gap));
         }
         final seg = activeSegments[i];
-        final flex = (seg.value / total * 1000).round().clamp(1, 1000);
+        final flex = (seg.value / effectiveTotal * 1000).round().clamp(1, 1000);
         final segWidget = Container(
           height: height,
           decoration: BoxDecoration(
@@ -458,6 +461,26 @@ class ThudoSegmentedBar extends StatelessWidget {
                       child: segWidget,
                     ),
                   ),
+          ),
+        );
+      }
+      if (effectiveTotal > sum) {
+        if (gap > 0) {
+          children.add(SizedBox(width: gap));
+        }
+        final remainingFlex = ((effectiveTotal - sum) / effectiveTotal * 1000)
+            .round()
+            .clamp(1, 1000);
+        children.add(
+          Expanded(
+            flex: remainingFlex,
+            child: Container(
+              height: height,
+              decoration: BoxDecoration(
+                color: resolvedTrack,
+                borderRadius: BorderRadius.circular(borderRadius),
+              ),
+            ),
           ),
         );
       }
