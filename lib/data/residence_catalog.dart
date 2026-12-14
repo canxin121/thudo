@@ -1,7 +1,7 @@
 import 'package:thukit/laundry.dart' as sdk;
 
 /// Location choices, not device snapshots. Source building IDs were read through
-/// the app-owned SDK on 2026-10-04. See docs/residence-catalog.md.
+/// the app-owned SDK on 2026-10-04.
 /// A source ID is only meaningful together with its provider; reads revalidate
 /// the pair against that source's current directory before requesting devices.
 enum ResidenceArea {
