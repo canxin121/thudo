@@ -6,11 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:thukit/info_portal.dart';
+
 import '../../data/app_data_reset.dart';
 import '../../data/campus_runtime.dart';
 import '../../state/app_settings_controller.dart';
 import '../../state/campus_account_sessions.dart';
 import '../../state/campus_auth_controller.dart';
+import '../../state/thukit_info_portal_controller.dart';
 import '../overview/widgets/overview_components.dart'
     show ThudoSurface, ThudoSurfaceTone;
 import '../services/cloud_sync_dialog.dart';
@@ -105,6 +108,7 @@ class _AccountManagementPanelState
 
   Future<void> _logoutIdentity() async {
     await ref.read(campusAuthProvider.notifier).logout();
+    ref.invalidate(infoUserProfileProvider);
     if (!mounted) return;
     final error = ref.read(campusAuthProvider).value?.error;
     if (error != null) setState(() => _error = error);
@@ -291,6 +295,9 @@ class _AccountManagementPanelState
               username: value.identity.username,
               phase: value.identity.state,
               description: '用于统一认证及关联校园服务',
+              profile: value.identity.state == 'authenticated'
+                  ? ref.watch(infoUserProfileProvider).value
+                  : null,
               busy: busy,
               onLogin: widget.onIdentityLogin,
               onLogout: () => _action(_logoutIdentity),
@@ -666,9 +673,11 @@ class _AccountRow extends StatelessWidget {
     required this.onLogin,
     required this.onLogout,
     this.loginLabel,
+    this.profile,
   });
   final String id, title, badgeLabel, phase, description;
   final String? username, loginLabel;
+  final InfoUserProfile? profile;
   final bool busy;
   final VoidCallback onLogin, onLogout;
 
@@ -767,6 +776,10 @@ class _AccountRow extends StatelessWidget {
               ),
             ],
           ),
+          if (profile case final p?) ...[
+            const SizedBox(height: 8),
+            _AccountIdentityProfileStrip(id: id, profile: p),
+          ],
           if (username?.isNotEmpty == true) ...[
             const SizedBox(height: 4),
             SelectableText(
@@ -813,6 +826,129 @@ class _AccountRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AccountIdentityProfileStrip extends StatelessWidget {
+  const _AccountIdentityProfileStrip({
+    required this.id,
+    required this.profile,
+  });
+
+  final String id;
+  final InfoUserProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final displayName = (profile.name?.trim().isNotEmpty ?? false)
+        ? profile.name!.trim()
+        : profile.userId.trim();
+    final monogram = displayName.isNotEmpty
+        ? String.fromCharCode(displayName.runes.first).toUpperCase()
+        : '';
+    final avatarBytes = profile.avatarBytes;
+    final stage = profile.displayAcademicStage?.trim() ?? '';
+    final unit = profile.unitName?.trim() ?? '';
+    final email = profile.email?.trim() ?? '';
+    final loginName = profile.username?.trim() ?? '';
+    final phone = profile.displayPhone?.trim() ?? '';
+    final meta = <String>[
+      if (unit.isNotEmpty) unit,
+      if (email.isNotEmpty)
+        email
+      else if (loginName.isNotEmpty && loginName != profile.userId.trim())
+        '@$loginName',
+      if (phone.isNotEmpty) phone,
+    ];
+
+    Widget buildFallback() {
+      return monogram.isNotEmpty
+          ? Text(
+              monogram,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          : Icon(Icons.person_outline, size: 16, color: scheme.primary);
+    }
+
+    return Row(
+      key: ValueKey('$id-profile-strip'),
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: scheme.primary.withValues(alpha: isDark ? 0.22 : 0.10),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: scheme.primary.withValues(alpha: isDark ? 0.36 : 0.20),
+              width: 0.75,
+            ),
+          ),
+          child: avatarBytes != null
+              ? Image.memory(
+                  avatarBytes,
+                  key: ValueKey('$id-profile-avatar'),
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => buildFallback(),
+                )
+              : buildFallback(),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (displayName.isNotEmpty)
+                    Text(
+                      displayName,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  if (stage.isNotEmpty)
+                    ThudoStatusPill(
+                      label: stage,
+                      tone: ThudoStatusTone.primary,
+                      compact: true,
+                    ),
+                ],
+              ),
+              if (meta.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  meta.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

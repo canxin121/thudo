@@ -542,10 +542,39 @@ class _UserProfileCompactHeader extends StatelessWidget {
     final showUserId = userId.isNotEmpty && userId != displayName;
     final unitName = profile.unitName?.trim() ?? '';
     final email = profile.email?.trim() ?? '';
+    final username = profile.username?.trim() ?? '';
+    final displayPhone = profile.displayPhone?.trim() ?? '';
+    final identityType = profile.identityType?.trim() ?? '';
+    final academicStage = profile.displayAcademicStage?.trim() ?? '';
+    final showStagePill =
+        academicStage.isNotEmpty && academicStage != identityType;
+    final avatarBytes = profile.avatarBytes;
     final secondaryMeta = <String>[
       if (unitName.isNotEmpty) unitName,
-      if (email.isNotEmpty) email,
+      if (email.isNotEmpty)
+        email
+      else if (username.isNotEmpty && username != userId)
+        '@$username',
+      if (displayPhone.isNotEmpty) displayPhone,
     ];
+
+    Widget buildMonogramFallback() {
+      return monogram.isNotEmpty
+          ? Text(
+              monogram,
+              maxLines: 1,
+              overflow: TextOverflow.clip,
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          : Icon(
+              Icons.badge_outlined,
+              size: 15,
+              color: colors.primary,
+            );
+    }
 
     return overview.ThudoSurface(
       key: const Key('info_workbench_user_profile_header'),
@@ -555,9 +584,10 @@ class _UserProfileCompactHeader extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 34,
+            height: 34,
             alignment: Alignment.center,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: colors.primary.withValues(alpha: isDark ? 0.24 : 0.12),
               borderRadius: BorderRadius.circular(8),
@@ -566,21 +596,17 @@ class _UserProfileCompactHeader extends StatelessWidget {
                 width: 0.8,
               ),
             ),
-            child: monogram.isNotEmpty
-                ? Text(
-                    monogram,
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: textTheme.labelLarge?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+            child: avatarBytes != null
+                ? Image.memory(
+                    avatarBytes,
+                    key: const Key('info_workbench_user_profile_avatar'),
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => buildMonogramFallback(),
                   )
-                : Icon(
-                    Icons.badge_outlined,
-                    size: 15,
-                    color: colors.primary,
-                  ),
+                : buildMonogramFallback(),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -596,9 +622,15 @@ class _UserProfileCompactHeader extends StatelessWidget {
                     color: colors.ink,
                   ),
                 ),
-                if (profile.identityType?.trim().isNotEmpty ?? false)
+                if (identityType.isNotEmpty)
                   ThudoStatusPill(
-                    label: profile.identityType!.trim(),
+                    label: identityType,
+                    tone: ThudoStatusTone.primary,
+                    compact: true,
+                  ),
+                if (showStagePill)
+                  ThudoStatusPill(
+                    label: academicStage,
                     tone: ThudoStatusTone.primary,
                     compact: true,
                   ),
