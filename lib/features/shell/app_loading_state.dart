@@ -8,8 +8,6 @@ class ThudoLoadingState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return thudoEnsureForuiTheme(
       context,
       FScaffold(
@@ -17,29 +15,11 @@ class ThudoLoadingState extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(ThudoSpacing.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: ThudoSurface(
-                padding: const EdgeInsets.all(ThudoSpacing.xxl),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const ThudoActivityIndicator(
-                      size: 36,
-                      label: '正在加载',
-                    ),
-                    const SizedBox(height: ThudoSpacing.lg),
-                    Text('正在加载', style: theme.textTheme.titleMedium),
-                  ],
-                ),
-              ),
+            child: Semantics(
+              label: '正在加载',
+              child: const ThudoAppShellSkeleton(),
             ),
           ),
-        ),
-      ),
         ),
       ),
     );

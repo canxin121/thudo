@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design_system/thudo_motion.dart';
 import '../design_system/thudo_radius.dart';
 import '../design_system/thudo_spacing.dart';
 import '../design_system/thudo_theme_extension.dart';
@@ -218,22 +219,32 @@ class ThudoArcGauge extends StatelessWidget {
         trackColor ??
         theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.36 : 0.48);
 
+    final targetValue = value.clamp(0.0, 1.0);
+    final duration = ThudoMotion.isTestBinding
+        ? Duration.zero
+        : ThudoMotion.durationOf(context, ThudoMotion.slow);
+
     return SizedBox.square(
       dimension: size,
       child: Stack(
         alignment: Alignment.center,
         children: [
           Positioned.fill(
-            child: CustomPaint(
-              painter: _ThudoArcGaugePainter(
-                value: value.clamp(0.0, 1.0),
-                strokeWidth: strokeWidth,
-                startAngle: startAngle,
-                sweepAngle: sweepAngle,
-                activeColor: activeColor,
-                trackColor: resolvedTrackColor,
-                gradient: gradient,
-                roundedCaps: roundedCaps,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.0, end: targetValue),
+              duration: duration,
+              curve: ThudoMotion.standard,
+              builder: (context, animatedValue, _) => CustomPaint(
+                painter: _ThudoArcGaugePainter(
+                  value: animatedValue,
+                  strokeWidth: strokeWidth,
+                  startAngle: startAngle,
+                  sweepAngle: sweepAngle,
+                  activeColor: activeColor,
+                  trackColor: resolvedTrackColor,
+                  gradient: gradient,
+                  roundedCaps: roundedCaps,
+                ),
               ),
             ),
           ),
@@ -488,7 +499,25 @@ class ThudoSegmentedBar extends StatelessWidget {
           ),
         );
       }
-      bar = Row(children: children);
+      final barRow = Row(children: children);
+      final duration = ThudoMotion.isTestBinding
+          ? Duration.zero
+          : ThudoMotion.durationOf(context, ThudoMotion.slow);
+      bar = duration == Duration.zero
+          ? barRow
+          : TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: duration,
+              curve: ThudoMotion.standard,
+              child: barRow,
+              builder: (context, progress, child) => ClipRect(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: progress.clamp(0.0, 1.0),
+                  child: child,
+                ),
+              ),
+            );
     }
 
     final legendSegments = segments
@@ -689,17 +718,43 @@ class ThudoMiniSparkline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final duration = ThudoMotion.isTestBinding
+        ? Duration.zero
+        : ThudoMotion.durationOf(context, ThudoMotion.slow);
+    final resolvedThresholdColor =
+        thresholdColor ?? lineColor.withValues(alpha: 0.45);
     return SizedBox(
       width: width,
       height: height,
-      child: CustomPaint(
-        painter: _ThudoMiniSparklinePainter(
-          values: values,
-          lineColor: lineColor,
-          thresholdValue: thresholdValue,
-          thresholdColor: thresholdColor ?? lineColor.withValues(alpha: 0.45),
-        ),
-      ),
+      child: duration == Duration.zero
+          ? CustomPaint(
+              painter: _ThudoMiniSparklinePainter(
+                values: values,
+                lineColor: lineColor,
+                thresholdValue: thresholdValue,
+                thresholdColor: resolvedThresholdColor,
+              ),
+            )
+          : TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.0, end: 1.0),
+              duration: duration,
+              curve: ThudoMotion.standard,
+              builder: (context, progress, _) => ClipRect(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: progress.clamp(0.02, 1.0),
+                  child: CustomPaint(
+                    size: Size(width, height),
+                    painter: _ThudoMiniSparklinePainter(
+                      values: values,
+                      lineColor: lineColor,
+                      thresholdValue: thresholdValue,
+                      thresholdColor: resolvedThresholdColor,
+                    ),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }
@@ -886,7 +941,9 @@ class ThudoDotMatrix extends StatelessWidget {
           rowDots.add(SizedBox(width: spacing));
         }
         rowDots.add(
-          Container(
+          AnimatedContainer(
+            duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+            curve: ThudoMotion.standard,
             width: dotSize,
             height: dotSize,
             decoration: BoxDecoration(
@@ -928,11 +985,21 @@ class ThudoPulseDot extends StatefulWidget {
 class _ThudoPulseDotState extends State<ThudoPulseDot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  bool _animating = false;
 
-  bool get _isTestBinding =>
-      WidgetsBinding.instance.runtimeType.toString().contains('TestWidgets');
-
-  bool get _shouldAnimate => widget.animate && !_isTestBinding;
+  void _syncAnimation() {
+    final shouldRun = widget.animate && ThudoMotion.shouldAnimateLoop(context);
+    if (shouldRun == _animating) {
+      return;
+    }
+    _animating = shouldRun;
+    if (shouldRun) {
+      _controller.repeat();
+    } else {
+      _controller.stop();
+      _controller.value = 0.0;
+    }
+  }
 
   @override
   void initState() {
@@ -941,21 +1008,19 @@ class _ThudoPulseDotState extends State<ThudoPulseDot>
       vsync: this,
       duration: const Duration(milliseconds: 1800),
     );
-    if (_shouldAnimate) {
-      _controller.repeat();
-    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
   }
 
   @override
   void didUpdateWidget(covariant ThudoPulseDot oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.animate != oldWidget.animate) {
-      if (_shouldAnimate) {
-        _controller.repeat();
-      } else {
-        _controller.stop();
-        _controller.reset();
-      }
+      _syncAnimation();
     }
   }
 
@@ -968,49 +1033,61 @@ class _ThudoPulseDotState extends State<ThudoPulseDot>
   @override
   Widget build(BuildContext context) {
     final outerSize = widget.size * 2;
-    return SizedBox.square(
-      dimension: outerSize,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (_shouldAnimate)
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final t = Curves.easeOut.transform(_controller.value);
-                final scale = 1.0 + t;
-                final alpha = (1.0 - t) * 0.45;
-                return Transform.scale(
-                  scale: scale,
-                  child: Container(
-                    width: widget.size,
-                    height: widget.size,
-                    decoration: BoxDecoration(
-                      color: widget.color.withValues(alpha: alpha),
-                      shape: BoxShape.circle,
-                    ),
+    final coreDot = Container(
+      width: widget.size,
+      height: widget.size,
+      decoration: BoxDecoration(
+        color: widget.color,
+        shape: BoxShape.circle,
+      ),
+    );
+    return RepaintBoundary(
+      child: SizedBox.square(
+        dimension: outerSize,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (_animating)
+              AnimatedBuilder(
+                animation: _controller,
+                child: coreDot,
+                builder: (context, child) {
+                  final t = Curves.easeOut.transform(_controller.value);
+                  final scale = 1.0 + t;
+                  final alpha = (1.0 - t) * 0.45;
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Transform.scale(
+                        scale: scale,
+                        child: Container(
+                          width: widget.size,
+                          height: widget.size,
+                          decoration: BoxDecoration(
+                            color: widget.color.withValues(alpha: alpha),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                      child!,
+                    ],
+                  );
+                },
+              )
+            else ...[
+              if (widget.animate)
+                Container(
+                  width: widget.size * 1.65,
+                  height: widget.size * 1.65,
+                  decoration: BoxDecoration(
+                    color: widget.color.withValues(alpha: 0.22),
+                    shape: BoxShape.circle,
                   ),
-                );
-              },
-            )
-          else if (widget.animate)
-            Container(
-              width: widget.size * 1.65,
-              height: widget.size * 1.65,
-              decoration: BoxDecoration(
-                color: widget.color.withValues(alpha: 0.22),
-                shape: BoxShape.circle,
-              ),
-            ),
-          Container(
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              color: widget.color,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ],
+                ),
+              coreDot,
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../design_system/thudo_motion.dart';
 import '../design_system/thudo_spacing.dart';
 import 'thudo_activity_indicator.dart';
 
@@ -351,9 +352,11 @@ class ThudoDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveAnimation =
+        animation ?? _ThudoDialogAnimationScope.maybeOf(context);
     if (hasForuiTheme(context)) {
       return FDialog(
-        animation: animation,
+        animation: effectiveAnimation,
         constraints: constraints,
         builder: (context, style) {
           final colors = FTheme.of(context).colors;
@@ -418,6 +421,25 @@ class ThudoDialog extends StatelessWidget {
   }
 }
 
+class _ThudoDialogAnimationScope extends InheritedWidget {
+  const _ThudoDialogAnimationScope({
+    required this.animation,
+    required super.child,
+  });
+
+  final Animation<double> animation;
+
+  static Animation<double>? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<_ThudoDialogAnimationScope>()
+        ?.animation;
+  }
+
+  @override
+  bool updateShouldNotify(covariant _ThudoDialogAnimationScope oldWidget) =>
+      oldWidget.animation != animation;
+}
+
 /// Shows a centered [ThudoDialog] via Forui's [showFDialog] when [FTheme] is
 /// available, or [showDialog] otherwise.
 Future<T?> showThudoDialog<T>({
@@ -429,7 +451,31 @@ Future<T?> showThudoDialog<T>({
     return showFDialog<T>(
       context: context,
       barrierDismissible: barrierDismissible,
-      builder: (context, style, animation) => builder(context),
+      builder: (context, style, animation) {
+        final built = builder(context);
+        final scoped = _ThudoDialogAnimationScope(
+          animation: animation,
+          child: built,
+        );
+        if (built is ThudoDialog || built is FDialog) {
+          return scoped;
+        }
+        if (ThudoMotion.shouldReduceMotion(context)) {
+          return scoped;
+        }
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: ThudoMotion.standard,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            child: scoped,
+          ),
+        );
+      },
     );
   }
   return showDialog<T>(
@@ -504,6 +550,8 @@ class ThudoButton extends StatelessWidget {
     this.selected = false,
     this.autofocus = false,
     this.semanticsLabel,
+    this.loading = false,
+    this.loadingLabel,
   }) : _isIcon = false;
 
   const ThudoButton.icon({
@@ -515,6 +563,8 @@ class ThudoButton extends StatelessWidget {
     this.selected = false,
     this.autofocus = false,
     this.semanticsLabel,
+    this.loading = false,
+    this.loadingLabel,
   }) : _isIcon = true,
        mainAxisSize = MainAxisSize.min,
        prefix = null,
@@ -530,10 +580,37 @@ class ThudoButton extends StatelessWidget {
   final bool selected;
   final bool autofocus;
   final String? semanticsLabel;
+  final bool loading;
+  final String? loadingLabel;
   final bool _isIcon;
 
   @override
   Widget build(BuildContext context) {
+    final effectiveOnPress = loading ? null : onPress;
+    final effectivePrefix = loading
+        ? ThudoActivityIndicator(
+            size: size == FButtonSizeVariant.sm ? 13 : 15,
+            label: loadingLabel ?? semanticsLabel ?? '正在处理',
+          )
+        : prefix;
+    final effectiveChild = loading && loadingLabel != null && !_isIcon
+        ? Text(loadingLabel!)
+        : child;
+    final iconContent = _isIcon
+        ? AnimatedSwitcher(
+            duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+            switchInCurve: ThudoMotion.standard,
+            child: loading
+                ? KeyedSubtree(
+                    key: const ValueKey('btn-loading'),
+                    child: ThudoActivityIndicator(
+                      size: size == FButtonSizeVariant.sm ? 14 : 16,
+                      label: loadingLabel ?? semanticsLabel ?? '正在处理',
+                    ),
+                  )
+                : KeyedSubtree(key: const ValueKey('btn-idle'), child: child),
+          )
+        : effectiveChild;
     final button = _isIcon
         ? FButton.icon(
             variant: variant,
@@ -541,28 +618,37 @@ class ThudoButton extends StatelessWidget {
             selected: selected,
             autofocus: autofocus,
             semanticsLabel: semanticsLabel,
-            onPress: onPress,
-            child: child,
+            onPress: effectiveOnPress,
+            child: iconContent,
           )
         : FButton(
             variant: variant,
             size: size,
             mainAxisSize: mainAxisSize,
-            prefix: prefix,
+            prefix: effectivePrefix == null
+                ? null
+                : AnimatedSwitcher(
+                    duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+                    child: KeyedSubtree(
+                      key: ValueKey(loading ? 'prefix-loading' : 'prefix-idle'),
+                      child: effectivePrefix,
+                    ),
+                  ),
             suffix: suffix,
             selected: selected,
             autofocus: autofocus,
             semanticsLabel: semanticsLabel,
-            onPress: onPress,
-            child: mainAxisSize == MainAxisSize.max && child is! Flexible
+            onPress: effectiveOnPress,
+            child: mainAxisSize == MainAxisSize.max &&
+                    effectiveChild is! Flexible
                 ? Flexible(
                     child: DefaultTextStyle.merge(
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      child: child,
+                      child: effectiveChild,
                     ),
                   )
-                : child,
+                : effectiveChild,
           );
     if (hasForuiTheme(context)) {
       return button;
@@ -705,8 +791,8 @@ class ThudoIconButton extends StatelessWidget {
 }
 
 /// Forui tappable area replacing Material [InkWell] ink ripples with crisp
-/// Forui hover/press feedback.
-class ThudoTappable extends StatelessWidget {
+/// hover/press micro-interaction feedback.
+class ThudoTappable extends StatefulWidget {
   const ThudoTappable({
     super.key,
     required this.child,
@@ -721,14 +807,71 @@ class ThudoTappable extends StatelessWidget {
   final String? semanticsLabel;
 
   @override
+  State<ThudoTappable> createState() => _ThudoTappableState();
+}
+
+class _ThudoTappableState extends State<ThudoTappable> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  bool get _interactive => widget.onTap != null || widget.onLongPress != null;
+
+  @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final overlayColor = _pressed
+        ? (isDark
+            ? Colors.white.withValues(alpha: 0.07)
+            : Colors.black.withValues(alpha: 0.05))
+        : _hovered
+        ? (isDark
+            ? Colors.white.withValues(alpha: 0.035)
+            : Colors.black.withValues(alpha: 0.025))
+        : Colors.transparent;
+    final fast = ThudoMotion.durationOf(context, ThudoMotion.fast);
+
+    final body = AnimatedScale(
+      scale: _pressed && _interactive ? 0.988 : 1.0,
+      duration: ThudoMotion.durationOf(
+        context,
+        const Duration(milliseconds: 100),
+      ),
+      curve: ThudoMotion.standard,
+      child: AnimatedContainer(
+        duration: fast,
+        curve: ThudoMotion.standard,
+        foregroundDecoration: BoxDecoration(color: overlayColor),
+        child: widget.child,
+      ),
+    );
+
     return thudoEnsureForuiTheme(
       context,
-      FTappable(
-        semanticsLabel: semanticsLabel,
-        onPress: onTap,
-        onLongPress: onLongPress,
-        child: child,
+      MouseRegion(
+        onEnter: _interactive ? (_) => setState(() => _hovered = true) : null,
+        onExit: _interactive
+            ? (_) => setState(() {
+                _hovered = false;
+                _pressed = false;
+              })
+            : null,
+        child: Listener(
+          onPointerDown: _interactive
+              ? (_) => setState(() => _pressed = true)
+              : null,
+          onPointerUp: _interactive
+              ? (_) => setState(() => _pressed = false)
+              : null,
+          onPointerCancel: _interactive
+              ? (_) => setState(() => _pressed = false)
+              : null,
+          child: FTappable(
+            semanticsLabel: widget.semanticsLabel,
+            onPress: widget.onTap,
+            onLongPress: widget.onLongPress,
+            child: body,
+          ),
+        ),
       ),
     );
   }
@@ -1258,12 +1401,29 @@ class ThudoCardHeaderIconButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(7),
           ),
         ),
-        icon: loading
-            ? ThudoActivityIndicator(
-                size: 13,
-                label: loadingLabel ?? tooltip ?? '正在刷新',
-              )
-            : icon,
+        icon: AnimatedSwitcher(
+          duration: ThudoMotion.durationOf(context, ThudoMotion.fast),
+          switchInCurve: ThudoMotion.standard,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.85, end: 1.0).animate(animation),
+              child: child,
+            ),
+          ),
+          child: loading
+              ? KeyedSubtree(
+                  key: const ValueKey('header-btn-loading'),
+                  child: ThudoActivityIndicator(
+                    size: 13,
+                    label: loadingLabel ?? tooltip ?? '正在刷新',
+                  ),
+                )
+              : KeyedSubtree(
+                  key: const ValueKey('header-btn-idle'),
+                  child: icon,
+                ),
+        ),
       ),
     );
   }

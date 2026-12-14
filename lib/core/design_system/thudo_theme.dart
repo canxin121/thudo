@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'thudo_colors.dart';
+import 'thudo_motion.dart';
 import 'thudo_radius.dart';
 import 'thudo_spacing.dart';
 import 'thudo_theme_extension.dart';
@@ -34,6 +35,14 @@ abstract final class ThudoTheme {
       canvasColor: colors.canvas,
       shadowColor: scheme.shadow.withValues(alpha: isLight ? 0.06 : 0.20),
       fontFamilyFallback: ThudoTypography.fontFamilyFallback,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: ThudoDesktopPageTransitionsBuilder(),
+          TargetPlatform.windows: ThudoDesktopPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: ThudoDesktopPageTransitionsBuilder(),
+        },
+      ),
       textTheme: textTheme,
       primaryTextTheme: textTheme,
       appBarTheme: AppBarThemeData(

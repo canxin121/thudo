@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'design_system/thudo_motion.dart';
 import 'widgets/thudo_activity_indicator.dart';
 import 'widgets/thudo_forui_primitives.dart';
 
@@ -433,8 +434,19 @@ class SwrStatusBanner<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Widget? banner = _buildBanner(context);
+    return ThudoAnimatedReveal(
+      visible: banner != null,
+      child: ThudoAnimatedSwitcher(
+        duration: ThudoMotion.fast,
+        child: banner ?? const SizedBox.shrink(key: ValueKey('swr-empty')),
+      ),
+    );
+  }
+
+  Widget? _buildBanner(BuildContext context) {
     if (!state.hasData) {
-      return const SizedBox.shrink();
+      return null;
     }
 
     final theme = Theme.of(context);
@@ -443,6 +455,7 @@ class SwrStatusBanner<T> extends StatelessWidget {
 
     if (state.refreshError != null) {
       return Container(
+        key: const ValueKey('swr-error'),
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(
@@ -497,6 +510,7 @@ class SwrStatusBanner<T> extends StatelessWidget {
           ? state.formatFreshnessLabel(now: now)
           : '';
       return Container(
+        key: const ValueKey('swr-refreshing'),
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(
@@ -530,6 +544,7 @@ class SwrStatusBanner<T> extends StatelessWidget {
     if (state.isFromCache) {
       final cacheLabel = state.formatFreshnessLabel(now: now);
       return Container(
+        key: const ValueKey('swr-cache'),
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(
@@ -566,6 +581,6 @@ class SwrStatusBanner<T> extends StatelessWidget {
       );
     }
 
-    return const SizedBox.shrink();
+    return null;
   }
 }
