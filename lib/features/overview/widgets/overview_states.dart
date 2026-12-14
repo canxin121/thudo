@@ -89,16 +89,16 @@ OverviewSectionStatus? resolveOverviewSectionStatus({
   required bool isEmpty,
   required String? errorMessage,
 }) {
-  if (isLoading) {
-    return OverviewSectionStatus.loading;
-  }
   if (errorMessage != null) {
     return OverviewSectionStatus.error;
   }
-  if (isEmpty) {
-    return OverviewSectionStatus.empty;
+  if (!isEmpty) {
+    return null;
   }
-  return null;
+  if (isLoading) {
+    return OverviewSectionStatus.loading;
+  }
+  return OverviewSectionStatus.empty;
 }
 
 class ThudoEmptyState extends StatelessWidget {

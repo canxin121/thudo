@@ -571,9 +571,7 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
       );
     }
 
-    return ThudoStaleOverlay(
-      stale: _loading,
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final item in _items) ...[
@@ -607,8 +605,7 @@ class _HospitalMedicinePageState extends ConsumerState<HospitalMedicinePage> {
               ),
             ),
         ],
-      ),
-    );
+      );
   }
 }
 

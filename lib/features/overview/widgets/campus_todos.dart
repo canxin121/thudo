@@ -831,11 +831,12 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
     final hallNeedsLogin =
         showHall &&
         thos.hasError &&
+        thosData == null &&
         isServiceSessionProblem(thos.error.toString());
     final String? hallError;
     if (!showHall) {
       hallError = null;
-    } else if (thos.hasError) {
+    } else if (thos.hasError && thosData == null) {
       hallError = hallNeedsLogin ? '登录后查看待办' : thosErrorMessage(thos.error!);
     } else if (!hallLoading && thosData == null) {
       hallError = '待办暂时无法加载';
@@ -904,7 +905,10 @@ class _CampusTodoCardState extends ConsumerState<CampusTodoCard> {
         : const <TodoItem>[];
 
     final hallTap = widget.onHallTap ?? widget.onViewAll;
-    final refreshing = (data?.isRefreshing ?? false) || thos.isLoading;
+    final refreshing =
+        (data?.isRefreshing ?? false) ||
+        (overview.isLoading && data != null) ||
+        (thos.isLoading && thosData != null);
 
     final allHomeworkOverdueOnly =
         widget.preview &&

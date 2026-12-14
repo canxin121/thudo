@@ -423,93 +423,90 @@ class _LibrarySeatBrowserState extends State<LibrarySeatBrowser> {
               ],
               if (hasResult) ...[
                 const SizedBox(height: 6),
-                ThudoStaleOverlay(
-                  stale: widget.loading,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _LibraryOccupancyGaugeCard(
-                        totalCount: all.length,
-                        availableCount: all.where((seat) => seat.isValid).length,
-                        socketAvailableCount: all
-                            .where(
-                              (seat) =>
-                                  seat.socket == LibrarySocketState.available,
-                            )
-                            .length,
-                        hasSocketReports: hasSocketReports,
-                        hasSocketError: widget.result?.socketError != null,
-                      ),
-                      const SizedBox(height: 8),
-                      ThudoTextField(
-                        controller: _queryController,
-                        hint: '搜索座位号',
-                        prefixIcon: const Icon(Icons.search, size: 18),
-                        onChanged: (value) =>
-                            setState(() => _query = value.trim()),
-                      ),
-                      const SizedBox(height: 8),
-                      _LibraryQuickFilterBar(
-                        onlyAvailable: _onlyAvailable,
-                        onlyWithSocket: _onlyWithSocket,
-                        smartSort: _smartSort,
-                        matchedCount: seats.length,
-                        totalCount: all.length,
-                        socketAvailableCount: all
-                            .where(
-                              (seat) =>
-                                  seat.socket == LibrarySocketState.available,
-                            )
-                            .length,
-                        hasSocketReports: hasSocketReports,
-                        hasActiveFilter: hasActiveQuickFilter,
-                        onToggleAvailable: () =>
-                            setState(() => _onlyAvailable = !_onlyAvailable),
-                        onToggleSocket: () =>
-                            setState(() => _onlyWithSocket = !_onlyWithSocket),
-                        onToggleSmartSort: () =>
-                            setState(() => _smartSort = !_smartSort),
-                        onReset: _resetFilters,
-                      ),
-                      const SizedBox(height: 8),
-                      if (seats.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                all.isEmpty ? '该时段没有座位' : '没有符合筛选条件的座位',
-                                textAlign: TextAlign.center,
-                              ),
-                              if (all.isNotEmpty &&
-                                  (_onlyAvailable ||
-                                      _onlyWithSocket ||
-                                      _query.isNotEmpty)) ...[
-                                const SizedBox(height: 12),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ThudoButton(
-                                    key: const ValueKey(
-                                      'library-seat-reset-filters',
-                                    ),
-                                    variant: FButtonVariant.secondary,
-                                    size: FButtonSizeVariant.sm,
-                                    mainAxisSize: MainAxisSize.max,
-                                    onPress: _resetFilters,
-                                    prefix: const Icon(
-                                      Icons.filter_alt_off_outlined,
-                                      size: 16,
-                                    ),
-                                    child: const Text('重置筛选'),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _LibraryOccupancyGaugeCard(
+                      totalCount: all.length,
+                      availableCount: all.where((seat) => seat.isValid).length,
+                      socketAvailableCount: all
+                          .where(
+                            (seat) =>
+                                seat.socket == LibrarySocketState.available,
+                          )
+                          .length,
+                      hasSocketReports: hasSocketReports,
+                      hasSocketError: widget.result?.socketError != null,
+                    ),
+                    const SizedBox(height: 8),
+                    ThudoTextField(
+                      controller: _queryController,
+                      hint: '搜索座位号',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim()),
+                    ),
+                    const SizedBox(height: 8),
+                    _LibraryQuickFilterBar(
+                      onlyAvailable: _onlyAvailable,
+                      onlyWithSocket: _onlyWithSocket,
+                      smartSort: _smartSort,
+                      matchedCount: seats.length,
+                      totalCount: all.length,
+                      socketAvailableCount: all
+                          .where(
+                            (seat) =>
+                                seat.socket == LibrarySocketState.available,
+                          )
+                          .length,
+                      hasSocketReports: hasSocketReports,
+                      hasActiveFilter: hasActiveQuickFilter,
+                      onToggleAvailable: () =>
+                          setState(() => _onlyAvailable = !_onlyAvailable),
+                      onToggleSocket: () =>
+                          setState(() => _onlyWithSocket = !_onlyWithSocket),
+                      onToggleSmartSort: () =>
+                          setState(() => _smartSort = !_smartSort),
+                      onReset: _resetFilters,
+                    ),
+                    const SizedBox(height: 8),
+                    if (seats.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              all.isEmpty ? '该时段没有座位' : '没有符合筛选条件的座位',
+                              textAlign: TextAlign.center,
+                            ),
+                            if (all.isNotEmpty &&
+                                (_onlyAvailable ||
+                                    _onlyWithSocket ||
+                                    _query.isNotEmpty)) ...[
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ThudoButton(
+                                  key: const ValueKey(
+                                    'library-seat-reset-filters',
                                   ),
+                                  variant: FButtonVariant.secondary,
+                                  size: FButtonSizeVariant.sm,
+                                  mainAxisSize: MainAxisSize.max,
+                                  onPress: _resetFilters,
+                                  prefix: const Icon(
+                                    Icons.filter_alt_off_outlined,
+                                    size: 16,
+                                  ),
+                                  child: const Text('重置筛选'),
                                 ),
-                              ],
+                              ),
                             ],
-                          ),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ],
             ],

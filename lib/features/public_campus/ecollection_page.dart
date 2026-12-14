@@ -570,9 +570,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                 subtitle: '请调整检索关键词、首字母或学科筛选条件。',
               )
             else
-              ThudoStaleOverlay(
-                stale: _loadingJournals,
-                child: Column(
+              Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final journal in items) ...[
@@ -601,7 +599,6 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                       ),
                   ],
                 ),
-              ),
           ],
         ),
         ),
@@ -756,9 +753,7 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                 subtitle: '请切换 A–Z 首字母、数据库类型或检索关键词。',
               )
             else
-              ThudoStaleOverlay(
-                stale: _loadingDatabases,
-                child: Column(
+              Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final db in items) ...[
@@ -789,7 +784,6 @@ class _EcollectionPageState extends ConsumerState<EcollectionPage> {
                       ),
                   ],
                 ),
-              ),
           ],
         ),
         ),

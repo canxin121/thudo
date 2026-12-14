@@ -58,6 +58,7 @@ class _LearnCourseDiscussionsDialogState
   LearnDiscussion? _selected;
   String? _error;
   bool _loading = true;
+  bool _switchingCourse = false;
   int _generation = 0;
 
   final TextEditingController _searchCtrl = TextEditingController();
@@ -86,11 +87,12 @@ class _LearnCourseDiscussionsDialogState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.course.courseId != widget.course.courseId ||
         oldWidget.gateway != widget.gateway) {
+      final switchedCourse = oldWidget.course.courseId != widget.course.courseId;
       _searchCtrl.clear();
       _searchQuery = '';
       _inlineReplyCtrl.clear();
       _inlineReplyError = null;
-      unawaited(_load());
+      unawaited(_load(switchingCourse: switchedCourse));
     }
   }
 
@@ -102,11 +104,15 @@ class _LearnCourseDiscussionsDialogState
     super.dispose();
   }
 
-  Future<void> _load({bool preserveSelection = false}) async {
+  Future<void> _load({
+    bool preserveSelection = false,
+    bool switchingCourse = false,
+  }) async {
     final generation = ++_generation;
     final previousSelector = preserveSelection ? _selected?.selector : null;
     setState(() {
       _loading = true;
+      _switchingCourse = switchingCourse;
       if (!preserveSelection) {
         _selected = null;
       }
@@ -132,6 +138,7 @@ class _LearnCourseDiscussionsDialogState
           _selected = nextSelected ?? _selected;
         }
         _loading = false;
+        _switchingCourse = false;
       });
     } on Object catch (error) {
       if (!mounted || generation != _generation) return;
@@ -144,6 +151,7 @@ class _LearnCourseDiscussionsDialogState
       setState(() {
         _error = message;
         _loading = false;
+        _switchingCourse = false;
       });
     }
   }
@@ -476,7 +484,8 @@ class _LearnCourseDiscussionsDialogState
           ],
           Expanded(
             child: ThudoStaleOverlay(
-              stale: _loading,
+              stale: _loading && _switchingCourse,
+              staleOpacity: 0.9,
               child: ThudoAnimatedSwitcher(
                 duration: ThudoMotion.normal,
                 slideOffset: _selected != null

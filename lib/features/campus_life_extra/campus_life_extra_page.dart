@@ -931,16 +931,13 @@ class _LibraryRoomTab extends ConsumerWidget {
                       subtitle: '下拉可刷新最新预约状态。',
                     );
                   }
-                  return ThudoStaleOverlay(
-                    stale: recordsAsync.isLoading && recordsAsync.hasValue,
-                    child: Column(
-                      children: [
-                        for (final record in records) ...[
-                          _LibraryRoomRecordCard(record: record),
-                          const SizedBox(height: 10),
-                        ],
+                  return Column(
+                    children: [
+                      for (final record in records) ...[
+                        _LibraryRoomRecordCard(record: record),
+                        const SizedBox(height: 10),
                       ],
-                    ),
+                    ],
                   );
                 },
               ),

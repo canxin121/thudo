@@ -2261,6 +2261,8 @@ class _EventSubscriptionRulesDialogState
                       ),
                       const SizedBox(height: 8),
                       rulesAsync.when(
+                        skipLoadingOnRefresh: true,
+                        skipLoadingOnReload: true,
                         loading: () => overview.ThudoSurface(
                           tone: overview.ThudoSurfaceTone.subtle,
                           padding: const EdgeInsets.symmetric(
@@ -2576,6 +2578,8 @@ class _EventWeekCalendarSheetState
         const SizedBox(height: 10),
         Expanded(
           child: asyncWeek.when(
+            skipLoadingOnRefresh: true,
+            skipLoadingOnReload: true,
             loading: () => const Center(child: ThudoActivityIndicator()),
             error: (error, _) => _EventsErrorCard(
               message: infoPortalFailureMessage(error),

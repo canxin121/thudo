@@ -3303,25 +3303,22 @@ class _WorkspaceCampusCardOverviewState
                 onLogin: () => recoverServiceSession(context, widget.recover),
               )
             else if (_transactions.value case final data?)
-              ThudoStaleOverlay(
-                stale: _transactions.refreshing,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (data.source != null && data.status != null)
-                      _WorkspaceProvenanceNotice(
-                        source: data.source!,
-                        status: data.status!,
-                        prefix: '校园卡流水',
-                        generatedAt: data.generatedAt,
-                        error: data.error,
-                      ),
-                    ..._buildFilteredCampusCardTransactionWidgets(
-                      context,
-                      data.report,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (data.source != null && data.status != null)
+                    _WorkspaceProvenanceNotice(
+                      source: data.source!,
+                      status: data.status!,
+                      prefix: '校园卡流水',
+                      generatedAt: data.generatedAt,
+                      error: data.error,
                     ),
-                  ],
-                ),
+                  ..._buildFilteredCampusCardTransactionWidgets(
+                    context,
+                    data.report,
+                  ),
+                ],
               ),
           ],
         ],
@@ -5524,7 +5521,6 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
     }
     setState(() {
       _isBusy = true;
-      _socketStatuses = null;
       _socketsError = null;
       _errorScope = 'seats';
       _errorMessage = null;
@@ -6078,11 +6074,9 @@ class _LibraryMyReservationsDialogState
                     const SizedBox(height: 10),
                   ],
                   Expanded(
-                    child: ThudoStaleOverlay(
-                      stale: _loading && _reservations != null,
-                      child: items.isEmpty
-                          ? const Center(child: Text('暂无座位预约记录'))
-                          : ListView.separated(
+                    child: items.isEmpty
+                        ? const Center(child: Text('暂无座位预约记录'))
+                        : ListView.separated(
                             itemCount: items.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 10),
@@ -6151,7 +6145,6 @@ class _LibraryMyReservationsDialogState
                               );
                             },
                           ),
-                    ),
                   ),
                 ],
               ),
@@ -6916,21 +6909,16 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           child: const Text('重试订阅新闻'),
                         ),
                       )
-                    : ThudoStaleOverlay(
-                        stale: _isBusy,
-                        child: subscriptionPage.empty
-                            ? const Center(child: Text('本页没有订阅新闻'))
-                            : ListView.separated(
-                                key: const ValueKey<String>(
-                                  'info-subscription-feed-list',
-                                ),
-                                itemCount: subscriptionPage.items.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 9),
-                                itemBuilder: (_, index) => _buildNewsItemRow(
-                                  subscriptionPage.items[index],
-                                ),
-                              ),
+                    : subscriptionPage.empty
+                    ? const Center(child: Text('本页没有订阅新闻'))
+                    : ListView.separated(
+                        key: const ValueKey<String>(
+                          'info-subscription-feed-list',
+                        ),
+                        itemCount: subscriptionPage.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        itemBuilder: (_, index) =>
+                            _buildNewsItemRow(subscriptionPage.items[index]),
                       )
               : _view == _InfoNewsView.favorites
               ? (_isBusy && favorites == null)
@@ -6946,20 +6934,14 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           child: const Text('重试收藏'),
                         ),
                       )
-                    : ThudoStaleOverlay(
-                        stale: _isBusy,
-                        child: favorites.empty
-                            ? const Center(child: Text('暂无收藏新闻'))
-                            : ListView.separated(
-                                key: const ValueKey<String>(
-                                  'info-favorites-list',
-                                ),
-                                itemCount: favorites.items.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 9),
-                                itemBuilder: (_, index) =>
-                                    _buildNewsItemRow(favorites.items[index]),
-                              ),
+                    : favorites.empty
+                    ? const Center(child: Text('暂无收藏新闻'))
+                    : ListView.separated(
+                        key: const ValueKey<String>('info-favorites-list'),
+                        itemCount: favorites.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        itemBuilder: (_, index) =>
+                            _buildNewsItemRow(favorites.items[index]),
                       )
               : (_isBusy && subscriptions == null)
               ? const SingleChildScrollView(
@@ -6974,11 +6956,9 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                     child: const Text('重试订阅'),
                   ),
                 )
-              : ThudoStaleOverlay(
-                  stale: _isBusy,
-                  child: subscriptions.rules.isEmpty
-                      ? const Center(child: Text('暂无新闻订阅规则'))
-                      : ListView.separated(
+              : subscriptions.rules.isEmpty
+              ? const Center(child: Text('暂无新闻订阅规则'))
+              : ListView.separated(
                   key: const ValueKey<String>('info-subscriptions-list'),
                   itemCount: subscriptions.rules.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 9),
@@ -7071,7 +7051,6 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                     );
                   },
                 ),
-              ),
         ),
       ],
     );
@@ -7270,18 +7249,14 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
                           child: const Text('重试'),
                         ),
                       )
-                    : ThudoStaleOverlay(
-                        stale: _isBusy,
-                        child: page.empty
-                            ? const Center(child: Text('本页没有新闻'))
-                            : ListView.separated(
-                                key: const ValueKey<String>('info-news-list'),
-                                itemCount: page.items.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 9),
-                                itemBuilder: (_, index) =>
-                                    _buildNewsItemRow(page.items[index]),
-                              ),
+                    : page.empty
+                    ? const Center(child: Text('本页没有新闻'))
+                    : ListView.separated(
+                        key: const ValueKey<String>('info-news-list'),
+                        itemCount: page.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 9),
+                        itemBuilder: (_, index) =>
+                            _buildNewsItemRow(page.items[index]),
                       ),
               ),
               if (page != null && (_pageNumber > 1 || !page.empty)) ...[
@@ -7505,9 +7480,14 @@ class _InfoNewsDetailPageState extends State<_InfoNewsDetailPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
+              ThudoFixedProgressSlot(
+                active: _loading && _content != null,
+                height: 2,
+              ),
+              const SizedBox(height: 6),
               ThudoAnimatedSwitcher(
-                child: _loading
+                child: _loading && _content == null
                     ? const KeyedSubtree(
                         key: ValueKey('info-detail-loading'),
                         child: ThudoDetailDialogSkeleton(
@@ -7515,7 +7495,7 @@ class _InfoNewsDetailPageState extends State<_InfoNewsDetailPage> {
                           lineCount: 6,
                         ),
                       )
-                    : _error != null
+                    : _error != null && _content == null
                     ? KeyedSubtree(
                         key: const ValueKey('info-detail-error'),
                         child: ServiceActionErrorView(
@@ -7529,6 +7509,18 @@ class _InfoNewsDetailPageState extends State<_InfoNewsDetailPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            if (_error != null) ...[
+                              Text(
+                                _error!,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.error,
+                                    ),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
                             SelectableText(
                               _content ?? '',
                               style: Theme.of(
@@ -8019,10 +8011,14 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
     } on Object catch (error) {
       widget.onSessionChanged();
       if (mounted) {
+        final message = runtimeErrorMessage(error);
+        final sessionProblem = isServiceSessionProblem(message);
         setState(() {
-          _result = null;
-          _errorMessage = runtimeErrorMessage(error);
-          _stateResponseReceived = false;
+          if (sessionProblem || _result == null) {
+            _result = null;
+            _stateResponseReceived = false;
+          }
+          _errorMessage = message;
         });
       }
     } finally {
@@ -8855,6 +8851,13 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
               ),
               const SizedBox(height: 6),
               ThudoFixedProgressSlot(active: _isBusy, height: 2),
+              if (_errorMessage != null && result != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
               const SizedBox(height: 6),
               Expanded(
                 child: _isBusy && result == null
@@ -8872,10 +8875,7 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
                         title: '尚未读取教室状态',
                         message: '选择楼栋和周次后即可查看实时空闲状态',
                       )
-                    : ThudoStaleOverlay(
-                        stale: _isBusy,
-                        child: _stateContent(result),
-                      ),
+                    : _stateContent(result),
               ),
             ],
           );

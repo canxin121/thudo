@@ -6,7 +6,9 @@ import '../../../data/campus_clock.dart';
 import '../overview_data.dart';
 
 String overviewProvenance(OverviewData data) {
-  if (data.isLoading) return '正在读取课程与待办';
+  if (data.isLoading && data.source == OverviewSource.unknown) {
+    return '正在读取课程与待办';
+  }
   if (data.source == OverviewSource.unknown) return '概览尚未加载成功';
   final time = data.generatedAt == null
       ? null
@@ -43,7 +45,7 @@ class OverviewGlanceStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final known = !data.isLoading && data.source != OverviewSource.unknown;
+    final known = data.source != OverviewSource.unknown;
     final next = data.nextSchedule;
     final isOtherDay =
         data.date != null && data.date != campusDate(DateTime.now());
@@ -98,7 +100,8 @@ class OverviewGlanceStrip extends StatelessWidget {
           const SizedBox(height: 10),
           _CourseTimeline(courses: data.courses, onTap: onSchedule),
         ],
-        if (showProvenance && !data.isLoading) ...[
+        if (showProvenance &&
+            (!data.isLoading || data.source != OverviewSource.unknown)) ...[
           const SizedBox(height: 8),
           Text(provenance, style: Theme.of(context).textTheme.bodySmall),
         ],

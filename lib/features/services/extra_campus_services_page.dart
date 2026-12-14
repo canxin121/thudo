@@ -2719,8 +2719,13 @@ class _CourseSelectionReadDialogState
         ),
         const SizedBox(height: 8),
         _buildCatalogSearchBar(switchToCatalogTab: false),
-        const SizedBox(height: 10),
-        if (_catalogLoading)
+        const SizedBox(height: 6),
+        ThudoFixedProgressSlot(
+          active: _catalogLoading && _catalogResult != null,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        const SizedBox(height: 4),
+        if (_catalogLoading && _catalogResult == null)
           const _ExtraCompactStatus(loading: true, text: '正在检索课程目录…')
         else if (_catalogError != null && catalogEntries.isEmpty)
           _ExtraCompactError(
@@ -4888,10 +4893,8 @@ class _CareerJobPostTabsSectionState
         else if (_posts.isEmpty)
           const _ExtraCompactStatus(text: '暂无招聘分类信息')
         else
-          ThudoStaleOverlay(
-            stale: _loading && _posts.isNotEmpty,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (categories.isNotEmpty) ...[
                   ThudoEqualRow(
@@ -4982,7 +4985,6 @@ class _CareerJobPostTabsSectionState
           ],
               ],
             ),
-          ),
       ],
     );
   }
@@ -5480,7 +5482,7 @@ class CampusExtrasOverviewSectionState
           else if (error != null && !hasData)
             _ExtraCompactError(text: '加载失败：$error', onRetry: onRetry)
           else
-            ThudoStaleOverlay(stale: loading && hasData, child: child),
+            child,
         ],
       ),
     );

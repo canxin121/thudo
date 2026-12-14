@@ -386,10 +386,7 @@ class _WorkbenchBodyState extends ConsumerState<_WorkbenchBody> {
         message: infoPortalFailureMessage(error),
         onRetry: () => ref.invalidate(infoWorkbenchSummaryProvider),
       ),
-      data: (summary) => ThudoStaleOverlay(
-        stale: summaryAsync.isLoading,
-        child: _buildTodosColumn(summary),
-      ),
+      data: (summary) => _buildTodosColumn(summary),
     );
 
     final Widget? secondaryColumn = summaryData == null

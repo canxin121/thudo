@@ -286,15 +286,12 @@ class _LaundryPageState extends ConsumerState<LaundryPage> {
                           ? _LocationPrompt(
                               onTap: () => _editLocation(context, preferences),
                             )
-                          : ThudoStaleOverlay(
-                              stale: report.isLoading && report.hasValue,
-                              child: _LaundryReportView(
-                                buildingName: currentBuilding.buildingName,
-                                report: value,
-                                onlyIdle: _onlyIdle,
-                                onToggleOnlyIdle: (next) =>
-                                    setState(() => _onlyIdle = next),
-                              ),
+                          : _LaundryReportView(
+                              buildingName: currentBuilding.buildingName,
+                              report: value,
+                              onlyIdle: _onlyIdle,
+                              onToggleOnlyIdle: (next) =>
+                                  setState(() => _onlyIdle = next),
                             ),
                     ),
                   ],
@@ -584,6 +581,8 @@ class _LaundryBuildingsDialogState
         width: dialogWidth,
         height: dialogHeight,
         child: directoryAsync.when(
+          skipLoadingOnRefresh: true,
+          skipLoadingOnReload: true,
           loading: () => const SingleChildScrollView(
             child: ThudoListSkeleton(itemCount: 5, dense: true),
           ),

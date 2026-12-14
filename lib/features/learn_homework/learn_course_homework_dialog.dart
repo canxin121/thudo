@@ -45,6 +45,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   String? _detailError;
   bool _listLoading = true;
   bool _detailLoading = false;
+  bool _switchingCourse = false;
 
   /// Separate generation counters prevent list reloads and detail reloads from
   /// cancelling each other when returning from an authenticated WebView.
@@ -66,10 +67,11 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.course.courseId != widget.course.courseId ||
         oldWidget.gateway != widget.gateway) {
+      final switchedCourse = oldWidget.course.courseId != widget.course.courseId;
       _searchCtrl.clear();
       _searchQuery = '';
       _stateFilter = 'all';
-      unawaited(_loadList());
+      unawaited(_loadList(switchingCourse: switchedCourse));
     }
   }
 
@@ -81,10 +83,14 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
     super.dispose();
   }
 
-  Future<void> _loadList({bool preserveSelection = false}) async {
+  Future<void> _loadList({
+    bool preserveSelection = false,
+    bool switchingCourse = false,
+  }) async {
     final generation = ++_listGeneration;
     setState(() {
       _listLoading = true;
+      _switchingCourse = switchingCourse;
       _listError = null;
       if (!preserveSelection) {
         _detailGeneration++;
@@ -105,6 +111,7 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       setState(() {
         _list = result;
         _listLoading = false;
+        _switchingCourse = false;
         if (preserveSelection && _selected != null) {
           final updated = result.items
               .where((item) => item.selector == _selected!.selector)
@@ -121,15 +128,19 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
       setState(() {
         _listError = _message(error);
         _listLoading = false;
+        _switchingCourse = false;
       });
     }
   }
 
   Future<void> _openDetail(LearnHomework item) async {
     final generation = ++_detailGeneration;
+    final sameDetail = _detail != null && _selected?.selector == item.selector;
     setState(() {
       _selected = item;
-      _detail = null;
+      if (!sameDetail) {
+        _detail = null;
+      }
       _detailError = null;
       _detailLoading = true;
     });
@@ -425,7 +436,11 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               children: [?backButton, ...actions],
             ),
             const SizedBox(height: 6),
-            ThudoFixedProgressSlot(active: _listLoading && _list != null),
+            ThudoFixedProgressSlot(
+              active:
+                  (_listLoading && _list != null) ||
+                  (_detailLoading && _detail != null),
+            ),
             Expanded(child: switchedBody),
           ],
         ),
@@ -450,7 +465,11 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
               ThudoEqualRow(children: [backButton]),
               const SizedBox(height: 6),
             ],
-            ThudoFixedProgressSlot(active: _listLoading && _list != null),
+            ThudoFixedProgressSlot(
+              active:
+                  (_listLoading && _list != null) ||
+                  (_detailLoading && _detail != null),
+            ),
             Expanded(child: switchedBody),
           ],
         ),
@@ -563,7 +582,8 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
         const SizedBox(height: 8),
         Expanded(
           child: ThudoStaleOverlay(
-            stale: _listLoading,
+            stale: _listLoading && _switchingCourse,
+            staleOpacity: 0.9,
             child: list.items.isEmpty
                 ? const Center(child: Text('本课程暂无作业'))
                 : visible.isEmpty
@@ -722,8 +742,10 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
   }
 
   Widget _detailBody() {
-    if (_detailLoading) return const ThudoDetailDialogSkeleton();
-    if (_detailError != null) {
+    if (_detailLoading && _detail == null) {
+      return const ThudoDetailDialogSkeleton();
+    }
+    if (_detailError != null && _detail == null) {
       return _errorBody(_detailError!, () => _openDetail(_selected!));
     }
     final item = _selected;
@@ -757,6 +779,15 @@ class _LearnCourseHomeworkDialogState extends State<LearnCourseHomeworkDialog> {
 
     return ListView(
       children: [
+        if (_detailError != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '更新未完成，正在显示上次读取的作业详情：$_detailError',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
         ThudoSurface(
           leadingAccentColor: stateStyle.accent,
           padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),

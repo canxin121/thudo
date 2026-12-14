@@ -555,9 +555,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                       .where((slot) => slot.bookable != null)
                       .toList(growable: false)
                 : resources.data;
-            return ThudoStaleOverlay(
-              stale: resourcesAsync.isLoading,
-              child: Column(
+            return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _VenueSummaryCard(
@@ -610,8 +608,7 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                             ),
                     ),
                 ],
-              ),
-            );
+              );
           },
         ),
       ],
@@ -1759,9 +1756,7 @@ class _RecordsSection extends StatelessWidget {
                 ),
               );
             }
-            return ThudoStaleOverlay(
-              stale: recordsAsync.isLoading,
-              child: Column(
+            return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
@@ -1816,8 +1811,7 @@ class _RecordsSection extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-            );
+              );
           },
         ),
       ],
@@ -2155,9 +2149,7 @@ class _SportsCreditSection extends StatelessWidget {
                 : tokens.danger;
             final scoreBg = scoreColor.withValues(alpha: 0.12);
 
-            return ThudoStaleOverlay(
-              stale: creditAsync.isLoading,
-              child: Padding(
+            return Padding(
                 padding: const EdgeInsets.only(top: 14),
                 child: Column(
                   key: const ValueKey('sports-credit-section'),
@@ -2323,8 +2315,7 @@ class _SportsCreditSection extends StatelessWidget {
             ),
                 ],
               ),
-            ),
-          );
+            );
           },
         ),
       ],
@@ -2586,9 +2577,7 @@ class _SportsHistorySection extends StatelessWidget {
                       }
                       const pageSize = 20;
                       final hasNextPage = records.length >= pageSize;
-                      return ThudoStaleOverlay(
-                        stale: historyAsync.isLoading,
-                        child: Column(
+                      return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             for (var i = 0; i < records.length; i++) ...[
@@ -2647,8 +2636,7 @@ class _SportsHistorySection extends StatelessWidget {
                               ),
                             ],
                           ],
-                        ),
-                      );
+                        );
                     },
                   ),
                 ],

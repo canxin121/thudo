@@ -542,16 +542,13 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                         ),
                       ],
                     )
-                  : ThudoStaleOverlay(
-                      stale: asyncFeed.isLoading,
-                      child: ListView.separated(
+                  : ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
                         itemCount: filtered.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) =>
                             _buildArticleCard(filtered[index], index),
                       ),
-                    ),
             ),
           ],
         );
@@ -639,9 +636,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                     (item) => _pickMapText(item, const ['xxid', 'id', 'newsId']),
                   ),
                 );
-                return ThudoStaleOverlay(
-                  stale: asyncRecent.isLoading,
-                  child: ListView.separated(
+                return ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     key: const ValueKey('news-recent-list'),
                     itemCount: items.length,
@@ -748,8 +743,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                         ),
                       );
                     },
-                  ),
-                );
+                  );
               },
             ),
           ),
@@ -803,16 +797,13 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                     ],
                   );
                 }
-                return ThudoStaleOverlay(
-                  stale: asyncFavs.isLoading,
-                  child: ListView.separated(
+                return ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: articles.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, index) =>
                         _buildArticleCard(articles[index], index),
-                  ),
-                );
+                  );
               },
             ),
           ),
@@ -870,9 +861,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                     ],
                   );
                 }
-                return ThudoStaleOverlay(
-                  stale: asyncSubs.isLoading,
-                  child: ListView.separated(
+                return ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: rules.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -966,8 +955,7 @@ class _ThuKitNewsPageState extends ConsumerState<ThuKitNewsPage> {
                   ),
                 );
               },
-            ),
-                );
+            );
               },
             ),
           ),

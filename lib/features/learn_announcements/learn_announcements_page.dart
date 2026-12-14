@@ -632,7 +632,9 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   }
 
   Future<void> _retry() async {
-    if (_courses.isEmpty || _gateway == null) {
+    if (_gateway == null ||
+        (_courses.isEmpty &&
+            (_selectedCourseId == null || _selectedCourseId!.trim().isEmpty))) {
       await _loadCourses(forceRefresh: true);
     } else {
       await _loadSelectedAnnouncements(forceRefresh: true);
@@ -982,7 +984,8 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       _LearnAnnouncementsPhase.emptyAnnouncements => KeyedSubtree(
         key: const ValueKey<String>('learn-announcements-empty'),
         child: ThudoStaleOverlay(
-          stale: _switchingCourse || _refreshing,
+          stale: _switchingCourse,
+          staleOpacity: 0.9,
           child: const ServiceActionEmptyView(
             title: '当前课程暂无公告',
             message: '该课程暂无公告',
@@ -992,7 +995,8 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
       _LearnAnnouncementsPhase.ready => KeyedSubtree(
         key: const ValueKey<String>('learn-announcements-ready'),
         child: ThudoStaleOverlay(
-          stale: _switchingCourse || _refreshing,
+          stale: _switchingCourse,
+          staleOpacity: 0.9,
           child: _announcementList(),
         ),
       ),

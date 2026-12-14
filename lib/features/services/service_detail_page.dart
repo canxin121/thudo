@@ -82,7 +82,7 @@ class ServiceDetailPage extends StatelessWidget {
   }
 }
 
-class _DetailStateContent extends StatelessWidget {
+class _DetailStateContent extends StatefulWidget {
   const _DetailStateContent({
     required this.state,
     required this.onRetry,
@@ -94,9 +94,37 @@ class _DetailStateContent extends StatelessWidget {
   final ValueChanged<ServiceAction>? onAction;
 
   @override
+  State<_DetailStateContent> createState() => _DetailStateContentState();
+}
+
+class _DetailStateContentState extends State<_DetailStateContent> {
+  ServiceDetailData? _lastReadyData;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.state case ServiceDetailReadyState(:final data)) {
+      _lastReadyData = data;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _DetailStateContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.state case ServiceDetailReadyState(:final data)) {
+      _lastReadyData = data;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
+    final cachedData = _lastReadyData;
+    final isRefreshingWithCache =
+        state is ServiceDetailLoadingState && cachedData != null;
+
     final Widget child;
-    if (state is ServiceDetailLoadingState) {
+    if (state is ServiceDetailLoadingState && cachedData == null) {
       child = const KeyedSubtree(
         key: ValueKey<String>('detail-loading'),
         child: ServiceDetailLoadingView(),
@@ -108,18 +136,25 @@ class _DetailStateContent extends StatelessWidget {
           leadingAccentColor: ThudoThemeExtension.of(context).danger,
           child: ServiceErrorState(
             message: message.trim().isEmpty ? '请稍后再试' : message,
-            onRetry: onRetry,
+            onRetry: widget.onRetry,
           ),
         ),
       );
     } else {
-      final ready = state as ServiceDetailReadyState;
+      final data = state is ServiceDetailReadyState ? state.data : cachedData!;
       child = KeyedSubtree(
-        key: ValueKey<String>('detail-ready-${ready.data.service.id}'),
-        child: _ServiceDetailContent(data: ready.data, onAction: onAction),
+        key: ValueKey<String>('detail-ready-${data.service.id}'),
+        child: _ServiceDetailContent(data: data, onAction: widget.onAction),
       );
     }
-    return ThudoAnimatedSwitcher(child: child);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ThudoFixedProgressSlot(active: isRefreshingWithCache, height: 2),
+        ThudoAnimatedSwitcher(child: child),
+      ],
+    );
   }
 }
 

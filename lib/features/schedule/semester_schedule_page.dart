@@ -313,9 +313,12 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       },
     );
     if (picked == null || !mounted) return;
-    setState(() {
-      _switchingSemester = true;
-    });
+    final isDifferentSemester = picked != _selectedSemester;
+    if (isDifferentSemester) {
+      setState(() {
+        _switchingSemester = true;
+      });
+    }
     final container = _maybeProviderContainer();
     if (widget.gateway is P3CampusRuntimeGateway) {
       await syncSemesterToGateway(widget.gateway, picked);
@@ -330,10 +333,12 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     if (!mounted) return;
     setState(() {
       _selectedSemester = picked;
-      _selectedWeek = null;
+      if (isDifferentSemester) {
+        _selectedWeek = null;
+      }
     });
     widget.onSemesterChanged?.call(picked);
-    _retry(switchingSemester: true);
+    _retry(switchingSemester: isDifferentSemester);
   }
 
   @override
@@ -1076,7 +1081,9 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
                   error: widget.updateError,
                 ),
               ),
-              ThudoFixedProgressSlot(active: widget.switchingSemester),
+              ThudoFixedProgressSlot(
+                active: widget.updating || widget.switchingSemester,
+              ),
               _ScheduleWeekStrip(
                 report: widget.report,
                 week: week,
@@ -1089,7 +1096,7 @@ class _ScheduleReadyState extends State<_ScheduleReady> {
               Expanded(
                 child: ThudoStaleOverlay(
                   stale: widget.switchingSemester,
-                  blockInteraction: true,
+                  staleOpacity: 0.9,
                   child: PageView.builder(
                     controller: _pageController,
                     itemCount: widget.report.weekCount,

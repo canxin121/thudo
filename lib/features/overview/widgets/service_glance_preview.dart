@@ -505,7 +505,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
         duration: ThudoMotion.fast,
         alignment: Alignment.centerLeft,
         child: Row(
-          key: ValueKey((_loading, _failed, statusText)),
+          key: ValueKey((_loading, _failed)),
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_loading)
@@ -628,7 +628,7 @@ class _ServiceGlancePreviewState extends State<ServiceGlancePreview>
           : value!.detail.trim();
 
       return _GlanceVisualBody(
-        key: ValueKey(('glance-data', value.headline, detailText, isLowBalance)),
+        key: const ValueKey('glance-data'),
         serviceId: widget.serviceId,
         headline: value.headline,
         detail: detailText,

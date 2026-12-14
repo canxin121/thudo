@@ -293,9 +293,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
               ],
             ),
           ),
-          data: (_) => ThudoStaleOverlay(
-            stale: infoAsync.isLoading,
-            child: ThudoSurface(
+          data: (_) => ThudoSurface(
               key: const Key('info_department_info_header'),
               tone: ThudoSurfaceTone.subtle,
               padding: const EdgeInsets.all(16),
@@ -392,7 +390,6 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                 ],
               ),
             ),
-          ),
         ),
         const SizedBox(height: 14),
         // 2. Rotation Cards
@@ -547,9 +544,7 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                 compact: true,
               );
             }
-            return ThudoStaleOverlay(
-              stale: columnsAsync.isLoading,
-              child: Column(
+            return Column(
                 key: const Key('info_department_columns_section'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -651,7 +646,6 @@ class _InfoDepartmentPageState extends ConsumerState<InfoDepartmentPage> {
                   ),
                 ],
               ],
-            ),
             );
           },
         ),

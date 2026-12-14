@@ -171,21 +171,24 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     }
   }
 
-  Future<void> _submitSearch() async {
+  Future<void> _submitSearch({bool preserveExisting = false}) async {
     final keyword = _searchController.text.trim();
     if (keyword.isEmpty) {
       _clearSearch();
       return;
     }
 
+    final keepExisting = preserveExisting || keyword == _activeKeyword;
     final generation = ++_detailRequestGeneration;
     setState(() {
       _activeKeyword = keyword;
       _selectedTopUnit = null;
       _selectedSubUnitName = null;
       _showingAllEntriesForTopUnit = false;
-      _subUnits = const <PhonebookSubUnit>[];
-      _entries = const <PhonebookEntry>[];
+      if (!keepExisting) {
+        _subUnits = const <PhonebookSubUnit>[];
+        _entries = const <PhonebookEntry>[];
+      }
       _loadingDetail = true;
       _detailError = null;
     });
@@ -222,15 +225,26 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     });
   }
 
-  Future<void> _selectTopUnit(PhonebookTopUnit unit) async {
+  Future<void> _selectTopUnit(
+    PhonebookTopUnit unit, {
+    bool preserveExisting = false,
+  }) async {
+    final keepExisting =
+        preserveExisting ||
+        (_activeKeyword.isEmpty &&
+            _selectedTopUnit?.name == unit.name &&
+            _selectedSubUnitName == null &&
+            !_showingAllEntriesForTopUnit);
     final generation = ++_detailRequestGeneration;
     setState(() {
       _activeKeyword = '';
       _selectedTopUnit = unit;
       _selectedSubUnitName = null;
       _showingAllEntriesForTopUnit = false;
-      _subUnits = const <PhonebookSubUnit>[];
-      _entries = const <PhonebookEntry>[];
+      if (!keepExisting) {
+        _subUnits = const <PhonebookSubUnit>[];
+        _entries = const <PhonebookEntry>[];
+      }
       _loadingDetail = true;
       _detailError = null;
     });
@@ -264,15 +278,24 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
     }
   }
 
-  Future<void> _selectSubUnit(String? subUnitName) async {
+  Future<void> _selectSubUnit(
+    String? subUnitName, {
+    bool preserveExisting = false,
+  }) async {
     final topUnit = _selectedTopUnit;
     if (topUnit == null) return;
 
+    final keepExisting =
+        preserveExisting ||
+        (_selectedSubUnitName == subUnitName &&
+            _showingAllEntriesForTopUnit == (subUnitName == null));
     final generation = ++_detailRequestGeneration;
     setState(() {
       _selectedSubUnitName = subUnitName;
       _showingAllEntriesForTopUnit = subUnitName == null;
-      _entries = const <PhonebookEntry>[];
+      if (!keepExisting) {
+        _entries = const <PhonebookEntry>[];
+      }
       _loadingDetail = true;
       _detailError = null;
     });
@@ -423,12 +446,12 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
 
   Future<void> _refreshCurrentViewAsync() async {
     if (_activeKeyword.isNotEmpty) {
-      await _submitSearch();
+      await _submitSearch(preserveExisting: true);
     } else if (_selectedTopUnit != null) {
       if (_selectedSubUnitName != null || _showingAllEntriesForTopUnit) {
-        await _selectSubUnit(_selectedSubUnitName);
+        await _selectSubUnit(_selectedSubUnitName, preserveExisting: true);
       } else {
-        await _selectTopUnit(_selectedTopUnit!);
+        await _selectTopUnit(_selectedTopUnit!, preserveExisting: true);
       }
     } else {
       await _fetchTopUnits();
@@ -1003,9 +1026,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
       );
     }
 
-    return ThudoStaleOverlay(
-      stale: _loadingDetail,
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final entry in _entries) ...[
@@ -1017,8 +1038,7 @@ class _PhonebookPageState extends ConsumerState<PhonebookPage> {
             const SizedBox(height: 8),
           ],
         ],
-      ),
-    );
+      );
   }
 }
 

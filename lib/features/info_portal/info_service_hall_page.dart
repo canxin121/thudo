@@ -964,9 +964,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     : '服务大厅当前暂无可展示的事项',
               )
             else ...[
-              ThudoStaleOverlay(
-                stale: _loadingList,
-                child: Column(
+              Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var i = 0; i < _items.length; i++) ...[
@@ -983,7 +981,6 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                     ],
                   ],
                 ),
-              ),
               if (hasMore) ...[
                 const SizedBox(height: 12),
                 ThudoEqualRow(
@@ -1285,9 +1282,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                 ],
               );
             }
-            return ThudoStaleOverlay(
-              stale: state.isLoading,
-              child: ListView.separated(
+            return ListView.separated(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
                 itemCount: items.length,
@@ -1304,8 +1299,7 @@ class _InfoServiceHallPageState extends ConsumerState<InfoServiceHallPage> {
                         : null,
                   );
                 },
-              ),
-            );
+              );
           },
                 ),
               ),

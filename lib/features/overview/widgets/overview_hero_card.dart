@@ -76,7 +76,7 @@ class OverviewHeroCard extends StatelessWidget {
           final isCompact = isSideBySide && !isWide;
 
           final Widget content;
-          if (data.isLoading) {
+          if (data.isLoading && data.source == OverviewSource.unknown) {
             content = _HeroLoadingPlaceholder(
               key: loadingPlaceholderKey,
               isSideBySide: isSideBySide,

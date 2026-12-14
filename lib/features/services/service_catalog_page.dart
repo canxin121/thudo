@@ -87,7 +87,14 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
   Timer? _searchDebounce;
   String _searchQuery = '';
   late ServiceCatalogState _repositoryState = widget.state;
+  List<ServiceItem> _cachedCoreServices = const <ServiceItem>[];
   var _loadGeneration = 0;
+
+  void _syncCachedCoreServices(ServiceCatalogState state) {
+    if (state is ServiceCatalogReadyState && state.services.isNotEmpty) {
+      _cachedCoreServices = state.services;
+    }
+  }
 
   void _recordRecentService(String serviceId) {
     _recentServiceIds.remove(serviceId);
@@ -126,6 +133,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
   @override
   void initState() {
     super.initState();
+    _syncCachedCoreServices(_state);
     if (widget.repository != null) {
       _repositoryState = const ServiceCatalogState.loading();
       unawaited(_loadRepository());
@@ -141,11 +149,13 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
     if (oldWidget.repository != widget.repository) {
       _loadGeneration++;
       _repositoryState = widget.state;
+      _syncCachedCoreServices(_repositoryState);
       if (widget.repository != null) {
         unawaited(_loadRepository());
       }
     } else if (widget.repository == null) {
       _repositoryState = widget.state;
+      _syncCachedCoreServices(_repositoryState);
     }
   }
 
@@ -154,7 +164,7 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
   ) {
     final coreServices = backendState is ServiceCatalogReadyState
         ? backendState.services
-        : const <ServiceItem>[];
+        : _cachedCoreServices;
     final merged = <ServiceItem>[];
     final seenIds = <String>{};
     final peerIds = <String>{};
@@ -491,7 +501,10 @@ class _ServiceCatalogPageState extends State<ServiceCatalogPage> {
       if (!mounted || generation != _loadGeneration) {
         return;
       }
-      setState(() => _repositoryState = ServiceCatalogState.ready(services));
+      setState(() {
+        _repositoryState = ServiceCatalogState.ready(services);
+        _syncCachedCoreServices(_repositoryState);
+      });
     } on Object catch (error) {
       if (!mounted || generation != _loadGeneration) {
         return;

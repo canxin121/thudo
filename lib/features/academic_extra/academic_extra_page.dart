@@ -267,10 +267,8 @@ class _ProgramCompletionTab extends ConsumerWidget {
               message: academicExtraErrorMessage(error),
               onRetry: () => ref.invalidate(programCompletionProvider),
             ),
-            data: (completion) => ThudoStaleOverlay(
-              stale: asyncCompletion.isLoading && asyncCompletion.hasValue,
-              child: _ProgramCompletionView(completion: completion),
-            ),
+            data: (completion) =>
+                _ProgramCompletionView(completion: completion),
           ),
         ],
       ),
@@ -855,10 +853,7 @@ class _PhysicalExamTab extends ConsumerWidget {
               message: academicExtraErrorMessage(error),
               onRetry: () => ref.invalidate(physicalExamProvider),
             ),
-            data: (report) => ThudoStaleOverlay(
-              stale: asyncReport.isLoading && asyncReport.hasValue,
-              child: _PhysicalExamView(report: report),
-            ),
+            data: (report) => _PhysicalExamView(report: report),
           ),
         ],
       ),
@@ -1190,10 +1185,7 @@ class _AssessmentTab extends ConsumerWidget {
               message: academicExtraErrorMessage(error),
               onRetry: () => ref.invalidate(assessmentListProvider),
             ),
-            data: (list) => ThudoStaleOverlay(
-              stale: asyncList.isLoading && asyncList.hasValue,
-              child: _AssessmentListView(list: list),
-            ),
+            data: (list) => _AssessmentListView(list: list),
           ),
         ],
       ),
@@ -3654,10 +3646,8 @@ class _GraduateProgressAndSelfPrintPageState
                 message: infoPortalFailureMessage(error),
                 onRetry: () => ref.invalidate(infoGraduateProgressProvider),
               ),
-              data: (overview) => ThudoStaleOverlay(
-                stale: progressAsync.isLoading && progressAsync.hasValue,
-                child: _GraduateProgressSections(overview: overview),
-              ),
+              data: (overview) =>
+                  _GraduateProgressSections(overview: overview),
             ),
             const SizedBox(height: 22),
             Text(
@@ -3723,13 +3713,8 @@ class _GraduateProgressAndSelfPrintPageState
                   onRetry: () =>
                       ref.invalidate(infoGraduateEnglishTranscriptProvider),
                 ),
-                data: (transcript) => ThudoStaleOverlay(
-                  stale:
-                      englishTranscriptAsync.isLoading &&
-                      englishTranscriptAsync.hasValue,
-                  child: _GraduateEnglishTranscriptSection(
-                    transcript: transcript,
-                  ),
+                data: (transcript) => _GraduateEnglishTranscriptSection(
+                  transcript: transcript,
                 ),
               )
             else
@@ -3743,14 +3728,11 @@ class _GraduateProgressAndSelfPrintPageState
                     infoSelfPrintApplicationsProvider(_selectedPrintKind),
                   ),
                 ),
-                data: (records) => ThudoStaleOverlay(
-                  stale: printAsync.isLoading && printAsync.hasValue,
-                  child: _SelfPrintRecordsList(
-                    kind: _selectedPrintKind,
-                    records: records,
-                    downloadingIds: _downloadingSqids,
-                    onDownloadPdf: _downloadTranscriptPdf,
-                  ),
+                data: (records) => _SelfPrintRecordsList(
+                  kind: _selectedPrintKind,
+                  records: records,
+                  downloadingIds: _downloadingSqids,
+                  onDownloadPdf: _downloadTranscriptPdf,
                 ),
               ),
           ],

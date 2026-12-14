@@ -517,9 +517,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                   )
                 : _courses.isEmpty
                 ? const Center(child: Text('暂无荷塘雨课堂课程'))
-                : ThudoStaleOverlay(
-                    stale: _loadingCourses,
-                    child: ListView.separated(
+                : ListView.separated(
                     itemCount: _courses.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (context, index) {
@@ -608,7 +606,6 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         ),
                       );
                     },
-                  ),
                   ),
           ),
         ],
@@ -839,9 +836,7 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                         )
                       : _activities.isEmpty
                       ? const Center(child: Text('该课程暂无课堂活动'))
-                      : ThudoStaleOverlay(
-                          stale: _loadingActivities,
-                          child: Builder(
+                      : Builder(
                           builder: (context) {
                             final visibleActivities = _filteredActivities;
                             if (visibleActivities.isEmpty) {
@@ -1095,7 +1090,6 @@ class _YuketangReadPageState extends ConsumerState<YuketangReadPage> {
                               );
                             },
                           ),
-                        ),
                 ),
               ],
             ),
@@ -1424,7 +1418,7 @@ class _YuketangActivityDetailDialogState
         children: [
           Text('单节课件详情', style: theme.textTheme.titleSmall),
           const SizedBox(height: 8),
-          if (_loadingLessonPresentation)
+          if (_loadingLessonPresentation && _lessonPresentation == null)
             const ThudoDetailDialogSkeleton(minHeight: 110, lineCount: 3)
           else if (_lessonPresentation != null)
             ..._buildPresentationContent(theme, _lessonPresentation!)

@@ -194,6 +194,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
   String? _downloadingFileId;
   String? _lastSavedFilePath;
   bool _loading = true;
+  bool _switchingCourse = false;
   bool _categoriesLoading = false;
   String? _selectedCategory;
   bool _onlyNewFiles = false;
@@ -215,10 +216,11 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.course.courseId != widget.course.courseId ||
         oldWidget.gateway != widget.gateway) {
+      final switchedCourse = oldWidget.course.courseId != widget.course.courseId;
       _searchCtrl.clear();
       _searchQuery = '';
       _onlyNewFiles = false;
-      unawaited(_load());
+      unawaited(_load(switchingCourse: switchedCourse));
     }
   }
 
@@ -231,21 +233,24 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool switchingCourse = false}) async {
     final generation = ++_generation;
     _downloadGeneration++;
     setState(() {
       _loading = true;
+      _switchingCourse = switchingCourse;
       _error = null;
       _categoryError = null;
-      _selectedCategory = null;
+      if (switchingCourse) {
+        _selectedCategory = null;
+      }
       _downloadNotice = null;
       _downloadError = null;
       _downloadingFileId = null;
       _lastSavedFilePath = null;
     });
     // Automatically load categories in parallel with files.
-    unawaited(_loadCategories());
+    unawaited(_loadCategories(resetSelection: switchingCourse));
     try {
       final result = validateLearnFileList(
         await widget.gateway.loadLearnFiles(courseId: widget.course.courseId),
@@ -255,6 +260,7 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       setState(() {
         _result = result;
         _loading = false;
+        _switchingCourse = false;
       });
     } on Object catch (error) {
       widget.onRequestError?.call(error);
@@ -267,16 +273,19 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
       setState(() {
         _error = message;
         _loading = false;
+        _switchingCourse = false;
       });
     }
   }
 
-  Future<void> _loadCategories() async {
+  Future<void> _loadCategories({bool resetSelection = false}) async {
     final generation = ++_categoryGeneration;
     setState(() {
       _categoriesLoading = true;
       _categoryError = null;
-      _selectedCategory = null;
+      if (resetSelection) {
+        _selectedCategory = null;
+      }
     });
     try {
       final result = validateLearnFileCategoryList(
@@ -694,7 +703,8 @@ class _LearnCourseFilesDialogState extends State<LearnCourseFilesDialog> {
             ),
           Expanded(
             child: ThudoStaleOverlay(
-              stale: _loading,
+              stale: _loading && _switchingCourse,
+              staleOpacity: 0.9,
               child: _visibleFiles.isEmpty
                   ? Center(
                       child: Text(

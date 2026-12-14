@@ -707,7 +707,23 @@ class ThudoApp extends ConsumerWidget {
           }
         });
       }
-      if (changedAccount || endedSession || beganAuthenticatedSession) {
+      final recoveredSameAccount =
+          beganAuthenticatedSession &&
+          !changedAccount &&
+          !endedSession &&
+          old.phase == CampusAuthPhase.expired &&
+          old.username != null &&
+          old.username == current.username;
+      if (recoveredSameAccount) {
+        unawaited(ref.read(overviewProvider.notifier).refresh(force: true));
+        unawaited(ref.read(thosPendingProvider.notifier).refresh());
+        ref.invalidate(serviceCatalogRepositoryProvider);
+        ref.invalidate(thuKitAcademicExtraGatewayProvider);
+        ref.invalidate(thuKitFinanceGatewayProvider);
+        ref.invalidate(thuKitSportsGatewayProvider);
+        ref.invalidate(thuKitCampusLifeExtraGatewayProvider);
+        unawaited(_hydrateWidgetsFromRuntimeCaches(ref));
+      } else if (changedAccount || endedSession || beganAuthenticatedSession) {
         // Invalidate before the new account shell mounts, not after its first
         // frame has already started an identical overview read.
         ref.invalidate(overviewProvider);
@@ -901,7 +917,8 @@ class ThudoApp extends ConsumerWidget {
     WidgetRef ref,
     AsyncValue<CampusAuthState> authentication,
   ) {
-    if (authentication.isLoading || authentication.hasError) {
+    final session = authentication.value;
+    if (session == null) {
       return LoginPage(
         key: const ValueKey<String>('auth-stage-login'),
         onOpenNetworkLogin: () => _openNetworkLoginFromLoginPage(ref),
@@ -939,8 +956,6 @@ class ThudoApp extends ConsumerWidget {
                 ),
       );
     }
-
-    final session = authentication.requireValue;
     if (session.requiresSecondFactor) {
       return SecondFactorPage(
         key: const ValueKey<String>('auth-stage-2fa'),
@@ -1027,7 +1042,7 @@ class ThudoApp extends ConsumerWidget {
               _showUseregLoginDialog(_navigatorKey.currentContext!, ref),
           onResetLocalData: () => _resetAllLocalData(ref),
         ),
-        key: ValueKey('account-shell:${session.username}:$cacheOnly'),
+        key: ValueKey('account-shell:${session.username}'),
         overview: overview,
         todosSection: CampusTodosSection(
           onLogin: () => _returnToAuthenticationFlow(ref),
@@ -1035,7 +1050,7 @@ class ThudoApp extends ConsumerWidget {
           onHomeworkTap: (item) => unawaited(_openHomeworkTodoLink(ref, item)),
         ),
         preferences: dashboardPreferences,
-        preferencesReady: !preferences.isLoading,
+        preferencesReady: preferences.hasValue || !preferences.isLoading,
         preferencesError: preferences.hasError
             ? '首页设置读取失败，可在「定制首页」中重新保存'
             : null,
@@ -1043,7 +1058,8 @@ class ThudoApp extends ConsumerWidget {
             ref.read(experiencePreferencesProvider.notifier).save(value),
         residencePreferences:
             residencePreferences.value ?? const ResidencePreferences(),
-        residencePreferencesReady: !residencePreferences.isLoading,
+        residencePreferencesReady:
+            residencePreferences.hasValue || !residencePreferences.isLoading,
         residencePreferencesError: residencePreferences.hasError
             ? '宿舍位置暂不可读，可重新设置并保存'
             : null,
@@ -1939,7 +1955,7 @@ class ThudoApp extends ConsumerWidget {
           }
           confirmed = true;
           ref.invalidate(serviceCatalogRepositoryProvider);
-          ref.invalidate(overviewProvider);
+          unawaited(ref.read(overviewProvider.notifier).refresh(force: true));
           return actual;
         },
         errorMessage: _serviceActionErrorMessage,
@@ -3035,13 +3051,10 @@ class _TunetStatusDialogState extends State<_TunetStatusDialog> {
               ThudoFixedProgressSlot(active: _isBusy),
               const SizedBox(height: 6),
               Expanded(
-                child: ThudoStaleOverlay(
-                  stale: _isBusy,
-                  child: _WorkspaceNetworkStatusCard(
-                    status: status,
-                    busy: _isBusy,
-                    errorMessage: _errorMessage,
-                  ),
+                child: _WorkspaceNetworkStatusCard(
+                  status: status,
+                  busy: _isBusy,
+                  errorMessage: _errorMessage,
                 ),
               ),
             ],
@@ -3227,93 +3240,84 @@ class _UseregDevicesDialogState extends State<_UseregDevicesDialog> {
               ThudoFixedProgressSlot(active: _isBusy),
               const SizedBox(height: 6),
               Expanded(
-                child: ThudoStaleOverlay(
-                  stale: _isBusy,
-                  blockInteraction: true,
-                  child: devices.isEmpty
-                      ? const ServiceActionEmptyView(
-                          title: '当前没有在线设备',
-                          message: '服务已确认当前没有在线设备',
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _WorkspaceMetricStrip(
-                              items: [
-                                _WorkspaceMetricData(
-                                  label: '在线设备',
-                                  value: '${devices.length}',
-                                  icon: Icons.devices_outlined,
-                                  accent:
-                                      ThudoThemeExtension.of(context).success,
-                                ),
-                                _WorkspaceMetricData(
-                                  label: '可断开设备',
-                                  value: '${devices.length}',
-                                  icon: Icons.power_settings_new_outlined,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Expanded(
-                              child: ListView.separated(
-                                itemCount: devices.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 6),
-                                itemBuilder: (_, index) {
-                                  final device = devices[index];
-                                  final ip4 = _trimmedText(device.ip4);
-                                  final ip6 = _trimmedText(device.ip6);
-                                  final address = ip4.isEmpty ? ip6 : ip4;
-                                  final metadata = [
-                                    if (address.isNotEmpty) address,
-                                    if (_trimmedText(device.loggedAt).isNotEmpty)
-                                      _trimmedText(device.loggedAt),
-                                    if (_trimmedText(
-                                      device.authPermission,
-                                    ).isNotEmpty)
-                                      _trimmedText(device.authPermission),
-                                    if (_trimmedText(
-                                      device.macSuffix,
-                                    ).isNotEmpty)
-                                      'MAC · ${_trimmedText(device.macSuffix)}',
-                                  ].join(' · ');
-                                  return _WorkspaceRecordCard(
-                                    icon: Icons.devices_other_outlined,
-                                    title: '设备 ${device.index + 1}',
-                                    subtitle: metadata.isEmpty
-                                        ? '在线设备'
-                                        : metadata,
-                                    trailing: '',
-                                    badge: const _WorkspaceStatusPill(
-                                      label: '在线',
-                                      positive: true,
-                                      icon: Icons.wifi_rounded,
-                                    ),
-                                    trailingWidget: ThudoButton(
-                                      variant: FButtonVariant.ghost,
-                                      size: FButtonSizeVariant.sm,
-                                      onPress: _isBusy
-                                          ? null
-                                          : () => _disconnect(device),
-                                      child: const Text('断开'),
-                                    ),
-                                  );
-                                },
+                child: devices.isEmpty
+                    ? const ServiceActionEmptyView(
+                        title: '当前没有在线设备',
+                        message: '服务已确认当前没有在线设备',
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _WorkspaceMetricStrip(
+                            items: [
+                              _WorkspaceMetricData(
+                                label: '在线设备',
+                                value: '${devices.length}',
+                                icon: Icons.devices_outlined,
+                                accent: ThudoThemeExtension.of(context).success,
                               ),
-                            ),
-                            if (_errorMessage case final message?) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                message,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
+                              _WorkspaceMetricData(
+                                label: '可断开设备',
+                                value: '${devices.length}',
+                                icon: Icons.power_settings_new_outlined,
                               ),
                             ],
+                          ),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: ListView.separated(
+                              itemCount: devices.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 6),
+                              itemBuilder: (_, index) {
+                                final device = devices[index];
+                                final ip4 = _trimmedText(device.ip4);
+                                final ip6 = _trimmedText(device.ip6);
+                                final address = ip4.isEmpty ? ip6 : ip4;
+                                final metadata = [
+                                  if (address.isNotEmpty) address,
+                                  if (_trimmedText(device.loggedAt).isNotEmpty)
+                                    _trimmedText(device.loggedAt),
+                                  if (_trimmedText(
+                                    device.authPermission,
+                                  ).isNotEmpty)
+                                    _trimmedText(device.authPermission),
+                                  if (_trimmedText(device.macSuffix).isNotEmpty)
+                                    'MAC · ${_trimmedText(device.macSuffix)}',
+                                ].join(' · ');
+                                return _WorkspaceRecordCard(
+                                  icon: Icons.devices_other_outlined,
+                                  title: '设备 ${device.index + 1}',
+                                  subtitle: metadata.isEmpty ? '在线设备' : metadata,
+                                  trailing: '',
+                                  badge: const _WorkspaceStatusPill(
+                                    label: '在线',
+                                    positive: true,
+                                    icon: Icons.wifi_rounded,
+                                  ),
+                                  trailingWidget: ThudoButton(
+                                    variant: FButtonVariant.ghost,
+                                    size: FButtonSizeVariant.sm,
+                                    onPress: _isBusy
+                                        ? null
+                                        : () => _disconnect(device),
+                                    child: const Text('断开'),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          if (_errorMessage case final message?) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              message,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
                           ],
-                        ),
-                ),
+                        ],
+                      ),
               ),
             ],
           );
@@ -3957,19 +3961,16 @@ class _LibrarySeatDialogState extends State<_LibrarySeatDialog> {
                       padding: EdgeInsets.only(top: 8),
                       child: ThudoListSkeleton(itemCount: 4),
                     )
-                  : ThudoStaleOverlay(
-                      stale: _isBusy && hasSeatData,
-                      child: LibrarySeatBrowser(
-                        summary: summary,
-                        filters: filters,
-                        availability: _availability,
-                        result: _seatResult,
-                        loading: _isBusy && !hasSeatData,
-                        message: message,
-                        onRetry: _errorMessage == null ? null : _retry,
-                        onRefresh:
-                            _selectedSegment == null ? _retry : _loadSeats,
-                      ),
+                  : LibrarySeatBrowser(
+                      summary: summary,
+                      filters: filters,
+                      availability: _availability,
+                      result: _seatResult,
+                      loading: _isBusy && !hasSeatData,
+                      message: message,
+                      onRetry: _errorMessage == null ? null : _retry,
+                      onRefresh:
+                          _selectedSegment == null ? _retry : _loadSeats,
                     ),
             ),
           ],
@@ -4164,7 +4165,6 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
       widget.onRequestError?.call(error);
       if (mounted) {
         setState(() {
-          _catalog = null;
           _catalogError = _serviceActionErrorMessage(error);
         });
       }
@@ -4232,7 +4232,6 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
         return;
       }
       setState(() {
-        _page = null;
         _errorMessage = _serviceActionErrorMessage(error);
         _isBusy = false;
       });
@@ -4367,130 +4366,119 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
         Expanded(
           child: _isBusy && !hasPersonalData
               ? const ThudoListSkeleton(itemCount: 4)
-              : ThudoStaleOverlay(
-                  stale: _isBusy && hasPersonalData,
-                  blockInteraction: true,
-                  child: _view == _InfoNewsView.subscriptionFeed
-                      ? subscriptionPage == null
-                            ? Center(
-                                child: ThudoButton(
-                                  variant: FButtonVariant.secondary,
-                                  onPress: _subscriptionSelector == null
-                                      ? null
-                                      : () => unawaited(
-                                          _loadSubscriptionPage(
-                                            selector: _subscriptionSelector!,
-                                            title: _subscriptionTitle ?? '',
-                                            page: _subscriptionPageNumber,
-                                          ),
-                                        ),
-                                  child: const Text('重试订阅新闻'),
-                                ),
-                              )
-                            : subscriptionPage.empty
-                            ? const Center(child: Text('本页没有订阅新闻'))
-                            : ListView.separated(
-                                key: const ValueKey<String>(
-                                  'info-subscription-feed-list',
-                                ),
-                                itemCount: subscriptionPage.items.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 6),
-                                itemBuilder: (_, index) {
-                                  final item = subscriptionPage.items[index];
-                                  return _WorkspaceNewsCard(
-                                    item: item,
-                                    onTap: () => unawaited(_openDetail(item)),
-                                  );
-                                },
-                              )
-                      : _view == _InfoNewsView.favorites
-                      ? favorites == null
-                            ? Center(
-                                child: ThudoButton(
-                                  variant: FButtonVariant.secondary,
-                                  onPress: () => unawaited(_loadPersonal(_view)),
-                                  child: const Text('重试收藏'),
-                                ),
-                              )
-                            : favorites.empty
-                            ? const Center(child: Text('暂无收藏新闻'))
-                            : ListView.separated(
-                                key: const ValueKey<String>(
-                                  'info-favorites-list',
-                                ),
-                                itemCount: favorites.items.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(height: 6),
-                                itemBuilder: (_, index) {
-                                  final item = favorites.items[index];
-                                  return _WorkspaceNewsCard(
-                                    item: item,
-                                    onTap: () => unawaited(_openDetail(item)),
-                                  );
-                                },
-                              )
-                      : subscriptions == null
-                      ? Center(
-                          child: ThudoButton(
-                            variant: FButtonVariant.secondary,
-                            onPress: () => unawaited(_loadPersonal(_view)),
-                            child: const Text('重试订阅'),
-                          ),
-                        )
-                      : subscriptions.rules.isEmpty
-                      ? const Center(child: Text('暂无新闻订阅规则'))
-                      : ListView.separated(
-                          key: const ValueKey<String>(
-                            'info-subscriptions-list',
-                          ),
-                          itemCount: subscriptions.rules.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 6),
-                          itemBuilder: (_, index) {
-                            final rule = subscriptions.rules[index];
-                            final descriptions = [
-                              if (rule.channels.isNotEmpty)
-                                '栏目：${rule.channels.join('、')}',
-                              if (rule.sources.isNotEmpty)
-                                '来源：${rule.sources.join('、')}',
-                              if (rule.keyword.trim().isNotEmpty)
-                                '关键词：${rule.keyword}',
-                            ];
-                            return ThudoSurface(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 11,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    rule.title,
-                                    style:
-                                        Theme.of(context).textTheme.titleMedium,
+              : _view == _InfoNewsView.subscriptionFeed
+              ? subscriptionPage == null
+                    ? Center(
+                        child: ThudoButton(
+                          variant: FButtonVariant.secondary,
+                          onPress: _subscriptionSelector == null
+                              ? null
+                              : () => unawaited(
+                                  _loadSubscriptionPage(
+                                    selector: _subscriptionSelector!,
+                                    title: _subscriptionTitle ?? '',
+                                    page: _subscriptionPageNumber,
                                   ),
-                                  for (final description in descriptions) ...[
-                                    const SizedBox(height: 5),
-                                    Text(description),
-                                  ],
-                                  const SizedBox(height: 8),
-                                  ThudoButton(
-                                    variant: FButtonVariant.ghost,
-                                    size: FButtonSizeVariant.sm,
-                                    onPress: () => unawaited(
-                                      _loadSubscriptionPage(
-                                        selector: rule.selector,
-                                        title: rule.title,
-                                        page: 1,
-                                      ),
-                                    ),
-                                    child: const Text('查看订阅新闻'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                                ),
+                          child: const Text('重试订阅新闻'),
                         ),
+                      )
+                    : subscriptionPage.empty
+                    ? const Center(child: Text('本页没有订阅新闻'))
+                    : ListView.separated(
+                        key: const ValueKey<String>(
+                          'info-subscription-feed-list',
+                        ),
+                        itemCount: subscriptionPage.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
+                        itemBuilder: (_, index) {
+                          final item = subscriptionPage.items[index];
+                          return _WorkspaceNewsCard(
+                            item: item,
+                            onTap: () => unawaited(_openDetail(item)),
+                          );
+                        },
+                      )
+              : _view == _InfoNewsView.favorites
+              ? favorites == null
+                    ? Center(
+                        child: ThudoButton(
+                          variant: FButtonVariant.secondary,
+                          onPress: () => unawaited(_loadPersonal(_view)),
+                          child: const Text('重试收藏'),
+                        ),
+                      )
+                    : favorites.empty
+                    ? const Center(child: Text('暂无收藏新闻'))
+                    : ListView.separated(
+                        key: const ValueKey<String>('info-favorites-list'),
+                        itemCount: favorites.items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
+                        itemBuilder: (_, index) {
+                          final item = favorites.items[index];
+                          return _WorkspaceNewsCard(
+                            item: item,
+                            onTap: () => unawaited(_openDetail(item)),
+                          );
+                        },
+                      )
+              : subscriptions == null
+              ? Center(
+                  child: ThudoButton(
+                    variant: FButtonVariant.secondary,
+                    onPress: () => unawaited(_loadPersonal(_view)),
+                    child: const Text('重试订阅'),
+                  ),
+                )
+              : subscriptions.rules.isEmpty
+              ? const Center(child: Text('暂无新闻订阅规则'))
+              : ListView.separated(
+                  key: const ValueKey<String>('info-subscriptions-list'),
+                  itemCount: subscriptions.rules.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (_, index) {
+                    final rule = subscriptions.rules[index];
+                    final descriptions = [
+                      if (rule.channels.isNotEmpty)
+                        '栏目：${rule.channels.join('、')}',
+                      if (rule.sources.isNotEmpty)
+                        '来源：${rule.sources.join('、')}',
+                      if (rule.keyword.trim().isNotEmpty)
+                        '关键词：${rule.keyword}',
+                    ];
+                    return ThudoSurface(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            rule.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          for (final description in descriptions) ...[
+                            const SizedBox(height: 5),
+                            Text(description),
+                          ],
+                          const SizedBox(height: 8),
+                          ThudoButton(
+                            variant: FButtonVariant.ghost,
+                            size: FButtonSizeVariant.sm,
+                            onPress: () => unawaited(
+                              _loadSubscriptionPage(
+                                selector: rule.selector,
+                                title: rule.title,
+                                page: 1,
+                              ),
+                            ),
+                            child: const Text('查看订阅新闻'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
         ),
       ],
@@ -4906,33 +4894,28 @@ class _InfoNewsDialogState extends State<_InfoNewsDialog> {
                               child: const Text('重试'),
                             ),
                           )
-                        : ThudoStaleOverlay(
-                            stale: _isBusy,
-                            blockInteraction: true,
-                            child: page.items.isEmpty
-                                ? Center(
-                                    child: Text(
-                                      page.empty
-                                          ? hasSearch
-                                                ? '没有匹配公告'
-                                                : '暂无公告'
-                                          : '公告暂时无法显示，请刷新重试',
-                                    ),
-                                  )
-                                : ListView.separated(
-                                    itemCount: page.items.length,
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(height: 6),
-                                    itemBuilder: (_, index) {
-                                      final item = page.items[index];
-                                      return _WorkspaceNewsCard(
-                                        item: item,
-                                        onTap: () =>
-                                            unawaited(_openDetail(item)),
-                                      );
-                                    },
-                                  ),
+                        : page.items.isEmpty
+                        ? Center(
+                            child: Text(
+                              page.empty
+                                  ? hasSearch
+                                        ? '没有匹配公告'
+                                        : '暂无公告'
+                                  : '公告暂时无法显示，请刷新重试',
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: page.items.length,
+                            padding: const EdgeInsets.only(bottom: 4),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 6),
+                            itemBuilder: (_, index) {
+                              final item = page.items[index];
+                              return _WorkspaceNewsCard(
+                                item: item,
+                                onTap: () => unawaited(_openDetail(item)),
+                              );
+                            },
                           ),
                   ),
                 ],
@@ -5277,7 +5260,6 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
       widget.onSessionChanged();
       if (mounted) {
         setState(() {
-          _result = null;
           _errorMessage = runtimeErrorMessage(error);
         });
       }
@@ -5445,13 +5427,15 @@ class _ClassroomDialogState extends State<_ClassroomDialog> {
               if (_weeks.isNotEmpty) const SizedBox(height: 8),
               ThudoFixedProgressSlot(active: _isBusy && result != null),
               const SizedBox(height: 6),
+              if (result != null && _errorMessage != null) ...[
+                Text(
+                  _errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: 6),
+              ],
               if (result != null)
-                Expanded(
-                  child: ThudoStaleOverlay(
-                    stale: _isBusy,
-                    child: _stateContent(result),
-                  ),
-                )
+                Expanded(child: _stateContent(result))
               else if (_errorMessage == null)
                 const Expanded(
                   child: ThudoListSkeleton(itemCount: 4),

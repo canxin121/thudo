@@ -250,14 +250,18 @@ class ThudoFixedProgressSlot extends StatelessWidget {
   }
 }
 
-/// Keeps previous content visible while dimming it softly during Stale-While-
-/// Switching or background revalidation, optionally blocking pointer events.
+/// Keeps previous content visible during explicit cross-entity switching (e.g.
+/// changing semester or school year) with a very light dim.
+///
+/// Do NOT wrap same-context SWR/cached refreshes with this widget: cached data
+/// must remain at full 1.0 opacity and 100% interactive while refreshing in the
+/// background (use [ThudoFixedProgressSlot] or header refresh spinners instead).
 class ThudoStaleOverlay extends StatelessWidget {
   const ThudoStaleOverlay({
     super.key,
     required this.stale,
     required this.child,
-    this.staleOpacity = 0.52,
+    this.staleOpacity = 0.86,
     this.blockInteraction = false,
     this.duration = ThudoMotion.fast,
   });

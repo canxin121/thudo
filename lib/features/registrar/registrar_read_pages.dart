@@ -2203,7 +2203,14 @@ class _RegistrarExamCourseLookupDialogState
               style: textTheme.bodySmall?.copyWith(color: cs.error),
             ),
           ],
-          if (_loading) ...[
+          if (_loading && report != null) ...[
+            const SizedBox(height: 10),
+            ThudoFixedProgressSlot(
+              active: true,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ],
+          if (_loading && report == null) ...[
             const SizedBox(height: 14),
             const ThudoGaugeWorkspaceSkeleton(listCount: 2),
           ] else if (report != null) ...[

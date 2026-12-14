@@ -568,9 +568,7 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
                         ),
                       ),
                     )
-                  : ThudoStaleOverlay(
-                      stale: _loading && _links.isNotEmpty,
-                      child: ListView.separated(
+                  : ListView.separated(
                 itemCount: _links.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
@@ -687,7 +685,6 @@ class _CloudShareLinksDialogState extends ConsumerState<CloudShareLinksDialog> {
                   );
                 },
               ),
-                    ),
             ),
           ],
         ),
@@ -1445,9 +1442,7 @@ class _CloudLibrariesBrowserCardState
                 ),
               )
             else
-              ThudoStaleOverlay(
-                stale: _searching,
-                child: Column(
+              Column(
                 children: [
                   for (var i = 0; i < _searchHits.length; i++) ...[
                     if (i > 0) const SizedBox(height: 8),
@@ -1549,7 +1544,6 @@ class _CloudLibrariesBrowserCardState
                   ],
                 ],
               ),
-              ),
           ] else if (_selectedRepo == null) ...[
             if (_loading && _libraries.isEmpty)
               const ThudoListSkeleton(itemCount: 4, dense: true)
@@ -1563,9 +1557,7 @@ class _CloudLibrariesBrowserCardState
                 ),
               )
             else
-              ThudoStaleOverlay(
-                stale: _loading,
-                child: Column(
+              Column(
                 children: [
                   for (var i = 0; i < _libraries.length; i++) ...[
                     if (i > 0) const SizedBox(height: 8),
@@ -1660,7 +1652,6 @@ class _CloudLibrariesBrowserCardState
                   ],
                 ],
               ),
-              ),
           ] else ...[
             if (_dirLoading && _entries.isEmpty)
               const ThudoListSkeleton(itemCount: 5, dense: true)
@@ -1674,9 +1665,7 @@ class _CloudLibrariesBrowserCardState
                 ),
               )
             else
-              ThudoStaleOverlay(
-                stale: _dirLoading,
-                child: Column(
+              Column(
                 children: [
                   for (var i = 0; i < _entries.length; i++) ...[
                     if (i > 0) const SizedBox(height: 8),
@@ -1788,7 +1777,6 @@ class _CloudLibrariesBrowserCardState
                     ),
                   ],
                 ],
-              ),
               ),
           ],
         ],
@@ -2218,9 +2206,7 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
               ),
             )
           else
-            ThudoStaleOverlay(
-              stale: _loading,
-              child: Column(
+            Column(
               children: [
                 for (var i = 0; i < _jobs.length; i++) ...[
                   if (i > 0) const SizedBox(height: 8),
@@ -2320,7 +2306,6 @@ class _CareerJobsReadSectionState extends ConsumerState<CareerJobsReadSection> {
                   ),
                 ],
               ],
-            ),
             ),
         ],
       ),
@@ -3226,9 +3211,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
         ),
       );
     }
-    return ThudoStaleOverlay(
-      stale: _loadingMessages,
-      child: ListView.separated(
+    return ListView.separated(
       itemCount: filteredMessages.length,
       separatorBuilder: (_, _) => SizedBox(height: splitMode ? 6 : 8),
       itemBuilder: (context, i) {
@@ -3381,7 +3364,6 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
           ),
         );
       },
-    ),
     );
   }
 
@@ -3392,7 +3374,7 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    if (_loadingDetail) {
+    if (_loadingDetail && _detail == null) {
       return const SingleChildScrollView(
         child: ThudoDetailDialogSkeleton(minHeight: 240, lineCount: 6),
       );
@@ -3791,7 +3773,8 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                   ThudoFixedProgressSlot(
                     active:
                         (_loadingFolders && _folders.isNotEmpty) ||
-                        (_loadingMessages && _messages.isNotEmpty),
+                        (_loadingMessages && _messages.isNotEmpty) ||
+                        (_loadingDetail && _detail != null),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   const SizedBox(height: 4),
@@ -3849,8 +3832,8 @@ class _CampusMailReadDialogState extends ConsumerState<CampusMailReadDialog> {
                             alignment: Alignment.topCenter,
                             child: _detail != null || _loadingDetail
                                 ? SizedBox.expand(
-                                    key: ValueKey<String>(
-                                      'mail-detail-${_detail?.id ?? "loading"}',
+                                    key: const ValueKey<String>(
+                                      'mail-detail-pane',
                                     ),
                                     child: _buildMailDetailPane(
                                       context,

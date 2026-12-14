@@ -996,9 +996,7 @@ class _InfoPortalDirectoryPageState
                               )
                               .toList(growable: false);
 
-                    return ThudoStaleOverlay(
-                      stale: unitsState.isLoading,
-                      child: ListView(
+                    return ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
                         children: [
@@ -1217,7 +1215,6 @@ class _InfoPortalDirectoryPageState
                     ],
                   ),
               ],
-            ),
             );
           },
                 ),
@@ -1417,9 +1414,7 @@ class _InfoPortalDirectoryPageState
             else ...[
               ThudoFixedProgressSlot(active: _loadingUnified),
               const SizedBox(height: 6),
-              ThudoStaleOverlay(
-                stale: _loadingUnified,
-                child: Column(
+              Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final item in filteredItems) ...[
@@ -1437,7 +1432,6 @@ class _InfoPortalDirectoryPageState
                     ],
                   ],
                 ),
-              ),
               if (_unifiedHasMore && _unifiedKindFilter == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),

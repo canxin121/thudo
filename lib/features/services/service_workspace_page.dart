@@ -397,7 +397,8 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
         .where((item) => item.key == _selected)
         .firstOrNull;
     Widget body;
-    if (_loading || _connecting) {
+    final showBlockingLoading = _connecting || (_loading && service == null);
+    if (showBlockingLoading) {
       body = KeyedSubtree(
         key: ValueKey('workspace-loading-$_connecting'),
         child: ServiceActionLoadingView(
@@ -479,9 +480,13 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
               _WorkspaceFeatureNav(
                 features: _features,
                 selected: _selected,
-                disabled: _loading || _connecting,
+                disabled: showBlockingLoading,
                 onSelected: _select,
               ),
+            ThudoFixedProgressSlot(
+              active: _loading && service != null && !_connecting,
+              height: 2,
+            ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),

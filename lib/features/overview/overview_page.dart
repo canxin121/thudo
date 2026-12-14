@@ -320,11 +320,13 @@ class _OverviewPageState extends State<OverviewPage>
       if (!mounted || generation != _serviceCatalogLoadGeneration) {
         return;
       }
-      setState(
-        () => _homepageServiceState = ServiceCatalogState.error(
-          serviceCatalogErrorMessage(error),
-        ),
-      );
+      if (_homepageServiceState is! ServiceCatalogReadyState) {
+        setState(
+          () => _homepageServiceState = ServiceCatalogState.error(
+            serviceCatalogErrorMessage(error),
+          ),
+        );
+      }
     } finally {
       if (generation == _serviceCatalogLoadGeneration) {
         _catalogLoading = false;
@@ -1374,7 +1376,7 @@ class _OverviewHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          if (isLoading)
+          if (isLoading && data.source == OverviewSource.unknown)
             const ThudoSkeletonBox(width: 220, height: 16)
           else
             Wrap(

@@ -48,6 +48,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
   SchoolCalendar? _image;
   Object? _error;
   bool _loading = true;
+  bool _switchingSelection = false;
   int _generation = 0;
 
   @override
@@ -115,11 +116,12 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
     _animateZoomTo(target);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool switchingSelection = false}) async {
     if (!mounted || (_loading && _generation != 0)) return;
     final generation = ++_generation;
     setState(() {
       _loading = true;
+      _switchingSelection = switchingSelection;
       _error = null;
     });
     try {
@@ -133,12 +135,15 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
         ),
       );
       if (!mounted || generation != _generation) return;
-      _resetZoom();
+      if (switchingSelection || _image == null) {
+        _resetZoom();
+      }
       setState(() {
         _image = image;
         _latestYear = image.latestYear;
         _year = image.year;
         _loading = false;
+        _switchingSelection = false;
       });
     } on Object catch (error) {
       if (!mounted || generation != _generation) return;
@@ -146,6 +151,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
       setState(() {
         _error = error;
         _loading = false;
+        _switchingSelection = false;
       });
     }
   }
@@ -157,7 +163,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
       if (semester != null) _semester = semester;
       if (language != null) _language = language;
     });
-    unawaited(_load());
+    unawaited(_load(switchingSelection: true));
   }
 
   List<int> _availableYears() {
@@ -284,7 +290,7 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
     return ServiceFeatureFrame(
       title: const Text('学校校历'),
       actions: [
-        if (!_loading && error == null && _image != null)
+        if (_image != null && error == null)
           _foruiButton(
             context,
             key: const ValueKey<String>('school-calendar-reset-zoom'),
@@ -297,7 +303,9 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
         ThudoIconButton(
           tooltip: '刷新校历',
           onPressed: _loading ? null : () => unawaited(_load()),
-          icon: const Icon(Icons.refresh),
+          icon: _loading && _image != null
+              ? const ThudoActivityIndicator(size: 18)
+              : const Icon(Icons.refresh),
         ),
         if (sessionProblem && widget.onSessionExpired != null)
           _foruiButton(
@@ -356,7 +364,8 @@ class _SchoolCalendarPageState extends State<SchoolCalendarPage>
                     : KeyedSubtree(
                         key: const ValueKey<String>('school-calendar-ready'),
                         child: ThudoStaleOverlay(
-                          stale: _loading,
+                          stale: _loading && _switchingSelection,
+                          staleOpacity: 0.9,
                           child: ThudoSurface(
                             tone: ThudoSurfaceTone.subtle,
                             child: ClipRRect(
