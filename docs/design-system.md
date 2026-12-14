@@ -44,10 +44,10 @@
   - 所有无限循环动画（扫光、呼吸灯）均经由 `ThudoMotion.shouldAnimateLoop(context)` 门控，在减弱动效、`TestWidgetsFlutterBinding` 或 `TickerMode.of(context) == false` 时自动停帧，避免 `pumpAndSettle` 超时与后台耗电。
 
 ### 3.2 通用过渡与交互原语
-- **`ThudoAnimatedSwitcher`**：跨状态（loading / error / ready、列表 ↔ 详情、筛选切换、根级认证状态机）淡入淡出 + 轻微位移过渡。
+- **`ThudoAnimatedSwitcher`**：跨根本态（冷启动 `loading` / `empty` / `error` / `ready`、列表 ↔ 详情、根级认证状态机）淡入淡出 + 轻微位移过渡。**严禁**将 `isRefreshing`、`isFromCache`、`fetchedAt` 等刷新或来源状态编入子组件 `Key`，确保缓存→实时就地更新零闪烁、零淡出重建。
 - **`ThudoAnimatedReveal` / `ThudoCollapsibleSection` / `ThudoExpandChevron`**：条件横幅、错误提示与折叠面板平滑展开/收起，配合箭头 180° 旋转。
-- **`ThudoFixedProgressSlot`**：固定高度顶部细进度槽，后台静默刷新显隐时**零垂直布局跳动（CLS = 0）**。
-- **`ThudoStaleOverlay`**：SWR 后台刷新、翻页、切日期或切楼栋期间保留旧内容并叠加轻度透明过渡（可选阻止重复点击）。
+- **`ThudoFixedProgressSlot`**：固定高度顶部细进度槽，后台静默刷新显隐时**零垂直布局跳动（CLS = 0）**，是同上下文 SWR 后台刷新的首选非侵入式进度指示。
+- **`ThudoStaleOverlay`**：默认 `staleOpacity: 0.86`、`blockInteraction: false`，**仅限用户显式切换不同实体/周期**（如切换学年学期、切换楼栋或切换目标日期）且新目标尚未返回时，轻度区分「当前为旧目标数据」。**严禁**用于同上下文的 SWR 启动刷新、下拉刷新或手动刷新，避免压暗或遮盖已立即可见的缓存内容。
 - **`thudoImageFrameBuilder`**：配合 `gaplessPlayback: true` 实现图片解码完成后的柔和淡入（校历高清图、公告插图、海报、证件照）。
 - **弹窗与按钮**：`showThudoDialog` 自动透传 `showFDialog` 进出场缩放淡入动画；`ThudoButton` / `ThudoButton.icon` 原生支持 `loading` 与 `loadingLabel` 独立转圈；`ThudoTappable` 统一 Hover/Press 反馈与轻按微缩（`0.988`）。
 - **路由转场（`thudo_theme.dart`）**：Android 采用 `FadeForwardsPageTransitionsBuilder`，Linux / Windows 采用 `ThudoDesktopPageTransitionsBuilder`，iOS / macOS 保留原生 Cupertino 转场。
@@ -66,9 +66,12 @@
   - `ThudoFinanceTabSkeleton`（财务汇总 + 月度柱图）
   - `ThudoNewsFeedSkeleton`（信息门户新闻流 + 可选轮播横幅）
   - `ThudoSplitPaneSkeleton`（网络学堂 / 雨课堂 / 邮箱双栏工作台）
-- **SWR 防白屏原则**：
-  - 仅在**首次无缓存数据**时展示骨架屏；已有数据时下拉刷新、翻页、切筛选或切日期一律保留旧界面，配合 `ThudoFixedProgressSlot` + `ThudoStaleOverlay` 提示刷新进度。
-  - Riverpod `AsyncValue.when` 统一开启 `skipLoadingOnRefresh: true, skipLoadingOnReload: true`，杜绝「顶部 `RefreshIndicator` + 页面居中转圈」双重加载。
+- **SWR 缓存立即可见与防遮盖原则**：
+  - **缓存立即可见、永不遮盖**：本地缓存的设计初衷是让用户打开页面立即看到内容。凡是已有缓存或旧数据（`hasData` / `valueOrNull != null`），启动首屏、下拉刷新、手动刷新与后台重验证期间一律以 **100% 不透明度（`opacity = 1.0`）且完整可交互**直接渲染，**严禁**使用 `ThudoStaleOverlay` 压暗、**严禁**设 `blockInteraction: true` / `IgnorePointer` 锁死界面、**严禁**回退为骨架屏或居中加载态。
+  - **非侵入式刷新反馈**：同上下文后台刷新仅通过顶部 `ThudoFixedProgressSlot`、标题栏刷新按钮转圈、`RefreshIndicator` 或状态横幅（`SwrStatusBanner` / `正在更新…`）提示进度，不遮挡、不虚化、不顶跳缓存数据。
+  - **稳定 Key 就地更新**：`ThudoAnimatedSwitcher` 的 `Key` 只区分根本态（如 `loading` / `empty` / `error` / `data`），缓存数据更新为实时数据时必须保持同一 `Key`，杜绝先淡出消失再淡入的闪烁。
+  - **骨架屏仅限无数据冷启动**：仅在首次无任何本地缓存且无旧数据时展示页面匹配骨架屏；Riverpod `AsyncValue.when` 统一开启 `skipLoadingOnRefresh: true, skipLoadingOnReload: true`，杜绝「已有缓存又被刷新态盖回骨架/转圈」及「顶部 `RefreshIndicator` + 页面居中转圈」双重加载。
+  - **跨实体切换例外**：仅当用户显式切换到另一实体/周期（如切换学期、切换楼栋、切换场馆日期）且新目标数据尚未到达时，才允许使用轻度 `ThudoStaleOverlay`（默认 `0.86`，不阻断交互）配合顶部 `ThudoFixedProgressSlot` 提示旧目标数据即将替换。
 
 ## 5. 16 张 Glance 卡片微可视化与服务大厅 L0–L3 分层
 
