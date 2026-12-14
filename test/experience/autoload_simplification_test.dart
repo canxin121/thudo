@@ -125,7 +125,7 @@ void main() {
       expect(find.text('网络学堂'), findsNothing);
       expect(find.byType(AppBar), findsNothing);
       expect(find.byKey(const ValueKey('workspace-connect')), findsNothing);
-      expect(find.text('我的课程'), findsOneWidget);
+      expect(find.text('我的课程'), findsWidgets);
     },
   );
 
@@ -208,7 +208,7 @@ void main() {
             ),
           ),
         );
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(ThudoActivityIndicator), findsOneWidget);
         expect(find.text('正在读取教室状态…'), findsNothing);
         expect(find.bySemanticsLabel('正在读取教室状态…'), findsWidgets);
       } finally {
@@ -240,7 +240,7 @@ void main() {
       await tester.pump();
       expect(reads, 1);
       expect(find.byType(ServiceGlancePreview), findsOneWidget);
-      expect(find.byType(ThudoActivityIndicator), findsOneWidget);
+      expect(find.descendant(of: find.byType(ServiceGlancePreview), matching: find.byType(ThudoActivityIndicator)), findsWidgets);
       pending.complete(
         const ServiceGlanceData(
           headline: '5 门课程',

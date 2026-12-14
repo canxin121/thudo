@@ -346,7 +346,7 @@ void main() {
     );
     expect(
       runtimeErrorMessage(Exception('terminal_device_metadata_unavailable')),
-      'THUdo 本地设备标识不可用，请重启应用后重试',
+      'THUdo 本地设备标识不可用，请重启应用或清除本地数据并恢复后重试',
     );
     expect(
       runtimeErrorMessage(Exception('统一认证成功页未找到服务票据，请稍后重试')),

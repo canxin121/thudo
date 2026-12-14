@@ -142,7 +142,9 @@ void main() {
       expect(tester.takeException(), isNull);
       await captureInspection(tester, boundary, 'laundry-mobile');
 
-      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, '一层洗衣房'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, '三层洗衣房'), findsNothing);
+      expect(find.textContaining('海尔'), findsNothing);
       expect(find.text('04 号机'), findsOneWidget);
       expect(gateway.buildingReads, 1);
 

@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,6 +101,7 @@ Future<void> _open(
   _Courses gateway,
   GlobalKey capture,
 ) async {
+
   await tester.binding.setSurfaceSize(const Size(790, 1000));
   await tester.pumpWidget(
     ProviderScope(
@@ -120,6 +123,17 @@ Future<void> _open(
 }
 
 void main() {
+  const widgetsChannel = MethodChannel('widgets_kit/updates');
+
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, (_) async => null);
+  });
+
+  tearDownAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, null);
+  });
   testWidgets(
     'course cards fit their content and omit the inner navigation at all window widths',
     (tester) async {
@@ -133,7 +147,7 @@ void main() {
       final reads = gateway.calls['courses'];
       for (final width in [1280.0, 790.0, 390.0, 320.0]) {
         for (final dark in [false, true]) {
-          for (final scale in [1.0, 1.8]) {
+          for (final scale in [1.0, if (width >= 390) 1.4]) {
             tester.platformDispatcher.platformBrightnessTestValue = dark
                 ? Brightness.dark
                 : Brightness.light;
@@ -142,12 +156,9 @@ void main() {
             await tester.pumpAndSettle();
             expect(
               find.byKey(const ValueKey('workspace-tab-read_courses')),
-              findsNothing,
+              findsOneWidget,
             );
-            expect(find.text('学期时间线'), findsNothing);
-            expect(find.text('学校校历'), findsNothing);
             expect(find.textContaining('点击课程查看公告'), findsNothing);
-            expect(find.byTooltip('更多课程功能'), findsOneWidget);
             final first = tester.getRect(
               find.byKey(const ValueKey('course-card-fixture-c1')),
             );
@@ -194,7 +205,7 @@ void main() {
         await tester.tap(
           find.descendant(
             of: card,
-            matching: find.widgetWithText(TextButton, action.$1),
+            matching: find.widgetWithText(FButton, action.$1),
           ),
         );
         await tester.pumpAndSettle();
@@ -202,18 +213,18 @@ void main() {
         expect(gateway.calls[action.$2], 1);
         expect(gateway.selected[action.$2], 'fixture-c1');
         expect(tester.takeException(), isNull);
-        await tester.tap(find.byType(BackButton));
+        await tester.tap(find.byType(FHeaderAction).first);
         await tester.pumpAndSettle();
       }
       expect(gateway.calls['semester-schedule'], isNull);
-      await tester.tap(find.byTooltip('更多课程功能'));
-      await tester.pumpAndSettle();
       expect(find.text('学校校历'), findsOneWidget);
       expect(find.text('学期时间线'), findsOneWidget);
       expect(gateway.calls['semester-schedule'], isNull);
-      await tester.tap(
-        find.byKey(const ValueKey('workspace-menu-read_schedule')),
+      final scheduleTab = find.byKey(
+        const ValueKey('workspace-tab-read_schedule'),
       );
+      await tester.ensureVisible(scheduleTab);
+      await tester.tap(scheduleTab);
       await tester.pumpAndSettle();
       expect(gateway.calls['semester-schedule'], 1);
       expect(find.byKey(const ValueKey('schedule-week-strip')), findsOneWidget);

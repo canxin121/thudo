@@ -1,3 +1,4 @@
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
@@ -31,16 +32,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.bySubtype<FHeader>(), findsOneWidget);
     expect(find.text('成绩'), findsOneWidget);
     expect(find.text('刷新'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text('刷新')),
+      find.descendant(of: find.bySubtype<FHeader>(), matching: find.text('刷新')),
       findsOneWidget,
     );
     expect(
       find.descendant(
-        of: find.byType(AppBar),
+        of: find.bySubtype<FHeader>(),
         matching: find.text('成绩：缓存 · 可能已变化'),
       ),
       findsOneWidget,
@@ -50,7 +51,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(ThudoDialog),
         matching: find.textContaining('成绩：缓存 · 可能已变化'),
       ),
       findsOneWidget,

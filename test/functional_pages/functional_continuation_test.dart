@@ -1,12 +1,14 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/app.dart';
+import 'package:thudo/core/core.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/auth/login_page.dart';
 import 'package:thudo/features/services/service_detail_page.dart';
@@ -127,7 +129,62 @@ ServiceItem _service(
   capabilities: capabilities,
 );
 
+Future<void> _loadPreviewFonts(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+    final iconCandidates = [
+      '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      if (flutterRoot != null && flutterRoot.isNotEmpty)
+        '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      '/home/canxin/.local/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    ];
+    for (final path in iconCandidates) {
+      final file = File(path);
+      if (await file.exists()) {
+        final materialIcons = await file.readAsBytes();
+        final iconFont = FontLoader('MaterialIcons')
+          ..addFont(Future.value(ByteData.sublistView(materialIcons)));
+        await iconFont.load();
+        break;
+      }
+    }
+    const textCandidates = [
+      '/System/Library/Fonts/STHeiti Light.ttc',
+      '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    ];
+    for (final path in textCandidates) {
+      final file = File(path);
+      if (await file.exists()) {
+        final textBytes = await file.readAsBytes();
+        for (final family in [
+          'Ahem',
+          'Roboto',
+          'SF Pro Display',
+          'PingFang SC',
+        ]) {
+          final loader = FontLoader(family)
+            ..addFont(Future.value(ByteData.sublistView(textBytes)));
+          await loader.load();
+        }
+        break;
+      }
+    }
+  });
+}
+
 void main() {
+  const widgetsChannel = MethodChannel('widgets_kit/updates');
+
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, (_) async => null);
+  });
+
+  tearDownAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, null);
+  });
   testWidgets(
     'completion same-account status refresh keeps current feature without reloading data',
     (tester) async {
@@ -143,27 +200,7 @@ void main() {
   testWidgets(
     'completion campus card feature presents status and validity context in its hero',
     (tester) async {
-      await tester.runAsync(() async {
-        final textBytes = await File(
-          '/System/Library/Fonts/STHeiti Light.ttc',
-        ).readAsBytes();
-        final materialIcons = await File(
-          '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-        ).readAsBytes();
-        final iconFont = FontLoader('MaterialIcons')
-          ..addFont(Future.value(ByteData.sublistView(materialIcons)));
-        await iconFont.load();
-        for (final family in [
-          'Ahem',
-          'Roboto',
-          'SF Pro Display',
-          'PingFang SC',
-        ]) {
-          final loader = FontLoader(family)
-            ..addFont(Future.value(ByteData.sublistView(textBytes)));
-          await loader.load();
-        }
-      });
+      await _loadPreviewFonts(tester);
       final gateway = _CompletionGateway('campus_card');
       final screenshot = GlobalKey();
       await _open(
@@ -205,8 +242,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('workspace-connect')));
       await tester.pumpAndSettle();
       expect(find.text('完成二次验证'), findsOneWidget);
-      expect(find.byIcon(Icons.verified_user_outlined), findsNothing);
-      await tester.tap(find.byType(BackButton).first);
+      await tester.tap(find.byType(FHeaderAction).first);
       await tester.pumpAndSettle();
       expect(find.byType(ServiceWorkspacePage), findsOneWidget);
       expect(gateway.calls['connect'], 1);
@@ -220,27 +256,7 @@ void main() {
   testWidgets(
     'completion final desktop and compact-phone layouts render actual feature controls',
     (tester) async {
-      await tester.runAsync(() async {
-        final bytes = await File(
-          '/System/Library/Fonts/STHeiti Light.ttc',
-        ).readAsBytes();
-        final materialIcons = await File(
-          '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-        ).readAsBytes();
-        final iconFont = FontLoader('MaterialIcons')
-          ..addFont(Future.value(ByteData.sublistView(materialIcons)));
-        await iconFont.load();
-        for (final family in [
-          'Ahem',
-          'Roboto',
-          'SF Pro Display',
-          'PingFang SC',
-        ]) {
-          final loader = FontLoader(family)
-            ..addFont(Future.value(ByteData.sublistView(bytes)));
-          await loader.load();
-        }
-      });
+      await _loadPreviewFonts(tester);
       for (final target in [
         ('learn', const Size(1280, 900), 'courses-desktop-final'),
         ('campus_card', const Size(320, 640), 'card-compact-phone-final'),
@@ -494,8 +510,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-filter-toggle')));
       await tester.pumpAndSettle();
       final areaSelector = find.byWidgetPredicate(
-        (w) =>
-            w is DropdownButtonFormField && w.decoration.labelText == '座位分区',
+        (w) => w is ThudoSelect && w.label == '座位分区',
       );
       await tester.tap(areaSelector);
       await tester.pumpAndSettle();

@@ -123,6 +123,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(gateway.submissions, 1);
     expect(gateway.reads, 1);
+    expect(
+      find.byKey(const ValueKey('campus-card-verification-error')),
+      findsOneWidget,
+    );
+    expect(find.text('验证校园卡访问'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(gateway.submissions, 1);
+    expect(gateway.reads, 1);
     expect(outcomes.single, isA<StateError>());
     expect(find.text('验证校园卡访问'), findsNothing);
   });

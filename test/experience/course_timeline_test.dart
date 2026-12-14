@@ -66,6 +66,7 @@ void main() {
       findsOneWidget,
     );
     await tester.tap(find.text('今日课程节奏'));
+    await tester.pump(const Duration(milliseconds: 150));
     expect(scheduleOpens, 1);
     expect(tester.takeException(), isNull);
   });

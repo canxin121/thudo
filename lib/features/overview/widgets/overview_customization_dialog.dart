@@ -181,6 +181,7 @@ class _ServiceCardPickerDialogState extends State<_ServiceCardPickerDialog> {
         maxWidth: dialogMaxWidth,
       ),
       body: SizedBox(
+        width: dialogMaxWidth,
         height: bodyHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -682,11 +683,16 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  ReorderableListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    buildDefaultDragHandles: false,
-                    itemCount: _draft.pinnedServices.length,
+                  SizedBox(
+                    width: dialogMaxWidth,
+                    height: (_draft.pinnedServices.length * 64.0).clamp(
+                      64.0,
+                      2400.0,
+                    ),
+                    child: ReorderableListView.builder(
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: false,
+                      itemCount: _draft.pinnedServices.length,
                     onReorderItem: _reorderPin,
                     itemBuilder: (context, index) {
                       final id = _draft.pinnedServices[index];
@@ -790,6 +796,7 @@ class _CustomizationState extends State<OverviewCustomizationDialog> {
                         ),
                       );
                     },
+                    ),
                   ),
                   const SizedBox(height: 10),
                   SwitchListTile.adaptive(

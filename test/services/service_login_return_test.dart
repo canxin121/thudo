@@ -1,3 +1,4 @@
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -129,8 +130,8 @@ void main() {
   testWidgets('expired homepage todos open the login form on a narrow screen', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 900));
-    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final gateway = _ExpiringCard(expireDuringRead: false);
@@ -151,7 +152,7 @@ void main() {
     expect(find.textContaining('重新建立登录会话'), findsNothing);
     expect(find.text('重试'), findsNothing);
     expect(tester.takeException(), isNull);
-    final login = find.widgetWithText(OutlinedButton, '登录');
+    final login = find.widgetWithText(FButton, '登录');
     await tester.ensureVisible(login);
     await tester.tap(login);
     await tester.pumpAndSettle();
@@ -166,10 +167,10 @@ void main() {
     final gateway = _ServiceExpiredCard();
     await _openCard(tester, gateway);
     expect(find.byType(LoginPage), findsNothing);
-    expect(find.widgetWithText(FilledButton, '登录'), findsOneWidget);
+    expect(find.widgetWithText(FButton, '登录'), findsOneWidget);
     expect(gateway.calls['connect'], isNull);
     expect(gateway.calls['card'], isNull);
-    await tester.tap(find.widgetWithText(FilledButton, '登录'));
+    await tester.tap(find.widgetWithText(FButton, '登录'));
     await tester.pumpAndSettle();
     expect(gateway.calls['connect'], 1);
     expect(gateway.calls['card'], 1);

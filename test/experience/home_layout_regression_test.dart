@@ -6,6 +6,7 @@ import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/experience_preferences.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/widgets/overview_cards.dart';
 import 'package:thudo/features/services/service_catalog_page.dart';
 import 'package:thudo/features/services/service_models.dart';
 import 'package:thudo/features/services/widgets/service_card.dart';
@@ -120,13 +121,13 @@ void main() {
       );
       await tester.pumpWidget(home(const []));
       await tester.pumpAndSettle();
-      expect(find.text('唯一课程'), findsOneWidget);
+      expect(find.descendant(of: find.byType(TodayCoursesCard), matching: find.text('唯一课程')), findsOneWidget);
       expect(find.text('另一来源的下一节'), findsNothing);
       expect(find.text('今日课程节奏'), findsNothing);
       expect(find.text('洗衣机'), findsNothing);
       await tester.pumpWidget(home(const ['schedule']));
       await tester.pumpAndSettle();
-      expect(find.text('唯一课程'), findsNothing);
+      expect(find.byType(TodayCoursesCard), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -147,6 +148,7 @@ void main() {
       expect(find.text('校园服务暂时不可用'), findsOneWidget);
       expect(find.byType(ServiceCard), findsOneWidget);
       await tester.tap(find.text('洗衣机'));
+      await tester.pump(const Duration(milliseconds: 150));
       expect(opened, 1);
       expect(tester.takeException(), isNull);
     },

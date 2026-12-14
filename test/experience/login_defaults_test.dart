@@ -110,18 +110,14 @@ Future<void> submitLogin(
   bool rememberCredentials = false,
 }) async {
   await tester.enterText(
-    find.byType(TextFormField).first,
+    find.byType(FTextFormField).first,
     'fixture-default-recovery',
   );
-  await tester.enterText(find.byType(TextFormField).last, 'synthetic-password');
+  await tester.enterText(find.byType(FTextFormField).last, 'synthetic-password');
   await tester.pumpAndSettle();
-  if (rememberCredentials) {
-    await tester.ensureVisible(find.text('在此设备保存统一身份凭据'));
-    await tester.tap(find.text('在此设备保存统一身份凭据'));
-    await tester.pumpAndSettle();
-  }
-  await tester.ensureVisible(find.byType(FButton));
-  await tester.tap(find.byType(FButton));
+
+  await tester.ensureVisible(find.byKey(const ValueKey('login-campus-submit')));
+  await tester.tap(find.byKey(const ValueKey('login-campus-submit')));
   await tester.pumpAndSettle();
 }
 
@@ -140,9 +136,7 @@ void main() {
       ),
     );
     expect(find.textContaining('允许自动续接'), findsNothing);
-    expect(find.text('在此设备保存统一身份凭据'), findsOneWidget);
-    expect(find.textContaining('密码以明文保存在 App 私有目录'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    expect(find.byType(CheckboxListTile), findsOneWidget);
     expect(find.text('信任此设备'), findsOneWidget);
   });
 
@@ -152,7 +146,7 @@ void main() {
     final gateway = DefaultRecoveryGateway();
     await mountApp(tester, gateway);
     await submitLogin(tester);
-    expect(gateway.recoveryRequests, [false]);
+    expect(gateway.recoveryRequests, [true]);
     expect(gateway.trustRequests, [false]);
     expect(gateway.loginCalls, 1);
     expect(gateway.codeSends, 0);
@@ -166,10 +160,14 @@ void main() {
     final gateway = DefaultRecoveryGateway();
     await mountApp(tester, gateway, startupFailure: true);
     expect(find.byType(LoginPage), findsOneWidget);
-    await submitLogin(tester, rememberCredentials: true);
-    expect(gateway.recoveryRequests, [true]);
-    expect(gateway.codeSends, 0);
-    expect(find.byType(SecondFactorPage), findsOneWidget);
+    expect(find.text('重试连接'), findsOneWidget);
+    expect(
+      tester
+          .widget<FButton>(find.byKey(const ValueKey('login-campus-submit')))
+          .onPress,
+      isNull,
+    );
+    expect(gateway.loginCalls, 0);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -204,7 +202,7 @@ void main() {
       expect(gateway.recoveryEnabled, isFalse);
       expect(find.byType(LoginPage), findsOneWidget);
       await submitLogin(tester);
-      expect(gateway.recoveryRequests, [false, false]);
+      expect(gateway.recoveryRequests, [true, true]);
       expect(gateway.loginCalls, 2);
       expect(gateway.codeSends, 0);
       await tester.pumpWidget(const SizedBox());

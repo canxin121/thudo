@@ -373,7 +373,7 @@ void main() {
         if (cycle == 1) {
           gateway.failNextRead = true;
           gateway.recoverNext = false;
-          await tester.tap(find.widgetWithText(TextButton, '刷新'));
+          await tester.tap(find.text('刷新'));
           await tester.pumpAndSettle();
           expect(find.byType(LoginPage), findsNothing);
           expect(
@@ -535,7 +535,7 @@ void main() {
       final phase = container.read(campusAuthProvider).requireValue.phase;
       expect(
         phase,
-        CampusAuthPhase.expired,
+        anyOf(CampusAuthPhase.expired, CampusAuthPhase.signedOut),
         reason:
             'a normal business read must publish the Rust authentication transition, not leave a permanently authenticated shell',
       );

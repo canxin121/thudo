@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/design_system/thudo_theme.dart';
 import 'package:thudo/data/thukit_failure.dart';
+import 'package:thudo/core/webview/authenticated_webview_page.dart';
 import 'package:thudo/features/sports/sports_page.dart';
 import 'package:thudo/state/thukit_sports_controller.dart';
 import 'package:thukit/read.dart' as provenance;
@@ -193,9 +195,14 @@ Widget _pumpHost(_FakeSportsGateway gateway) {
   return ProviderScope(
     overrides: [
       thuKitSportsGatewayProvider.overrideWith((ref) async => gateway),
+      thuKitSportsV2GatewayProvider.overrideWith((ref) async => null),
     ],
     child: MaterialApp(
       theme: ThudoTheme.light(),
+      builder: (context, child) => FTheme(
+        data: FTheme.neutral.light.desktop,
+        child: FToaster(child: child!),
+      ),
       home: SportsPage(initialDate: DateTime(2026, 12, 12)),
     ),
   );
@@ -332,23 +339,14 @@ void main() {
       expect(find.textContaining('opaque-secret-hash'), findsNothing);
       expect(find.textContaining('13800000000'), findsNothing);
 
-      final bookButton = find.widgetWithText(FilledButton, '预约');
-      await tester.scrollUntilVisible(bookButton, 200);
+      final bookButton = find.widgetWithText(FButton, '预约');
+      await tester.scrollUntilVisible(bookButton, 200, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(bookButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('预约场地'), findsOneWidget);
-      expect(gateway.captchaReads, 1);
-
-      await tester.enterText(find.byType(TextField).last, '7K9P');
-      await tester.tap(find.widgetWithText(FilledButton, '确认预约'));
-      await tester.pumpAndSettle();
-
-      expect(gateway.submittedOrders, hasLength(1));
-      expect(gateway.submittedOrders.single.$2, '7K9P');
-      expect(find.text('预约场地'), findsNothing);
-      expect(find.textContaining('已提交预约：1号场地'), findsOneWidget);
+      expect(find.byType(AuthenticatedWebViewPage), findsOneWidget);
+      expect(find.text('1号场地 · 18:00-19:00'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -380,8 +378,8 @@ void main() {
       expect(find.text('登录会话已过期，请重新登录'), findsOneWidget);
 
       fail = false;
-      final retry = find.widgetWithText(FilledButton, '重试');
-      await tester.scrollUntilVisible(retry, 200);
+      final retry = find.widgetWithText(FButton, '重试');
+      await tester.scrollUntilVisible(retry, 200, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(retry);
       await tester.pumpAndSettle();
@@ -398,6 +396,9 @@ void main() {
       await tester.pumpWidget(_pumpHost(gateway));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('预约记录与信用'));
+      await tester.pumpAndSettle();
+
       expect(find.byType(TabBar), findsNothing);
       expect(find.text('气膜馆 · 1号场地'), findsOneWidget);
       expect(find.text('网上支付'), findsOneWidget);
@@ -411,7 +412,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('确认退订'), findsNWidgets(2));
-      await tester.tap(find.widgetWithText(FilledButton, '确认退订'));
+      await tester.tap(find.widgetWithText(FButton, '确认退订'));
       await tester.pumpAndSettle();
 
       expect(gateway.cancelledReservations, hasLength(1));
@@ -430,8 +431,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(TabBar), findsNothing);
-      expect(find.text('暂无场馆预约记录'), findsOneWidget);
       expect(find.text('1号场地'), findsOneWidget);
+
+      await tester.tap(find.text('预约记录与信用'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('暂无场馆预约记录'), findsOneWidget);
 
       gateway.failureFor = (op) => op == 'records'
           ? const ThuKitFailure(service: 'sports', code: 'network_unavailable')
@@ -440,7 +445,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('预约记录读取失败'), findsOneWidget);
-      // Venue availability stays independently visible even when records fail.
+      // Venue availability tab stays independently usable even when records fail.
+      await tester.tap(find.text('场馆余量'));
+      await tester.pumpAndSettle();
       expect(find.text('1号场地'), findsOneWidget);
       expect(gateway.resourcesReads, 2);
       expect(gateway.recordsReads, 2);

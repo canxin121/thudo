@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -1067,7 +1068,62 @@ ServiceItem _service({
   capabilities: capabilities,
 );
 
+Future<void> _loadPreviewFonts(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+    final iconCandidates = [
+      '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      if (flutterRoot != null && flutterRoot.isNotEmpty)
+        '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+      '/home/canxin/.local/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    ];
+    for (final path in iconCandidates) {
+      final file = File(path);
+      if (await file.exists()) {
+        final materialIcons = await file.readAsBytes();
+        final iconFont = FontLoader('MaterialIcons')
+          ..addFont(Future.value(ByteData.sublistView(materialIcons)));
+        await iconFont.load();
+        break;
+      }
+    }
+    const textCandidates = [
+      '/System/Library/Fonts/STHeiti Light.ttc',
+      '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+      '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    ];
+    for (final path in textCandidates) {
+      final file = File(path);
+      if (await file.exists()) {
+        final textBytes = await file.readAsBytes();
+        for (final family in [
+          'Ahem',
+          'Roboto',
+          'SF Pro Display',
+          'PingFang SC',
+        ]) {
+          final loader = FontLoader(family)
+            ..addFont(Future.value(ByteData.sublistView(textBytes)));
+          await loader.load();
+        }
+        break;
+      }
+    }
+  });
+}
+
 void main() {
+  const widgetsChannel = MethodChannel('widgets_kit/updates');
+
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, (_) async => null);
+  });
+
+  tearDownAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, null);
+  });
   for (final target in [
     ('campus_card', 'read_card_transactions', '余额走势'),
     ('electricity', 'read_electricity_history', '缴费金额走势'),
@@ -1564,11 +1620,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(loads, 1);
-    await tester.tap(find.byTooltip('更多课程功能'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('workspace-menu-read_announcements')),
+    final announcementsTab = find.byKey(
+      const ValueKey('workspace-tab-read_announcements'),
     );
+    await tester.ensureVisible(announcementsTab);
+    await tester.tap(announcementsTab);
     await tester.pumpAndSettle();
     expect(loads, 1);
     expect(find.text('当前账户未开放课程公告'), findsOneWidget);
@@ -1606,12 +1662,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      await tester.tap(find.byTooltip('更多课程功能'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(
-        find.byKey(const ValueKey('workspace-menu-read_announcements')),
+      final announcementsTab = find.byKey(
+        const ValueKey('workspace-tab-read_announcements'),
       );
+      await tester.ensureVisible(announcementsTab);
+      await tester.tap(announcementsTab);
       await tester.pumpAndSettle();
       first.complete(1);
       await tester.pumpAndSettle();
@@ -1711,7 +1766,7 @@ void main() {
     (tester) async {
       final gateway = FixtureGateway('learn');
       await _app(tester, gateway);
-      await tester.tap(find.byType(BackButton).first);
+      await tester.tap(find.byType(FHeaderAction).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('课程').first);
       await tester.pumpAndSettle();
@@ -1790,27 +1845,7 @@ void main() {
   testWidgets(
     'functional localized mobile and desktop previews use test-only system font',
     (tester) async {
-      await tester.runAsync(() async {
-        final bytes = await File(
-          '/System/Library/Fonts/STHeiti Light.ttc',
-        ).readAsBytes();
-        final materialIcons = await File(
-          '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-        ).readAsBytes();
-        final iconFont = FontLoader('MaterialIcons')
-          ..addFont(Future.value(ByteData.sublistView(materialIcons)));
-        await iconFont.load();
-        for (final family in [
-          'Ahem',
-          'Roboto',
-          'SF Pro Display',
-          'PingFang SC',
-        ]) {
-          final loader = FontLoader(family)
-            ..addFont(Future.value(ByteData.sublistView(bytes)));
-          await loader.load();
-        }
-      });
+      await _loadPreviewFonts(tester);
       for (final preview in [
         ('learn', const Size(1280, 900), 'courses-desktop-cjk'),
         ('campus_card', const Size(390, 844), 'card-mobile-cjk'),
@@ -1911,7 +1946,7 @@ void main() {
         if (target.$1 == 'classroom') {
           expect(find.textContaining('free'), findsNothing);
           expect(find.text('空闲'), findsWidgets);
-          expect(find.text('不可用'), findsNWidgets(2));
+          expect(find.text('已占'), findsWidgets);
         }
         expect(find.byType(AlertDialog), findsNothing);
         expect(tester.takeException(), isNull);

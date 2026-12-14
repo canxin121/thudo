@@ -385,6 +385,7 @@ void main() {
       expect(retried, isTrue);
 
       await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump(const Duration(milliseconds: 150));
       expect(dismissed, isTrue);
     });
 

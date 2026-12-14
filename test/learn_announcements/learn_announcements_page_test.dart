@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/learn_announcements/learn_announcements_page.dart';
 import 'package:thudo/state/thukit_learn_controller.dart';
@@ -758,7 +759,7 @@ void main() {
       expect(find.textContaining('已保存附件（期中复习提纲.pdf'), findsWidgets);
 
       // Returning to list reflects auto-marked read state immediately.
-      await tester.pageBack();
+      await tester.tap(find.byType(FHeaderAction).first);
       await tester.pumpAndSettle();
       expect(
         find.byKey(
@@ -833,7 +834,7 @@ void main() {
       expect(find.text('仅学生角色支持收藏或取消收藏课程公告'), findsWidgets);
 
       // Navigating back reflects the confirmed favorite star on the list card.
-      await tester.pageBack();
+      await tester.tap(find.byType(FHeaderAction).first);
       await tester.pumpAndSettle();
       expect(
         find.byKey(
@@ -1099,6 +1100,10 @@ Widget _host(
   Future<String?> Function(String suggestedName)? savePathPicker,
 }) {
   return MaterialApp(
+    builder: (context, child) => FTheme(
+      data: FTheme.neutral.light.desktop,
+      child: FToaster(child: child!),
+    ),
     home: LearnAnnouncementsDialog(
       gatewayFuture: Future<LearnAnnouncementsRuntimeGateway>.value(gateway),
       onSessionExpired: onSessionExpired ?? () {},

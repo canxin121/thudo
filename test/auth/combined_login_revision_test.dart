@@ -1,16 +1,34 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/widgets/thudo_forui_primitives.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/app.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/auth/usereg_login_page.dart';
 import 'package:thudo/features/auth/second_factor_page.dart';
+import 'package:thudo/data/residence_preferences.dart';
 import 'package:thudo/state/campus_auth_controller.dart';
+import 'package:thudo/state/residence_preferences_controller.dart';
 
 import '../functional_pages/functional_pages_test.dart' show FixtureGateway;
+
+
+class _MemoryResidenceStore implements ResidencePreferencesStore {
+  @override
+  Future<ResidencePreferences> load(String? account) async =>
+      const ResidencePreferences(dormitoryPromptSkipped: true);
+
+  @override
+  Future<ResidencePreferences> save(
+    String? account,
+    ResidencePreferences value,
+  ) async => value;
+}
 
 class _CombinedLogin extends FixtureGateway
     implements
@@ -120,16 +138,27 @@ Future<ProviderContainer> _mount(
   WidgetTester tester,
   _CombinedLogin gateway,
 ) async {
+  const channel = MethodChannel('widgets_kit/updates');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, (_) async => null);
+  addTearDown(
+    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null),
+  );
   await tester.binding.setSurfaceSize(const Size(390, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final container = ProviderContainer(
-    overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
+    overrides: [
+      campusRuntimeProvider.overrideWith((ref) async => gateway),
+      residencePreferencesStoreProvider.overrideWithValue(_MemoryResidenceStore()),
+    ],
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(container: container, child: const ThudoApp()),
   );
-  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
   return container;
 }
 
@@ -148,14 +177,20 @@ Future<void> _login(WidgetTester tester, ProviderContainer container) async {
 
 Future<void> _renderImage(WidgetTester tester) async {
   // Decode on the engine's real clock, never dispatching a network request.
-  for (var i = 0; i < 100 && find.byType(Image).evaluate().isEmpty; i++) {
+  for (var i = 0; i < 30 && find.byType(UseregLoginPage).evaluate().isEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  for (var i = 0; i < 30 && find.descendant(of: find.byType(UseregLoginPage), matching: find.byType(Image)).evaluate().isEmpty; i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
     await tester.pump();
   }
-  await tester.pumpAndSettle();
-  expect(find.byType(Image), findsOneWidget);
+  await tester.pump(const Duration(milliseconds: 200));
+  expect(
+    find.descendant(of: find.byType(UseregLoginPage), matching: find.byType(Image)),
+    findsOneWidget,
+  );
 }
 
 void main() {
@@ -165,7 +200,10 @@ void main() {
       final gateway = _CombinedLogin()
         ..deferredLogin = Completer<CampusRuntimeStatus>();
       final container = ProviderContainer(
-        overrides: [campusRuntimeProvider.overrideWith((ref) async => gateway)],
+        overrides: [
+      campusRuntimeProvider.overrideWith((ref) async => gateway),
+      residencePreferencesStoreProvider.overrideWithValue(_MemoryResidenceStore()),
+    ],
       );
       addTearDown(container.dispose);
       await container.read(campusAuthProvider.future);
@@ -196,13 +234,13 @@ void main() {
       expect(gateway.remembers, isTrue);
       expect(find.byType(UseregLoginPage), findsOneWidget);
       expect(find.text('fixture-network'), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('网络自助密码'), findsNothing);
+      expect(find.widgetWithText(ThudoTextField, '图片验证码'), findsOneWidget);
       await container
           .read(campusAuthProvider.notifier)
           .synchronizeFromRuntime();
       await container.read(campusAuthProvider.notifier).reconcileSession();
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(
         container.read(campusAuthProvider).requireValue.needsNetworkLogin,
         isTrue,
@@ -211,9 +249,10 @@ void main() {
       expect(gateway.calls['continuation'], 1);
       expect(gateway.calls['network-start'], isNull);
       expect(gateway.calls['network-refresh'], isNull);
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.widgetWithText(FilledButton, '登录'));
-      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(ThudoTextField, '图片验证码'), '1234');
+      await tester.tap(find.widgetWithText(FButton, '登录'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(UseregLoginPage), findsNothing);
       expect(gateway.calls['network-submit'], 1);
       expect(gateway.calls['network-cancel'], isNull);
@@ -234,7 +273,8 @@ void main() {
       await _login(tester, container);
       await _renderImage(tester);
       await tester.tap(find.text('稍后登录网络自助'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(gateway.calls['network-cancel'], 1);
       expect(gateway.calls['network-submit'], isNull);
       expect(gateway.networkAuthenticated, isFalse);
@@ -253,7 +293,8 @@ void main() {
       final gateway = _CombinedLogin(secondFactor: true);
       final container = await _mount(tester, gateway);
       await _login(tester, container);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(SecondFactorPage), findsOneWidget);
       expect(gateway.calls['continuation'], isNull);
       await container
@@ -267,7 +308,8 @@ void main() {
       expect(gateway.calls['network-start'], isNull);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('稍后登录网络自助'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 
@@ -278,9 +320,10 @@ void main() {
       final container = await _mount(tester, gateway);
       await _login(tester, container);
       await _renderImage(tester);
-      await tester.enterText(find.byType(TextField), '1234');
-      await tester.tap(find.widgetWithText(FilledButton, '登录'));
-      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(ThudoTextField, '图片验证码'), '1234');
+      await tester.tap(find.widgetWithText(FButton, '登录'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(UseregLoginPage), findsOneWidget);
       expect(gateway.calls['network-submit'], 1);
       expect(gateway.calls['network-refresh'], isNull);
@@ -291,12 +334,13 @@ void main() {
         isTrue,
       );
       expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        tester.widget<FButton>(find.widgetWithText(FButton, '登录')).onPress,
         isNull,
       );
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('稍后登录网络自助'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 }

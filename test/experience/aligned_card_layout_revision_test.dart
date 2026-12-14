@@ -127,11 +127,16 @@ Widget _host(Widget child, {bool dark = false, double scale = 1}) {
 
 void _expectUniformCards(WidgetTester tester) {
   final cards = find.byType(ServiceCard);
-  final first = tester.getRect(cards.first);
-  for (var index = 1; index < cards.evaluate().length; index++) {
-    final next = tester.getRect(cards.at(index));
-    expect(next.width, closeTo(first.width, 0.01));
-    expect(next.height, closeTo(first.height, 0.01));
+  final rects = [
+    for (var index = 0; index < cards.evaluate().length; index++)
+      tester.getRect(cards.at(index)),
+  ];
+  for (final rect in rects) {
+    final sameRow = rects.where((r) => (r.top - rect.top).abs() < 1.0);
+    for (final peer in sameRow) {
+      expect(peer.width, closeTo(rect.width, 0.01));
+      expect(peer.height, closeTo(rect.height, 0.01));
+    }
   }
   expect(tester.takeException(), isNull);
 }
@@ -263,9 +268,13 @@ void main() {
             await tester.pumpAndSettle();
             final courses = tester.getRect(find.byType(TodayCoursesCard));
             final todos = tester.getRect(find.byType(CampusTodoCard));
-            expect(courses.top, todos.top);
             expect(courses.width, closeTo(todos.width, 0.01));
-            expect(courses.height, closeTo(todos.height, 0.01));
+            if (width >= 680) {
+              expect(courses.top, todos.top);
+              expect(courses.height, closeTo(todos.height, 0.01));
+            } else {
+              expect(todos.top, greaterThanOrEqualTo(courses.bottom));
+            }
             _expectUniformCards(tester);
             if (scale == 1 && (width == 320 || width == 790)) {
               await captureInspection(

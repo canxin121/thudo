@@ -2340,7 +2340,8 @@ class _WorkspaceCampusCardOverviewState
               title: '交易明细',
             ),
             const SizedBox(height: 8),
-            Wrap(
+            LayoutBuilder(
+              builder: (context, constraints) => Wrap(
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -2351,7 +2352,16 @@ class _WorkspaceCampusCardOverviewState
                   size: FButtonSizeVariant.sm,
                   onPress: _chooseRange,
                   prefix: const Icon(Icons.date_range, size: 16),
-                  child: Text('$startDate 至 $endDate'),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: (constraints.maxWidth - 64).clamp(120.0, 320.0),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text('$startDate 至 $endDate', maxLines: 1),
+                    ),
+                  ),
                 ),
                 ThudoFilterPill(
                   label: '最近7天',
@@ -2378,41 +2388,59 @@ class _WorkspaceCampusCardOverviewState
                   ),
               ],
             ),
+            ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: ThudoTextField(
-                    key: const ValueKey('card-merchant-search'),
-                    controller: _merchantSearchController,
-                    hint: '搜索商户、地点或摘要…',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    onChanged: (value) =>
-                        setState(() => _merchantQuery = value),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final searchField = ThudoTextField(
+                  key: const ValueKey('card-merchant-search'),
+                  controller: _merchantSearchController,
+                  hint: '搜索商户、地点或摘要…',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  onChanged: (value) => setState(() => _merchantQuery = value),
+                );
+                final filterPills = <Widget>[
+                  ThudoFilterPill(
+                    key: const ValueKey('card-filter-all'),
+                    label: '全部',
+                    selected: _txTypeFilter == 'all',
+                    onPressed: () => setState(() => _txTypeFilter = 'all'),
                   ),
-                ),
-                const SizedBox(width: 8),
-                ThudoFilterPill(
-                  key: const ValueKey('card-filter-all'),
-                  label: '全部',
-                  selected: _txTypeFilter == 'all',
-                  onPressed: () => setState(() => _txTypeFilter = 'all'),
-                ),
-                const SizedBox(width: 6),
-                ThudoFilterPill(
-                  key: const ValueKey('card-filter-expense'),
-                  label: '消费',
-                  selected: _txTypeFilter == 'expense',
-                  onPressed: () => setState(() => _txTypeFilter = 'expense'),
-                ),
-                const SizedBox(width: 6),
-                ThudoFilterPill(
-                  key: const ValueKey('card-filter-income'),
-                  label: '充值',
-                  selected: _txTypeFilter == 'income',
-                  onPressed: () => setState(() => _txTypeFilter = 'income'),
-                ),
-              ],
+                  ThudoFilterPill(
+                    key: const ValueKey('card-filter-expense'),
+                    label: '消费',
+                    selected: _txTypeFilter == 'expense',
+                    onPressed: () => setState(() => _txTypeFilter = 'expense'),
+                  ),
+                  ThudoFilterPill(
+                    key: const ValueKey('card-filter-income'),
+                    label: '充值',
+                    selected: _txTypeFilter == 'income',
+                    onPressed: () => setState(() => _txTypeFilter = 'income'),
+                  ),
+                ];
+                if (constraints.maxWidth < 520) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      searchField,
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 6, children: filterPills),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: searchField),
+                    const SizedBox(width: 8),
+                    filterPills[0],
+                    const SizedBox(width: 6),
+                    filterPills[1],
+                    const SizedBox(width: 6),
+                    filterPills[2],
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
             if (_transactions.refreshError case final msg?)

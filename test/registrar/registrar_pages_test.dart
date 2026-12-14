@@ -135,11 +135,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('服务会话需要重新建立'), findsOneWidget);
-      expect(find.text('课表服务会话未建立，请先使用统一认证建立会话'), findsOneWidget);
-      expect(find.text('重新建立会话'), findsOneWidget);
+      expect(find.text('登录后继续查看'), findsOneWidget);
+      expect(find.text('登录'), findsOneWidget);
 
-      await tester.tap(find.text('重新建立会话'));
+      await tester.tap(find.text('登录'));
       await tester.pumpAndSettle();
 
       expect(recoveryCalls, 1);
@@ -197,9 +196,32 @@ void main() {
     var recoveryCalls = 0;
     final repository = RegistrarReadRepository(gateway: gateway);
 
+    // Without a shared-session login callback, expiration exposes inline retry.
+    await tester.pumpWidget(
+      _host(RegistrarExamsActionDialog(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('登录后继续查看'), findsOneWidget);
+    expect(find.text('教务服务会话已过期，请重新建立'), findsOneWidget);
+    expect(find.text('重试'), findsWidgets);
+
+    gateway.examError = null;
+    await tester.tap(find.text('重试').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前没有本科考试安排'), findsOneWidget);
+
+    await tester.tap(find.text('刷新').first);
+    await tester.pumpAndSettle();
+    expect(gateway.examCalls, 3);
+
+    // With a shared-session recovery callback, expiration offers direct login recovery.
+    gateway.examError = StateError('教务服务会话已过期，请重新建立');
     await tester.pumpWidget(
       _host(
         RegistrarExamsActionDialog(
+          key: const ValueKey('exams-recovery-dialog'),
           repository: repository,
           onSessionExpired: () => recoveryCalls++,
         ),
@@ -207,21 +229,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('服务会话需要重新建立'), findsOneWidget);
-    expect(find.text('教务服务会话已过期，请重新建立'), findsOneWidget);
-    expect(find.text('重试'), findsWidgets);
-    expect(find.text('重新建立会话'), findsOneWidget);
+    expect(find.text('登录后继续查看'), findsOneWidget);
+    expect(find.text('登录'), findsOneWidget);
 
-    gateway.examError = null;
-    await tester.tap(find.text('重试').first);
+    await tester.tap(find.text('登录'));
     await tester.pumpAndSettle();
-
-    expect(find.text('当前没有本科考试安排'), findsOneWidget);
-    expect(recoveryCalls, 0);
-
-    await tester.tap(find.text('刷新').first);
-    await tester.pumpAndSettle();
-    expect(gateway.examCalls, 3);
+    expect(recoveryCalls, 1);
   });
 
   testWidgets(

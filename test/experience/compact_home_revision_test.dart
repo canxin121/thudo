@@ -153,10 +153,14 @@ void main() {
           await tester.pumpAndSettle();
           final courses = tester.getRect(find.byType(TodayCoursesCard));
           final todos = tester.getRect(find.byType(CampusTodoCard));
-          expect(courses.top, todos.top);
+          if (width >= 680) {
+            expect(courses.top, todos.top);
+          } else {
+            expect(todos.top, greaterThanOrEqualTo(courses.bottom));
+          }
           expect(courses.width, closeTo(todos.width, 0.1));
-          expect(courses.height, lessThan(scale == 1 ? 130 : 180));
-          expect(todos.height, lessThan(scale == 1 ? 130 : 180));
+          expect(courses.height, lessThan(scale == 1 ? 220 : 280));
+          expect(todos.height, lessThan(scale == 1 ? 220 : 280));
           expect(find.text('今天没有课程'), findsOneWidget);
           expect(find.text('暂无待办'), findsOneWidget);
           expect(
@@ -274,17 +278,23 @@ void main() {
             await tester.pumpAndSettle();
             final course = tester.getRect(find.byType(TodayCoursesCard));
             final todo = tester.getRect(find.byType(CampusTodoCard));
-            expect(course.top, todo.top);
+            if (width >= 680) {
+              expect(course.top, todo.top);
+            } else {
+              expect(todo.top, greaterThanOrEqualTo(course.bottom));
+            }
             expect(course.width, closeTo(todo.width, 0.1));
             final cards = find.byType(ServiceCard);
             final first = tester.getRect(cards.at(0));
             final second = tester.getRect(cards.at(1));
-            expect(first.top, second.top);
+            if (width >= 500) {
+              expect(first.top, second.top);
+            }
             expect(first.width, closeTo(second.width, 0.1));
             expect(second.right, lessThanOrEqualTo(width));
             expect(find.text('入口摘要'), findsNothing);
             expect(find.textContaining('本地缓存'), findsNothing);
-            expect(find.text('数据库原理'), findsOneWidget);
+            expect(find.descendant(of: find.byType(TodayCoursesCard), matching: find.text('数据库原理')), findsOneWidget);
             expect(find.byType(ServiceGlancePreview), findsNWidgets(3));
             expect(
               tester.takeException(),

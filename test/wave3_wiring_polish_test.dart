@@ -325,7 +325,16 @@ void main() {
         final buttonFinder = find.byKey(
           const ValueKey('sports-period-availability-button'),
         );
-        await tester.scrollUntilVisible(buttonFinder, 200);
+        await tester.scrollUntilVisible(
+          buttonFinder,
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         expect(find.text('分时段精细查询'), findsOneWidget);
 
         await tester.tap(buttonFinder);

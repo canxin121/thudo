@@ -158,14 +158,14 @@ void main() {
       title: '图书馆',
       category: ServiceCategory.library,
       status: ServiceStatus.available,
-      capabilities: ['read_library_areas'],
+      capabilities: ['read_library_seats'],
     );
 
     await tester.pumpWidget(
       _host(
         ServiceDetailPage.fromService(
           service: service,
-          onAction: (action) => activated = action.id == 'read_library_areas',
+          onAction: (action) => activated = action.id == 'read_library_seats',
         ),
       ),
     );

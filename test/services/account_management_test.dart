@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -199,6 +200,7 @@ void main() {
       );
       expect(find.text('先登录校园账号'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('self-service-login')));
+      await tester.pumpAndSettle();
       expect(logins, 1);
     },
   );
@@ -218,10 +220,8 @@ void main() {
       expect(runtime.networkLogouts, 1);
       expect(
         tester
-            .widget<OutlinedButton>(
-              find.byKey(const ValueKey('identity-login')),
-            )
-            .onPressed,
+            .widget<FButton>(find.byKey(const ValueKey('identity-login')))
+            .onPress,
         isNull,
       );
       runtime.gate!.complete();

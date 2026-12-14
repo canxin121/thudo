@@ -121,7 +121,13 @@ void main() {
       expect(find.byIcon(Icons.pending_actions_outlined), findsNWidgets(4));
       expect(find.byIcon(Icons.assignment_return_outlined), findsOneWidget);
       expect(find.byIcon(Icons.assignment_outlined), findsNothing);
-      expect(find.text('不应当显示的课程作业'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(CampusTodoCard),
+          matching: find.text('不应当显示的课程作业'),
+        ),
+        findsNothing,
+      );
       expect(find.text('暂无待办'), findsNothing);
       expect(gateway.calls, 1);
       expect(tester.takeException(), isNull);

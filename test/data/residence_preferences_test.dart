@@ -68,10 +68,10 @@ void main() {
       expect(restored.dormitory?.label, '紫荆1号楼 · 3 层 · 321 室');
       expect(restored.dormitory?.buildingId, 'zijing-1');
       expect(restored.laundryBuilding?.provider, 'jieli');
-      expect(restored.laundryBuilding?.buildingId, 'building-17');
+      expect(restored.laundryBuilding?.buildingId, 'ncrkiz1');
       final otherAccount = await store.load('different-account');
       expect(otherAccount.dormitory, isNull);
-      expect(otherAccount.laundryBuilding?.buildingId, 'building-17');
+      expect(otherAccount.laundryBuilding?.buildingId, 'ncrkiz1');
       final files = await directory
           .list(recursive: true)
           .where((entity) => entity is File)

@@ -450,6 +450,11 @@ void main() {
           find.byKey(const ValueKey('library-reservation-cancel-sel-1')),
         );
         await tester.pumpAndSettle();
+        expect(find.text('确认取消预约'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('library-reservation-cancel-confirm')),
+        );
+        await tester.pumpAndSettle();
         expect(gateway.cancelledSelectors, ['sel-1']);
         expect(gateway.reservationsLoadCount, 2);
       },

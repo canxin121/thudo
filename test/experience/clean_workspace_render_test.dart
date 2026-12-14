@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +39,13 @@ void main() {
       final key = GlobalKey();
       await tester.binding.setSurfaceSize(const Size(1280, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      const widgetChannel = MethodChannel('widgets_kit/updates');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(widgetChannel, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(widgetChannel, null),
+      );
       await tester.pumpWidget(
         RepaintBoundary(
           key: key,
@@ -56,7 +64,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ServiceWorkspacePage), findsOneWidget);
       expect(find.text('网络学堂'), findsNothing);
-      expect(find.text('我的课程'), findsOneWidget);
+      expect(find.text('我的课程'), findsWidgets);
       expect(find.byKey(const ValueKey('workspace-connect')), findsNothing);
       expect(tester.takeException(), isNull);
       await captureInspection(tester, key, 'clean-courses-desktop');

@@ -218,44 +218,44 @@ class ThudoDialog extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (title != null)
-                  DefaultTextStyle(
-                    style: style.titleTextStyle.copyWith(
-                      color: colors.foreground,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (title != null)
+                    DefaultTextStyle(
+                      style: style.titleTextStyle.copyWith(
+                        color: colors.foreground,
+                      ),
+                      child: title!,
                     ),
-                    child: title!,
-                  ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 6),
-                  DefaultTextStyle(
-                    style: style.bodyTextStyle.copyWith(
-                      color: colors.mutedForeground,
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 6),
+                    DefaultTextStyle(
+                      style: style.bodyTextStyle.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+                      child: subtitle!,
                     ),
-                    child: subtitle!,
-                  ),
-                ],
-                if (title != null || subtitle != null)
-                  const SizedBox(height: ThudoSpacing.md),
-                Flexible(
-                  child: DefaultTextStyle(
-                    style: style.bodyTextStyle.copyWith(
-                      color: colors.foreground,
+                  ],
+                  if (title != null || subtitle != null)
+                    const SizedBox(height: ThudoSpacing.md),
+                  Flexible(
+                    child: DefaultTextStyle(
+                      style: style.bodyTextStyle.copyWith(
+                        color: colors.foreground,
+                      ),
+                      child: body,
                     ),
-                    child: body,
                   ),
-                ),
-                if (actions.isNotEmpty) ...[
-                  const SizedBox(height: ThudoSpacing.lg),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: actions,
-                  ),
-                ],
+                  if (actions.isNotEmpty) ...[
+                    const SizedBox(height: ThudoSpacing.lg),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: actions,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -263,10 +263,13 @@ class ThudoDialog extends StatelessWidget {
         },
       );
     }
-    return AlertDialog(
-      title: title,
-      content: ConstrainedBox(constraints: constraints, child: body),
-      actions: actions,
+    return thudoEnsureForuiTheme(
+      context,
+      AlertDialog(
+        title: title,
+        content: ConstrainedBox(constraints: constraints, child: body),
+        actions: actions,
+      ),
     );
   }
 }

@@ -36,8 +36,8 @@ void main() {
 
       final summary = await gateway.loadServiceGlance('registrar');
 
-      expect(summary.headline, '2 门课程成绩');
-      expect(summary.detail, '本科 · 平均绩点 3.50');
+      expect(summary.headline, 'GPA 3.50 · 2 门');
+      expect(summary.detail, '本科成绩');
       expect(summary.source, 'live');
       expect(summary.status, 'ready');
       expect(summary.generatedAt, '2026-10-03T02:00:00Z');
@@ -83,6 +83,11 @@ class _GradesRuntime extends Fake implements runtime_api.CampusRuntime {
     gradeReads++;
     return report;
   }
+
+  @override
+  Future<academic_api.CampusGradeReportDto> loadGradesWithPolicy({
+    required runtime_api.RuntimeReadPolicy policy,
+  }) => loadGrades();
 
   @override
   Future<runtime_api.CampusRuntimeStatusDto> status() async {

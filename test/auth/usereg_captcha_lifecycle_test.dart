@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/campus_runtime.dart';
@@ -62,8 +63,12 @@ class CaptchaGateway
     required String verifyCode,
     String? smsCode,
   }) async {
-    expect(verifyCode, '1234');
-    expect(smsCode, isNull);
+    if (verifyCode != '1234') {
+      throw StateError('Unexpected verifyCode: $verifyCode');
+    }
+    if (smsCode != null) {
+      throw StateError('Unexpected smsCode: $smsCode');
+    }
     submits++;
     if (submitError case final error?) {
       phase = errorPhase;
@@ -124,13 +129,8 @@ Future<void> _start(WidgetTester tester) async {
 Future<void> _imageAction(WidgetTester tester, String label) async {
   // ImageCodec runs on an engine thread, outside the widget test fake clock.
   final dynamic action = tester
-      .widget<TextButton>(
-        find.ancestor(
-          of: find.text(label),
-          matching: find.byWidgetPredicate((w) => w is TextButton),
-        ),
-      )
-      .onPressed;
+      .widget<FButton>(find.widgetWithText(FButton, label))
+      .onPress;
   await tester.runAsync(() async {
     await action();
   });
@@ -138,7 +138,7 @@ Future<void> _imageAction(WidgetTester tester, String label) async {
 }
 
 bool _canSubmit(WidgetTester tester) =>
-    tester.widget<FilledButton>(find.byType(FilledButton)).onPressed != null;
+    tester.widget<FButton>(find.byType(FButton).last).onPress != null;
 
 void main() {
   test(
@@ -182,21 +182,19 @@ void main() {
       expect(find.byType(Image), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.enterText(find.byType(TextField).last, '1234');
-      await tester.ensureVisible(find.text('重新输入账号密码'));
-      await tester.tap(find.text('重新输入账号密码'));
-      await tester.pumpAndSettle();
-      expect(gateway.cancels, 1);
-      expect(find.byType(Image), findsNothing);
+      // Credentials remain directly editable without a separate reset button.
       expect(
         tester.widget<TextField>(find.byType(TextField).at(1)).enabled,
         isTrue,
       );
+      await _imageAction(tester, '刷新验证码');
+      expect(find.byType(Image), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byType(TextField).last).controller!.text,
         isEmpty,
       );
       expect(gateway.starts, 1);
-      expect(gateway.refreshes, 0);
+      expect(gateway.refreshes, 1);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(find.byType(UseregLoginPage), findsNothing);
@@ -215,8 +213,8 @@ void main() {
       await _start(tester);
       expect(find.byType(Image), findsOneWidget);
       final password = tester.widget<TextField>(find.byType(TextField).at(1));
-      expect(password.controller!.text, isEmpty);
-      expect(password.enabled, isFalse);
+      expect(password.controller!.text, 'fixture-password');
+      expect(password.enabled, isTrue);
       expect(gateway.starts, 1);
       await tester.enterText(find.byType(TextField).last, '1234');
       await tester.pump();
@@ -238,13 +236,8 @@ void main() {
       await tester.enterText(find.byType(TextField).last, '1234');
       gateway.pendingImage = Completer();
       final dynamic refresh = tester
-          .widget<TextButton>(
-            find.ancestor(
-              of: find.text('刷新验证码'),
-              matching: find.byWidgetPredicate((w) => w is TextButton),
-            ),
-          )
-          .onPressed;
+          .widget<FButton>(find.widgetWithText(FButton, '刷新验证码'))
+          .onPress;
       late Future<void> refreshed;
       await tester.runAsync(() async {
         refreshed = refresh() as Future<void>;
@@ -307,9 +300,10 @@ void main() {
         tester.widget<TextField>(find.byType(TextField).at(1)).enabled,
         isTrue,
       );
+      await tester.enterText(find.byType(TextField).first, '');
       await tester.tap(find.text('获取验证码'));
       await tester.pumpAndSettle();
-      expect(find.text('请输入网络自助密码'), findsOneWidget);
+      expect(find.text('请输入网络自助账号'), findsOneWidget);
       expect(gateway.starts, 1);
       expect(gateway.refreshes, 0);
     },
@@ -393,12 +387,14 @@ void main() {
       await _mount(tester, gateway);
       await _start(tester);
       await tester.enterText(find.byType(TextField).last, '1234');
+      await tester.pump();
       final submit = tester
-          .widget<FilledButton>(find.byType(FilledButton))
-          .onPressed!;
+          .widget<FButton>(find.widgetWithText(FButton, '登录'))
+          .onPress!;
       submit();
       submit();
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       expect(gateway.submits, 1);
       expect(_canSubmit(tester), isFalse);
       gateway.pendingSubmit!.complete(_status);

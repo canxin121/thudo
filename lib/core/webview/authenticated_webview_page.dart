@@ -663,7 +663,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
 
     if (_loadError != null && widget.webViewBuilder == null) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),

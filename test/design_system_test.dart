@@ -218,24 +218,24 @@ void main() {
 
       final titleRect = tester.getRect(find.text('网络学堂'));
       final headlineRect = tester.getRect(find.text('9 门在修课程'));
-      final statusRect = tester.getRect(find.byType(ThudoCardHeaderStatusPill));
-      final infoRect = tester.getRect(find.byType(ThudoCardHeaderInfoIcon));
+      final statusFinder = find.text('缓存 19:47');
+      expect(statusFinder, findsOneWidget);
+      final statusRect = tester.getRect(statusFinder);
       final refreshRect = tester.getRect(
         find.byType(ThudoCardHeaderIconButton),
       );
 
-      // Status, info, and refresh sit in the top header row above the headline.
-      expect(statusRect.center.dy, closeTo(titleRect.center.dy, 2.0));
-      expect(infoRect.center.dy, closeTo(titleRect.center.dy, 2.0));
+      // Refresh sits aligned with the title in the top header row above the headline.
       expect(refreshRect.center.dy, closeTo(titleRect.center.dy, 2.0));
-      expect(infoRect.center.dy, closeTo(refreshRect.center.dy, 0.5));
-      expect(infoRect.height, closeTo(refreshRect.height, 0.5));
+      expect(refreshRect.left, greaterThan(titleRect.right));
       expect(refreshRect.bottom, lessThanOrEqualTo(headlineRect.top));
 
-      // Ordered left-to-right: title -> status -> info -> refresh.
-      expect(statusRect.left, greaterThan(titleRect.right));
-      expect(infoRect.left, greaterThanOrEqualTo(statusRect.right));
-      expect(refreshRect.left, greaterThanOrEqualTo(infoRect.right));
+      // Provenance status sits in the footer below the headline with tooltip metadata.
+      expect(statusRect.top, greaterThanOrEqualTo(headlineRect.bottom));
+      expect(
+        find.ancestor(of: statusFinder, matching: find.byType(Tooltip)),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

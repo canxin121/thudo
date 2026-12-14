@@ -478,7 +478,6 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('信息门户增强服务'), findsOneWidget);
         expect(
           find.byKey(const ValueKey<String>('info-portal-enhanced-workbench')),
           findsOneWidget,

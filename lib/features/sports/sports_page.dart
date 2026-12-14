@@ -435,21 +435,28 @@ class _SportsPageState extends ConsumerState<SportsPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      ThudoFilterPill(
-                        label: '场馆余量',
-                        selected: _activeTab == 0,
-                        onPressed: () => setState(() => _activeTab = 0),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ThudoFilterPill(
+                            label: '场馆余量',
+                            selected: _activeTab == 0,
+                            onPressed: () => setState(() => _activeTab = 0),
+                          ),
+                          const SizedBox(width: 8),
+                          ThudoFilterPill(
+                            label: '预约记录与信用',
+                            selected: _activeTab == 1,
+                            onPressed: () => setState(() => _activeTab = 1),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      ThudoFilterPill(
-                        label: '预约记录与信用',
-                        selected: _activeTab == 1,
-                        onPressed: () => setState(() => _activeTab = 1),
-                      ),
-                      const Spacer(),
                       if (_activeTab == 0)
                         _foruiButton(
                           context,
@@ -816,75 +823,24 @@ class _QueryControlsCard extends StatelessWidget {
   }
 }
 
-class _HorizontalPillStrip extends StatefulWidget {
+class _HorizontalPillStrip extends StatelessWidget {
   const _HorizontalPillStrip({required this.children});
 
   final List<Widget> children;
 
   @override
-  State<_HorizontalPillStrip> createState() => _HorizontalPillStripState();
-}
-
-class _HorizontalPillStripState extends State<_HorizontalPillStrip> {
-  final GlobalKey _contentKey = GlobalKey();
-  double _offset = 0;
-  double _maxScroll = 0;
-
-  void _updateBounds(double viewportWidth) {
-    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final nextMax = (box.size.width - viewportWidth).clamp(0.0, double.infinity);
-    if ((nextMax - _maxScroll).abs() > 0.5 || _offset > nextMax) {
-      if (!mounted) return;
-      setState(() {
-        _maxScroll = nextMax;
-        if (_offset > nextMax) _offset = nextMax;
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => _updateBounds(constraints.maxWidth),
-        );
-        return GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onHorizontalDragUpdate: (details) {
-            if (_maxScroll <= 0) return;
-            setState(() {
-              _offset = (_offset - details.delta.dx).clamp(0.0, _maxScroll);
-            });
-          },
-          child: ClipRect(
-            child: SizedBox(
-              width: constraints.maxWidth,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Transform.translate(
-                  offset: Offset(-_offset, 0),
-                  child: UnconstrainedBox(
-                    alignment: Alignment.centerLeft,
-                    constrainedAxis: Axis.vertical,
-                    child: Row(
-                      key: _contentKey,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var i = 0; i < widget.children.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 6),
-                          widget.children[i],
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            children[i],
+          ],
+        ],
+      ),
     );
   }
 }

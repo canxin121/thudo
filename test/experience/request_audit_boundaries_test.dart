@@ -36,17 +36,17 @@ void main() {
           ),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 250));
       expect(calls, 1);
       tester
-          .widget<OverviewBottomNavigation>(
-            find.byType(OverviewBottomNavigation),
+          .widget<OverviewNavigationRail>(
+            find.byType(OverviewNavigationRail),
           )
           .onSelected(1);
       await tester.pump();
       tester
-          .widget<OverviewBottomNavigation>(
-            find.byType(OverviewBottomNavigation),
+          .widget<OverviewNavigationRail>(
+            find.byType(OverviewNavigationRail),
           )
           .onSelected(0);
       await tester.pump(const Duration(milliseconds: 400));
@@ -327,7 +327,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(minutes: 20));
       expect(calls, 1);
-      expect(find.text('摘要暂不可用'), findsOneWidget);
+      expect(find.text('概况读取失败'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -355,7 +355,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(calls, 1);
-      expect(find.text('摘要暂不可用'), findsOneWidget);
+      expect(find.text('概况读取失败'), findsOneWidget);
 
       await tester.pumpWidget(page(2));
       await tester.pump();
@@ -404,7 +404,7 @@ void main() {
             refreshKey: token,
             load: (_) async {
               calls++;
-              return calls == 1 ? fixtures.snapshot(1) : await refresh.future;
+              return calls == 1 ? ServiceGlanceData(headline: '摘要 1', detail: '合成结果', source: 'live', status: 'ready', generatedAt: DateTime.now().toUtc().toIso8601String()) : await refresh.future;
             },
           ),
         ),

@@ -115,11 +115,11 @@ void main() {
     test('learnCourseFilesUrl builds exact encoded Learn files URL', () {
       expect(
         CampusWebViewRegistry.learnCourseFilesUrl('2026-CS 101'),
-        'https://learn.tsinghua.edu.cn/f/wlxt/kj/wlkc_kjxxb/student/beforePageList?wlkcid=2026-CS+101',
+        'https://learn.tsinghua.edu.cn/f/wlxt/kj/wlkc_kjxxb/student/beforePageList?wlkcid=2026-CS+101&sfgk=0',
       );
       expect(
         CampusWebViewRegistry.learnCourseFilesUrl('2026-CS101'),
-        'https://learn.tsinghua.edu.cn/f/wlxt/kj/wlkc_kjxxb/student/beforePageList?wlkcid=2026-CS101',
+        'https://learn.tsinghua.edu.cn/f/wlxt/kj/wlkc_kjxxb/student/beforePageList?wlkcid=2026-CS101&sfgk=0',
       );
     });
 

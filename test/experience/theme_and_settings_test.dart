@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,13 @@ void main() {
     'system theme switches Material Forui overview and account settings together',
     (tester) async {
       await loadInspectionFonts(tester);
+      const widgetChannel = MethodChannel('widgets_kit/updates');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(widgetChannel, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(widgetChannel, null),
+      );
       await tester.binding.setSurfaceSize(const Size(1180, 840));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       addTearDown(

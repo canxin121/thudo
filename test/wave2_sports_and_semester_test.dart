@@ -408,7 +408,11 @@ void main() {
 
         // Paid venue booking still goes through authenticated WebView.
         final bookBtn = find.widgetWithText(ThudoButton, '预约');
-        await tester.scrollUntilVisible(bookBtn, 250);
+        await tester.scrollUntilVisible(
+          bookBtn,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(bookBtn);
         await tester.pumpAndSettle();

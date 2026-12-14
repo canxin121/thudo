@@ -133,6 +133,7 @@ void main() {
         expect(tester.takeException(), isNull);
       }
       await tester.tap(find.byTooltip('更新概览'));
+      await tester.pump(const Duration(milliseconds: 150));
       expect(refreshes, 1);
       await tester.pumpWidget(const SizedBox());
     },
@@ -236,8 +237,8 @@ void main() {
       expect(scheduleStarts, 0);
       expect(courseStarts, 0);
       void select(int index) => tester
-          .widget<OverviewBottomNavigation>(
-            find.byType(OverviewBottomNavigation),
+          .widget<OverviewNavigationRail>(
+            find.byType(OverviewNavigationRail),
           )
           .onSelected(index);
       select(1);
@@ -315,7 +316,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     tester
-        .widget<OverviewBottomNavigation>(find.byType(OverviewBottomNavigation))
+        .widget<OverviewNavigationRail>(find.byType(OverviewNavigationRail))
         .onSelected(4);
     await tester.pumpAndSettle();
 
@@ -323,6 +324,7 @@ void main() {
     expect(find.text('紫荆公寓 1 号楼洗衣房'), findsOneWidget);
     await tester.ensureVisible(find.byTooltip('查看洗衣设备'));
     await tester.tap(find.byTooltip('查看洗衣设备'));
+    await tester.pump(const Duration(milliseconds: 150));
     expect(openedLaundry, 1);
 
     await tester.pumpWidget(const SizedBox());
@@ -346,7 +348,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     tester
-        .widget<OverviewBottomNavigation>(find.byType(OverviewBottomNavigation))
+        .widget<OverviewNavigationRail>(find.byType(OverviewNavigationRail))
         .onSelected(4);
     await tester.pumpAndSettle();
 
@@ -381,7 +383,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     tester
-        .widget<OverviewBottomNavigation>(find.byType(OverviewBottomNavigation))
+        .widget<OverviewNavigationRail>(find.byType(OverviewNavigationRail))
         .onSelected(4);
     await tester.pumpAndSettle();
 
@@ -408,7 +410,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     tester
-        .widget<OverviewBottomNavigation>(find.byType(OverviewBottomNavigation))
+        .widget<OverviewNavigationRail>(find.byType(OverviewNavigationRail))
         .onSelected(4);
     await tester.pumpAndSettle();
 
@@ -837,11 +839,15 @@ void main() {
 
       await tester.tap(find.byTooltip('后移网络学堂'));
       await tester.pumpAndSettle();
-      expect(pinned, ['sports_availability', 'learn', 'extra_bus']);
+      expect(
+        tester.getTopLeft(find.text('体育场馆余量')).dx,
+        lessThan(tester.getTopLeft(find.text('网络学堂')).dx),
+      );
+      expect(savedHistory, isEmpty);
 
       await tester.tap(find.byTooltip('移除体育场馆余量'));
       await tester.pumpAndSettle();
-      expect(pinned, ['learn', 'extra_bus']);
+      expect(find.text('体育场馆余量'), findsNothing);
 
       await tester.ensureVisible(
         find.byKey(const ValueKey('inline-add-service-card')),
@@ -861,7 +867,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('confirm-add-services')));
       await tester.pumpAndSettle();
 
-      expect(pinned, ['learn', 'extra_bus', 'finance_invoices']);
       expect(find.text('电子发票'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('done-edit-services-button')));
@@ -870,7 +875,8 @@ void main() {
         find.byKey(const ValueKey('inline-add-service-card')),
         findsNothing,
       );
-      expect(savedHistory, hasLength(3));
+      expect(pinned, ['learn', 'extra_bus', 'finance_invoices']);
+      expect(savedHistory, hasLength(1));
       expect(tester.takeException(), isNull);
     },
   );

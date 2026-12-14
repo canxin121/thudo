@@ -141,7 +141,9 @@ class _ServicePageHostState extends State<ServicePageHost> {
   }
 
   @override
-  Widget build(BuildContext context) => ServicePageScope(
+  Widget build(BuildContext context) => thudoEnsureForuiTheme(
+    context,
+    ServicePageScope(
     showTitle: false,
     readRefreshRevision: widget.readRefreshRevision,
     toolbar: _toolbar,
@@ -228,6 +230,7 @@ class _ServicePageHostState extends State<ServicePageHost> {
           );
         },
       ),
+    ),
     ),
   );
 }

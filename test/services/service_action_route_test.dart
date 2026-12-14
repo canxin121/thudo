@@ -189,7 +189,7 @@ void main() {
       'electricity': CampusServiceActionRoute.electricityRemainder,
       'usereg': CampusServiceActionRoute.useregAccount,
       'tunet': CampusServiceActionRoute.tunetStatus,
-      'library': CampusServiceActionRoute.libraryAreas,
+      'library': CampusServiceActionRoute.librarySeats,
       'campus_card': CampusServiceActionRoute.cardBalance,
     };
 

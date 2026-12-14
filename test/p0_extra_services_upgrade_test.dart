@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:forui/forui.dart';
 import 'package:thudo/core/core.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
@@ -298,8 +299,12 @@ void main() {
           overrides: [
             campusRuntimeProvider.overrideWith((ref) async => gateway),
           ],
-          child: const MaterialApp(
-            home: PublicCampusServicePage(
+          child: MaterialApp(
+            builder: (context, child) => FTheme(
+              data: FTheme.neutral.light.desktop,
+              child: FToaster(child: child!),
+            ),
+            home: const PublicCampusServicePage(
               kind: PublicCampusServiceKind.discover,
               repository: repo,
             ),
@@ -335,7 +340,7 @@ void main() {
         ['loan-2'],
       ]);
       expect(gateway.loadLoansCalls, 3);
-      expect(find.textContaining('续借成功'), findsOneWidget);
+      expect(find.textContaining('续借成功'), findsWidgets);
     },
   );
 

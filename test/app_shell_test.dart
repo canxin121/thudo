@@ -210,9 +210,13 @@ void main() {
 
     await tester.tap(find.text('服务').first);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('教务系统'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('教务系统'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('使用统一认证建立会话'));
+    await tester.ensureVisible(find.text('登录并查看'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('登录并查看'));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -267,7 +271,11 @@ void main() {
 
       await tester.tap(find.text('服务').first);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('网络学堂'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('网络学堂'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('登录'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('登录'));
       await tester.pumpAndSettle();

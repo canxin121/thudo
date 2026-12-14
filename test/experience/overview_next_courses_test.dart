@@ -6,6 +6,7 @@ import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/experience_preferences.dart';
 import 'package:thudo/features/overview/overview_data.dart';
 import 'package:thudo/features/overview/overview_page.dart';
+import 'package:thudo/features/overview/widgets/overview_cards.dart';
 
 const _accent = Color(0xFF2D8D72);
 
@@ -133,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('已经结束的课'), findsNothing);
-    expect(find.text('正在上的课'), findsOneWidget);
+    expect(find.descendant(of: find.byType(TodayCoursesCard), matching: find.text('正在上的课')), findsOneWidget);
     expect(find.text('还没上的课'), findsOneWidget);
     expect(find.text('今天的课程已结束'), findsNothing);
   });
@@ -225,7 +226,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('已经结束的课'), findsNothing);
-    expect(find.text('第一门'), findsOneWidget);
+    expect(find.descendant(of: find.byType(TodayCoursesCard), matching: find.text('第一门')), findsOneWidget);
     expect(find.text('第二门'), findsOneWidget);
     expect(find.text('第三门'), findsOneWidget);
     expect(find.text('第四门'), findsNothing);

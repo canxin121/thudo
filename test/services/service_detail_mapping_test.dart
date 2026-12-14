@@ -64,21 +64,19 @@ void main() {
     expect(_section(data, '可用功能').entries.single.value, '操作 · 需统一认证与服务会话');
   });
 
-  test('maps the library socket capability to its real action', () {
+  test('maps the library seat capability to its real action', () {
     const service = ServiceItem(
       id: 'library',
       title: '图书馆',
       category: ServiceCategory.library,
       status: ServiceStatus.available,
-      capabilities: ['read_library_socket_status'],
+      capabilities: ['read_library_seats', 'read_library_socket_status'],
     );
 
     final data = mapper.map(service);
 
-    expect(data.actions.map((action) => action.id), [
-      'read_library_socket_status',
-    ]);
-    expect(_section(data, '可用功能').entries.single.label, '座位插座状态');
+    expect(data.actions.map((action) => action.id), ['read_library_seats']);
+    expect(_section(data, '可用功能').entries.single.label, '座位信息');
     expect(_section(data, '可用功能').entries.single.value, '只读 · 需统一认证与服务会话');
   });
 
@@ -105,14 +103,14 @@ void main() {
       title: '图书馆',
       category: ServiceCategory.library,
       status: ServiceStatus.available,
-      capabilities: ['read_grades', 'read_library_areas'],
+      capabilities: ['read_grades', 'read_library_seats'],
     );
 
     final data = mapper.map(service);
 
-    expect(data.actions.map((action) => action.id), ['read_library_areas']);
+    expect(data.actions.map((action) => action.id), ['read_library_seats']);
     expect(_section(data, '可用功能').entries.map((entry) => entry.label), [
-      '开放区域',
+      '座位信息',
     ]);
   });
 
@@ -152,9 +150,12 @@ void main() {
 
       final data = mapper.map(service);
 
+      final expectedActions = entry.key == 'library'
+          ? const ['refresh', 'read_library_seats']
+          : entry.value;
       expect(
         data.actions.map((action) => action.id).toList(),
-        entry.value,
+        expectedActions,
         reason: 'missing action for ${entry.key}',
       );
     }

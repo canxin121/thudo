@@ -63,7 +63,7 @@ void main() {
           return verified.future;
         },
       );
-      await tester.enterText(find.byType(TextField), '123456');
+      await tester.enterText(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField)), '123456');
       final send = _button(tester, '发送验证码').onPress!;
       final submit = _button(tester, '完成验证').onPress!;
       send();
@@ -73,12 +73,12 @@ void main() {
       expect(sends, 1);
       expect(submits, 0);
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField))).controller!.text,
         isEmpty,
       );
       sent.complete();
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '123456');
+      await tester.enterText(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField)), '123456');
       final complete = _button(tester, '完成验证').onPress!;
       complete();
       complete();
@@ -86,12 +86,12 @@ void main() {
       await tester.pump();
       expect(submits, 1);
       expect(sends, 1);
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
       verified.complete();
       await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField))).controller!.text,
+        isEmpty,
+      );
     },
   );
 
@@ -108,13 +108,13 @@ void main() {
           submits++;
         },
       );
-      await tester.enterText(find.byType(TextField), '123456');
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.enterText(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField)), '123456');
+      await tester.tap(find.byType(ThudoSelect<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('短信验证码').last);
       await tester.pumpAndSettle();
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField))).controller!.text,
         isEmpty,
       );
       await tester.tap(find.text('完成验证'));
@@ -142,7 +142,7 @@ void main() {
         },
       );
       expect(find.text('发送验证码'), findsNothing);
-      await tester.enterText(find.byType(TextField), '123456');
+      await tester.enterText(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField)), '123456');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(submits, 1);
@@ -167,7 +167,7 @@ void main() {
           calls++;
         },
       );
-      final input = tester.widget<TextField>(find.byType(TextField));
+      final input = tester.widget<TextField>(find.descendant(of: find.byType(ThudoTextField), matching: find.byType(TextField)));
       input.controller!.text = '123456';
       input.onSubmitted!('123456');
       await tester.pump();

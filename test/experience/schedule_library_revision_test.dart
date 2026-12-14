@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/experience_preferences.dart';
@@ -131,7 +132,7 @@ void main() {
     await mount(tester, SemesterSchedulePage(gateway: gateway));
     await tester.tap(find.byTooltip('添加课程安排'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, '课程名称'), '本地研讨');
+    await tester.enterText(find.descendant(of: find.widgetWithText(ThudoTextField, '课程名称'), matching: find.byType(TextField)), '本地研讨');
     await tester.ensureVisible(find.text('按周重复'));
     await tester.tap(find.text('按周重复'));
     await tester.pumpAndSettle();
@@ -150,7 +151,11 @@ void main() {
     'revision schedule manager searches arrangements and retains seven day board',
     (tester) async {
       final gateway = _Gateway();
-      await mount(tester, SemesterSchedulePage(gateway: gateway));
+      await mount(
+        tester,
+        SemesterSchedulePage(gateway: gateway),
+        size: const Size(430, 780),
+      );
       expect(find.text('周日'), findsOneWidget);
       await tester.tap(find.byTooltip('课程与安排'));
       await tester.pumpAndSettle();
@@ -159,7 +164,8 @@ void main() {
       expect(find.text('没有符合条件的安排'), findsOneWidget);
       await tester.enterText(find.byType(TextField), '一教');
       await tester.pumpAndSettle();
-      expect(find.textContaining('网络学堂：数据库原理'), findsOneWidget);
+      expect(find.text('数据库原理'), findsWidgets);
+      expect(find.textContaining('已关联学堂'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -239,7 +245,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('只看可用'));
+      await tester.tap(find.text('仅看可用'));
       await tester.pumpAndSettle();
       expect(find.text('A01'), findsOneWidget);
       expect(find.text('A02'), findsNothing);

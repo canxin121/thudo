@@ -51,7 +51,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('待办事项'), findsOneWidget);
         expect(find.text('截止 今天 18:00'), findsOneWidget);
-        expect(find.textContaining('作业显示前 5 项，共 8 项'), findsOneWidget);
+        expect(find.textContaining('另有 3 项待办未展开'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await captureInspection(
           tester,
@@ -118,8 +118,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('待办事项'), findsOneWidget);
       expect(find.text('课程作业'), findsNothing);
-      expect(find.text('待我处理'), findsNothing);
-      expect(find.text('作业 8 项 · 服务大厅 1 项待处理'), findsOneWidget);
+      expect(find.text('作业 8'), findsOneWidget);
+      expect(find.text('服务大厅 1'), findsOneWidget);
       expect(find.byType(Checkbox), findsNothing);
       // Assignments use the homework icon; hall tasks use their own workflow
       // icon so both sources stay visually distinguishable in one card.
@@ -129,8 +129,9 @@ void main() {
       expect(find.text('截止 今天 18:00'), findsOneWidget);
       expect(find.text('在读证明申请'), findsOneWidget);
       expect(find.text('下周实验报告'), findsNothing);
-      expect(find.textContaining('作业显示前 5 项，共 8 项'), findsOneWidget);
+      expect(find.textContaining('另有 3 项待办未展开'), findsOneWidget);
       await tester.tap(find.text('全部').first);
+      await tester.pump(const Duration(milliseconds: 150));
       expect(opened, 1);
       expect(tester.takeException(), isNull);
     },
@@ -337,9 +338,10 @@ void main() {
         expect(find.text('已过期历史作业 ${i + 1}'), findsNothing);
       }
       expect(find.byIcon(Icons.assignment_outlined), findsNWidgets(3));
-      expect(find.text('作业 3 项 · 服务大厅 1 项待处理'), findsOneWidget);
+      expect(find.text('作业 3'), findsOneWidget);
+      expect(find.text('服务大厅 1'), findsOneWidget);
       // Only 3 upcoming items (<= 5 preview limit), so no slicing notice.
-      expect(find.textContaining('作业显示前'), findsNothing);
+      expect(find.textContaining('项待办未展开'), findsNothing);
 
       // Red expired count chip is visible, styled with danger color, and tappable.
       final overdueFinder = find.text('已过期 6');
@@ -357,7 +359,7 @@ void main() {
       );
 
       await tester.tap(overdueFinder);
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
       expect(openedAll, 1);
       expect(tester.takeException(), isNull);
     },
@@ -430,7 +432,7 @@ void main() {
       );
 
       await tester.tap(chipFinder);
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
       expect(openedAll, 1);
       expect(tester.takeException(), isNull);
     },
@@ -509,13 +511,14 @@ void main() {
       final olderY = tester.getTopLeft(find.text('较早过期作业')).dy;
       expect(recentY, lessThan(olderY));
 
-      final overdueDeadlineFinder = find.text('已过期 · 截止 昨天 23:59');
-      expect(overdueDeadlineFinder, findsOneWidget);
-      final deadlineText = tester.widget<Text>(overdueDeadlineFinder);
-      final deadlineContext = tester.element(overdueDeadlineFinder);
+      expect(find.text('截止 昨天 23:59'), findsOneWidget);
+      final overdueBadgeFinder = find.text('已过期');
+      expect(overdueBadgeFinder, findsWidgets);
+      final badgeText = tester.widget<Text>(overdueBadgeFinder.first);
+      final badgeContext = tester.element(overdueBadgeFinder.first);
       expect(
-        deadlineText.style?.color,
-        overview_theme.ThudoColors.of(deadlineContext).danger,
+        badgeText.style?.color,
+        overview_theme.ThudoColors.of(badgeContext).danger,
       );
 
       // Tapping again collapses the expired section.
@@ -571,9 +574,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('作业 6 项 · 服务大厅 1 项待处理'), findsOneWidget);
+      expect(find.text('作业 6'), findsOneWidget);
+      expect(find.text('服务大厅 1'), findsOneWidget);
       expect(find.text('已过期 4'), findsOneWidget);
-      expect(find.textContaining('作业显示前 5 项，共 6 项'), findsOneWidget);
+      expect(find.textContaining('另有 1 项待办未展开'), findsOneWidget);
       expect(find.text('未过期项 6'), findsNothing);
       expect(find.text('过期项 1'), findsNothing);
       expect(tester.takeException(), isNull);

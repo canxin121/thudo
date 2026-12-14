@@ -39,7 +39,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(OverviewSidebar), findsNothing);
-    expect(find.byType(OverviewBottomNavigation), findsOneWidget);
+    expect(find.byType(OverviewNavigationRail), findsOneWidget);
+    expect(find.byType(OverviewBottomNavigation), findsNothing);
     _expectCardsSideBySide(tester);
 
     await tester.binding.setSurfaceSize(const Size(1100, 900));
@@ -49,7 +50,7 @@ void main() {
     expect(find.byType(OverviewBottomNavigation), findsNothing);
     _expectCardsSideBySide(tester);
 
-    await tester.binding.setSurfaceSize(const Size(839, 900));
+    await tester.binding.setSurfaceSize(const Size(679, 900));
     await tester.pumpAndSettle();
 
     expect(
@@ -259,12 +260,14 @@ void main() {
 
     await tester.tap(find.text('查看课表'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.notifications_none_outlined));
+    await tester.tap(find.byTooltip('概览操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('通知'));
     await tester.pumpAndSettle();
     expect(scheduleOpened, isTrue);
     expect(notificationOpened, isTrue);
     expect(
-      tester.widget<Checkbox>(find.byType(Checkbox).first).onChanged,
+      tester.widget<ThudoCheckbox>(find.byType(ThudoCheckbox).first).onChanged,
       isNull,
     );
   });

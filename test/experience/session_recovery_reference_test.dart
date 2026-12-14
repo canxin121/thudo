@@ -119,7 +119,7 @@ void main() {
     (tester) async {
       final gateway = PendingCookieGateway();
       final container = await mount(tester, gateway);
-      expect(find.text('连接暂不可用，将自动重试'), findsOneWidget);
+      expect(find.text('稍后自动恢复连接'), findsOneWidget);
       gateway.warning = '连接暂时不可用，稍后自动重试';
       await container
           .read(campusAuthProvider.notifier)
@@ -144,7 +144,7 @@ void main() {
             .sessionRecoveryScheduled,
         isFalse,
       );
-      expect(find.text('连接暂不可用，将自动重试'), findsNothing);
+      expect(find.text('稍后自动恢复连接'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -277,7 +277,7 @@ void main() {
     'experience reference recovery scheduled notice does not demand a new password',
     (tester) async {
       await mount(tester, RecoveryGateway());
-      expect(find.text('连接暂不可用，将自动重试'), findsOneWidget);
+      expect(find.text('稍后自动恢复连接'), findsOneWidget);
       expect(find.text('重新登录'), findsNothing);
       expect(find.text('当前为离线缓存，登录后可更新'), findsNothing);
       await tester.pumpWidget(const SizedBox());

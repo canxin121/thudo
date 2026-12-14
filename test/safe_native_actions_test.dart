@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/core.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/learn_discussions/learn_course_discussions_dialog.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
@@ -100,12 +101,19 @@ void main() {
       expect(find.text('发起讨论'), findsOneWidget);
       expect(find.text('回复'), findsOneWidget);
 
-      // Test create post in centered AlertDialog
+      // Test create post in centered dialog
       await tester.tap(find.text('发起讨论'));
       await tester.pumpAndSettle();
       expect(find.text('发起课程讨论'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).at(0), '关于动态规划作业');
-      await tester.enterText(find.byType(TextField).at(1), '请问第2题边界条件如何处理？');
+      final createInputs = find.descendant(
+        of: find.byType(ThudoDialog).last,
+        matching: find.byType(ThudoTextField),
+      );
+      await tester.enterText(createInputs.at(0), '关于动态规划作业');
+      await tester.pump();
+      await tester.enterText(createInputs.at(1), '请问第2题边界条件如何处理？');
+      await tester.pump();
+      await tester.ensureVisible(find.text('发布'));
       await tester.tap(find.text('发布'));
       await tester.pumpAndSettle();
 
@@ -113,11 +121,17 @@ void main() {
       expect(gateway.createdContent, '请问第2题边界条件如何处理？');
       expect(gateway.loadCalls, 2);
 
-      // Test reply in centered AlertDialog
+      // Test reply in centered dialog
       await tester.tap(find.text('回复'));
       await tester.pumpAndSettle();
       expect(find.text('回复：期末复习范围答疑'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).first, '谢谢助教！');
+      final replyInput = find.descendant(
+        of: find.byType(ThudoDialog).last,
+        matching: find.byType(ThudoTextField),
+      );
+      await tester.enterText(replyInput.first, '谢谢助教！');
+      await tester.pump();
+      await tester.ensureVisible(find.text('发送回复'));
       await tester.tap(find.text('发送回复'));
       await tester.pumpAndSettle();
 

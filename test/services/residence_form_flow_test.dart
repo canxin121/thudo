@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/laundry_read.dart';
@@ -66,7 +67,7 @@ void main() {
       expect(find.textContaining('部分楼栋目录暂时无法更新'), findsNothing);
       await tester.ensureVisible(find.text('宿舍楼'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(ThudoSelect<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('紫荆5号楼').last);
       await tester.pumpAndSettle();
@@ -87,7 +88,7 @@ void main() {
       tester,
       _LaundryGateway(),
     );
-    await tester.tap(find.byType(DropdownButtonFormField<ResidenceArea>));
+    await tester.tap(find.byType(ThudoSelect<ResidenceArea>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('南区').last);
     await tester.pumpAndSettle();

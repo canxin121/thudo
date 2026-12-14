@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,9 +76,9 @@ void main() {
     expect(find.text('正在连接校园服务…'), findsOneWidget);
     expect(find.text('启动未完成，请重试'), findsNothing);
     expect(find.byKey(const ValueKey('login-network-entry')), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).first, '2026000000');
+    await tester.enterText(find.byType(FTextFormField).first, '2026000000');
     await tester.enterText(
-      find.byType(TextFormField).last,
+      find.byType(FTextFormField).last,
       'synthetic-test-only',
     );
     // Enter must not submit while the service connection is still pending.
@@ -88,15 +89,25 @@ void main() {
     expect(find.byType(LoginPage), findsOneWidget);
     expect(
       tester
-          .widget<TextFormField>(find.byType(TextFormField).first)
-          .controller!
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byType(FTextFormField).first,
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
           .text,
       '2026000000',
     );
     expect(
       tester
-          .widget<TextFormField>(find.byType(TextFormField).last)
-          .controller!
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byType(FTextFormField).last,
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
           .text,
       'synthetic-test-only',
     );
@@ -129,9 +140,9 @@ void main() {
     expect(attempts, 1);
     await tester.pump(const Duration(seconds: 30));
     expect(attempts, 1);
-    await tester.enterText(find.byType(TextFormField).first, '2026000000');
+    await tester.enterText(find.byType(FTextFormField).first, '2026000000');
     await tester.enterText(
-      find.byType(TextFormField).last,
+      find.byType(FTextFormField).last,
       'synthetic-test-only',
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -146,8 +157,13 @@ void main() {
     expect(find.text('正在连接校园服务…'), findsNothing);
     expect(
       tester
-          .widget<TextFormField>(find.byType(TextFormField).last)
-          .controller!
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byType(FTextFormField).last,
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller
           .text,
       'synthetic-test-only',
     );

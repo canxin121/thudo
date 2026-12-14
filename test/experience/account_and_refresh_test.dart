@@ -128,8 +128,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 400));
       tester
-          .widget<OverviewBottomNavigation>(
-            find.byType(OverviewBottomNavigation),
+          .widget<OverviewNavigationRail>(
+            find.byType(OverviewNavigationRail),
           )
           .onSelected(1);
       await tester.pump();

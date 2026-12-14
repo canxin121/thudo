@@ -377,7 +377,7 @@ class ThudoWidgetSyncService {
 
   /// Broadcast stream of widget tap deep-link URIs.
   Stream<Uri?> get widgetClicked {
-    if (_isWeb) return const Stream<Uri?>.empty();
+    if (!isAndroid && !isAppleWidgetPlatform) return const Stream<Uri?>.empty();
     try {
       return _adapter.widgetClicked.handleError((Object _) {});
     } on PlatformException {

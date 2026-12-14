@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:thudo/core/widgets/thudo_forui_primitives.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/features/auth/usereg_login_page.dart';
@@ -51,21 +52,21 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, '网络自助密码'),
+        find.widgetWithText(ThudoTextField, '网络自助密码'),
         'fixture-password',
       );
       await tester.tap(find.text('获取验证码'));
       await _renderImage(tester);
-      final password = tester.widget<TextField>(
-        find.widgetWithText(TextField, '网络自助密码'),
+      final password = tester.widget<ThudoTextField>(
+        find.widgetWithText(ThudoTextField, '网络自助密码'),
       );
       expect(password.enabled, isTrue);
       expect(password.controller!.text, 'fixture-password');
       await tester.enterText(
-        find.widgetWithText(TextField, '网络自助密码'),
+        find.widgetWithText(ThudoTextField, '网络自助密码'),
         'edited-fixture-password',
       );
-      await tester.enterText(find.widgetWithText(TextField, '图片验证码'), '1234');
+      await tester.enterText(find.widgetWithText(ThudoTextField, '图片验证码'), '1234');
       await tester.tap(find.text('登录'));
       await tester.pumpAndSettle();
       expect(gateway.updatedPassword, 'edited-fixture-password');
@@ -96,16 +97,16 @@ void main() {
         ),
       );
       await _renderImage(tester);
-      expect(find.widgetWithText(TextField, '网络自助账号'), findsOneWidget);
+      expect(find.widgetWithText(ThudoTextField, '网络自助账号'), findsOneWidget);
       await tester.enterText(
-        find.widgetWithText(TextField, '网络自助账号'),
+        find.widgetWithText(ThudoTextField, '网络自助账号'),
         'corrected-network',
       );
       await tester.enterText(
-        find.widgetWithText(TextField, '网络自助密码'),
+        find.widgetWithText(ThudoTextField, '网络自助密码'),
         'corrected-fixture-password',
       );
-      await tester.enterText(find.widgetWithText(TextField, '图片验证码'), '1234');
+      await tester.enterText(find.widgetWithText(ThudoTextField, '图片验证码'), '1234');
       await tester.tap(find.text('登录'));
       await tester.pumpAndSettle();
       expect(gateway.updatedUsername, 'corrected-network');

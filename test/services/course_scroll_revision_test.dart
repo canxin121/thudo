@@ -1,4 +1,6 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +44,7 @@ ScrollableState _scrollState(WidgetTester tester) => tester.state(
 );
 
 Future<_NineCourses> _openCourses(WidgetTester tester) async {
+
   final gateway = _NineCourses();
   await tester.binding.setSurfaceSize(const Size(790, 600));
   await tester.pumpWidget(
@@ -51,12 +54,14 @@ Future<_NineCourses> _openCourses(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(
-    find.descendant(
-      of: find.byType(OverviewBottomNavigation),
-      matching: find.text('课程'),
-    ),
+  final bottomNav = find.descendant(
+    of: find.byType(OverviewBottomNavigation),
+    matching: find.text('课程'),
   );
+  final navTarget = bottomNav.evaluate().isNotEmpty
+      ? bottomNav
+      : find.text('课程').first;
+  await tester.tap(navTarget);
   await tester.pumpAndSettle();
   expect(find.text('9/9'), findsOneWidget);
   return gateway;
@@ -83,7 +88,7 @@ void _expectLastCardVisible(WidgetTester tester) {
       find
           .descendant(
             of: _lastCard,
-            matching: find.widgetWithText(TextButton, label),
+            matching: find.widgetWithText(FButton, label),
           )
           .hitTestable(),
       findsOneWidget,
@@ -105,6 +110,17 @@ void _expectLastCardVisible(WidgetTester tester) {
 }
 
 void main() {
+  const widgetsChannel = MethodChannel('widgets_kit/updates');
+
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, (_) async => null);
+  });
+
+  tearDownAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgetsChannel, null);
+  });
   testWidgets(
     'mouse wheel reaches every action of the ninth course in a short embedded page',
     (tester) async {
@@ -172,7 +188,7 @@ void main() {
         expect(gateway.calls['courses'], reads);
       }
 
-      await tester.binding.setSurfaceSize(const Size(390, 700));
+      await tester.binding.setSurfaceSize(const Size(390, 860));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('course-search')));
       tester.view.viewInsets = FakeViewPadding(

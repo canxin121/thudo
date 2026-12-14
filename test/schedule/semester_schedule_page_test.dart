@@ -106,24 +106,28 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(1280, 900));
     await tester.runAsync(() async {
-      final fontBytes = await File(
-        '/System/Library/Fonts/STHeiti Light.ttc',
-      ).readAsBytes();
-      final materialIcons = await File(
+      final iconFontFile = File(
         '/opt/homebrew/share/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-      ).readAsBytes();
-      final iconFont = FontLoader('MaterialIcons')
-        ..addFont(Future.value(ByteData.sublistView(materialIcons)));
-      await iconFont.load();
-      for (final family in [
-        'Ahem',
-        'Roboto',
-        'SF Pro Display',
-        'PingFang SC',
-      ]) {
-        final font = FontLoader(family)
-          ..addFont(Future.value(ByteData.sublistView(fontBytes)));
-        await font.load();
+      );
+      if (iconFontFile.existsSync()) {
+        final materialIcons = await iconFontFile.readAsBytes();
+        final iconFont = FontLoader('MaterialIcons')
+          ..addFont(Future.value(ByteData.sublistView(materialIcons)));
+        await iconFont.load();
+      }
+      final cjkFontFile = File('/System/Library/Fonts/STHeiti Light.ttc');
+      if (cjkFontFile.existsSync()) {
+        final fontBytes = await cjkFontFile.readAsBytes();
+        for (final family in [
+          'Ahem',
+          'Roboto',
+          'SF Pro Display',
+          'PingFang SC',
+        ]) {
+          final font = FontLoader(family)
+            ..addFont(Future.value(ByteData.sublistView(fontBytes)));
+          await font.load();
+        }
       }
     });
     final previewKey = GlobalKey();
