@@ -31,9 +31,12 @@ THUdo 是一款为清华大学师生打造的跨平台校园日常工作台，�
 - **最新原生能力集成**：接入最新 `thukit` SDK 的 **53 项**原生能力，覆盖信息门户增强、综合教务/毕业离校（ZHJW/BYLX）、教室借用、历史评教、综合财务只读查询、就业招聘分类与校园扩展查询。
 - **严格 WebView-Only 安全边界**：涉及资金支付、学费/住宿费在线缴费、校园卡写入与充值、统一身份密码修改、访客入校报备、户籍服务、学籍/学位异动以及官方审批提交等 **26 项**高危流程，均不在原生层执行写操作，统一通过内置免登录 `AuthenticatedWebViewPage` 在官方网页完成。
 
-更多架构与页面详情请查阅：
+更多架构、设计规范与运维文档请查阅：
 - [全量页面、子页面与排版布局清册](docs/pages-and-subpages-inventory.md)
-- [ThuKit 新能力集成与 WebView 安全边界](docs/thukit-sdk-and-webview-boundary.md)
+- [卡片与桌面小组件清册](docs/cards-and-widgets-inventory.md)
+- [设计系统与动效加载规范](docs/design-system.md)
+- [全平台 Release CI/CD 指南](docs/release-ci.md) · [Apple WidgetKit 配置指南](docs/apple-widgets-setup.md)
+- [ThuKit 能力清单与 WebView 安全边界](https://github.com/canxin121/thukit/blob/main/docs/capabilities-and-webview-boundaries.md)
 
 ## 下载与使用
 

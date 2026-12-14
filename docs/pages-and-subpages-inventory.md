@@ -1,7 +1,7 @@
 # THUdo 全量页面、子页面与排版布局清册
 
 > 代码基线：`origin/main`（已同步第三轮信息架构扁平化/暗色高密度重构 `1470006`..`0c2f5a0` 及第四轮全站等宽满行布局均衡改造）  
-> 关联文档：[卡片与桌面组件清册](./cards-and-widgets-inventory.md) · [ThuKit 新能力集成与 WebView 安全边界](./thukit-sdk-and-webview-boundary.md) · [视觉优化实施计划](./cards-visual-optimization-plan.md)
+> 关联文档：[卡片与桌面组件清册](./cards-and-widgets-inventory.md) · [ThuKit 能力清单与 WebView 安全边界](https://github.com/canxin121/thukit/blob/main/docs/capabilities-and-webview-boundaries.md) · [设计系统与动效加载规范](./design-system.md)
 
 本文档完整梳理 THUdo 客户端的所有界面层级，涵盖 **认证引导流、顶层 5 Tab 主壳、概览卡片点击目标页、单级扁平服务中心目录、9 大核心工作台、独立校园业务页、二级/三级模态弹窗、以及免登录安全 WebView 容器**。每个条目均说明：**源码位置与类名、进入入口与下游跳转、展示内容与字段、排版布局与响应式断点**。
 
@@ -325,7 +325,7 @@ ThudoApp (lib/app.dart)
 | 组件 | 路径与类名 | 展示内容与排版布局 |
 | --- | --- | --- |
 | **WebView 安全跳转中心** | `lib/features/public_campus/campus_webview_hub_page.dart`<br>`CampusWebViewHubPage` | 断点 `>= 720px` 适配多列网格；顶部提供**实时关键词搜索框**与按业务域分组筛选胶囊（`全部` + 各业务域计数），主体集中展示 **`CampusWebViewCatalog` 全部 26 项标准高危与审批流程**（支付/学费结账、校园卡充值、改密、访客报备、户籍、学位申请、后勤与审批等，严格 WebView-Only）及 `93001 后勤综合服务平台` 快捷链接与公开公告 |
-| **免登录 WebView 容器** | `lib/core/webview/authenticated_webview_page.dart`<br>`AuthenticatedWebViewPage`<br>注册表：`campus_webview_registry.dart` | `ThudoPageScaffold` 顶部工具栏（标题、后退/前进/刷新/在系统浏览器打开）+ 全屏 `WebViewWidget`；进入时自动显示“正在同步校园登录态”加载遮罩，向目标域注入已认证 Cookie/Ticket，承接 **26 项标准高危/审批 WebView-Only 流程**（`allCanonicalFlowKeys`）与 75 项门户及校园系统目标（详见 [ThuKit 新能力集成与 WebView 安全边界](./thukit-sdk-and-webview-boundary.md)） |
+| **免登录 WebView 容器** | `lib/core/webview/authenticated_webview_page.dart`<br>`AuthenticatedWebViewPage`<br>注册表：`campus_webview_registry.dart` | `ThudoPageScaffold` 顶部工具栏（标题、后退/前进/刷新/在系统浏览器打开）+ 全屏 `WebViewWidget`；进入时自动显示“正在同步校园登录态”加载遮罩，向目标域注入已认证 Cookie/Ticket，承接 **26 项标准高危/审批 WebView-Only 流程**（`allCanonicalFlowKeys`）与 75 项门户及校园系统目标（详见 [ThuKit 能力清单与 WebView 安全边界](https://github.com/canxin121/thukit/blob/main/docs/capabilities-and-webview-boundaries.md)） |
 
 ---
 
@@ -346,109 +346,3 @@ ThudoApp (lib/app.dart)
   - 环形/弧形进度与仪表：`ThudoProgressRing`、`ThudoArcGauge`、`_RegistrarGpaArcPainter`、`ElectricityMeterGauge`、`_LibrarySemiGaugePainter`、`_MiniRingGaugePainter`、`_StudioArcGaugePainter`
   - 时间与分布组件：`ThudoTearOffDateBadge`（撕页日历）、`ThudoSegmentedBar`（空教室/成绩/研读间/雨课堂占比条）、`_MonthlyStackedBarPainter`（月度堆叠柱图）、`_WeekPreviewPainter`（5×7 周历热力图）、``_CompactLaundryTile`（极简扁平线性进度条）
   - 状态与容器体系：`ThudoPageScaffold`、`ServiceFeatureFrame`、`ThudoSurface`、`ThudoDialog`、`ThudoFilterPill`、`ThudoStatusPill`、`ThudoPulseDot`
-
----
-
-## 九、第一轮全量页面 UX / 人体工程学升级记录（已完成）
-
-针对全应用 28 个高频页面与弹窗，已完成第一轮「压平头重脚轻、降低操作摩擦、提升信息密度与视觉美感」重构：
-
-- **信息门户 5 页**（`info_workbench_page` / `info_events_page` / `info_news_page` / `info_portal_directory_page` / `info_service_hall_page`）：
-  - 概览 Tab 将「跨系统待办」与「重要倒计时」提至首屏核心位，精简校历条并压缩个人信息/收藏部门为紧凑次级条带；
-  - 活动日程与办事大厅压平多层筛选头（部门/办理方式折叠进带计数的胶囊开关），统计栏缩为纤细单行指标带，并新增列表触底自动加载；
-  - 站内消息/活动/新闻详情弹窗全面升级为响应式视口尺寸与段落化排版；院系电话胶囊新增 `1.4s` 绿色勾选复制反馈。
-- **公共校园 4 页**（`ecollection_page` / `phonebook_page` / `hospital_medicine_page` / `campus_webview_hub_page`）：
-  - 电子资源 27 枚 A–Z 首字母按钮重构为单行横向紧凑滚动条；
-  - 电话簿搜索框支持输入时本地实时过滤当前单位/科室，并强化号码胶囊视觉焦点；
-  - 校医院挂号与报销双横幅压平为单行双入口快捷栏，药品列表支持触底自动加载；WebView Hub 与 93001 链接升级为 1/2/3 列自适应紧凑网格。
-- **体育、财务与 THOS 5 页**（`sports_page` / `finance_page` / `thos_pending` / `thos_task_lists` / `thos_services`）：
-  - 体育预约压平顶部控制与汇总卡，新增**「仅看可预约」**一键过滤胶囊并强化矩阵/列表状态对比度与等宽时间字体；
-  - 财务中心压缩 KPI 与堆叠柱图高度（`148 → 108`），金额统一大号等宽右对齐，发票详情弹窗响应式化；
-  - THOS `ExpansionTile` 展开区纯文本键值对升级为结构化元信息容器与等宽流程号/状态胶囊。
-- **教务、学业扩展与校园生活 3 文件**（`registrar_read_pages` / `academic_extra_page` / `campus_life_extra_page`）：
-  - 课程评教弹窗新增顶部**「一键全满分（好评）」**与「清空/重置」快捷填充条；
-  - 图书馆研读间预约新增**「今天 / 明天 / 后天」**快捷日期胶囊；宿舍订水 3 步指引升级为编号步骤条；
-  - 教务成绩/课表/考试弹窗升级为宽屏响应式（最宽 `960–1020px`，成绩支持 3 列网格），单课考试查询新增已加载考试快捷点选预填课号。
-- **扩展服务、雨课堂与清华邮箱 3 文件**（`extra_campus_services_page` / `yuketang_read_page` / `p2_campus_read_views`）：
-  - 清华云盘将 `CloudLibrariesBrowserCard` 置顶至首屏，Seafile 版本/启动卡压缩至底部单行状态条；
-  - 校园班车新增**「按站点搜索线路」**并在站点条中高亮命中站；
-  - 清华邮箱升级为宽屏（`>= 760px`）**左右 Split-Pane 分栏阅读**（最高 `920×640`）；雨课堂新增**「仅看进行中/未完成」**筛选与触底自动加载。
-- **核心工作台、图书馆座位与服务详情 3 文件**（`library_seat_browser` / `service_workspace_content` / `service_detail_page`）：
-  - 图书馆座位网格上方新增**「仅看可用」**与**「有插座」**一键快捷筛选条；
-  - 空教室展开后的 42 胶囊 `Wrap` 升级为 **7 天 × 6 大节紧凑热力矩阵表**，新增**「仅看此刻空闲」**开关；
-  - `ServiceDetailPage` 升级为宽屏双列结构化卡片网格与语义状态胶囊。
-- **网络学堂 5 大弹窗**（`learn_announcements` / `learn_homework` / `learn_files` / `learn_discussions` / `learn_calendar`）：
-  - 宽屏弹窗放宽至 `860–920px`；作业详情引入 `_HomeworkStructuredContent` 结构化段落/列表/编号步骤渲染并强化 `<=48h` 临近截止视觉对比；文件页新增「仅看新文件」胶囊与高密度 2 行卡片；学期时间线支持宽屏 2 列网格。
-
----
-
-## 十、第二轮全量页面 UX / 人体工程学升级记录（已完成）
-
-针对第一轮之后的其余 20 个核心界面、认证引导页、全局服务弹窗与内置浏览器容器，已完成第二轮「响应式视口全覆盖、快捷操作降摩擦与排版密度精修」升级：
-
-- **图书馆座位与体育场馆 2 文件**（`library_seat_browser` / `sports_page`）：
-  - 图书馆座位快捷筛选条新增**「空闲+插座优先」**智能排序胶囊（`library-sort-smart-toggle`），按「可用且有插座 > 可用 > 不可用」自动置顶；
-  - 体育场馆查询区新增**「收藏 / 已收藏」**星标快捷按钮（`sports-favorite-venue-toggle`），已收藏场馆自动置顶至预设胶囊条最前方。
-- **学期课表、日程编辑器与清华校历 3 文件**（`schedule_editor` / `semester_schedule_page` / `school_calendar_page`）：
-  - 日程编辑器「按周重复」补充**「前8周 / 后8周」**半学期快捷预设（`weekCount >= 16`），表单分组收敛为 `ThudoSurface`，4 个子弹窗全面升级为响应式视口尺寸；
-  - 课表「切换学期」与「导出课表 ICS」弹窗升级响应式宽高与紧凑汇总样式；
-  - 校历页压平 `_SemesterSummaryCard`（宽屏单行横向）与密集同行筛选栏，显著释放下方 `InteractiveViewer` 高清校历图可视高度。
-- **服务中心目录、宿舍洗衣机与清华云盘同步 3 文件**（`service_catalog_page` / `laundry_page` / `cloud_sync_dialog`）：
-  - 收紧服务中心 L0–L3 Bento 区块与顶部控制区留白，优化 L3 信息门户分组切换托盘与展开/收起按钮；
-  - 极简化洗衣机顶部（去除重复副标题、3 组圆环仪表与楼层分布大面板），彻底去除拟物滚筒，改用按楼层分组的高密度扁平进度条卡片（`_CompactLaundryTile`，主标题直接显示「洗衣机 / 烘干机 / 洗鞋机」并屏蔽无意义硬件编号）；楼栋切换弹窗响应式化；
-  - 清华云盘同步升级为响应式大视口（最大 `920 × 860`），新增**「仅看有差异」**筛选胶囊与**「全选差异项」**一键批量勾选，收紧单条同步文件卡片行高。
-- **概览待办、首页定制与设置页 4 文件**（`campus_todos` / `overview_customization_dialog` / `overview_destination_pages` / `account_management_panel`）：
-  - 新建自定义待办弹窗新增**「今天 / 明天 / 本周日」**一键截止日期胶囊与响应式宽度；
-  - `OverviewCustomizationDialog` 与 `_ServiceCardPickerDialog` 改为视口比例响应式高度，收紧拖拽排序与卡片勾选密度；
-  - 收紧设置页 4 张分组卡片内边距与行距，账号安全免登录直达区宽屏自动呈现 3 列等宽胶囊行。
-- **认证引导流、应用更新与桌面组件工坊 6 文件**（`login_page` / `second_factor_page` / `usereg_login_page` / `dormitory_onboarding_page` / `app_update_dialog` / `widget_center_dialog`）：
-  - 统一认证 4 页在 `<600px` 窄屏与桌面端的卡片圆角、内边距与状态条层级，收紧宿舍楼栋选择区视觉密度；
-  - 应用更新弹窗升级为响应式宽高，新增 `当前版本 → 新版本` 对比胶囊（`_VersionTransitionPill`）与带滚动条的 Markdown 更新日志容器；
-  - 桌面组件工坊优化宽/窄屏预览画布留白与 `ThudoSurface` 分组配置卡片紧凑度。
-- **全局服务弹窗与免登录安全 WebView 2 文件**（`app.dart` / `authenticated_webview_page`）：
-  - `lib/app.dart` 新增 `_responsiveDialogMetrics` 统一替换全部全局服务弹窗（TUNET、Usereg、图书馆座位、信息门户新闻、教室查询及 `ServiceActionDialog` 封装集）的硬编码宽高并收紧内部密度；
-  - `AuthenticatedWebViewPage` 顶部工具栏新增**「复制链接」**按钮（含 Toast 反馈）、安全锁徽章与域名同行展示、`2.5px` 平滑加载进度条及居中 `ThudoSurface` 登录态同步卡片。
-
----
-
-## 十一、第三轮信息架构扁平化、暗色高密度与工作台重构记录（已完成 · `1470006..0c2f5a0`）
-
-针对「多层嵌套分类、跨页重复导航、宽屏死黑留白、开发者技术标签泄露与培养方案进度条失真」问题，已完成系统性架构与美学重构：
-
-- **设计系统与深色密度升级（`1470006`）**：
-  - 升级深色模式为 Dark Editorial Utility 3 阶冷黑表面（`#0D0E12 / #14161D / #1B1E28`，边框 `#2B2F3E`），收紧 `expanded` 页边距（`40/32 → 24/20`）与 `ThudoSurface` 内边距（`24 → 16`），提升 `maxContentWidth` 至 `1440`（`wideContentWidth = 1600`），并为 `ThudoSegmentedBar` 新增 `total` 总量底轨支撑。
-- **「校园服务」单级扁平化与全面去重（`4346147`）**：
-  - 彻底移除二级子分类标题、信息门户独立 4 Tab 栏及 `实时概况 / 常用服务 / 信息门户` 分区头，全页仅保留顶部唯一一级分类栏（`全部 / 学习 / 校园 / 网络 / 图书馆 / 教务 / 生活`）；
-  - 去重隐藏重复的「图书馆馆情」「我的体育预约」及 11 项已有原生页的门户入口，修正「水木图书馆」归类至 `图书馆`；清除全部 `[原生]` / `[直达]` / `[免登录]` / `[已有原生页]` 标签与彩虹胶囊噪点，更名「高危业务直达与 93001 公告」为「校内办事与后勤公告」。
-- **「我的课程」单页 Master-Detail 工作台化（`4b499d0`）**：
-  - 从 `learn` 彻底移除重复的 `课表` 二级 Tab，将低频的 `校历 / 学期时间线` 迁入 Tab 1 课表顶栏，消除冗余二级胶囊栏；
-  - `ServicePageHost` 释放工作台全宽；共有学期提至页头去重；宽屏（`>= 920px`）采用左 `320px` 课程列表 + 右全高内联 `作业 / 公告 / 资料 / 讨论`（4 个面板均支持 `embedded: true`），彻底消灭底部留白与反复跳页。
-- **「培养方案」与二级功能页高密度重构（`0c2f5a0`）**：
-  - 修复培养方案 `ThudoSegmentedBar` 漏传未修学分底轨导致的 100% 满粉条 Bug；课程组与宽屏教务卡片默认展开；培养方案升级为 `>= 960px` 双栏全景看板；
-  - 将培养方案、财务中心、校医院顶部冗余外链条分别收拢至右上角 `官方入口` / `财务直达` / `校医院服务` 菜单；全站 25+ 处硬编码 `maxWidth: 1080/1120` 统一放宽至 `1440` 并升级宽屏多列 Bento 网格。
----
-
-## 十二、第四轮全站等宽满行布局均衡改造（59 个生产文件）
-
-为消除桌面端与移动端页面中选项框、筛选胶囊、Tab、下拉框及操作按钮左挤或右缩造成的右侧大面积留白与重心失衡，本轮完成了从公共原语到全部业务页的系统化改造：
-
-1. **公共原语升级（`lib/core/widgets/thudo_forui_primitives.dart`、`thudo_visual_primitives.dart`）**
-   - 新增通用 **`ThudoEqualRow`**（含 `_IntrinsicSafeLayout` 兼容 `AlertDialog` 固有尺寸计算）：单控件自动 `width: double.infinity` 占满整行；同行多控件按等宽 `Expanded` 铺满 100% 宽度；超出 `minItemWidth` / `maxColumns` 时均衡分行，末行同样 100% 撑满。
-   - **`ThudoFilterPill(expand: true)`** 与 **`ThudoButton(mainAxisSize: MainAxisSize.max)`** 内置 `Flexible` + 单行省略保护；**`ThudoDialog.actions`** 默认升级为 `ThudoEqualRow` 等宽满行操作栏；**`ThudoSelect`** 默认全宽。
-2. **全站业务页覆盖（57 个 UI 文件）**
-   - **Shell / 首页 / 账号与认证（14 个文件）**：`AccountManagementPanel` 主题与培养阶段 `SegmentedButton`、数据管理与账号操作栏、首页待办筛选与定制弹窗、登录/二步验证/宿舍引导等全部升级为等宽满行。
-   - **服务大厅与工作区（15 个文件）**：`ServiceCategoryFilter` 7 分类、`ServiceWorkspacePage` 顶部 Tab、课程 4 Tab、校园卡/成绩/新闻/空闲教室筛选、洗衣房、图书馆座位、雨课堂、邮箱、云盘、选课与云同步弹窗全面等宽铺满。
-   - **课表 / 校历 / 网络学堂（8 个文件）**：`ScheduleEditor` 星期/节次/重复/1–18 周次矩阵、`SchoolCalendarPage` 3 项等宽下拉框与里程碑条、学堂公告/作业/文件/讨论/日历筛选与操作栏全部满宽均衡。
-   - **信息门户与公共校园（10 个文件）**：`InfoWorkbenchPage`、`InfoPortalDirectoryPage`、`InfoServiceHallPage` 的 `ThudoTabs` 统一改为 `scrollable: false` 等宽铺满；活动/新闻/黄页/电子资源（含 A–Z 字母条与分页条）/校医院药品页筛选与按钮全面等宽。
-   - **教务 / 财务 / 体育 / THOS / 学业与生活拓展 / 更新 / 小组件中心（10 个文件）**：所有快捷操作栏、筛选胶囊、分页条、评分芯片、更新弹窗及小组件中心 12 组配置项统一采用 `ThudoEqualRow` / 全宽按钮。
-
----
-
-## 十三、第五轮去重入口收敛与内部多 Tab 合一页重构（`8c29b0f..75491f4`）
-
-针对页面内部二次导航（多重顶栏 Tab）、重复入口与空态 Tab 留白问题，本轮完成 4 路并发重构并全量回归通过（941/941 测试，`flutter analyze --no-fatal-infos` 0 issues）：
-
-1. **服务大厅去重收敛（`8c29b0f`）**：移除重复的 `校内通知与新闻` 入口；在服务目录隐藏重复的 `水木图书馆`（由 `水木搜索` 统一承载馆藏检索与我的图书馆账户）；确认重复门户 `电话查询` 已过滤；将「应用导航与通讯录」副标题收敛为专注全量 308 项应用导航与全站检索。
-2. **图书馆账户 & 选课查询去 Tab（`6b813d9`）**：`DiscoverLibraryAccountDialog` 由 5 Tab 收口为高密度单页（顶部三等宽 KPI 摘要条、仅非空渲染预约/欠费、可折叠历史、标题栏保留轻量「馆藏检索」入口）；`CourseSelectionReadDialog` 在宽屏（`>= 860px`）改为左课程目录 + 右已选/志愿单双栏对照。
-3. **信息门户三页整合（`4443a17`）**：`InfoWorkbenchPage` 去顶层 3 Tab 改为单页宽屏双栏工作台（左待办/倒计时/登录安全、右站内消息、底部常用应用网格）；`InfoServiceHallPage` 去重型 `ThudoTabs` 改为统一单页等宽三态筛选列表；`InfoPortalDirectoryPage` 改紧凑等宽三态切换并新增直达 `93001 校内电话查号` 入口。
-4. **体育场馆 & THOS 任务去空 Tab（`75491f4`）**：`SportsPage` 移除 2 Tab，宽屏（`>= 960px`）采用左余量 + 右常驻「我的预约/信用分/历史」双栏协同，窄屏顶部采用折叠摘要卡，并修复紧凑列宽下的按钮/标题溢出；`ThosTaskListsPage` 合并为单页非空分类视图（顶部 4 类摘要条带过 0 条分类），`ThosPendingPage` 底部新增一键直达入口且不增加首屏请求。
