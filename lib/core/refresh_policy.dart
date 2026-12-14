@@ -102,10 +102,20 @@ class ServiceRefreshCoordinator {
       startupTier: StartupSyncTier.tier2HighFreqCard,
       autoRefreshOnStartup: true,
     ),
+    'campus_card_transactions': ServiceRefreshSpec(
+      softTtl: Duration(minutes: 15),
+      startupTier: StartupSyncTier.tier2HighFreqCard,
+      autoRefreshOnStartup: false,
+    ),
     'electricity': ServiceRefreshSpec(
       softTtl: Duration(minutes: 5),
       startupTier: StartupSyncTier.tier2HighFreqCard,
       autoRefreshOnStartup: true,
+    ),
+    'electricity_history': ServiceRefreshSpec(
+      softTtl: Duration(hours: 2),
+      startupTier: StartupSyncTier.tier3IdlePrewarm,
+      autoRefreshOnStartup: false,
     ),
     'usereg': ServiceRefreshSpec(
       softTtl: Duration(minutes: 5),
@@ -172,6 +182,11 @@ class ServiceRefreshCoordinator {
       autoRefreshOnStartup: false,
     ),
     'campus_bus': ServiceRefreshSpec(
+      softTtl: Duration(hours: 12),
+      startupTier: StartupSyncTier.tier3IdlePrewarm,
+      autoRefreshOnStartup: false,
+    ),
+    'cloud': ServiceRefreshSpec(
       softTtl: Duration(hours: 12),
       startupTier: StartupSyncTier.tier3IdlePrewarm,
       autoRefreshOnStartup: false,
@@ -273,6 +288,32 @@ class ServiceRefreshCoordinator {
 
     return _clock().difference(effectiveObservedAt) >=
         specFor(serviceId).softTtl;
+  }
+
+  /// Determines whether a cached response returned by Rust should trigger an
+  /// automatic background live refresh.
+  ///
+  /// - Returns `false` while [isInBackoff] is `true`.
+  /// - Always returns `true` when [status] is `'stale'` (Rust TTL expired).
+  /// - Otherwise delegates to [shouldAutoRefresh] using [observedAt] or a
+  ///   parsed [generatedAt] timestamp so fresh disk caches survive app restarts
+  ///   and DMG updates without forcing redundant live reloads.
+  bool shouldRevalidateCached(
+    String serviceId, {
+    String? status,
+    String? generatedAt,
+    DateTime? observedAt,
+  }) {
+    if (isInBackoff(serviceId)) {
+      return false;
+    }
+    if (status?.trim().toLowerCase() == 'stale') {
+      return true;
+    }
+    final parsed =
+        observedAt ??
+        (generatedAt == null ? null : DateTime.tryParse(generatedAt.trim()));
+    return shouldAutoRefresh(serviceId, observedAt: parsed);
   }
 
   /// Returns the staged startup delay for [serviceId] based on its

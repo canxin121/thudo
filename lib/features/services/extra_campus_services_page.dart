@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'p2_campus_read_views.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/thukit_extra_services.dart';
 import 'package:thudo/src/rust/api/runtime.dart' as runtime_api;
@@ -156,6 +157,13 @@ class _PublicCampusServicePageState
     return '${now.year}-$m-$d';
   }
 
+  bool _shouldRevalidateExtra(String serviceId, SwrPayload<dynamic> cached) =>
+      ServiceRefreshCoordinator.instance.shouldRevalidateCached(
+        serviceId,
+        status: cached.metadata.isStale ? 'stale' : 'ready',
+        observedAt: cached.metadata.observedAt,
+      );
+
   void _initActiveService() {
     switch (widget.kind) {
       case PublicCampusServiceKind.libraryTraffic:
@@ -163,6 +171,8 @@ class _PublicCampusServicePageState
           loadCache: () => widget.repository.fetchLibraryTrafficWithPolicy(
             policy: ExtraReadPolicy.cacheOnly,
           ),
+          shouldRevalidate: (cached) =>
+              _shouldRevalidateExtra('library_traffic', cached),
           fetchLive: () async {
             final client = await _tryLiveThuKitClient();
             if (client != null) {
@@ -196,6 +206,7 @@ class _PublicCampusServicePageState
             page: 1,
             policy: ExtraReadPolicy.cacheOnly,
           ),
+          shouldRevalidate: (cached) => _shouldRevalidateExtra('hall', cached),
           fetchLive: () async {
             final client = await _tryLiveThuKitClient();
             if (client != null) {
@@ -229,6 +240,8 @@ class _PublicCampusServicePageState
             dateYyyymmdd: _todayYyyymmdd(),
             policy: ExtraReadPolicy.cacheOnly,
           ),
+          shouldRevalidate: (cached) =>
+              _shouldRevalidateExtra('career', cached),
           fetchLive: () async {
             final client = await _tryLiveThuKitClient();
             if (client != null) {
@@ -266,6 +279,8 @@ class _PublicCampusServicePageState
           loadCache: () => widget.repository.fetchCampusBusInfoWithPolicy(
             policy: ExtraReadPolicy.cacheOnly,
           ),
+          shouldRevalidate: (cached) =>
+              _shouldRevalidateExtra('campus_bus', cached),
           fetchLive: () async {
             final client = await _tryLiveThuKitClient();
             if (client != null) {

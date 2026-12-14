@@ -3780,6 +3780,11 @@ class FrbCampusRuntimeGateway
         ),
       );
 
+  RuntimeOperationPriority _policyPriority(RuntimeReadPolicy policy) =>
+      policy == RuntimeReadPolicy.cacheOnly
+      ? RuntimeOperationPriority.interactive
+      : RuntimeOperationPriority.foreground;
+
   @override
   Future<ScheduleWorkspace> loadScheduleWorkspaceWithPolicy(
     RuntimeReadPolicy policy,
@@ -3787,6 +3792,7 @@ class FrbCampusRuntimeGateway
     () => _runtime.loadScheduleWorkspaceWithPolicy(policy: policy),
     accountBound: true,
     coalesceKey: 'schedule-workspace:${policy.name}',
+    priority: _policyPriority(policy),
   );
 
   @override
@@ -3796,6 +3802,7 @@ class FrbCampusRuntimeGateway
     () => _runtime.loadSemesterScheduleWithPolicy(policy: policy),
     accountBound: true,
     coalesceKey: 'semester-schedule:${policy.name}',
+    priority: _policyPriority(policy),
   );
 
   @override
@@ -3845,6 +3852,7 @@ class FrbCampusRuntimeGateway
         () => _runtime.loadLearnCoursesWithPolicy(policy: policy),
         accountBound: true,
         coalesceKey: 'learn-course-list:${policy.name}',
+        priority: _policyPriority(policy),
       ),
     );
     return validateLearnCourseList(payload);
@@ -3867,6 +3875,7 @@ class FrbCampusRuntimeGateway
           courseId,
           policy.name,
         ]),
+        priority: _policyPriority(policy),
       ),
     );
     return validateLearnAnnouncementList(payload, courseId: courseId);
@@ -3900,6 +3909,7 @@ class FrbCampusRuntimeGateway
           policy: policy,
         ),
         accountBound: true,
+        priority: _policyPriority(policy),
         coalesceKey: sourceId == null && channelId == null
             ? 'info-news:$page:$pageSize:${policy.name}'
             : jsonEncode([
@@ -3947,6 +3957,7 @@ class FrbCampusRuntimeGateway
         policy: policy,
       ),
       accountBound: true,
+      priority: _policyPriority(policy),
       coalesceKey: jsonEncode([
         'card-transactions-result',
         startDate,
@@ -3990,6 +4001,7 @@ class FrbCampusRuntimeGateway
         policy: policy,
       ),
       accountBound: true,
+      priority: _policyPriority(policy),
       coalesceKey: 'electricity-history-result:${policy.name}',
     ),
   );
@@ -5007,6 +5019,7 @@ Future<CampusRuntimeGateway> createDefaultCampusRuntime() async {
   await initializeCampusNativeBridge();
   final layout = await AppStorageLayout.resolveDefault();
   if (layout != null) {
+    await AppStorageLayout.migrateLegacyMacOsNonSecretDataIfNeeded(layout);
     try {
       await extra_services_api.configureExtraCacheDir(
         dir: layout.thukitExtraCacheDir.path,

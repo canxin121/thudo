@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/state/app_settings_controller.dart';
 import 'package:thudo/data/campus_clock.dart';
 import 'package:thudo/data/campus_runtime.dart';
@@ -120,7 +121,21 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
     } else {
       request = SemesterScheduleRepository(gateway: gateway).load();
     }
-    final report = await request;
+    final SemesterScheduleReport report;
+    try {
+      report = await request;
+    } on Object {
+      if (policy != RuntimeReadPolicy.cacheOnly) {
+        ServiceRefreshCoordinator.instance.recordFailure('schedule');
+      }
+      rethrow;
+    }
+    if (report.source == 'live') {
+      ServiceRefreshCoordinator.instance.recordSuccess(
+        'schedule',
+        at: parseCampusInstant(report.generatedAt),
+      );
+    }
     if (mounted) {
       _report = report;
       widget.onReportLoaded?.call(report);
@@ -134,6 +149,19 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
       try {
         final cached = await _load(policy: RuntimeReadPolicy.cacheOnly);
         if (!mounted || generation != _loadGeneration) {
+          return cached;
+        }
+        final needsRefresh = ServiceRefreshCoordinator.instance
+            .shouldRevalidateCached(
+              'schedule',
+              status: cached.status,
+              generatedAt: cached.generatedAt,
+            );
+        if (!needsRefresh) {
+          setState(() {
+            _report = cached;
+            _future = Future<SemesterScheduleReport>.value(cached);
+          });
           return cached;
         }
         final refreshFuture = _load(policy: RuntimeReadPolicy.refresh);
@@ -361,6 +389,7 @@ class _SemesterSchedulePageState extends State<SemesterSchedulePage> {
 
   void _retry({bool switchingSemester = false}) {
     final generation = ++_loadGeneration;
+    ServiceRefreshCoordinator.instance.clearBackoff('schedule');
     setState(() {
       _switchingSemester = switchingSemester;
       _future = _load(policy: RuntimeReadPolicy.refresh).whenComplete(() {

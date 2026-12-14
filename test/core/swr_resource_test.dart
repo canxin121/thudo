@@ -409,5 +409,35 @@ void main() {
       expect(find.byType(SizedBox), findsOneWidget);
       expect(find.text('正在刷新…'), findsNothing);
     });
+
+    test(
+      'SwrController skips live fetch when shouldRevalidate returns false, but manual refresh still runs live',
+      () async {
+        var liveCalls = 0;
+        final controller = SwrController<String>(
+          loadCache: () async => SwrPayload.persistentCache(
+            'fresh-cached',
+            observedAt: DateTime.now(),
+            isStale: false,
+          ),
+          shouldRevalidate: (cached) => cached.metadata.isStale,
+          fetchLive: () async {
+            liveCalls++;
+            return SwrPayload.live('fresh-live');
+          },
+        );
+        addTearDown(controller.dispose);
+
+        await controller.load();
+        expect(controller.state.data, 'fresh-cached');
+        expect(controller.state.isRefreshing, isFalse);
+        expect(liveCalls, 0);
+
+        await controller.refresh();
+        expect(controller.state.data, 'fresh-live');
+        expect(controller.state.isRefreshing, isFalse);
+        expect(liveCalls, 1);
+      },
+    );
   });
 }

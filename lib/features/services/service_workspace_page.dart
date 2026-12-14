@@ -192,7 +192,27 @@ class _ServiceWorkspacePageState extends State<ServiceWorkspacePage>
     _selected = _features.any((item) => item.key == initialFeature)
         ? initialFeature!
         : (_features.isEmpty ? '' : _features.first.key);
-    unawaited(_load(quiet: widget.initialService != null, preserveOnError: widget.initialService != null));
+    final selectedFeature = _features
+        .where((item) => item.key == _selected)
+        .firstOrNull;
+    final hasUsableInitial =
+        _service != null &&
+        _service!.canRead &&
+        selectedFeature != null &&
+        selectedFeature.isAuthorizedBy(_service!.capabilities);
+    if (hasUsableInitial) {
+      _loading = false;
+      _initialFeatureChosen = true;
+      unawaited(_load(quiet: true, preserveOnError: true));
+    } else {
+      _loading = widget.initialService == null;
+      unawaited(
+        _load(
+          quiet: widget.initialService != null,
+          preserveOnError: widget.initialService != null,
+        ),
+      );
+    }
   }
 
   @override

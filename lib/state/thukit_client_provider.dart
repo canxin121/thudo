@@ -22,6 +22,8 @@ final thuKitClientProvider = FutureProvider<ThuKitClient>((
   final appDirectory = await getApplicationSupportDirectory();
   if (!ref.mounted) throw StateError('ThuKit client owner was released');
   final layout = AppStorageLayout(appDirectory);
+  await AppStorageLayout.migrateLegacyMacOsNonSecretDataIfNeeded(layout);
+  if (!ref.mounted) throw StateError('ThuKit client owner was released');
 
   final created = await ThuKit.createClient(
     cache: ClientCachePersistence.directory(

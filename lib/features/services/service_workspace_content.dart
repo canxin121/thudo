@@ -6,32 +6,40 @@ Widget _buildCampusWorkspace(
   ServiceItem? initialService,
   String? initialFeature,
   bool embedded = false,
-}) => ServiceWorkspacePage(
-  serviceId: serviceId,
-  initialService: initialService,
-  initialFeature: initialFeature,
-  embedded: embedded,
-  loadCatalog: () => ref.read(serviceCatalogRepositoryProvider).load(),
-  connect: (service) => _connectWorkspace(ref, service),
-  connectFeature: (service, feature) =>
-      _connectWorkspace(ref, service, feature: feature),
-  buildFeature: (context, service, feature, recover, changed) =>
-      _WorkspaceRuntime(
-        future: ref.read(campusRuntimeProvider.future),
-        builder: (gateway) =>
-            _workspaceFeature(context, gateway, service, feature, recover, () {
-              unawaited(
-                _workspaceSessionChanged(
-                  ref,
-                  gateway,
-                  service.id,
-                  feature.key,
-                  changed,
-                ),
-              );
-            }),
-      ),
-);
+}) {
+  final catalogRepo = ref.read(serviceCatalogRepositoryProvider);
+  final resolvedInitial =
+      initialService ??
+      (catalogRepo is _RetainingServiceCatalogRepository
+          ? catalogRepo.findLoaded(serviceId)
+          : null);
+  return ServiceWorkspacePage(
+    serviceId: serviceId,
+    initialService: resolvedInitial,
+    initialFeature: initialFeature,
+    embedded: embedded,
+    loadCatalog: () => ref.read(serviceCatalogRepositoryProvider).load(),
+    connect: (service) => _connectWorkspace(ref, service),
+    connectFeature: (service, feature) =>
+        _connectWorkspace(ref, service, feature: feature),
+    buildFeature: (context, service, feature, recover, changed) =>
+        _WorkspaceRuntime(
+          future: ref.read(campusRuntimeProvider.future),
+          builder: (gateway) =>
+              _workspaceFeature(context, gateway, service, feature, recover, () {
+                unawaited(
+                  _workspaceSessionChanged(
+                    ref,
+                    gateway,
+                    service.id,
+                    feature.key,
+                    changed,
+                  ),
+                );
+              }),
+        ),
+  );
+}
 
 Future<void> _openCampusWorkspace(
   WidgetRef ref,
@@ -358,6 +366,13 @@ Widget _workspaceFeature(
                   RuntimeReadPolicy.refresh,
                 ),
               ),
+        refreshPolicyKey: 'learn',
+        shouldRefreshCached: (payload) => ServiceRefreshCoordinator.instance
+            .shouldRevalidateCached(
+              'learn',
+              status: payload.status,
+              generatedAt: payload.generatedAt,
+            ),
         errorMessage: _serviceActionErrorMessage,
         onError: error,
         onSessionExpired: recover,
@@ -949,7 +964,7 @@ class LearnCourseDetailPage extends StatefulWidget {
 
 class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
   late LearnCourseDetailTab _activeTab;
-  final Set<LearnCourseDetailTab> _mountedTabs = <LearnCourseDetailTab>{};
+  final Set<LearnCourseDetailTab> _visitedTabs = <LearnCourseDetailTab>{};
 
   List<LearnCourseDetailTab> get _availableTabs => [
     if (widget.announcementsBuilder != null) LearnCourseDetailTab.announcements,
@@ -965,20 +980,20 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
     _activeTab = tabs.contains(widget.initialTab)
         ? widget.initialTab
         : (tabs.isNotEmpty ? tabs.first : LearnCourseDetailTab.announcements);
-    _mountedTabs.add(_activeTab);
+    _visitedTabs.add(_activeTab);
   }
 
   @override
   void didUpdateWidget(covariant LearnCourseDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.course.courseId != widget.course.courseId) {
-      _mountedTabs.clear();
+      _visitedTabs.clear();
     }
     final tabs = _availableTabs;
     if (tabs.isNotEmpty && !tabs.contains(_activeTab)) {
       _activeTab = tabs.first;
     }
-    _mountedTabs.add(_activeTab);
+    _visitedTabs.add(_activeTab);
   }
 
   Widget _buildTabContent(LearnCourseDetailTab tab) {
@@ -1087,7 +1102,7 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
                         selected: tab == activeTab,
                         onTap: () => setState(() {
                           _activeTab = tab;
-                          _mountedTabs.add(tab);
+                          _visitedTabs.add(tab);
                         }),
                       ),
                   ],
@@ -1107,9 +1122,15 @@ class _LearnCourseDetailPageState extends State<LearnCourseDetailPage> {
                     index: tabs.indexOf(activeTab).clamp(0, tabs.length - 1),
                     children: [
                       for (final tab in tabs)
-                        _mountedTabs.contains(tab)
-                            ? _buildTabContent(tab)
-                            : const SizedBox.shrink(),
+                        TickerMode(
+                          enabled: tab == activeTab,
+                          child: ExcludeFocus(
+                            excluding: tab != activeTab,
+                            child: _visitedTabs.contains(tab)
+                                ? _buildTabContent(tab)
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
                     ],
                   ),
           ),
@@ -1172,11 +1193,13 @@ class _WorkspaceCourses extends StatefulWidget {
 }
 
 class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
+  static const _maxRetainedDetailPanes = 12;
+
   String _query = '';
   String? _selectedCourseId;
   LearnCourseDetailTab _activeTab = LearnCourseDetailTab.homework;
-  final Map<String, Set<LearnCourseDetailTab>> _mountedTabsByCourse =
-      <String, Set<LearnCourseDetailTab>>{};
+  final List<(String, LearnCourseDetailTab)> _visitedPanes =
+      <(String, LearnCourseDetailTab)>[];
 
   List<LearnCourseDetailTab> get _availableTabs => [
     if (widget.homeworkBuilder != null) LearnCourseDetailTab.homework,
@@ -1184,6 +1207,16 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
     if (widget.filesBuilder != null) LearnCourseDetailTab.files,
     if (widget.discussionsBuilder != null) LearnCourseDetailTab.discussions,
   ];
+
+  void _touchPane(String courseId, LearnCourseDetailTab tab) {
+    final pane = (courseId, tab);
+    if (!_visitedPanes.contains(pane)) {
+      _visitedPanes.add(pane);
+      while (_visitedPanes.length > _maxRetainedDetailPanes) {
+        _visitedPanes.removeAt(0);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -1200,13 +1233,19 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
   @override
   void didUpdateWidget(covariant _WorkspaceCourses oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final validCourseIds = <String>{
+      for (final course in widget.courses) course.courseId,
+    };
+    final tabs = _availableTabs;
+    _visitedPanes.removeWhere(
+      (pane) => !validCourseIds.contains(pane.$1) || !tabs.contains(pane.$2),
+    );
     if (widget.courses.isEmpty) {
       _selectedCourseId = null;
     } else if (_selectedCourseId == null ||
         !widget.courses.any((c) => c.courseId == _selectedCourseId)) {
       _selectedCourseId = widget.courses.first.courseId;
     }
-    final tabs = _availableTabs;
     if (tabs.isNotEmpty && !tabs.contains(_activeTab)) {
       _activeTab = tabs.first;
     }
@@ -1223,6 +1262,34 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
       LearnCourseDetailTab.discussions =>
         widget.discussionsBuilder?.call(course) ?? const SizedBox.shrink(),
     };
+  }
+
+  Widget _buildRetainedDetailStack(
+    LearnCourse selectedCourse,
+    LearnCourseDetailTab activeTab,
+  ) {
+    _touchPane(selectedCourse.courseId, activeTab);
+    final coursesById = <String, LearnCourse>{
+      for (final course in widget.courses) course.courseId: course,
+    };
+    final activePane = (selectedCourse.courseId, activeTab);
+    final activeIndex = _visitedPanes.indexOf(activePane);
+    return IndexedStack(
+      index: activeIndex < 0 ? 0 : activeIndex,
+      children: [
+        for (final pane in _visitedPanes)
+          TickerMode(
+            key: ValueKey('course-pane-${pane.$1}-${pane.$2.name}'),
+            enabled: pane == activePane,
+            child: ExcludeFocus(
+              excluding: pane != activePane,
+              child: coursesById[pane.$1] != null
+                  ? _buildDetailContent(coursesById[pane.$1]!, pane.$2)
+                  : const SizedBox.shrink(),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -1468,30 +1535,7 @@ class _WorkspaceCoursesState extends State<_WorkspaceCourses> {
                 color: scheme.outlineVariant.withValues(alpha: 0.5),
               ),
               Expanded(
-                child: ThudoAnimatedSwitcher(
-                  child: KeyedSubtree(
-                    key: ValueKey('course-detail-pane-${selectedCourse.courseId}'),
-                    child: Builder(
-                      builder: (context) {
-                        final mountedSet = _mountedTabsByCourse.putIfAbsent(
-                          selectedCourse.courseId,
-                          () => <LearnCourseDetailTab>{},
-                        )..add(activeTab);
-                        return IndexedStack(
-                          index: tabs
-                              .indexOf(activeTab)
-                              .clamp(0, tabs.length - 1),
-                          children: [
-                            for (final tab in tabs)
-                              mountedSet.contains(tab)
-                                  ? _buildDetailContent(selectedCourse, tab)
-                                  : const SizedBox.shrink(),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
+                child: _buildRetainedDetailStack(selectedCourse, activeTab),
               ),
             ],
           ),
@@ -2002,6 +2046,7 @@ class _WorkspaceElectricityOverviewState
           () => _refreshAll(
             includeRemainder: refreshRem,
             includeHistory: refreshHist,
+            forceRefresh: false,
           ),
         );
       }
@@ -2045,6 +2090,8 @@ class _WorkspaceElectricityOverviewState
     final swr = widget.gateway is SwrPolicyRuntimeGateway
         ? widget.gateway as SwrPolicyRuntimeGateway
         : null;
+    var remainderNeedsLive = true;
+    var historyNeedsLive = true;
     var remainderCached = false;
     var historyCached = false;
     if (swr != null) {
@@ -2090,6 +2137,12 @@ class _WorkspaceElectricityOverviewState
         setState(() {
           if (cachedRem != null) {
             remainderCached = true;
+            remainderNeedsLive = ServiceRefreshCoordinator.instance
+                .shouldRevalidateCached(
+                  'electricity',
+                  status: cachedRem.status,
+                  generatedAt: cachedRem.generatedAt,
+                );
             _remainder = _SectionState(
               phase: ServiceRequestPhase.ready,
               value: cachedRem,
@@ -2097,6 +2150,12 @@ class _WorkspaceElectricityOverviewState
           }
           if (cachedHist != null) {
             historyCached = true;
+            historyNeedsLive = ServiceRefreshCoordinator.instance
+                .shouldRevalidateCached(
+                  'electricity_history',
+                  status: cachedHist.status,
+                  generatedAt: cachedHist.generatedAt,
+                );
             _history = _SectionState(
               phase: ServiceRequestPhase.ready,
               value: cachedHist,
@@ -2106,20 +2165,31 @@ class _WorkspaceElectricityOverviewState
       }
     }
     await Future.wait<void>([
-      if (widget.canReadRemainder) _loadRemainder(forceRefresh: remainderCached),
-      if (widget.canReadHistory) _loadHistory(forceRefresh: historyCached),
+      if (widget.canReadRemainder && remainderNeedsLive)
+        _loadRemainder(forceRefresh: remainderCached),
+      if (widget.canReadHistory && historyNeedsLive)
+        _loadHistory(forceRefresh: historyCached),
     ]);
   }
 
   Future<void> _refreshAll({
     bool includeRemainder = true,
     bool includeHistory = true,
+    bool forceRefresh = true,
   }) async {
+    if (forceRefresh) {
+      if (includeRemainder) {
+        ServiceRefreshCoordinator.instance.clearBackoff('electricity');
+      }
+      if (includeHistory) {
+        ServiceRefreshCoordinator.instance.clearBackoff('electricity_history');
+      }
+    }
     await Future.wait<void>([
       if (widget.canReadRemainder && includeRemainder)
-        _loadRemainder(forceRefresh: true),
+        _loadRemainder(forceRefresh: forceRefresh),
       if (widget.canReadHistory && includeHistory)
-        _loadHistory(forceRefresh: true),
+        _loadHistory(forceRefresh: forceRefresh),
     ]);
   }
 
@@ -2540,6 +2610,7 @@ class _WorkspaceCampusCardOverviewState
           () => _refreshAll(
             includeBalance: refreshBal,
             includeTransactions: refreshTx,
+            forceRefresh: false,
           ),
         );
       }
@@ -2580,6 +2651,8 @@ class _WorkspaceCampusCardOverviewState
         : null;
     final startDate = _dateText(_start);
     final endDate = _dateText(_end);
+    var balanceNeedsLive = true;
+    var txNeedsLive = true;
     var balanceCached = false;
     var txCached = false;
     if (swr != null) {
@@ -2630,6 +2703,12 @@ class _WorkspaceCampusCardOverviewState
         setState(() {
           if (cachedBal != null) {
             balanceCached = true;
+            balanceNeedsLive = ServiceRefreshCoordinator.instance
+                .shouldRevalidateCached(
+                  'campus_card',
+                  status: cachedBal.status,
+                  generatedAt: cachedBal.generatedAt,
+                );
             _balance = _SectionState(
               phase: ServiceRequestPhase.ready,
               value: cachedBal,
@@ -2637,6 +2716,12 @@ class _WorkspaceCampusCardOverviewState
           }
           if (cachedTx != null) {
             txCached = true;
+            txNeedsLive = ServiceRefreshCoordinator.instance
+                .shouldRevalidateCached(
+                  'campus_card_transactions',
+                  status: cachedTx.status,
+                  generatedAt: cachedTx.generatedAt,
+                );
             _transactions = _SectionState(
               phase: ServiceRequestPhase.ready,
               value: cachedTx,
@@ -2647,8 +2732,9 @@ class _WorkspaceCampusCardOverviewState
     }
 
     await Future.wait<void>([
-      if (widget.canReadBalance) _loadBalance(forceRefresh: balanceCached),
-      if (widget.canReadTransactions)
+      if (widget.canReadBalance && balanceNeedsLive)
+        _loadBalance(forceRefresh: balanceCached),
+      if (widget.canReadTransactions && txNeedsLive)
         _loadTransactions(forceRefresh: txCached),
     ]);
   }
@@ -2656,9 +2742,20 @@ class _WorkspaceCampusCardOverviewState
   Future<void> _refreshAll({
     bool includeBalance = true,
     bool includeTransactions = true,
+    bool forceRefresh = true,
   }) async {
+    if (forceRefresh) {
+      if (includeBalance) {
+        ServiceRefreshCoordinator.instance.clearBackoff('campus_card');
+      }
+      if (includeTransactions) {
+        ServiceRefreshCoordinator.instance.clearBackoff(
+          'campus_card_transactions',
+        );
+      }
+    }
     if (widget.canReadBalance && includeBalance) {
-      await _loadBalance(forceRefresh: true);
+      await _loadBalance(forceRefresh: forceRefresh);
       if (!mounted) return;
       if (_balance.phase == ServiceRequestPhase.error &&
           _balance.sessionExpired) {
@@ -2666,7 +2763,7 @@ class _WorkspaceCampusCardOverviewState
       }
     }
     if (widget.canReadTransactions && includeTransactions) {
-      await _loadTransactions(forceRefresh: true);
+      await _loadTransactions(forceRefresh: forceRefresh);
     }
   }
 
@@ -2893,6 +2990,13 @@ class _WorkspaceCampusCardOverviewState
             value: cached,
           );
         });
+        if (!ServiceRefreshCoordinator.instance.shouldRevalidateCached(
+          'campus_card_transactions',
+          status: cached.status,
+          generatedAt: cached.generatedAt,
+        )) {
+          return;
+        }
       } on Object {
         // Cache miss for the newly chosen range; proceed with live read.
       }
@@ -4206,7 +4310,11 @@ class _WorkspaceRegistrarOverviewState
       final refreshGr = widget.canReadGrades && _grades.canForegroundRefresh;
       if (refreshEx || refreshGr) {
         Future<void>.microtask(
-          () => _refreshAll(includeExams: refreshEx, includeGrades: refreshGr),
+          () => _refreshAll(
+            includeExams: refreshEx,
+            includeGrades: refreshGr,
+            forceRefresh: false,
+          ),
         );
       }
     }
@@ -4220,6 +4328,8 @@ class _WorkspaceRegistrarOverviewState
 
   Future<void> _initialLoad() async {
     if (!mounted) return;
+    var examsNeedsLive = true;
+    var gradesNeedsLive = true;
     var examsCached = false;
     var gradesCached = false;
     final peeks = await Future.wait<Object?>([
@@ -4239,6 +4349,12 @@ class _WorkspaceRegistrarOverviewState
       setState(() {
         if (cachedExams != null) {
           examsCached = true;
+          examsNeedsLive = ServiceRefreshCoordinator.instance
+              .shouldRevalidateCached(
+                'exams',
+                status: cachedExams.status,
+                generatedAt: cachedExams.generatedAt,
+              );
           _exams = _SectionState(
             phase: ServiceRequestPhase.ready,
             value: cachedExams,
@@ -4246,6 +4362,12 @@ class _WorkspaceRegistrarOverviewState
         }
         if (cachedGrades != null) {
           gradesCached = true;
+          gradesNeedsLive = ServiceRefreshCoordinator.instance
+              .shouldRevalidateCached(
+                'grades',
+                status: cachedGrades.status,
+                generatedAt: cachedGrades.generatedAt,
+              );
           _grades = _SectionState(
             phase: ServiceRequestPhase.ready,
             value: cachedGrades,
@@ -4254,19 +4376,31 @@ class _WorkspaceRegistrarOverviewState
       });
     }
     await Future.wait<void>([
-      if (widget.canReadExams) _loadExams(forceRefresh: examsCached),
-      if (widget.canReadGrades) _loadGrades(forceRefresh: gradesCached),
+      if (widget.canReadExams && examsNeedsLive)
+        _loadExams(forceRefresh: examsCached),
+      if (widget.canReadGrades && gradesNeedsLive)
+        _loadGrades(forceRefresh: gradesCached),
     ]);
   }
 
   Future<void> _refreshAll({
     bool includeExams = true,
     bool includeGrades = true,
+    bool forceRefresh = true,
   }) async {
+    if (forceRefresh) {
+      if (includeExams) {
+        ServiceRefreshCoordinator.instance.clearBackoff('exams');
+      }
+      if (includeGrades) {
+        ServiceRefreshCoordinator.instance.clearBackoff('grades');
+      }
+    }
     await Future.wait<void>([
-      if (widget.canReadExams && includeExams) _loadExams(forceRefresh: true),
+      if (widget.canReadExams && includeExams)
+        _loadExams(forceRefresh: forceRefresh),
       if (widget.canReadGrades && includeGrades)
-        _loadGrades(forceRefresh: true),
+        _loadGrades(forceRefresh: forceRefresh),
     ]);
   }
 
@@ -5266,11 +5400,35 @@ class _WorkspaceLibrarySeatViewState extends State<WorkspaceLibrarySeatView> {
       final sourceAware = runtime is LibraryDirectoryResultRuntimeGateway
           ? runtime as LibraryDirectoryResultRuntimeGateway
           : null;
-      final areaResult = sourceAware == null
-          ? null
-          : validateLibraryAreaTreeResult(
-              await sourceAware.loadLibraryAreaTreeResult(),
-            );
+      final swr = runtime is SwrPolicyRuntimeGateway
+          ? runtime as SwrPolicyRuntimeGateway
+          : null;
+      LibraryAreaTreeResult? cachedAreaResult;
+      if (swr != null) {
+        try {
+          cachedAreaResult = validateLibraryAreaTreeResult(
+            await swr.loadLibraryAreaTreeWithPolicy(
+              RuntimeReadPolicy.cacheOnly,
+            ),
+          );
+        } on Object {
+          cachedAreaResult = null;
+        }
+      }
+      final useFreshCachedAreas =
+          cachedAreaResult != null &&
+          !ServiceRefreshCoordinator.instance.shouldRevalidateCached(
+            'library',
+            status: cachedAreaResult.status,
+            generatedAt: cachedAreaResult.generatedAt,
+          );
+      final areaResult = useFreshCachedAreas
+          ? cachedAreaResult
+          : (sourceAware == null
+                ? null
+                : validateLibraryAreaTreeResult(
+                    await sourceAware.loadLibraryAreaTreeResult(),
+                  ));
       final areas =
           areaResult?.areas ?? (await runtime.loadLibraryAreaTree()).areas;
       final hierarchy = runtime is LibrarySeatDirectoryRuntimeGateway
@@ -6240,6 +6398,70 @@ class _WorkspaceInfoNewsViewState extends State<WorkspaceInfoNewsView> {
     try {
       _gateway = await widget.gatewayFuture;
       final gateway = _gateway!;
+      InfoNewsPage? cachedPage;
+      if (gateway is SwrPolicyRuntimeGateway) {
+        try {
+          cachedPage = validateInfoNewsPage(
+            await (gateway as SwrPolicyRuntimeGateway).loadInfoNewsWithPolicy(
+              page: 1,
+              pageSize: _listPageSize,
+              policy: RuntimeReadPolicy.cacheOnly,
+            ),
+          );
+        } on Object {
+          cachedPage = null;
+        }
+      }
+      if (!mounted) return;
+      if (cachedPage != null) {
+        final needsLive = ServiceRefreshCoordinator.instance
+            .shouldRevalidateCached(
+              'info',
+              status: cachedPage.status,
+              generatedAt: cachedPage.generatedAt,
+            );
+        _initialized = true;
+        setState(() {
+          _page = cachedPage;
+          _linkGeneration += BigInt.one;
+          _pageNumber = 1;
+          _activeKeyword = '';
+          _errorMessage = null;
+          _isBusy = false;
+        });
+        unawaited(_loadCatalog());
+        if (needsLive) {
+          unawaited(
+            () async {
+              try {
+                final live = validateInfoNewsPage(
+                  await (gateway as SwrPolicyRuntimeGateway)
+                      .loadInfoNewsWithPolicy(
+                        page: 1,
+                        pageSize: _listPageSize,
+                        policy: RuntimeReadPolicy.refresh,
+                      ),
+                );
+                if (!mounted ||
+                    _pageNumber != 1 ||
+                    _activeKeyword.isNotEmpty ||
+                    _sourceId != null ||
+                    _channelId != null) {
+                  return;
+                }
+                setState(() {
+                  _page = live;
+                  _linkGeneration += BigInt.one;
+                  _errorMessage = null;
+                });
+              } on Object {
+                // Keep validated cached news visible on background failure.
+              }
+            }(),
+          );
+        }
+        return;
+      }
       final result = validateInfoNewsPage(
         await gateway.loadInfoNews(page: 1, pageSize: _listPageSize),
       );
@@ -7929,11 +8151,35 @@ class _WorkspaceClassroomViewState extends State<WorkspaceClassroomView> {
       final sourceAware = _runtime is ClassroomBuildingsResultRuntimeGateway
           ? _runtime as ClassroomBuildingsResultRuntimeGateway
           : null;
-      final sourceResult = sourceAware == null
-          ? null
-          : validateClassroomBuildingsResult(
-              await sourceAware.loadClassroomBuildingsResult(),
-            );
+      final swr = _runtime is SwrPolicyRuntimeGateway
+          ? _runtime as SwrPolicyRuntimeGateway
+          : null;
+      ClassroomBuildingsResult? cachedResult;
+      if (swr != null) {
+        try {
+          cachedResult = validateClassroomBuildingsResult(
+            await swr.loadClassroomBuildingsWithPolicy(
+              RuntimeReadPolicy.cacheOnly,
+            ),
+          );
+        } on Object {
+          cachedResult = null;
+        }
+      }
+      final useFreshCachedBuildings =
+          cachedResult != null &&
+          !ServiceRefreshCoordinator.instance.shouldRevalidateCached(
+            'classroom',
+            status: cachedResult.status,
+            generatedAt: cachedResult.generatedAt,
+          );
+      final sourceResult = useFreshCachedBuildings
+          ? cachedResult
+          : (sourceAware == null
+                ? null
+                : validateClassroomBuildingsResult(
+                    await sourceAware.loadClassroomBuildingsResult(),
+                  ));
       final buildings =
           sourceResult?.buildings ?? await _runtime!.loadClassroomBuildings();
       if (!mounted) return;

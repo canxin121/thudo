@@ -129,11 +129,157 @@ class AppStorageLayout {
 
   static const String _macosContainerMarker =
       '/Library/Containers/io.github.canxin121.thudo/Data';
+  static const List<String> _macosNonSecretMigrationSubdirs = <String>[
+    'sync',
+    'local',
+    'cache/thukit/client',
+    'cache/thukit/extra',
+  ];
   static const List<String> _rustSessionDirEnvKeys = <String>[
     'THUDO_SESSION_DIR',
     'SHUIMULI_SESSION_DIR',
     'THYOU_SESSION_DIR',
   ];
+
+  static final Set<String> _migratedMacOsRoots = <String>{};
+
+  /// Resolves the legacy sandboxed macOS `Application Support` directory used
+  /// by pre-unsandboxed builds (`com.apple.security.app-sandbox = true`).
+  static Directory? resolveLegacyMacOsSandboxedSupportDir({
+    Map<String, String>? environment,
+    String? operatingSystem,
+  }) {
+    if (kIsWeb) return null;
+    final os = operatingSystem ?? Platform.operatingSystem;
+    if (os != 'macos') return null;
+    final env = environment ?? Platform.environment;
+    final home = env['HOME']?.trim();
+    if (home == null || home.isEmpty) return null;
+    final container = home.contains(_macosContainerMarker)
+        ? home
+        : _joinWithSep(home, const [
+            'Library',
+            'Containers',
+            'io.github.canxin121.thudo',
+            'Data',
+          ], '/');
+    return Directory(
+      _joinWithSep(container, const [
+        'Library',
+        'Application Support',
+        'io.github.canxin121.thudo',
+      ], '/'),
+    );
+  }
+
+  /// Non-destructively copies missing non-secret preferences, todos, and
+  /// public/SDK cache files from an earlier sandboxed macOS build into the
+  /// current unsandboxed [AppStorageLayout] root.
+  ///
+  /// Strictly excludes `vault/` and never touches credentials, sessions,
+  /// cookies, or symlinks. Existing files at the destination are never
+  /// overwritten. Safe to call repeatedly; runs at most once per process root.
+  static Future<int> migrateLegacyMacOsNonSecretDataIfNeeded(
+    AppStorageLayout destination, {
+    Directory? legacyRootOverride,
+    Map<String, String>? environment,
+    String? operatingSystem,
+    bool force = false,
+  }) async {
+    if (kIsWeb) return 0;
+    final os = operatingSystem ?? Platform.operatingSystem;
+    if (os != 'macos') return 0;
+    final destPath = destination.root.path;
+    if (legacyRootOverride == null && destPath.contains(_macosContainerMarker)) {
+      return 0;
+    }
+    if (!force && !_migratedMacOsRoots.add(destPath)) {
+      return 0;
+    }
+    final legacyRoot =
+        legacyRootOverride ??
+        resolveLegacyMacOsSandboxedSupportDir(
+          environment: environment,
+          operatingSystem: os,
+        );
+    if (legacyRoot == null || legacyRoot.path == destPath) {
+      return 0;
+    }
+
+    var copied = 0;
+    try {
+      final legacyStat = await FileStat.stat(legacyRoot.path);
+      if (legacyStat.type != FileSystemEntityType.directory) {
+        return 0;
+      }
+      for (final relativeDir in _macosNonSecretMigrationSubdirs) {
+        final segments = relativeDir.split('/');
+        final srcDir = Directory(_joinWithSep(legacyRoot.path, segments, '/'));
+        final dstDir = destination._dir(segments);
+        copied += await _copyMissingRegularFiles(srcDir, dstDir);
+      }
+      // Also bridge legacy pre-4-layer extra-service disk caches if present.
+      for (final base in <Directory>[destination.root, legacyRoot]) {
+        final legacyExtra = Directory(
+          _joinWithSep(base.path, const ['ThuKit', 'cache', 'extra_service'], '/'),
+        );
+        copied += await _copyMissingRegularFiles(
+          legacyExtra,
+          destination.thukitExtraCacheDir,
+        );
+      }
+    } on Object {
+      // Best-effort migration must never block app startup.
+    }
+    return copied;
+  }
+
+  static Future<int> _copyMissingRegularFiles(
+    Directory source,
+    Directory destination,
+  ) async {
+    if (await FileSystemEntity.isLink(source.path)) return 0;
+    if (!await source.exists()) return 0;
+    var copied = 0;
+    await for (final entity in source.list(followLinks: false)) {
+      if (entity is Link) continue;
+      final name = entity.uri.pathSegments
+          .where((segment) => segment.isNotEmpty)
+          .lastOrNull;
+      if (name == null || name.isEmpty || name.startsWith('.')) {
+        continue;
+      }
+      if (entity is Directory) {
+        copied += await _copyMissingRegularFiles(
+          entity,
+          Directory(_join(destination.path, [name])),
+        );
+      } else if (entity is File) {
+        final target = File(_join(destination.path, [name]));
+        if (await target.exists() || await FileSystemEntity.isLink(target.path)) {
+          continue;
+        }
+        try {
+          await target.parent.create(recursive: true);
+          final tmp = File(
+            '${target.path}.migrate-${DateTime.now().microsecondsSinceEpoch}',
+          );
+          try {
+            await entity.copy(tmp.path);
+            await tmp.rename(target.path);
+            copied++;
+          } finally {
+            if (await tmp.exists()) {
+              await tmp.delete();
+            }
+          }
+        } on Object {
+          // Skip unreadable files rather than failing startup.
+        }
+      }
+    }
+    return copied;
+  }
 
   /// Resolves the private application data directory used by Rust's
   /// `session_persistence::application_data_dir()` (sessions, account metadata,

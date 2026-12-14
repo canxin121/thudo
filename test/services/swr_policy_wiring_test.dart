@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/data/campus_runtime.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/features/learn_announcements/learn_announcements_page.dart';
 import 'package:thudo/features/registrar/registrar_read_pages.dart';
 import 'package:thudo/features/schedule/semester_schedule_page.dart';
+import 'package:thudo/features/services/service_models.dart';
+import 'package:thudo/features/services/service_workspace_page.dart';
 import 'package:thudo/features/services/widgets/service_action_views.dart';
 import 'package:thudo/features/services/widgets/service_feature_frame.dart';
 import 'package:thudo/src/rust/api/academic.dart' as academic_api;
@@ -20,6 +23,8 @@ Widget _host(Widget child) {
 CampusSemesterSchedule _scheduleReport({
   required String title,
   required String source,
+  String generatedAt = '2026-02-24T08:00:00+08:00',
+  String status = 'ready',
 }) {
   return campus_api.CampusSemesterScheduleDto(
     semester: '2025-2026-2',
@@ -28,9 +33,9 @@ CampusSemesterSchedule _scheduleReport({
     lastDay: '2026-06-28',
     weekCount: 18,
     currentWeek: 1,
-    generatedAt: '2026-02-24T08:00:00+08:00',
+    generatedAt: generatedAt,
     source: source,
-    status: 'ready',
+    status: status,
     events: [
       campus_api.CampusScheduleDto(
         id: 'ev-1',
@@ -167,13 +172,20 @@ class _FakeSwrGateway
   Future<CampusSemesterSchedule> loadSemesterSchedule() async =>
       _scheduleReport(title: '实时课表课程', source: 'live');
 
+  String cachedScheduleGeneratedAt = '2026-02-24T08:00:00+08:00';
+  String cachedLearnGeneratedAt = '2026-02-24T08:00:00+08:00';
+
   @override
   Future<CampusSemesterSchedule> loadSemesterScheduleWithPolicy(
     RuntimeReadPolicy policy,
   ) async {
     schedulePolicies.add(policy);
     if (policy == RuntimeReadPolicy.cacheOnly) {
-      return _scheduleReport(title: '缓存课表课程', source: 'cache');
+      return _scheduleReport(
+        title: '缓存课表课程',
+        source: 'cache',
+        generatedAt: cachedScheduleGeneratedAt,
+      );
     }
     if (policy == RuntimeReadPolicy.refresh && pendingLiveSchedule != null) {
       return pendingLiveSchedule!.future;
@@ -210,7 +222,9 @@ class _FakeSwrGateway
     return runtime_api.LearnCourseListDto(
       semester: '2025-2026-2',
       stage: 'undergraduate',
-      generatedAt: '2026-02-24T08:00:00+08:00',
+      generatedAt: policy == RuntimeReadPolicy.cacheOnly
+          ? cachedLearnGeneratedAt
+          : '2026-02-24T08:00:00+08:00',
       source: policy == RuntimeReadPolicy.cacheOnly ? 'cache' : 'live',
       status: 'ready',
       courses: const [
@@ -256,7 +270,7 @@ class _FakeSwrGateway
     if (policy == RuntimeReadPolicy.cacheOnly) {
       return runtime_api.LearnAnnouncementListDto(
         courseId: courseId,
-        generatedAt: '2026-02-24T08:00:00+08:00',
+        generatedAt: cachedLearnGeneratedAt,
         source: 'cache',
         status: 'ready',
         announcements: const [
@@ -505,6 +519,196 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(gateway.learnAnnouncementPolicies.last, RuntimeReadPolicy.refresh);
+    },
+  );
+
+  testWidgets(
+    'SemesterSchedulePage keeps fresh cached timetable without redundant live reload until manual refresh',
+    (tester) async {
+      addTearDown(() {
+        tester.binding.setSurfaceSize(null);
+        ServiceRefreshCoordinator.instance.resetAll();
+      });
+      ServiceRefreshCoordinator.instance.resetAll();
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+
+      final gateway = _FakeSwrGateway()
+        ..cachedScheduleGeneratedAt = DateTime.now().toUtc().toIso8601String();
+      final toolbar = ServicePageToolbar();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ServicePageScope(
+            toolbar: toolbar,
+            child: Scaffold(
+              appBar: AppBar(
+                actions: [
+                  AnimatedBuilder(
+                    animation: toolbar,
+                    builder: (_, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: toolbar.actions,
+                    ),
+                  ),
+                ],
+              ),
+              body: SemesterSchedulePage(gateway: gateway),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('缓存课表课程'), findsOneWidget);
+      expect(gateway.schedulePolicies, [RuntimeReadPolicy.cacheOnly]);
+
+      await tester.tap(find.byTooltip('刷新课表'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('实时课表课程'), findsOneWidget);
+      expect(gateway.schedulePolicies, [
+        RuntimeReadPolicy.cacheOnly,
+        RuntimeReadPolicy.refresh,
+      ]);
+    },
+  );
+
+  testWidgets(
+    'RegistrarGradesActionDialog skips automatic live refresh when cached grades are fresh',
+    (tester) async {
+      addTearDown(ServiceRefreshCoordinator.instance.resetAll);
+      ServiceRefreshCoordinator.instance.resetAll();
+      final gateway = _FakeSwrGateway()
+        ..cachedGrades = academic_api.CampusGradeReportDto(
+          stage: 'undergraduate',
+          generatedAt: DateTime.now().toUtc().toIso8601String(),
+          source: 'cache',
+          status: 'ready',
+          courses: const [
+            academic_api.CampusGradeDto(
+              courseName: '新鲜缓存成绩',
+              credit: 3,
+              grade: 'A',
+              gradePoint: 4.0,
+              semester: '2026-秋',
+            ),
+          ],
+        );
+      final repo = RegistrarReadRepository(gateway: gateway);
+
+      await tester.pumpWidget(
+        _host(RegistrarGradesActionDialog(repository: repo)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('新鲜缓存成绩'), findsOneWidget);
+      expect(gateway.gradePolicies, [RuntimeReadPolicy.cacheOnly]);
+
+      await tester.tap(find.text('刷新'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('最新实时成绩'), findsOneWidget);
+      expect(gateway.gradePolicies, [
+        RuntimeReadPolicy.cacheOnly,
+        RuntimeReadPolicy.refresh,
+      ]);
+    },
+  );
+
+  testWidgets(
+    'LearnAnnouncementsDialog skips automatic live refresh when cached courses and announcements are fresh',
+    (tester) async {
+      addTearDown(() {
+        tester.binding.setSurfaceSize(null);
+        ServiceRefreshCoordinator.instance.resetAll();
+      });
+      ServiceRefreshCoordinator.instance.resetAll();
+      await tester.binding.setSurfaceSize(const Size(1200, 900));
+
+      final gateway = _FakeSwrGateway()
+        ..cachedLearnGeneratedAt = DateTime.now().toUtc().toIso8601String();
+
+      await tester.pumpWidget(
+        _host(
+          LearnAnnouncementsDialog(
+            gatewayFuture: Future.value(gateway),
+            onSessionExpired: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('缓存公告标题'), findsOneWidget);
+      expect(gateway.learnCoursePolicies, [RuntimeReadPolicy.cacheOnly]);
+      expect(gateway.learnAnnouncementPolicies, [RuntimeReadPolicy.cacheOnly]);
+
+      await tester.tap(find.text('刷新'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('实时公告标题'), findsOneWidget);
+      expect(gateway.learnAnnouncementPolicies.last, RuntimeReadPolicy.refresh);
+    },
+  );
+
+  testWidgets(
+    'ServiceWorkspacePage renders readable initialService immediately and foreground resume uses cache-aware load',
+    (tester) async {
+      final catalogCompleter = Completer<List<ServiceItem>>();
+      var loadCalls = 0;
+      var refreshCalls = 0;
+      const learnService = ServiceItem(
+        id: 'learn',
+        title: '网络学堂',
+        category: ServiceCategory.academics,
+        status: ServiceStatus.available,
+        availability: 'available',
+        capabilities: ['read_courses'],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          ServiceWorkspacePage(
+            serviceId: 'learn',
+            embedded: true,
+            initialService: learnService,
+            loadCatalog: () => catalogCompleter.future,
+            connect: (_) async {},
+            buildFeature: (_, _, _, _, _) => ServiceActionDialog<String>(
+              title: '我的课程',
+              peekCached: () async => 'cached-courses',
+              shouldRefreshCached: (_) => false,
+              load: () async {
+                loadCalls++;
+                return 'cache-aware-load-$loadCalls';
+              },
+              refresh: () async {
+                refreshCalls++;
+                return 'forced-live-$refreshCalls';
+              },
+              contentBuilder: (_, value) => Text(value),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // Immediately visible even before loadCatalog() completes!
+      expect(find.text('cached-courses'), findsOneWidget);
+      expect(loadCalls, 0);
+      expect(refreshCalls, 0);
+
+      catalogCompleter.complete([learnService]);
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      // Foreground resume uses cache-aware `load`, never forcing `refresh`.
+      expect(loadCalls, 1);
+      expect(refreshCalls, 0);
+      expect(find.text('cache-aware-load-1'), findsOneWidget);
     },
   );
 }

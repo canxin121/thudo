@@ -412,4 +412,91 @@ void main() {
       },
     );
   });
+
+  group('AppStorageLayout.migrateLegacyMacOsNonSecretDataIfNeeded', () {
+    test(
+      'copies missing non-secret preferences and caches without touching vault or overwriting newer files',
+      () async {
+        final legacyRoot = await Directory.systemTemp.createTemp(
+          'thudo_macos_legacy_',
+        );
+        final destRoot = await Directory.systemTemp.createTemp(
+          'thudo_macos_dest_',
+        );
+        addTearDown(() async {
+          if (await legacyRoot.exists()) {
+            await legacyRoot.delete(recursive: true);
+          }
+          if (await destRoot.exists()) {
+            await destRoot.delete(recursive: true);
+          }
+        });
+
+        final legacyLayout = AppStorageLayout(legacyRoot);
+        final destLayout = AppStorageLayout(destRoot);
+
+        // Non-secret files in legacy sandboxed container.
+        await legacyLayout.campusTodosFile.parent.create(recursive: true);
+        await legacyLayout.campusTodosFile.writeAsString('{"todos":["a"]}');
+        await legacyLayout.appPreferencesFile.parent.create(recursive: true);
+        await legacyLayout.appPreferencesFile.writeAsString('{"theme":"old"}');
+        final legacyExtraCache = File(
+          '${legacyRoot.path}/ThuKit/cache/extra_service/sc_public/bus.json',
+        );
+        await legacyExtraCache.parent.create(recursive: true);
+        await legacyExtraCache.writeAsString('{"bus":true}');
+        final legacyClientCache = File(
+          '${legacyLayout.thukitClientCacheDir.path}/sc_public/laundry.json',
+        );
+        await legacyClientCache.parent.create(recursive: true);
+        await legacyClientCache.writeAsString('{"laundry":true}');
+
+        // Vault files must NEVER be migrated across roots.
+        final legacyVaultFile = File(
+          '${legacyLayout.vaultCredentialsDir.path}/secret.json',
+        );
+        await legacyVaultFile.parent.create(recursive: true);
+        await legacyVaultFile.writeAsString('{"vault":true}');
+
+        // Existing newer file at destination must NOT be overwritten.
+        await destLayout.appPreferencesFile.parent.create(recursive: true);
+        await destLayout.appPreferencesFile.writeAsString('{"theme":"new"}');
+
+        final copied = await AppStorageLayout.migrateLegacyMacOsNonSecretDataIfNeeded(
+          destLayout,
+          legacyRootOverride: legacyRoot,
+          operatingSystem: 'macos',
+          force: true,
+        );
+
+        expect(copied, 3);
+        expect(
+          await destLayout.campusTodosFile.readAsString(),
+          '{"todos":["a"]}',
+        );
+        expect(
+          await destLayout.appPreferencesFile.readAsString(),
+          '{"theme":"new"}',
+        );
+        expect(
+          await File(
+            '${destLayout.thukitExtraCacheDir.path}/sc_public/bus.json',
+          ).readAsString(),
+          '{"bus":true}',
+        );
+        expect(
+          await File(
+            '${destLayout.thukitClientCacheDir.path}/sc_public/laundry.json',
+          ).readAsString(),
+          '{"laundry":true}',
+        );
+        expect(
+          await File(
+            '${destLayout.vaultCredentialsDir.path}/secret.json',
+          ).exists(),
+          isFalse,
+        );
+      },
+    );
+  });
 }

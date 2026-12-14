@@ -545,6 +545,8 @@ void main() {
         'library',
         'classroom',
         'campus_bus',
+        'electricity_history',
+        'cloud',
       ]) {
         expect(
           coordinator.startupDelayFor(id),
@@ -552,6 +554,73 @@ void main() {
           reason: 'Expected 2000ms tier3IdlePrewarm delay for $id',
         );
       }
+    });
+  });
+
+  group('shouldRevalidateCached', () {
+    test('skips live revalidation for fresh ready caches within Soft-TTL', () {
+      final now = DateTime.utc(2026, 12, 14, 10, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      final tenMinutesAgo = now.subtract(const Duration(minutes: 10));
+
+      expect(
+        coordinator.shouldRevalidateCached(
+          'schedule',
+          status: 'ready',
+          generatedAt: tenMinutesAgo.toIso8601String(),
+        ),
+        isFalse,
+      );
+      expect(
+        coordinator.shouldRevalidateCached(
+          'learn',
+          status: 'ready',
+          generatedAt: tenMinutesAgo.toIso8601String(),
+        ),
+        isFalse,
+      );
+      expect(
+        coordinator.shouldRevalidateCached(
+          'grades',
+          status: 'ready',
+          generatedAt: tenMinutesAgo.toIso8601String(),
+        ),
+        isFalse,
+      );
+    });
+
+    test('triggers revalidation when status is stale or Soft-TTL expired, unless in backoff', () {
+      final now = DateTime.utc(2026, 12, 14, 10, 0);
+      final coordinator = ServiceRefreshCoordinator(clock: () => now);
+      final oneMinuteAgo = now.subtract(const Duration(minutes: 1));
+      final sevenHoursAgo = now.subtract(const Duration(hours: 7));
+
+      expect(
+        coordinator.shouldRevalidateCached(
+          'schedule',
+          status: 'stale',
+          generatedAt: oneMinuteAgo.toIso8601String(),
+        ),
+        isTrue,
+      );
+      expect(
+        coordinator.shouldRevalidateCached(
+          'schedule',
+          status: 'ready',
+          generatedAt: sevenHoursAgo.toIso8601String(),
+        ),
+        isTrue,
+      );
+
+      coordinator.recordFailure('schedule');
+      expect(
+        coordinator.shouldRevalidateCached(
+          'schedule',
+          status: 'stale',
+          generatedAt: sevenHoursAgo.toIso8601String(),
+        ),
+        isFalse,
+      );
     });
   });
 }

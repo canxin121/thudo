@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:thudo/core/core.dart';
+import 'package:thudo/core/refresh_policy.dart';
 import '../../../data/runtime_lifecycle.dart';
 
 import '../../../state/service_action_state.dart';
@@ -21,6 +22,8 @@ class ServiceActionDialog<T> extends StatefulWidget {
     required this.load,
     this.peekCached,
     this.refresh,
+    this.shouldRefreshCached,
+    this.refreshPolicyKey,
     required this.contentBuilder,
     this.isEmpty,
     this.emptyTitle = '服务返回空结果',
@@ -39,6 +42,15 @@ class ServiceActionDialog<T> extends StatefulWidget {
   final ServiceActionLoader<T> load;
   final ServiceActionCachePeek<T>? peekCached;
   final ServiceActionLoader<T>? refresh;
+
+  /// Optional freshness predicate evaluated when [peekCached] returns data.
+  /// When `false`, the cached payload is displayed immediately without issuing
+  /// an automatic live refresh; manual refresh still always runs [refresh].
+  final bool Function(T cached)? shouldRefreshCached;
+
+  /// Optional [ServiceRefreshCoordinator] key for backoff bookkeeping on
+  /// manual refreshes and failures.
+  final String? refreshPolicyKey;
   final Widget Function(BuildContext context, T value) contentBuilder;
   final bool Function(T value)? isEmpty;
   final String emptyTitle;
@@ -78,7 +90,9 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         !_inFlight &&
         _refreshError == null &&
         (_state.hasValue || _state.phase == ServiceRequestPhase.empty)) {
-      Future<void>.microtask(() => _load(forceRefresh: true));
+      // Foreground resume uses the cache-aware loader (`preferFreshCache`) so
+      // Rust returns fresh disk caches directly without forcing live reloads.
+      Future<void>.microtask(() => _load(forceRefresh: false));
     }
   }
 
@@ -125,16 +139,23 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
               ? const ServiceRequestState.empty()
               : ServiceRequestState.ready(cached as T);
         });
-        await _load(forceRefresh: true);
+        if (widget.shouldRefreshCached == null ||
+            widget.shouldRefreshCached!(cached)) {
+          await _load(forceRefresh: true);
+        }
         return;
       }
     }
     await _load(forceRefresh: false);
   }
 
-  Future<void> _load({bool forceRefresh = false}) async {
+  Future<void> _load({bool forceRefresh = false, bool manual = false}) async {
     if (!mounted || _inFlight) return;
     _inFlight = true;
+    final policyKey = widget.refreshPolicyKey;
+    if (manual && policyKey != null) {
+      ServiceRefreshCoordinator.instance.clearBackoff(policyKey);
+    }
     final generation = ++_requestGeneration;
     final previous = _state;
     final retainContent =
@@ -153,6 +174,9 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
       if (!mounted || generation != _requestGeneration) {
         return;
       }
+      if (forceRefresh && policyKey != null) {
+        ServiceRefreshCoordinator.instance.recordSuccess(policyKey);
+      }
       final empty = widget.isEmpty?.call(value) ?? false;
       setState(
         () => _state = empty
@@ -160,6 +184,9 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
             : ServiceRequestState.ready(value),
       );
     } on Object catch (error) {
+      if (policyKey != null) {
+        ServiceRefreshCoordinator.instance.recordFailure(policyKey);
+      }
       if (!mounted || generation != _requestGeneration) {
         return;
       }
@@ -203,7 +230,7 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
       ServiceRequestPhase.error => ServiceActionErrorView(
         message: state.message ?? '服务暂时无法显示，请重试',
         sessionExpired: state.sessionExpired,
-        onRetry: () => _load(forceRefresh: true),
+        onRetry: () => _load(forceRefresh: true, manual: true),
         onLogin: widget.onSessionExpired == null
             ? null
             : () => recoverServiceSession(context, widget.onSessionExpired!),
@@ -224,7 +251,7 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         key: ValueKey<ServiceRequestPhase>(state.phase),
         child: hasDisplayableContent
             ? RefreshIndicator(
-                onRefresh: () => _load(forceRefresh: true),
+                onRefresh: () => _load(forceRefresh: true, manual: true),
                 child: content,
               )
             : content,
@@ -237,7 +264,7 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
         ThudoButton(
           variant: FButtonVariant.ghost,
           size: FButtonSizeVariant.sm,
-          onPress: _inFlight ? null : () => _load(forceRefresh: true),
+          onPress: _inFlight ? null : () => _load(forceRefresh: true, manual: true),
           prefix: _refreshing
               ? const ThudoActivityIndicator(size: 16, label: '正在更新')
               : const Icon(Icons.refresh, size: 16),
@@ -301,7 +328,10 @@ class _ServiceActionDialogState<T> extends State<ServiceActionDialog<T>> {
                                 size: FButtonSizeVariant.sm,
                                 onPress: _inFlight
                                     ? null
-                                    : () => _load(forceRefresh: true),
+                                    : () => _load(
+                                        forceRefresh: true,
+                                        manual: true,
+                                      ),
                                 child: const Text('重试'),
                               ),
                               ThudoIconButton(

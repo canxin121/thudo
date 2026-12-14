@@ -254,11 +254,17 @@ class SwrController<T> extends ChangeNotifier {
   SwrController({
     required this.loadCache,
     required this.fetchLive,
+    this.shouldRevalidate,
     this.formatError,
   });
 
   final Future<SwrPayload<T>?> Function() loadCache;
   final Future<SwrPayload<T>> Function() fetchLive;
+
+  /// Optional freshness predicate evaluated when [loadCache] succeeds.
+  /// Returning `false` keeps the fresh cached payload visible without issuing
+  /// a background network fetch; [refresh] always bypasses this predicate.
+  final bool Function(SwrPayload<T> cached)? shouldRevalidate;
   final String Function(Object error)? formatError;
 
   SwrState<T> _state = SwrState<T>.initial();
@@ -302,16 +308,21 @@ class SwrController<T> extends ChangeNotifier {
     if (_isStaleOrDisposed(gen)) return;
 
     if (cached != null) {
+      final needsLiveRefresh =
+          shouldRevalidate == null || shouldRevalidate!(cached);
       _emit(
         SwrState<T>(
           data: cached.data,
           metadata: cached.metadata,
           isInitialLoading: false,
-          isRefreshing: true,
+          isRefreshing: needsLiveRefresh,
           error: null,
           refreshError: null,
         ),
       );
+      if (!needsLiveRefresh) {
+        return;
+      }
     }
 
     // Phase 2: Background live revalidation.

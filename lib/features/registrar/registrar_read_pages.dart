@@ -8,6 +8,7 @@ import 'package:thukit/read.dart' as provenance;
 import 'package:thukit/registrar_calendar.dart' as sdk;
 
 import 'package:thudo/core/core.dart' hide ThudoSurface, ThudoSurfaceTone;
+import 'package:thudo/core/refresh_policy.dart';
 import 'package:thudo/data/registrar_repository.dart';
 import 'package:thudo/features/overview/widgets/overview_components.dart'
     show ThudoSurface;
@@ -138,6 +139,13 @@ class _RegistrarGradesActionDialogState
           : widget.repository.refreshGrades,
       peekCached: widget.repository.peekCachedGrades,
       refresh: widget.repository.refreshGrades,
+      refreshPolicyKey: 'grades',
+      shouldRefreshCached: (report) => ServiceRefreshCoordinator.instance
+          .shouldRevalidateCached(
+            'grades',
+            status: report.status,
+            generatedAt: report.generatedAt,
+          ),
       errorMessage: registrarErrorMessage,
       onError: widget.onError,
       onSessionExpired: widget.onSessionExpired,
@@ -284,6 +292,13 @@ class _RegistrarExamsActionDialogState
           : widget.repository.refreshExams,
       peekCached: widget.repository.peekCachedExams,
       refresh: widget.repository.refreshExams,
+      refreshPolicyKey: 'exams',
+      shouldRefreshCached: (report) => ServiceRefreshCoordinator.instance
+          .shouldRevalidateCached(
+            'exams',
+            status: report.status,
+            generatedAt: report.generatedAt,
+          ),
       errorMessage: registrarErrorMessage,
       onError: widget.onError,
       onSessionExpired: widget.onSessionExpired,

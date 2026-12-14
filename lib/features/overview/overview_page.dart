@@ -269,7 +269,12 @@ class _OverviewPageState extends State<OverviewPage>
       _serviceCatalogLoadGeneration++;
       _catalogLoading = false;
       _catalogReloadRequested = false;
-      _homepageServiceState = _initialServiceCatalogState();
+      final sameAccount = oldWidget.accountLabel == widget.accountLabel;
+      if (!sameAccount ||
+          widget.serviceCatalogRepository == null ||
+          _homepageServiceState is! ServiceCatalogReadyState) {
+        _homepageServiceState = _initialServiceCatalogState();
+      }
       if (widget.serviceCatalogRepository != null) {
         _loadHomepageServiceCatalog();
       }

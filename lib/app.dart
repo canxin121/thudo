@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
 
 import 'core/core.dart';
+import 'core/refresh_policy.dart';
 import 'data/app_data_reset.dart';
 import 'data/campus_runtime.dart';
 import 'data/campus_clock.dart';
@@ -289,11 +290,33 @@ Future<ServiceGlanceData?> _loadPublicExtraGlance(
   }
 }
 
+class _RetainingServiceCatalogRepository extends ServiceCatalogRepository {
+  _RetainingServiceCatalogRepository({required super.loadBridgeCatalog});
+
+  List<ServiceItem>? lastLoaded;
+
+  ServiceItem? findLoaded(String serviceId) {
+    final items = lastLoaded;
+    if (items == null) return null;
+    for (final item in items) {
+      if (item.id == serviceId) return item;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<ServiceItem>> load() async {
+    final services = await super.load();
+    lastLoaded = services;
+    return services;
+  }
+}
+
 final serviceCatalogRepositoryProvider = Provider<ServiceCatalogRepository>((
   ref,
 ) {
   final runtime = ref.watch(campusRuntimeProvider.future);
-  return ServiceCatalogRepository(
+  return _RetainingServiceCatalogRepository(
     loadBridgeCatalog: () async {
       final gateway = await runtime;
       if (gateway
@@ -708,15 +731,22 @@ class ThudoApp extends ConsumerWidget {
           }
         });
       }
+      if (changedAccount || endedSession) {
+        ServiceRefreshCoordinator.instance.resetAll();
+      }
       final recoveredSameAccount =
           beganAuthenticatedSession &&
           !changedAccount &&
           !endedSession &&
           old.phase == CampusAuthPhase.expired &&
           old.username != null &&
-          old.username == current.username;
+          old.username == current.username &&
+          !oldAwaitingOnboarding;
       if (recoveredSameAccount) {
-        unawaited(ref.read(overviewProvider.notifier).refresh(force: true));
+        // When the same account merely upgrades from its cache-only shell to
+        // an active session after startup recovery, refresh in place instead
+        // of wiping cached overview/THOS cards back to loading skeletons.
+        unawaited(ref.read(overviewProvider.notifier).refresh(force: false));
         unawaited(ref.read(thosPendingProvider.notifier).refresh());
         ref.invalidate(serviceCatalogRepositoryProvider);
         ref.invalidate(thuKitAcademicExtraGatewayProvider);

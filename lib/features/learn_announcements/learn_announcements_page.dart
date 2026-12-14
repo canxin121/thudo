@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/core.dart';
+import '../../core/refresh_policy.dart';
 import '../../data/campus_runtime.dart';
 import '../../state/thukit_learn_controller.dart';
 import '../learn_files/learn_course_files_dialog.dart'
@@ -205,7 +206,14 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
     super.dispose();
   }
 
-  Future<({List<LearnCourse> courses, String source, String status})>
+  Future<
+    ({
+      List<LearnCourse> courses,
+      String source,
+      String status,
+      String? generatedAt,
+    })
+  >
   _fetchCourses(
     LearnAnnouncementsRuntimeGateway gateway, {
     RuntimeReadPolicy? policy,
@@ -220,6 +228,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         courses: payload.courses,
         source: payload.source,
         status: payload.status,
+        generatedAt: payload.generatedAt,
       );
     }
     if (gateway case final LearnCourseListRuntimeGateway sourceAware) {
@@ -230,12 +239,18 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         courses: payload.courses,
         source: payload.source,
         status: payload.status,
+        generatedAt: payload.generatedAt,
       );
     }
     final courses = _validatedCourses(await gateway.loadLearnCourses());
     // Older deterministic gateways expose only a live list.  The
     // production gateway implements the source-aware capability above.
-    return (courses: courses, source: 'live', status: 'ready');
+    return (
+      courses: courses,
+      source: 'live',
+      status: 'ready',
+      generatedAt: null,
+    );
   }
 
   String _courseTitleForId(String courseId) {
@@ -266,7 +281,12 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
   }
 
   Future<
-    ({List<LearnAnnouncement> announcements, String source, String status})
+    ({
+      List<LearnAnnouncement> announcements,
+      String source,
+      String status,
+      String? generatedAt,
+    })
   >
   _fetchAnnouncements(
     LearnAnnouncementsRuntimeGateway gateway,
@@ -286,6 +306,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         announcements: payload.announcements,
         source: payload.source,
         status: payload.status,
+        generatedAt: payload.generatedAt,
       );
     }
     if (gateway case final LearnAnnouncementListRuntimeGateway sourceAware) {
@@ -297,13 +318,19 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         announcements: payload.announcements,
         source: payload.source,
         status: payload.status,
+        generatedAt: payload.generatedAt,
       );
     }
     final announcements = _validatedAnnouncements(
       await gateway.loadLearnAnnouncements(courseId: courseId),
       courseId: courseId,
     );
-    return (announcements: announcements, source: 'live', status: 'ready');
+    return (
+      announcements: announcements,
+      source: 'live',
+      status: 'ready',
+      generatedAt: null,
+    );
   }
 
   Future<void> _loadCourses({bool forceRefresh = false}) async {
@@ -366,9 +393,15 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
                 )
                 ? widget.initialCourseId
                 : cachedCourses.courses.first.courseId;
+            final needsCoursesRefresh = ServiceRefreshCoordinator.instance
+                .shouldRevalidateCached(
+                  'learn',
+                  status: cachedCourses.status,
+                  generatedAt: cachedCourses.generatedAt,
+                );
             await _loadSelectedAnnouncements(
               generation: generation,
-              refreshCoursesInBackground: true,
+              refreshCoursesInBackground: needsCoursesRefresh,
             );
             return;
           }
@@ -461,6 +494,14 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
         if (!mounted || requestGeneration != _generation) {
           return;
         }
+        final needsAnnouncementsRefresh = ServiceRefreshCoordinator.instance
+            .shouldRevalidateCached(
+              'learn_announcements',
+              status: cached.status,
+              generatedAt: cached.generatedAt,
+            );
+        final shouldRefresh =
+            refreshCoursesInBackground || needsAnnouncementsRefresh;
         setState(() {
           _announcements = List<LearnAnnouncement>.unmodifiable(
             cached.announcements,
@@ -472,7 +513,7 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           _phase = cached.announcements.isEmpty
               ? _LearnAnnouncementsPhase.emptyAnnouncements
               : _LearnAnnouncementsPhase.ready;
-          _refreshing = true;
+          _refreshing = shouldRefresh;
           _switchingCourse = false;
         });
         _recordAnnouncementsToWidget(
@@ -480,12 +521,15 @@ class _LearnAnnouncementsDialogState extends State<LearnAnnouncementsDialog> {
           announcements: cached.announcements,
           source: ThudoWidgetDataSource.cache,
         );
-        await _refreshLiveInBackground(
-          gateway: gateway,
-          courseId: courseId,
-          generation: requestGeneration,
-          refreshCourses: refreshCoursesInBackground,
-        );
+        if (shouldRefresh) {
+          await _refreshLiveInBackground(
+            gateway: gateway,
+            courseId: courseId,
+            generation: requestGeneration,
+            refreshCourses: refreshCoursesInBackground,
+            refreshAnnouncements: needsAnnouncementsRefresh,
+          );
+        }
         return;
       } on Object {
         // Cache miss: fall through to preferFreshCache load.
