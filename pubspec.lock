@@ -996,7 +996,7 @@ packages:
     source: hosted
     version: "1.5.5"
   webview_all_wkwebview:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: webview_all_wkwebview
       sha256: f3343679a57f2a23f2dc91092d43374c0c36d8b860d92fe42089ab1508faa102

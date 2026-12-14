@@ -1,9 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_all/webview_all.dart';
+import 'package:webview_all_wkwebview/webview_all_wkwebview.dart';
 
 import '../design_system/thudo_colors.dart';
 import '../design_system/thudo_motion.dart';
@@ -15,6 +20,7 @@ import '../widgets/thudo_forui_primitives.dart';
 import '../widgets/thudo_skeleton.dart';
 import '../widgets/thudo_surface.dart';
 import 'campus_webview_models.dart';
+import 'webview_browser_support.dart';
 
 /// Navigation callbacks exposed by either the real [WebViewController] or a
 /// headless test WebView implementation.
@@ -113,6 +119,10 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
   bool _canGoForward = false;
   String? _loadError;
   bool _didNotifyClosed = false;
+  bool _isPickingFiles = false;
+  _WebViewDownloadBannerState? _downloadBanner;
+  final Map<String, String> _downloadFilenames = <String, String>{};
+  final Map<String, String> _downloadTargetPaths = <String, String>{};
 
   final List<CampusWebViewCookie> _injectedCookies = <CampusWebViewCookie>[];
   final List<CampusWebViewCookie> _skippedCookies = <CampusWebViewCookie>[];
@@ -181,10 +191,12 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
     }
 
     try {
-      final controller = WebViewController();
+      final controller = _createPlatformWebViewController();
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await _configureBrowserCapabilities(controller);
       await controller.setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: _handleNavigationRequest,
           onProgress: (int progress) {
             if (!mounted) return;
             setState(() {
@@ -220,6 +232,9 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
           },
           onWebResourceError: (WebResourceError error) {
             if (!mounted) return;
+            if (isBenignWebViewResourceError(error)) {
+              return;
+            }
             if (error.isForMainFrame ?? true) {
               setState(() {
                 _loadError = error.description;
@@ -229,6 +244,7 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
           },
         ),
       );
+      await _configureDownloadDelegate(controller);
 
       _controller = controller;
       _actions = AuthenticatedWebViewActions(
@@ -274,6 +290,472 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
         _progress = 1.0;
         _loadError = '无法初始化内嵌浏览器：$error';
       });
+    }
+  }
+
+  WebViewController _createPlatformWebViewController() {
+    PlatformWebViewControllerCreationParams params =
+        const PlatformWebViewControllerCreationParams();
+    if (WebViewPlatform.instance is WebKitWebViewPlatform) {
+      params = WebKitWebViewControllerCreationParams(
+        allowsInlineMediaPlayback: true,
+        javaScriptCanOpenWindowsAutomatically: true,
+      );
+    }
+    return WebViewController.fromPlatformCreationParams(
+      params,
+      onPermissionRequest: _handlePermissionRequest,
+    );
+  }
+
+  Future<void> _configureBrowserCapabilities(
+    WebViewController controller,
+  ) async {
+    // 1. Set a standards-compliant browser User-Agent so Tsinghua Web Learning
+    //    and campus portals recognize WKWebView / WebView as a modern browser.
+    try {
+      String? currentUa;
+      try {
+        currentUa = await controller.getUserAgent();
+      } catch (_) {
+        currentUa = null;
+      }
+      final compatibleUa = resolveCompatibleWebViewUserAgent(
+        platform: defaultTargetPlatform,
+        currentUserAgent: currentUa,
+      );
+      if (compatibleUa != null && compatibleUa.isNotEmpty) {
+        await controller.setUserAgent(compatibleUa);
+      }
+    } catch (error) {
+      debugPrint('AuthenticatedWebViewPage: setUserAgent skipped: $error');
+    }
+
+    // 2. Route target="_blank" and window.open() links into the same view so
+    //    attachment downloads convert cleanly via DownloadBridge and previews
+    //    support Back navigation without opening blank orphan popups.
+    try {
+      await controller.setPopupPolicy(WebViewPopupWindowPolicy.sameView);
+    } catch (error) {
+      debugPrint('AuthenticatedWebViewPage: setPopupPolicy skipped: $error');
+    }
+
+    // 3. Wire JavaScript alert(), confirm(), and prompt() dialogs so campus
+    //    sites' submission confirmations and validation notices actually show.
+    try {
+      await controller.setOnJavaScriptAlertDialog(_handleJavaScriptAlert);
+    } catch (_) {}
+    try {
+      await controller.setOnJavaScriptConfirmDialog(_handleJavaScriptConfirm);
+    } catch (_) {}
+    try {
+      await controller.setOnJavaScriptTextInputDialog(_handleJavaScriptPrompt);
+    } catch (_) {}
+
+    // 4. Enable native file chooser for <input type="file"> on platforms whose
+    //    WebView does not supply a built-in panel (macOS, Android, Linux).
+    if (!kIsWeb &&
+        shouldInstallCustomWebViewFileSelector(defaultTargetPlatform)) {
+      try {
+        await controller.setFileSelector(_handleFileSelection);
+      } catch (error) {
+        debugPrint('AuthenticatedWebViewPage: setFileSelector skipped: $error');
+      }
+    }
+  }
+
+  Future<void> _configureDownloadDelegate(WebViewController controller) async {
+    if (kIsWeb) return;
+    try {
+      await controller.setDownloadDelegate(
+        WebViewDownloadDelegate(
+          onDownloadRequest: _handleDownloadRequest,
+          onDownloadProgress: _handleDownloadProgress,
+          onDownloadResult: _handleDownloadResult,
+        ),
+      );
+    } catch (error) {
+      debugPrint(
+        'AuthenticatedWebViewPage: setDownloadDelegate skipped: $error',
+      );
+    }
+  }
+
+  Future<NavigationDecision> _handleNavigationRequest(
+    NavigationRequest request,
+  ) async {
+    final uri = Uri.tryParse(request.url);
+    final scheme = uri?.scheme.toLowerCase() ?? '';
+    if (uri != null && (scheme == 'mailto' || scheme == 'tel')) {
+      try {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {}
+      return NavigationDecision.prevent;
+    }
+    return NavigationDecision.navigate;
+  }
+
+  Future<void> _handlePermissionRequest(
+    WebViewPermissionRequest request,
+  ) async {
+    if (!mounted) {
+      await request.deny();
+      return;
+    }
+    final labels = <String>[
+      if (request.types.contains(WebViewPermissionResourceType.camera)) '相机',
+      if (request.types.contains(WebViewPermissionResourceType.microphone))
+        '麦克风',
+    ];
+    final resourceText = labels.isEmpty ? '设备媒体权限' : labels.join('和');
+    final host = _resolvedUri?.host ?? '当前网页';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('网页权限请求'),
+        content: Text('$host 请求使用$resourceText，是否允许？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('拒绝'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('允许'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await request.grant();
+    } else {
+      await request.deny();
+    }
+  }
+
+  Future<void> _handleJavaScriptAlert(
+    JavaScriptAlertDialogRequest request,
+  ) async {
+    if (!mounted) return;
+    final host = Uri.tryParse(request.url)?.host ?? _resolvedUri?.host ?? '';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(host.isNotEmpty ? host : '页面提示'),
+        content: SingleChildScrollView(child: SelectableText(request.message)),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _handleJavaScriptConfirm(
+    JavaScriptConfirmDialogRequest request,
+  ) async {
+    if (!mounted) return false;
+    final host = Uri.tryParse(request.url)?.host ?? _resolvedUri?.host ?? '';
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(host.isNotEmpty ? host : '确认操作'),
+        content: SingleChildScrollView(child: SelectableText(request.message)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
+  Future<String> _handleJavaScriptPrompt(
+    JavaScriptTextInputDialogRequest request,
+  ) async {
+    if (!mounted) return '';
+    final host = Uri.tryParse(request.url)?.host ?? _resolvedUri?.host ?? '';
+    final textController = TextEditingController(
+      text: request.defaultText ?? '',
+    );
+    try {
+      final result = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(host.isNotEmpty ? host : '页面输入'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(request.message),
+              const SizedBox(height: 12),
+              TextField(
+                controller: textController,
+                autofocus: true,
+                onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(''),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(textController.text),
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      );
+      return result ?? '';
+    } finally {
+      textController.dispose();
+    }
+  }
+
+  Future<List<String>> _handleFileSelection(
+    WebViewFileSelectorParams params,
+  ) async {
+    if (!mounted || _isPickingFiles) return const <String>[];
+    _isPickingFiles = true;
+    try {
+      final platform = defaultTargetPlatform;
+      if (params.allowsDirectories == true) {
+        final dir = await getDirectoryPath(confirmButtonText: '选择文件夹');
+        if (dir == null || dir.trim().isEmpty) return const <String>[];
+        return <String>[
+          formatPickedFilePathForWebView(dir, platform: platform),
+        ];
+      }
+
+      final typeGroups = buildWebViewFileTypeGroups(params.acceptTypes);
+      if (params.mode == WebViewFileSelectorMode.openMultiple) {
+        final files = await openFiles(
+          acceptedTypeGroups: typeGroups,
+          confirmButtonText: '选择文件',
+        );
+        return <String>[
+          for (final file in files)
+            if (file.path.trim().isNotEmpty)
+              formatPickedFilePathForWebView(file.path, platform: platform),
+        ];
+      }
+
+      final file = await openFile(
+        acceptedTypeGroups: typeGroups,
+        confirmButtonText: '选择文件',
+      );
+      if (file == null || file.path.trim().isEmpty) {
+        return const <String>[];
+      }
+      return <String>[
+        formatPickedFilePathForWebView(file.path, platform: platform),
+      ];
+    } catch (error) {
+      debugPrint('AuthenticatedWebViewPage: file selection failed: $error');
+      if (mounted) {
+        showThudoToast(context, '无法打开文件选择器，请重试');
+      }
+      return const <String>[];
+    } finally {
+      _isPickingFiles = false;
+    }
+  }
+
+  Future<WebViewDownloadDecision> _handleDownloadRequest(
+    WebViewDownloadRequest request,
+  ) async {
+    final filename = resolveWebViewDownloadFilename(request);
+    _downloadFilenames[request.id] = filename;
+
+    if (request.supportedActions.contains(WebViewDownloadAction.saveToFile)) {
+      try {
+        final downloadsDir = await resolveWebViewDownloadsDirectory();
+        final targetPath = await allocateUniqueDownloadPath(
+          downloadsDir,
+          filename,
+        );
+        _downloadTargetPaths[request.id] = targetPath;
+        if (mounted) {
+          setState(() {
+            _downloadBanner = _WebViewDownloadBannerState(
+              id: request.id,
+              filename: filename,
+              phase: _WebViewDownloadPhase.downloading,
+              savedPath: targetPath,
+              bytesReceived: 0,
+              totalBytes: request.contentLength,
+            );
+          });
+        }
+        return WebViewDownloadDecision.saveToFile(targetPath);
+      } catch (error) {
+        debugPrint('AuthenticatedWebViewPage: download target error: $error');
+        if (mounted) {
+          setState(() {
+            _downloadBanner = _WebViewDownloadBannerState(
+              id: request.id,
+              filename: filename,
+              phase: _WebViewDownloadPhase.failed,
+              errorMessage: '无法写入下载目录：$error',
+            );
+          });
+        }
+        return const WebViewDownloadDecision.cancel();
+      }
+    }
+
+    if (request.supportedActions.contains(
+      WebViewDownloadAction.platformDefault,
+    )) {
+      return const WebViewDownloadDecision.platformDefault();
+    }
+
+    if (request.supportedActions.contains(
+      WebViewDownloadAction.handledExternally,
+    )) {
+      final uri = Uri.tryParse(request.url);
+      if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+        unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+        if (mounted) {
+          showThudoToast(context, '已交由系统浏览器下载：$filename');
+        }
+      }
+      return const WebViewDownloadDecision.handledExternally();
+    }
+
+    return const WebViewDownloadDecision.cancel();
+  }
+
+  void _handleDownloadProgress(WebViewDownloadProgress progress) {
+    if (!mounted) return;
+    final current = _downloadBanner;
+    if (current != null && current.id != progress.id) {
+      return;
+    }
+    final filename = _downloadFilenames[progress.id] ?? current?.filename ?? '文件';
+    setState(() {
+      _downloadBanner = _WebViewDownloadBannerState(
+        id: progress.id,
+        filename: filename,
+        phase: _WebViewDownloadPhase.downloading,
+        savedPath: _downloadTargetPaths[progress.id] ?? current?.savedPath,
+        bytesReceived: progress.bytesReceived,
+        totalBytes: progress.totalBytes ?? current?.totalBytes,
+      );
+    });
+  }
+
+  void _handleDownloadResult(WebViewDownloadResult result) {
+    final filename = _downloadFilenames.remove(result.id) ?? '文件';
+    final fallbackPath = _downloadTargetPaths.remove(result.id);
+    if (!mounted) return;
+    switch (result.status) {
+      case WebViewDownloadStatus.completed:
+        final savedPath = (result.path?.trim().isNotEmpty ?? false)
+            ? result.path!.trim()
+            : fallbackPath;
+        setState(() {
+          _downloadBanner = _WebViewDownloadBannerState(
+            id: result.id,
+            filename: filename,
+            phase: _WebViewDownloadPhase.completed,
+            savedPath: savedPath,
+          );
+        });
+        showThudoToast(context, '已下载到「下载」文件夹：$filename');
+      case WebViewDownloadStatus.failed:
+        final detail = result.description?.trim();
+        setState(() {
+          _downloadBanner = _WebViewDownloadBannerState(
+            id: result.id,
+            filename: filename,
+            phase: _WebViewDownloadPhase.failed,
+            errorMessage: (detail != null && detail.isNotEmpty)
+                ? detail
+                : '文件下载失败，请重试',
+          );
+        });
+      case WebViewDownloadStatus.cancelled:
+      case WebViewDownloadStatus.handedOff:
+        if (_downloadBanner?.id == result.id) {
+          setState(() {
+            _downloadBanner = null;
+          });
+        }
+    }
+  }
+
+  Future<void> _openDownloadedFile(String path) async {
+    try {
+      if (Platform.isMacOS) {
+        await Process.run('open', <String>[path]);
+        return;
+      }
+      if (Platform.isWindows) {
+        await Process.run('cmd', <String>['/c', 'start', '', path]);
+        return;
+      }
+      if (Platform.isLinux) {
+        await Process.run('xdg-open', <String>[path]);
+        return;
+      }
+      await launchUrl(Uri.file(path), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        showThudoToast(context, '无法打开文件，请在系统文件管理器中查看');
+      }
+    }
+  }
+
+  Future<void> _revealDownloadedFile(String path) async {
+    try {
+      if (Platform.isMacOS) {
+        await Process.run('open', <String>['-R', path]);
+        return;
+      }
+      if (Platform.isWindows) {
+        await Process.run('explorer', <String>['/select,$path']);
+        return;
+      }
+      if (Platform.isLinux) {
+        await Process.run('xdg-open', <String>[File(path).parent.path]);
+        return;
+      }
+      await launchUrl(
+        Uri.file(File(path).parent.path),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      if (mounted) {
+        showThudoToast(context, '无法定位文件位置');
+      }
+    }
+  }
+
+  Future<void> _saveAsDownloadedFile(String sourcePath, String filename) async {
+    try {
+      final location = await getSaveLocation(suggestedName: filename);
+      final targetPath = location?.path.trim();
+      if (targetPath == null || targetPath.isEmpty) return;
+      await File(sourcePath).copy(targetPath);
+      if (mounted) {
+        showThudoToast(context, '已另存为：${targetPath.split(Platform.pathSeparator).last}');
+      }
+    } catch (_) {
+      if (mounted) {
+        showThudoToast(context, '另存为失败，请检查目标目录权限');
+      }
     }
   }
 
@@ -674,6 +1156,26 @@ class _AuthenticatedWebViewPageState extends State<AuthenticatedWebViewPage> {
                   : const SizedBox.shrink(),
             ),
             Expanded(child: _buildBody(context, brandColor)),
+            if (_downloadBanner case final banner?)
+              _WebViewDownloadBanner(
+                state: banner,
+                onOpen: banner.savedPath != null
+                    ? () => _openDownloadedFile(banner.savedPath!)
+                    : null,
+                onReveal: banner.savedPath != null
+                    ? () => _revealDownloadedFile(banner.savedPath!)
+                    : null,
+                onSaveAs: banner.savedPath != null
+                    ? () => _saveAsDownloadedFile(
+                        banner.savedPath!,
+                        banner.filename,
+                      )
+                    : null,
+                onDismiss: () {
+                  if (!mounted) return;
+                  setState(() => _downloadBanner = null);
+                },
+              ),
           ],
         ),
       ),
@@ -1105,6 +1607,193 @@ class _SessionStatusBadge extends StatelessWidget {
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: foreground,
               fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _WebViewDownloadPhase { downloading, completed, failed }
+
+class _WebViewDownloadBannerState {
+  const _WebViewDownloadBannerState({
+    required this.id,
+    required this.filename,
+    required this.phase,
+    this.savedPath,
+    this.bytesReceived = 0,
+    this.totalBytes,
+    this.errorMessage,
+  });
+
+  final String id;
+  final String filename;
+  final _WebViewDownloadPhase phase;
+  final String? savedPath;
+  final int bytesReceived;
+  final int? totalBytes;
+  final String? errorMessage;
+}
+
+class _WebViewDownloadBanner extends StatelessWidget {
+  const _WebViewDownloadBanner({
+    required this.state,
+    required this.onDismiss,
+    this.onOpen,
+    this.onReveal,
+    this.onSaveAs,
+  });
+
+  final _WebViewDownloadBannerState state;
+  final VoidCallback onDismiss;
+  final VoidCallback? onOpen;
+  final VoidCallback? onReveal;
+  final VoidCallback? onSaveAs;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ext = theme.extension<ThudoThemeExtension>();
+    final successColor = ext?.success ?? ThudoPalette.success;
+    final errorColor = scheme.error;
+    final mutedColor = hasForuiTheme(context)
+        ? FTheme.of(context).colors.mutedForeground
+        : scheme.onSurfaceVariant;
+    final surfaceBg = hasForuiTheme(context)
+        ? FTheme.of(context).colors.background
+        : scheme.surfaceContainerHigh;
+    final borderColor = hasForuiTheme(context)
+        ? FTheme.of(context).colors.border
+        : scheme.outlineVariant;
+
+    final int? total = state.totalBytes;
+    final double? progressFraction =
+        (total != null && total > 0 && state.bytesReceived >= 0)
+        ? (state.bytesReceived / total).clamp(0.0, 1.0)
+        : null;
+
+    final String subtitle;
+    switch (state.phase) {
+      case _WebViewDownloadPhase.downloading:
+        if (progressFraction != null) {
+          final pct = (progressFraction * 100).round();
+          subtitle =
+              '正在下载 · $pct% (${formatDownloadBytes(state.bytesReceived)} / ${formatDownloadBytes(total!)})';
+        } else if (state.bytesReceived > 0) {
+          subtitle = '正在下载 · ${formatDownloadBytes(state.bytesReceived)}';
+        } else {
+          subtitle = '正在准备下载…';
+        }
+      case _WebViewDownloadPhase.completed:
+        subtitle = '已保存到「下载」文件夹';
+      case _WebViewDownloadPhase.failed:
+        subtitle = state.errorMessage ?? '下载失败，请重试';
+    }
+
+    final IconData leadingIcon;
+    final Color leadingColor;
+    switch (state.phase) {
+      case _WebViewDownloadPhase.downloading:
+        leadingIcon = Icons.downloading_rounded;
+        leadingColor = scheme.primary;
+      case _WebViewDownloadPhase.completed:
+        leadingIcon = Icons.check_circle_outline_rounded;
+        leadingColor = successColor;
+      case _WebViewDownloadPhase.failed:
+        leadingIcon = Icons.error_outline_rounded;
+        leadingColor = errorColor;
+    }
+
+    final isDesktop =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux);
+
+    return Container(
+      key: const Key('webview_download_banner'),
+      decoration: BoxDecoration(
+        color: surfaceBg,
+        border: Border(top: BorderSide(color: borderColor)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (state.phase == _WebViewDownloadPhase.downloading)
+            LinearProgressIndicator(
+              minHeight: 2,
+              value: progressFraction,
+              color: scheme.primary,
+              backgroundColor: scheme.primary.withValues(alpha: 0.12),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              children: [
+                Icon(leadingIcon, size: 18, color: leadingColor),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        state.filename,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: state.phase == _WebViewDownloadPhase.failed
+                              ? errorColor
+                              : mutedColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (state.phase == _WebViewDownloadPhase.completed) ...[
+                  if (onOpen != null)
+                    TextButton.icon(
+                      key: const Key('webview_download_open_button'),
+                      onPressed: onOpen,
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('打开'),
+                    ),
+                  if (isDesktop && onReveal != null)
+                    TextButton(
+                      key: const Key('webview_download_reveal_button'),
+                      onPressed: onReveal,
+                      child: Text(
+                        defaultTargetPlatform == TargetPlatform.macOS
+                            ? '访达中显示'
+                            : '打开位置',
+                      ),
+                    ),
+                  if (isDesktop && onSaveAs != null)
+                    TextButton(
+                      key: const Key('webview_download_save_as_button'),
+                      onPressed: onSaveAs,
+                      child: const Text('另存为'),
+                    ),
+                ],
+                ThudoIconButton(
+                  key: const Key('webview_download_dismiss_button'),
+                  tooltip: '关闭提示',
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  onPressed: onDismiss,
+                ),
+              ],
             ),
           ),
         ],

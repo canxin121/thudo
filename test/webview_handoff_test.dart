@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thudo/core/core.dart';
+import 'package:webview_all/webview_all.dart';
 
 void main() {
   tearDown(() {
@@ -463,5 +465,195 @@ void main() {
         expect(find.text('信息门户 · 免登录直达'), findsNothing);
       },
     );
+  });
+
+  group('WebView browser compatibility, upload & download support', () {
+    test('resolveCompatibleWebViewUserAgent normalizes WKWebView and Android WebView UAs', () {
+      const bareMacWkUa =
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko)';
+      expect(
+        resolveCompatibleWebViewUserAgent(
+          platform: TargetPlatform.macOS,
+          currentUserAgent: bareMacWkUa,
+        ),
+        '$bareMacWkUa Version/18.3 Safari/605.1.15',
+      );
+      expect(
+        resolveCompatibleWebViewUserAgent(
+          platform: TargetPlatform.macOS,
+          currentUserAgent: null,
+        ),
+        kMacOsSafariUserAgentFallback,
+      );
+      expect(
+        resolveCompatibleWebViewUserAgent(
+          platform: TargetPlatform.macOS,
+          currentUserAgent: kMacOsSafariUserAgentFallback,
+        ),
+        isNull,
+      );
+
+      const bareIosWkUa =
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) '
+          'AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+      expect(
+        resolveCompatibleWebViewUserAgent(
+          platform: TargetPlatform.iOS,
+          currentUserAgent: bareIosWkUa,
+        ),
+        '$bareIosWkUa Version/18.3 Safari/604.1',
+      );
+
+      const androidWvUa =
+          'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 '
+          '(KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36';
+      expect(
+        resolveCompatibleWebViewUserAgent(
+          platform: TargetPlatform.android,
+          currentUserAgent: androidWvUa,
+        ),
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+      );
+
+      expect(
+        resolveCompatibleWebViewUserAgent(
+          platform: TargetPlatform.windows,
+          currentUserAgent:
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+              '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+        ),
+        isNull,
+      );
+    });
+
+    test('isBenignWebViewResourceError ignores cancelled loads and download conversions only', () {
+      expect(
+        isBenignWebViewResourceError(
+          const WebResourceError(errorCode: -999, description: 'cancelled'),
+        ),
+        isTrue,
+      );
+      expect(
+        isBenignWebViewResourceError(
+          const WebResourceError(
+            errorCode: 102,
+            description: 'Frame load interrupted',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        isBenignWebViewResourceError(
+          const WebResourceError(errorCode: -3, description: 'ERR_ABORTED'),
+        ),
+        isTrue,
+      );
+      expect(
+        isBenignWebViewResourceError(
+          const WebResourceError(
+            errorCode: -1009,
+            description: 'The Internet connection appears to be offline.',
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('file selector helpers match platform requirements and accept filters', () {
+      expect(shouldInstallCustomWebViewFileSelector(TargetPlatform.macOS), isTrue);
+      expect(shouldInstallCustomWebViewFileSelector(TargetPlatform.android), isTrue);
+      expect(shouldInstallCustomWebViewFileSelector(TargetPlatform.linux), isTrue);
+      expect(shouldInstallCustomWebViewFileSelector(TargetPlatform.iOS), isFalse);
+      expect(shouldInstallCustomWebViewFileSelector(TargetPlatform.windows), isFalse);
+
+      expect(
+        formatPickedFilePathForWebView(
+          '/Users/student/期中报告.pdf',
+          platform: TargetPlatform.macOS,
+        ),
+        '/Users/student/期中报告.pdf',
+      );
+      expect(
+        formatPickedFilePathForWebView(
+          '/data/user/0/app/cache/report.pdf',
+          platform: TargetPlatform.android,
+        ),
+        'file:///data/user/0/app/cache/report.pdf',
+      );
+      expect(
+        formatPickedFilePathForWebView(
+          'content://com.android.providers.downloads/document/42',
+          platform: TargetPlatform.android,
+        ),
+        'content://com.android.providers.downloads/document/42',
+      );
+
+      expect(buildWebViewFileTypeGroups(const []), isEmpty);
+      expect(buildWebViewFileTypeGroups(const ['*/*']), isEmpty);
+      final groups = buildWebViewFileTypeGroups(const ['.pdf,.docx', 'image/*']);
+      expect(groups, hasLength(1));
+      expect(groups.first.extensions, containsAll(<String>['pdf', 'docx', 'png', 'jpg']));
+    });
+
+    test('download filename decoding, sanitization, and unique path allocation', () async {
+      final rfc5987 = WebViewDownloadRequest(
+        id: 'd1',
+        url: 'https://learn.tsinghua.edu.cn/b/wlxt/kczy/zy/student/downloadFile/1',
+        contentDisposition:
+            "attachment; filename*=UTF-8''%E6%9C%9F%E4%B8%AD%E6%8A%A5%E5%91%8A.pdf",
+        supportedActions: const {WebViewDownloadAction.saveToFile},
+      );
+      expect(resolveWebViewDownloadFilename(rfc5987), '期中报告.pdf');
+
+      final percentEncodedPlain = WebViewDownloadRequest(
+        id: 'd2',
+        url: 'https://learn.tsinghua.edu.cn/b/wlxt/kj/download/2',
+        contentDisposition:
+            'attachment; filename="%E7%AC%AC%E5%9B%9B%E6%AC%A1%E4%BD%9C%E4%B8%9A.docx"',
+        supportedActions: const {WebViewDownloadAction.saveToFile},
+      );
+      expect(resolveWebViewDownloadFilename(percentEncodedPlain), '第四次作业.docx');
+
+      final inferredMime = WebViewDownloadRequest(
+        id: 'd3',
+        url: 'https://learn.tsinghua.edu.cn/b/wlxt/kj/download/999',
+        suggestedFilename: 'lecture_notes',
+        mimeType: 'application/pdf; charset=binary',
+        supportedActions: const {WebViewDownloadAction.saveToFile},
+      );
+      expect(resolveWebViewDownloadFilename(inferredMime), 'lecture_notes.pdf');
+
+      final traversal = WebViewDownloadRequest(
+        id: 'd4',
+        url: 'https://learn.tsinghua.edu.cn/download',
+        suggestedFilename: '../../bad:file?.zip',
+        supportedActions: const {WebViewDownloadAction.saveToFile},
+      );
+      expect(resolveWebViewDownloadFilename(traversal), 'bad_file_.zip');
+
+      final tempDir = await Directory.systemTemp.createTemp('thudo_dl_test_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final first = await allocateUniqueDownloadPath(tempDir, '期中报告.pdf');
+      expect(first, '${tempDir.path}${Platform.pathSeparator}期中报告.pdf');
+      await File(first).writeAsBytes(const [1, 2, 3]);
+
+      final second = await allocateUniqueDownloadPath(tempDir, '期中报告.pdf');
+      expect(second, '${tempDir.path}${Platform.pathSeparator}期中报告 (1).pdf');
+      await File(second).writeAsBytes(const [4, 5, 6]);
+
+      final third = await allocateUniqueDownloadPath(tempDir, '期中报告.pdf');
+      expect(third, '${tempDir.path}${Platform.pathSeparator}期中报告 (2).pdf');
+
+      expect(formatDownloadBytes(512), '512 B');
+      expect(formatDownloadBytes(2048), '2.0 KB');
+      expect(formatDownloadBytes(5 * 1024 * 1024), '5.0 MB');
+    });
   });
 }
