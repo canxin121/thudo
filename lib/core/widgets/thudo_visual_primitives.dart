@@ -67,6 +67,7 @@ class ThudoStatusPill extends StatelessWidget {
     this.tone = ThudoStatusTone.neutral,
     this.variant = ThudoPillVariant.tonal,
     this.compact = false,
+    this.expand = false,
     this.onTap,
     this.customColor,
   });
@@ -76,6 +77,7 @@ class ThudoStatusPill extends StatelessWidget {
   final ThudoStatusTone tone;
   final ThudoPillVariant variant;
   final bool compact;
+  final bool expand;
   final VoidCallback? onTap;
   final Color? customColor;
 
@@ -135,7 +137,9 @@ class ThudoStatusPill extends StatelessWidget {
     final content = Padding(
       padding: padding,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment:
+            expand ? MainAxisAlignment.center : MainAxisAlignment.start,
         children: [
           if (icon != null) ...[
             Icon(icon, size: iconSize, color: foregroundColor),
@@ -1181,12 +1185,16 @@ class _ThudoStateCard extends StatelessWidget {
           ],
           if (actionLabel != null && onAction != null) ...[
             SizedBox(height: compact ? ThudoSpacing.sm : ThudoSpacing.md),
-            ThudoStatusPill(
-              label: actionLabel!,
-              customColor: accentColor,
-              variant: ThudoPillVariant.tonal,
-              compact: compact,
-              onTap: onAction,
+            SizedBox(
+              width: double.infinity,
+              child: ThudoStatusPill(
+                label: actionLabel!,
+                customColor: accentColor,
+                variant: ThudoPillVariant.tonal,
+                compact: compact,
+                expand: true,
+                onTap: onAction,
+              ),
             ),
           ],
         ],

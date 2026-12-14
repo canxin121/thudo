@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,6 +70,7 @@ class ThudoFilterPill extends StatelessWidget {
     this.onPressed,
     this.icon,
     this.leading,
+    this.expand = false,
   });
 
   final String label;
@@ -76,27 +78,169 @@ class ThudoFilterPill extends StatelessWidget {
   final VoidCallback? onPressed;
   final IconData? icon;
   final Widget? leading;
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
     final prefix = leading ?? (icon != null ? Icon(icon, size: 15) : null);
+    final labelWidget = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+    );
     if (hasForuiTheme(context)) {
       return FButton(
         variant: selected ? FButtonVariant.primary : FButtonVariant.outline,
         size: FButtonSizeVariant.sm,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
         prefix: prefix,
         onPress: onPressed,
-        child: Text(label),
+        child: expand ? Flexible(child: labelWidget) : labelWidget,
       );
     }
-    return ChoiceChip(
-      label: Text(label),
+    final chip = ChoiceChip(
+      label: expand ? Center(heightFactor: 1, child: labelWidget) : labelWidget,
       avatar: prefix,
       selected: selected,
       onSelected: onPressed == null ? null : (_) => onPressed!(),
     );
+    return expand ? SizedBox(width: double.infinity, child: chip) : chip;
   }
+}
+
+/// Renders interactive controls (buttons, filter pills, dropdowns, tabs)
+/// stretched to fill 100% of the available width with equal column widths.
+///
+/// - 1 child: fills 100% of the row width.
+/// - Multiple children on one row: equal-width [Expanded] slots filling 100%.
+/// - When available width cannot fit all children at [minItemWidth] or exceeds
+///   [maxColumns], splits into balanced full-width rows so every row fills
+///   100% width with no right-side dead space.
+class ThudoEqualRow extends StatelessWidget {
+  const ThudoEqualRow({
+    super.key,
+    required this.children,
+    this.spacing = ThudoSpacing.sm,
+    this.runSpacing = ThudoSpacing.sm,
+    this.minItemWidth = 0,
+    this.maxColumns,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+  });
+
+  final List<Widget> children;
+  final double spacing;
+  final double runSpacing;
+  final double minItemWidth;
+  final int? maxColumns;
+  final CrossAxisAlignment crossAxisAlignment;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (children.length == 1) {
+      return SizedBox(width: double.infinity, child: children.first);
+    }
+    return _IntrinsicSafeLayout(
+      fallbackWidth: minItemWidth > 0 ? minItemWidth : 240,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+        final available = constraints.maxWidth;
+        var cols = children.length;
+        if (maxColumns != null && maxColumns! > 0 && cols > maxColumns!) {
+          cols = maxColumns!;
+        }
+        if (minItemWidth > 0 && available.isFinite && available > 0) {
+          final fit = ((available + spacing) / (minItemWidth + spacing))
+              .floor()
+              .clamp(1, cols);
+          cols = fit;
+        }
+        final rowCount = (children.length / cols).ceil();
+        final rows = <Widget>[];
+        var index = 0;
+        for (var r = 0; r < rowCount; r++) {
+          final remainingItems = children.length - index;
+          final remainingRows = rowCount - r;
+          final count = (remainingItems / remainingRows).ceil();
+          final rowChildren = children.sublist(index, index + count);
+          index += count;
+          rows.add(
+            Row(
+              crossAxisAlignment: crossAxisAlignment,
+              children: [
+                for (var i = 0; i < rowChildren.length; i++) ...[
+                  if (i > 0) SizedBox(width: spacing),
+                  Expanded(
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: rowChildren[i],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+        if (rows.length == 1) {
+          return rows.first;
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) SizedBox(height: runSpacing),
+              rows[i],
+            ],
+          ],
+        );
+        },
+      ),
+    );
+  }
+}
+
+class _IntrinsicSafeLayout extends SingleChildRenderObjectWidget {
+  const _IntrinsicSafeLayout({
+    required this.fallbackWidth,
+    required super.child,
+  });
+
+  final double fallbackWidth;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderIntrinsicSafeLayout(fallbackWidth: fallbackWidth);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderIntrinsicSafeLayout renderObject,
+  ) {
+    renderObject.fallbackWidth = fallbackWidth;
+  }
+}
+
+class _RenderIntrinsicSafeLayout extends RenderProxyBox {
+  _RenderIntrinsicSafeLayout({required this.fallbackWidth});
+
+  double fallbackWidth;
+
+  @override
+  double computeMinIntrinsicWidth(double height) => fallbackWidth;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => fallbackWidth;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => 36;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 36;
 }
 
 /// Forui-first nested page shell replacing Material [Scaffold] + [AppBar].
@@ -249,10 +393,10 @@ class ThudoDialog extends StatelessWidget {
                   ),
                   if (actions.isNotEmpty) ...[
                     const SizedBox(height: ThudoSpacing.lg),
-                    Wrap(
-                      alignment: WrapAlignment.end,
+                    ThudoEqualRow(
                       spacing: 8,
                       runSpacing: 8,
+                      minItemWidth: 110,
                       children: actions,
                     ),
                   ],
@@ -410,7 +554,15 @@ class ThudoButton extends StatelessWidget {
             autofocus: autofocus,
             semanticsLabel: semanticsLabel,
             onPress: onPress,
-            child: child,
+            child: mainAxisSize == MainAxisSize.max && child is! Flexible
+                ? Flexible(
+                    child: DefaultTextStyle.merge(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: child,
+                    ),
+                  )
+                : child,
           );
     if (hasForuiTheme(context)) {
       return button;
@@ -678,9 +830,11 @@ class ThudoSelect<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final effectiveEnabled = enabled && onChanged != null;
     final hasValue = value != null && options.any((o) => o.value == value);
-    return thudoEnsureForuiTheme(
-      context,
-      FSelect<T>.rich(
+    return SizedBox(
+      width: double.infinity,
+      child: thudoEnsureForuiTheme(
+        context,
+        FSelect<T>.rich(
         control: FSelectControl<T>.lifted(
           value: hasValue ? value : null,
           onChange: (next) {
@@ -705,6 +859,7 @@ class ThudoSelect<T> extends StatelessWidget {
               enabled: opt.enabled,
             ),
         ],
+      ),
       ),
     );
   }
