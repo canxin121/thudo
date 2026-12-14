@@ -69,12 +69,22 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
           state.phase == UpdatePhase.downloading ||
           state.phase == UpdatePhase.installing;
       final versionBadge = _formatVersionBadge(state.currentVersion);
+      final screenSize = MediaQuery.sizeOf(innerContext);
+      final isCompact = screenSize.width < 540;
+      final dialogMaxWidth = (screenSize.width - (isCompact ? 24 : 48)).clamp(
+        300.0,
+        560.0,
+      );
+      final dialogMaxHeight = (screenSize.height - (isCompact ? 40 : 64)).clamp(
+        400.0,
+        720.0,
+      );
 
       return ThudoDialog(
-        constraints: const BoxConstraints(
-          minWidth: 320,
-          maxWidth: 520,
-          maxHeight: 680,
+        constraints: BoxConstraints(
+          minWidth: isCompact ? 280 : 340,
+          maxWidth: dialogMaxWidth,
+          maxHeight: dialogMaxHeight,
         ),
         title: Row(
           children: [
@@ -420,11 +430,10 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
                     ),
                   ),
                   if (currentBadge != null && release != null)
-                    ThudoStatusPill(
-                      icon: Icons.compare_arrows_rounded,
-                      label: '$currentBadge → $versionLabel',
-                      tone: ThudoStatusTone.primary,
-                      compact: true,
+                    _VersionTransitionPill(
+                      currentVersion: currentBadge,
+                      targetVersion: versionLabel,
+                      accentColor: releaseAccent,
                     ),
                   if (release?.prerelease == true)
                     const ThudoStatusPill(
@@ -512,28 +521,55 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
             title: Text('当前设备暂无可自动安装的更新包，将跳转至 GitHub Release 页面下载'),
           ),
         ],
-        const SizedBox(height: ThudoSpacing.sm),
-        Text(
-          '更新内容',
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: ThudoSpacing.xxs),
-        Container(
-          constraints: const BoxConstraints(minHeight: 72, maxHeight: 190),
-          padding: const EdgeInsets.all(ThudoSpacing.sm),
-          decoration: BoxDecoration(
-            color: tokens.surfaceSunken,
-            borderRadius: ThudoRadius.small,
-            border: Border.all(color: colors.border),
-          ),
-          child: SingleChildScrollView(
-            child: _ReleaseNotesMarkdownView(
-              markdown: releaseNotes.isEmpty ? '暂无更新说明。' : releaseNotes,
+        const SizedBox(height: ThudoSpacing.md),
+        Row(
+          children: [
+            Icon(
+              Icons.article_outlined,
+              size: 14,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-          ),
+            const SizedBox(width: 6),
+            Text(
+              '更新内容',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Builder(
+          builder: (innerCtx) {
+            final viewportHeight = MediaQuery.sizeOf(innerCtx).height;
+            final notesMaxHeight = (viewportHeight * 0.30).clamp(150.0, 260.0);
+            return Container(
+              constraints: BoxConstraints(
+                minHeight: 88,
+                maxHeight: notesMaxHeight,
+              ),
+              decoration: BoxDecoration(
+                color: tokens.surfaceSunken,
+                borderRadius: ThudoRadius.medium,
+                border: Border.all(
+                  color: colors.border.withValues(alpha: 0.9),
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Scrollbar(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: _ReleaseNotesMarkdownView(
+                    markdown: releaseNotes.isEmpty ? '暂无更新说明。' : releaseNotes,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -738,6 +774,61 @@ class _AppUpdateDialogState extends ConsumerState<AppUpdateDialog> {
   }
 }
 
+class _VersionTransitionPill extends StatelessWidget {
+  const _VersionTransitionPill({
+    required this.currentVersion,
+    required this.targetVersion,
+    required this.accentColor,
+  });
+
+  final String currentVersion;
+  final String targetVersion;
+  final Color accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tabular = const [FontFeature.tabularFigures()];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.1),
+        borderRadius: ThudoRadius.pillRadius,
+        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            currentVersion,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+              fontFeatures: tabular,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Icon(
+              Icons.arrow_forward_rounded,
+              size: 12,
+              color: accentColor,
+            ),
+          ),
+          Text(
+            targetVersion,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: accentColor,
+              fontWeight: FontWeight.w700,
+              fontFeatures: tabular,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ReleaseNotesMarkdownView extends StatelessWidget {
   const _ReleaseNotesMarkdownView({required this.markdown});
 
@@ -750,9 +841,9 @@ class _ReleaseNotesMarkdownView extends StatelessWidget {
     final baseStyle =
         theme.textTheme.bodySmall?.copyWith(
           color: scheme.onSurface,
-          height: 1.5,
+          height: 1.58,
         ) ??
-        TextStyle(fontSize: 13, color: scheme.onSurface, height: 1.5);
+        TextStyle(fontSize: 13, color: scheme.onSurface, height: 1.58);
 
     final cleaned = markdown
         .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
@@ -772,15 +863,22 @@ class _ReleaseNotesMarkdownView extends StatelessWidget {
       blocks.add(
         Container(
           width: double.infinity,
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.all(8),
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
             borderRadius: ThudoRadius.small,
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.6),
+            ),
           ),
           child: Text(
             codeLines.join('\n'),
-            style: baseStyle.copyWith(fontFamily: 'monospace', fontSize: 11.5),
+            style: baseStyle.copyWith(
+              fontFamily: 'monospace',
+              fontSize: 11.5,
+              height: 1.45,
+            ),
           ),
         ),
       );
@@ -823,13 +921,14 @@ class _ReleaseNotesMarkdownView extends StatelessWidget {
         final level = headingMatch.group(1)!.length;
         final headingText = headingMatch.group(2)!.trim();
         final headingStyle = baseStyle.copyWith(
-          fontSize: level <= 2 ? 13.5 : 12.5,
+          fontSize: level <= 2 ? 14.0 : 13.0,
           fontWeight: FontWeight.w700,
           color: scheme.onSurface,
+          height: 1.35,
         );
         blocks.add(
           Padding(
-            padding: EdgeInsets.only(top: blocks.isEmpty ? 0 : 8, bottom: 3),
+            padding: EdgeInsets.only(top: blocks.isEmpty ? 0 : 12, bottom: 5),
             child: Text.rich(
               _parseInlineMarkdown(headingText, headingStyle, scheme),
             ),
@@ -844,7 +943,7 @@ class _ReleaseNotesMarkdownView extends StatelessWidget {
         final itemText = bulletMatch.group(2)!.trim();
         blocks.add(
           Padding(
-            padding: EdgeInsets.only(left: indentLevel * 12.0, bottom: 3),
+            padding: EdgeInsets.only(left: indentLevel * 14.0, bottom: 5),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -876,7 +975,7 @@ class _ReleaseNotesMarkdownView extends StatelessWidget {
         final itemText = orderedMatch.group(3)!.trim();
         blocks.add(
           Padding(
-            padding: EdgeInsets.only(left: indentLevel * 12.0, bottom: 3),
+            padding: EdgeInsets.only(left: indentLevel * 14.0, bottom: 5),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -903,12 +1002,18 @@ class _ReleaseNotesMarkdownView extends StatelessWidget {
         final quoteText = trimmed.replaceFirst(RegExp(r'^>\s*'), '');
         blocks.add(
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 3),
-            padding: const EdgeInsets.only(left: 8),
+            width: double.infinity,
+            margin: const EdgeInsets.symmetric(vertical: 5),
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
             decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.05),
+              borderRadius: const BorderRadius.only(
+                topRight: Radius.circular(6),
+                bottomRight: Radius.circular(6),
+              ),
               border: Border(
                 left: BorderSide(
-                  color: scheme.primary.withValues(alpha: 0.45),
+                  color: scheme.primary.withValues(alpha: 0.55),
                   width: 2.5,
                 ),
               ),
@@ -927,7 +1032,7 @@ class _ReleaseNotesMarkdownView extends StatelessWidget {
 
       blocks.add(
         Padding(
-          padding: const EdgeInsets.only(bottom: 3),
+          padding: const EdgeInsets.only(bottom: 5),
           child: Text.rich(_parseInlineMarkdown(trimmed, baseStyle, scheme)),
         ),
       );

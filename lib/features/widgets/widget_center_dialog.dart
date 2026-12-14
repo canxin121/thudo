@@ -273,13 +273,21 @@ class _ThudoWidgetCenterDialogState
 
     final screenSize = MediaQuery.sizeOf(context);
     final isWide = screenSize.width >= 860;
-    final dialogMaxWidth = (screenSize.width - 32).clamp(
+    final horizontalMargin = isWide ? 40.0 : 24.0;
+    final verticalMargin = isWide ? 48.0 : 40.0;
+    final dialogMaxWidth = (screenSize.width - horizontalMargin).clamp(
       300.0,
-      isWide ? 940.0 : 640.0,
+      isWide ? 980.0 : 640.0,
     );
-    final dialogMaxHeight = (screenSize.height - 48).clamp(420.0, 760.0);
-    final bodyWidth = (dialogMaxWidth - 48).clamp(260.0, 892.0);
-    final bodyHeight = (dialogMaxHeight - 200).clamp(280.0, 560.0);
+    final dialogMaxHeight = (screenSize.height - verticalMargin).clamp(
+      420.0,
+      780.0,
+    );
+    final bodyWidth = (dialogMaxWidth - 40).clamp(
+      260.0,
+      isWide ? 940.0 : 600.0,
+    );
+    final bodyHeight = (dialogMaxHeight - 180).clamp(280.0, 590.0);
     final settingsTabIndex = _activeTabIndex > 1 ? 1 : _activeTabIndex;
 
     return ThudoDialog(
@@ -347,6 +355,7 @@ class _ThudoWidgetCenterDialogState
                             coordinatorState: coordinatorState,
                             snapshot: snapshot,
                             now: now,
+                            isWide: true,
                           ),
                         ),
                       ],
@@ -404,6 +413,7 @@ class _ThudoWidgetCenterDialogState
                       coordinatorState: coordinatorState,
                       snapshot: snapshot,
                       now: now,
+                      isWide: false,
                     ),
                   ),
                   ThudoTabItem(
@@ -450,6 +460,7 @@ class _ThudoWidgetCenterDialogState
     required ThudoWidgetCoordinatorState coordinatorState,
     required ThudoWidgetSnapshot snapshot,
     required DateTime now,
+    required bool isWide,
   }) {
     final tokens = ThudoThemeExtension.of(context);
     final isSignedOut =
@@ -463,7 +474,11 @@ class _ThudoWidgetCenterDialogState
         : <ThudoWidgetKind>[_selectedKind!];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: ThudoSpacing.sm),
+      padding: EdgeInsets.only(
+        top: isWide ? ThudoSpacing.xs : ThudoSpacing.sm,
+        right: isWide ? 4 : 0,
+        bottom: ThudoSpacing.xs,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -542,58 +557,69 @@ class _ThudoWidgetCenterDialogState
                 ),
             ],
           ),
-          const SizedBox(height: ThudoSpacing.md),
+          const SizedBox(height: ThudoSpacing.sm),
           _DesktopWallpaperStage(
             darkWallpaper: _darkWallpaper,
+            isWide: isWide,
             child: _previewSize == 'small'
-                ? Wrap(
-                    spacing: ThudoSpacing.sm,
-                    runSpacing: ThudoSpacing.sm,
-                    children: [
-                      for (final kind in visibleKinds)
-                        SizedBox(
-                          width: 224,
-                          child: _WidgetPreviewCard(
-                            kind: kind,
-                            snapshot: effectiveSnapshot,
-                            now: now,
-                            previewSize: _previewSize,
-                            isSampleData: useSampleData,
-                            pinSupported: coordinatorState.pinSupported,
-                            installedCount: _countInstalled(
-                              coordinatorState.installedWidgets,
-                              kind,
+                ? Center(
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: ThudoSpacing.sm,
+                      runSpacing: ThudoSpacing.sm,
+                      children: [
+                        for (final kind in visibleKinds)
+                          SizedBox(
+                            width: isWide ? 204 : 216,
+                            child: _WidgetPreviewCard(
+                              kind: kind,
+                              snapshot: effectiveSnapshot,
+                              now: now,
+                              previewSize: _previewSize,
+                              isSampleData: useSampleData,
+                              pinSupported: coordinatorState.pinSupported,
+                              installedCount: _countInstalled(
+                                coordinatorState.installedWidgets,
+                                kind,
+                              ),
+                              onPin: () => _handlePin(kind),
                             ),
-                            onPin: () => _handlePin(kind),
                           ),
-                        ),
-                    ],
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < visibleKinds.length; i++) ...[
-                        _WidgetPreviewCard(
-                          kind: visibleKinds[i],
-                          snapshot: effectiveSnapshot,
-                          now: now,
-                          previewSize: _previewSize,
-                          isSampleData: useSampleData,
-                          pinSupported: coordinatorState.pinSupported,
-                          installedCount: _countInstalled(
-                            coordinatorState.installedWidgets,
-                            visibleKinds[i],
-                          ),
-                          onPin: () => _handlePin(visibleKinds[i]),
-                        ),
-                        if (i < visibleKinds.length - 1)
-                          const SizedBox(height: ThudoSpacing.sm),
                       ],
-                    ],
+                    ),
+                  )
+                : Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: _previewSize == 'large' ? 460 : 440,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < visibleKinds.length; i++) ...[
+                            _WidgetPreviewCard(
+                              kind: visibleKinds[i],
+                              snapshot: effectiveSnapshot,
+                              now: now,
+                              previewSize: _previewSize,
+                              isSampleData: useSampleData,
+                              pinSupported: coordinatorState.pinSupported,
+                              installedCount: _countInstalled(
+                                coordinatorState.installedWidgets,
+                                visibleKinds[i],
+                              ),
+                              onPin: () => _handlePin(visibleKinds[i]),
+                            ),
+                            if (i < visibleKinds.length - 1)
+                              const SizedBox(height: ThudoSpacing.sm),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
           ),
-          const SizedBox(height: ThudoSpacing.md),
+          const SizedBox(height: ThudoSpacing.sm),
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
             padding: const EdgeInsets.all(ThudoSpacing.xs),
@@ -622,111 +648,126 @@ class _ThudoWidgetCenterDialogState
   }) {
     final theme = Theme.of(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: ThudoSpacing.sm),
+      padding: const EdgeInsets.only(
+        top: ThudoSpacing.sm,
+        right: 4,
+        bottom: ThudoSpacing.xs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionLabel(title: '主题风格', subtitle: '控制桌面小组件的底色与对比度'),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final entry in _themeStyleLabels.entries)
-                ThudoFilterPill(
-                  label: entry.value,
-                  selected: config.themeStyle == entry.key,
-                  onPressed: () => notifier.setThemeStyle(entry.key),
-                ),
-            ],
-          ),
-          const SizedBox(height: ThudoSpacing.md),
-          _SectionLabel(title: '强调色', subtitle: '应用于角标、进度条与高亮时间'),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final entry in _accentPresets.entries)
-                ThudoFilterPill(
-                  label: entry.value.label,
-                  selected: config.accentPreset == entry.key,
-                  leading: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: entry.value.color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  onPressed: () => notifier.setAccentPreset(entry.key),
-                ),
-            ],
-          ),
-          const SizedBox(height: ThudoSpacing.md),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SectionLabel(title: '背景不透明度'),
-                    const SizedBox(height: ThudoSpacing.xs),
-                    Wrap(
-                      spacing: ThudoSpacing.xs,
-                      runSpacing: ThudoSpacing.xs,
-                      children: [
-                        for (final opacity
-                            in ThudoWidgetConfig.allowedBackgroundOpacities)
-                          ThudoFilterPill(
-                            label: '$opacity%',
-                            selected: config.backgroundOpacity == opacity,
-                            onPressed: () =>
-                                notifier.setBackgroundOpacity(opacity),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: ThudoSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SectionLabel(title: '排版密度'),
-                    const SizedBox(height: ThudoSpacing.xs),
-                    Wrap(
-                      spacing: ThudoSpacing.xs,
-                      runSpacing: ThudoSpacing.xs,
-                      children: [
-                        for (final entry in _densityLabels.entries)
-                          ThudoFilterPill(
-                            label: entry.value,
-                            selected: config.density == entry.key,
-                            onPressed: () => notifier.setDensity(entry.key),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: ThudoSpacing.md),
-          const ThudoDivider(),
-          const SizedBox(height: ThudoSpacing.sm),
-          Text(
-            '隐私与细节展示',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: ThudoSpacing.xs),
           ThudoSurface(
             tone: ThudoSurfaceTone.subtle,
             padding: const EdgeInsets.all(ThudoSpacing.sm),
+            borderRadius: ThudoRadius.medium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SectionLabel(title: '主题风格', subtitle: '控制桌面小组件的底色与对比度'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final entry in _themeStyleLabels.entries)
+                      ThudoFilterPill(
+                        label: entry.value,
+                        selected: config.themeStyle == entry.key,
+                        onPressed: () => notifier.setThemeStyle(entry.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: ThudoSpacing.sm),
+                const _SectionLabel(title: '强调色', subtitle: '应用于角标、进度条与高亮时间'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final entry in _accentPresets.entries)
+                      ThudoFilterPill(
+                        label: entry.value.label,
+                        selected: config.accentPreset == entry.key,
+                        leading: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: entry.value.color,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        onPressed: () => notifier.setAccentPreset(entry.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: ThudoSpacing.sm),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _SectionLabel(title: '背景不透明度'),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final opacity
+                                  in ThudoWidgetConfig.allowedBackgroundOpacities)
+                                ThudoFilterPill(
+                                  label: '$opacity%',
+                                  selected: config.backgroundOpacity == opacity,
+                                  onPressed: () =>
+                                      notifier.setBackgroundOpacity(opacity),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: ThudoSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _SectionLabel(title: '排版密度'),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final entry in _densityLabels.entries)
+                                ThudoFilterPill(
+                                  label: entry.value,
+                                  selected: config.density == entry.key,
+                                  onPressed: () => notifier.setDensity(entry.key),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: ThudoSpacing.sm),
+          Text(
+            '隐私与细节展示',
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.symmetric(
+              horizontal: ThudoSpacing.sm,
+              vertical: 10,
+            ),
             borderRadius: ThudoRadius.medium,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -737,26 +778,26 @@ class _ThudoWidgetCenterDialogState
                   label: const Text('隐藏敏感金额'),
                   description: const Text('遮罩校园卡余额、电费度数与校园网账户余额'),
                 ),
-                const SizedBox(height: ThudoSpacing.xs),
+                const SizedBox(height: 6),
                 ThudoCheckbox(
                   value: config.showCourseLocation,
                   onChanged: notifier.setShowCourseLocation,
                   label: const Text('显示上课地点'),
                   description: const Text('在课表与概览小组件中显示教学楼与教室'),
                 ),
-                const SizedBox(height: ThudoSpacing.xs),
+                const SizedBox(height: 6),
                 ThudoCheckbox(
                   value: config.showTomorrowPreview,
                   onChanged: notifier.setShowTomorrowPreview,
                   label: const Text('今日无课时预告明日课程'),
                 ),
-                const SizedBox(height: ThudoSpacing.xs),
+                const SizedBox(height: 6),
                 ThudoCheckbox(
                   value: config.showSyncTimestamp,
                   onChanged: notifier.setShowSyncTimestamp,
                   label: const Text('显示数据同步时间'),
                 ),
-                const SizedBox(height: ThudoSpacing.xs),
+                const SizedBox(height: 6),
                 ThudoCheckbox(
                   value: config.showRefreshButton,
                   onChanged: notifier.setShowRefreshButton,
@@ -776,113 +817,147 @@ class _ThudoWidgetCenterDialogState
     required ThudoWidgetConfigController notifier,
   }) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: ThudoSpacing.sm),
+      padding: const EdgeInsets.only(
+        top: ThudoSpacing.sm,
+        right: 4,
+        bottom: ThudoSpacing.xs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SectionLabel(
-            title: '校园状态指标 (${config.campusStatusSlots.length}/4)',
-            subtitle: '至少保留 2 项，最多选择 4 项展示在「校园状态」组件中',
-          ),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final slot in ThudoWidgetConfig.allowedCampusStatusSlots)
-                ThudoFilterPill(
-                  label: _campusSlotLabels[slot] ?? slot,
-                  selected: config.campusStatusSlots.contains(slot),
-                  onPressed: () => notifier.toggleCampusStatusSlot(slot),
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.all(ThudoSpacing.sm),
+            borderRadius: ThudoRadius.medium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _SectionLabel(
+                  title: '校园状态指标 (${config.campusStatusSlots.length}/4)',
+                  subtitle: '至少保留 2 项，最多选择 4 项展示在「校园状态」组件中',
                 ),
-            ],
-          ),
-          const SizedBox(height: ThudoSpacing.md),
-          _SectionLabel(
-            title: '快捷启动入口 (${config.quickLaunchTargets.length}/4)',
-            subtitle: '最多选择 4 个常用功能用于「快捷启动栏」一键直达',
-          ),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final target in ThudoWidgetConfig.allowedQuickLaunchTargets)
-                ThudoFilterPill(
-                  label: _quickLaunchLabels[target] ?? target,
-                  selected: config.quickLaunchTargets.contains(target),
-                  onPressed: () => notifier.toggleQuickLaunchTarget(target),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final slot
+                        in ThudoWidgetConfig.allowedCampusStatusSlots)
+                      ThudoFilterPill(
+                        label: _campusSlotLabels[slot] ?? slot,
+                        selected: config.campusStatusSlots.contains(slot),
+                        onPressed: () => notifier.toggleCampusStatusSlot(slot),
+                      ),
+                  ],
                 ),
-            ],
+                const SizedBox(height: ThudoSpacing.sm),
+                _SectionLabel(
+                  title: '快捷启动入口 (${config.quickLaunchTargets.length}/4)',
+                  subtitle: '最多选择 4 个常用功能用于「快捷启动栏」一键直达',
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final target
+                        in ThudoWidgetConfig.allowedQuickLaunchTargets)
+                      ThudoFilterPill(
+                        label: _quickLaunchLabels[target] ?? target,
+                        selected: config.quickLaunchTargets.contains(target),
+                        onPressed: () =>
+                            notifier.toggleQuickLaunchTarget(target),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: ThudoSpacing.md),
-          const ThudoDivider(),
           const SizedBox(height: ThudoSpacing.sm),
-          _SectionLabel(title: 'DDL 紧急提醒窗口', subtitle: '截止前进入高亮状态并触发小组件刷新'),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final hours in ThudoWidgetConfig.allowedDdlUrgentHours)
-                ThudoFilterPill(
-                  label: '$hours 小时内',
-                  selected: config.ddlUrgentHours == hours,
-                  onPressed: () => notifier.setDdlUrgentHours(hours),
+          ThudoSurface(
+            tone: ThudoSurfaceTone.subtle,
+            padding: const EdgeInsets.all(ThudoSpacing.sm),
+            borderRadius: ThudoRadius.medium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _SectionLabel(
+                  title: 'DDL 紧急提醒窗口',
+                  subtitle: '截止前进入高亮状态并触发小组件刷新',
                 ),
-            ],
-          ),
-          const SizedBox(height: ThudoSpacing.md),
-          _SectionLabel(title: '低电费预警阈值'),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final threshold in const [10.0, 20.0, 30.0, 50.0])
-                ThudoFilterPill(
-                  label: '< ${threshold.toInt()} 度',
-                  selected:
-                      (config.electricityLowThreshold - threshold).abs() < 0.01,
-                  onPressed: () =>
-                      notifier.setElectricityLowThreshold(threshold),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final hours in ThudoWidgetConfig.allowedDdlUrgentHours)
+                      ThudoFilterPill(
+                        label: '$hours 小时内',
+                        selected: config.ddlUrgentHours == hours,
+                        onPressed: () => notifier.setDdlUrgentHours(hours),
+                      ),
+                  ],
                 ),
-            ],
-          ),
-          const SizedBox(height: ThudoSpacing.md),
-          _SectionLabel(title: '校园卡低余额预警'),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final threshold in const [10.0, 30.0, 50.0, 100.0])
-                ThudoFilterPill(
-                  label: '< ¥${threshold.toInt()}',
-                  selected:
-                      (config.campusCardLowThreshold - threshold).abs() < 0.01,
-                  onPressed: () =>
-                      notifier.setCampusCardLowThreshold(threshold),
+                const SizedBox(height: ThudoSpacing.sm),
+                const _SectionLabel(title: '低电费预警阈值'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final threshold in const [10.0, 20.0, 30.0, 50.0])
+                      ThudoFilterPill(
+                        label: '< ${threshold.toInt()} 度',
+                        selected:
+                            (config.electricityLowThreshold - threshold).abs() <
+                            0.01,
+                        onPressed: () =>
+                            notifier.setElectricityLowThreshold(threshold),
+                      ),
+                  ],
                 ),
-            ],
-          ),
-          const SizedBox(height: ThudoSpacing.md),
-          _SectionLabel(title: '桌面端后台定时刷新', subtitle: 'macOS / Windows / Linux 定时推送频率'),
-          const SizedBox(height: ThudoSpacing.xs),
-          Wrap(
-            spacing: ThudoSpacing.xs,
-            runSpacing: ThudoSpacing.xs,
-            children: [
-              for (final minutes
-                  in ThudoWidgetConfig.allowedDesktopRefreshMinutes)
-                ThudoFilterPill(
-                  label: '每 $minutes 分钟',
-                  selected: config.desktopRefreshMinutes == minutes,
-                  onPressed: () => notifier.setDesktopRefreshMinutes(minutes),
+                const SizedBox(height: ThudoSpacing.sm),
+                const _SectionLabel(title: '校园卡低余额预警'),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final threshold in const [10.0, 30.0, 50.0, 100.0])
+                      ThudoFilterPill(
+                        label: '< ¥${threshold.toInt()}',
+                        selected:
+                            (config.campusCardLowThreshold - threshold).abs() <
+                            0.01,
+                        onPressed: () =>
+                            notifier.setCampusCardLowThreshold(threshold),
+                      ),
+                  ],
                 ),
-            ],
+                const SizedBox(height: ThudoSpacing.sm),
+                const _SectionLabel(
+                  title: '桌面端后台定时刷新',
+                  subtitle: 'macOS / Windows / Linux 定时推送频率',
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final minutes
+                        in ThudoWidgetConfig.allowedDesktopRefreshMinutes)
+                      ThudoFilterPill(
+                        label: '每 $minutes 分钟',
+                        selected: config.desktopRefreshMinutes == minutes,
+                        onPressed: () =>
+                            notifier.setDesktopRefreshMinutes(minutes),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: ThudoSpacing.md),
+          const SizedBox(height: ThudoSpacing.sm),
           Align(
             alignment: Alignment.centerRight,
             child: ThudoButton(
@@ -982,17 +1057,20 @@ class _SectionLabel extends StatelessWidget {
       children: [
         Text(
           title,
-          style: theme.textTheme.titleSmall?.copyWith(
+          style: theme.textTheme.labelLarge?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
-        if (subtitle != null)
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
           Text(
             subtitle!,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
+              height: 1.35,
             ),
           ),
+        ],
       ],
     );
   }
@@ -2360,10 +2438,12 @@ Color _quickLaunchSemanticColor(
 class _DesktopWallpaperStage extends StatelessWidget {
   const _DesktopWallpaperStage({
     required this.darkWallpaper,
+    required this.isWide,
     required this.child,
   });
 
   final bool darkWallpaper;
+  final bool isWide;
   final Widget child;
 
   @override
@@ -2394,11 +2474,19 @@ class _DesktopWallpaperStage extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: gradient,
           borderRadius: ThudoRadius.large,
+          border: Border.all(
+            color: (darkWallpaper ? Colors.white : Colors.black).withValues(
+              alpha: darkWallpaper ? 0.12 : 0.07,
+            ),
+          ),
         ),
         child: CustomPaint(
           painter: _WallpaperGridPainter(darkWallpaper: darkWallpaper),
           child: Padding(
-            padding: const EdgeInsets.all(ThudoSpacing.md),
+            padding: EdgeInsets.symmetric(
+              horizontal: isWide ? ThudoSpacing.lg : ThudoSpacing.md,
+              vertical: isWide ? ThudoSpacing.lg : ThudoSpacing.md,
+            ),
             child: child,
           ),
         ),

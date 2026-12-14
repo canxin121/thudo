@@ -368,3 +368,32 @@ ThudoApp (lib/app.dart)
   - `ServiceDetailPage` 升级为宽屏双列结构化卡片网格与语义状态胶囊。
 - **网络学堂 5 大弹窗**（`learn_announcements` / `learn_homework` / `learn_files` / `learn_discussions` / `learn_calendar`）：
   - 宽屏弹窗放宽至 `860–920px`；作业详情引入 `_HomeworkStructuredContent` 结构化段落/列表/编号步骤渲染并强化 `<=48h` 临近截止视觉对比；文件页新增「仅看新文件」胶囊与高密度 2 行卡片；学期时间线支持宽屏 2 列网格。
+
+---
+
+## 十、第二轮全量页面 UX / 人体工程学升级记录（已完成）
+
+针对第一轮之后的其余 20 个核心界面、认证引导页、全局服务弹窗与内置浏览器容器，已完成第二轮「响应式视口全覆盖、快捷操作降摩擦与排版密度精修」升级：
+
+- **图书馆座位与体育场馆 2 文件**（`library_seat_browser` / `sports_page`）：
+  - 图书馆座位快捷筛选条新增**「空闲+插座优先」**智能排序胶囊（`library-sort-smart-toggle`），按「可用且有插座 > 可用 > 不可用」自动置顶；
+  - 体育场馆查询区新增**「收藏 / 已收藏」**星标快捷按钮（`sports-favorite-venue-toggle`），已收藏场馆自动置顶至预设胶囊条最前方。
+- **学期课表、日程编辑器与清华校历 3 文件**（`schedule_editor` / `semester_schedule_page` / `school_calendar_page`）：
+  - 日程编辑器「按周重复」补充**「前8周 / 后8周」**半学期快捷预设（`weekCount >= 16`），表单分组收敛为 `ThudoSurface`，4 个子弹窗全面升级为响应式视口尺寸；
+  - 课表「切换学期」与「导出课表 ICS」弹窗升级响应式宽高与紧凑汇总样式；
+  - 校历页压平 `_SemesterSummaryCard`（宽屏单行横向）与密集同行筛选栏，显著释放下方 `InteractiveViewer` 高清校历图可视高度。
+- **服务中心目录、宿舍洗衣机与清华云盘同步 3 文件**（`service_catalog_page` / `laundry_page` / `cloud_sync_dialog`）：
+  - 收紧服务中心 L0–L3 Bento 区块与顶部控制区留白，优化 L3 信息门户分组切换托盘与展开/收起按钮；
+  - 收紧洗衣机顶部位置头、收藏条与楼栋概览卡片高度，让拟物滚筒卡片更早进入首屏；楼栋切换弹窗响应式化；
+  - 清华云盘同步升级为响应式大视口（最大 `920 × 860`），新增**「仅看有差异」**筛选胶囊与**「全选差异项」**一键批量勾选，收紧单条同步文件卡片行高。
+- **概览待办、首页定制与设置页 4 文件**（`campus_todos` / `overview_customization_dialog` / `overview_destination_pages` / `account_management_panel`）：
+  - 新建自定义待办弹窗新增**「今天 / 明天 / 本周日」**一键截止日期胶囊与响应式宽度；
+  - `OverviewCustomizationDialog` 与 `_ServiceCardPickerDialog` 改为视口比例响应式高度，收紧拖拽排序与卡片勾选密度；
+  - 收紧设置页 4 张分组卡片内边距与行距，账号安全免登录直达区宽屏自动呈现 3 列等宽胶囊行。
+- **认证引导流、应用更新与桌面组件工坊 6 文件**（`login_page` / `second_factor_page` / `usereg_login_page` / `dormitory_onboarding_page` / `app_update_dialog` / `widget_center_dialog`）：
+  - 统一认证 4 页在 `<600px` 窄屏与桌面端的卡片圆角、内边距与状态条层级，收紧宿舍楼栋选择区视觉密度；
+  - 应用更新弹窗升级为响应式宽高，新增 `当前版本 → 新版本` 对比胶囊（`_VersionTransitionPill`）与带滚动条的 Markdown 更新日志容器；
+  - 桌面组件工坊优化宽/窄屏预览画布留白与 `ThudoSurface` 分组配置卡片紧凑度。
+- **全局服务弹窗与免登录安全 WebView 2 文件**（`app.dart` / `authenticated_webview_page`）：
+  - `lib/app.dart` 新增 `_responsiveDialogMetrics` 统一替换全部全局服务弹窗（TUNET、Usereg、图书馆座位、信息门户新闻、教室查询及 `ServiceActionDialog` 封装集）的硬编码宽高并收紧内部密度；
+  - `AuthenticatedWebViewPage` 顶部工具栏新增**「复制链接」**按钮（含 Toast 反馈）、安全锁徽章与域名同行展示、`2.5px` 平滑加载进度条及居中 `ThudoSurface` 登录态同步卡片。

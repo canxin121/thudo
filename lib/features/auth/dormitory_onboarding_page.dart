@@ -149,164 +149,265 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 600;
-            final verticalPadding = compact
-                ? ThudoSpacing.lg
-                : ThudoSpacing.xxl;
+            final tightVertical = constraints.maxHeight > 0 && constraints.maxHeight < 680;
+            final outerHorizontal = compact
+                ? ThudoSpacing.md
+                : ThudoSpacing.xxxl;
+            final verticalPadding = tightVertical
+                ? ThudoSpacing.xs
+                : compact
+                ? ThudoSpacing.md
+                : ThudoSpacing.xl;
             return SingleChildScrollView(
               padding: EdgeInsets.symmetric(
-                horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxxl,
+                horizontal: outerHorizontal,
                 vertical: verticalPadding,
               ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: constraints.maxHeight > 0
-                      ? constraints.maxHeight - verticalPadding * 2
+                      ? (constraints.maxHeight - verticalPadding * 2)
+                            .clamp(0.0, double.infinity)
                       : 0,
                 ),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
+                    constraints: BoxConstraints(maxWidth: compact ? 456 : 500),
                     child: ThudoSurface(
+                      borderRadius: BorderRadius.circular(compact ? 18 : 22),
                       padding: EdgeInsets.symmetric(
-                        horizontal: compact
-                            ? ThudoSpacing.lg
-                            : ThudoSpacing.xxl,
-                        vertical: compact ? ThudoSpacing.xl : ThudoSpacing.xxl,
+                        horizontal: compact ? 20 : 24,
+                        vertical: tightVertical
+                            ? 14
+                            : compact
+                            ? 20
+                            : 24,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (username != null && username.isNotEmpty) ...[
-                            Text(
-                              username,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.primary,
+                          Wrap(
+                            spacing: ThudoSpacing.xs,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                '选择宿舍楼栋（可选）',
+                                style:
+                                    (compact || tightVertical
+                                            ? theme.textTheme.titleLarge
+                                            : theme.textTheme.headlineMedium)
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -0.3,
+                                        ),
                               ),
-                            ),
-                            const SizedBox(height: ThudoSpacing.xs),
-                          ],
-                          Text(
-                            '选择宿舍楼栋（可选）',
-                            style: theme.textTheme.headlineMedium,
+                              if (username != null && username.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: 0.09,
+                                    ),
+                                    borderRadius: ThudoRadius.pillRadius,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.person_outline_rounded,
+                                        size: 13,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        username,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: theme.colorScheme.primary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
                           ),
-                          const SizedBox(height: ThudoSpacing.xs),
+                          const SizedBox(height: 4),
                           Text(
-                            '用于首页默认展示本楼洗衣机空闲状态与宿舍电费快捷入口，所有选项均可跳过或随时在设置中修改。',
-                            style: theme.textTheme.bodyMedium?.copyWith(
+                            '用于默认展示宿舍电费与洗衣机状态，也可以随时在设置中修改',
+                            style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
+                              height: 1.45,
                             ),
                           ),
                           if (_error case final message?) ...[
-                            const SizedBox(height: ThudoSpacing.lg),
+                            const SizedBox(height: ThudoSpacing.xs),
                             _DormitoryOnboardingError(message: message),
                           ],
-                          const SizedBox(height: ThudoSpacing.lg),
-                          ThudoTextField(
-                            key: const ValueKey('dormitory-onboarding-search'),
-                            controller: _searchController,
-                            enabled: !_busy,
-                            label: const Text('搜索宿舍楼栋'),
-                            hint: '输入楼栋名称或区域，如“紫荆1”或“南区”',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                            ),
-                            suffixIcon: _searchController.text.trim().isEmpty
-                                ? null
-                                : ThudoIconButton(
-                                    tooltip: '清空搜索',
-                                    onPressed: _busy
-                                        ? null
-                                        : () => setState(
-                                            () => _searchController.clear(),
-                                          ),
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 16,
-                                    ),
+                          const SizedBox(height: ThudoSpacing.sm),
+                          ThudoSurface(
+                            tone: ThudoSurfaceTone.subtle,
+                            borderRadius: ThudoRadius.medium,
+                            padding: const EdgeInsets.all(8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ThudoTextField(
+                                  key: const ValueKey(
+                                    'dormitory-onboarding-search',
                                   ),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                          const SizedBox(height: ThudoSpacing.md),
-                          if (_searchController.text.trim().isNotEmpty) ...[
-                            Builder(
-                              builder: (context) {
-                                final matches = _filteredBuildings;
-                                if (matches.isEmpty) {
-                                  return Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: ThudoSpacing.sm,
-                                    ),
-                                    child: Text(
-                                      '未找到匹配的宿舍楼栋，请尝试其他关键词或清空搜索按区域选择。',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  );
-                                }
-                                return ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxHeight: 200,
+                                  controller: _searchController,
+                                  enabled: !_busy,
+                                  label: const Text('搜索宿舍楼栋'),
+                                  hint: '输入楼栋名称或区域，如“紫荆1”或“南区”',
+                                  prefixIcon: const Icon(
+                                    Icons.search_rounded,
+                                    size: 18,
                                   ),
-                                  child: ListView.separated(
-                                    shrinkWrap: true,
-                                    itemCount: matches.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(height: 6),
-                                    itemBuilder: (context, index) {
-                                      final building = matches[index];
-                                      final isSelected =
-                                          building.id == _selectedBuildingId;
-                                      return ThudoTile(
-                                        title: Text(building.name),
-                                        subtitle: Text(building.area.label),
-                                        selected: isSelected,
-                                        enabled: !_busy,
-                                        suffix: isSelected
-                                            ? Icon(
-                                                Icons.check_rounded,
-                                                size: 16,
-                                                color:
-                                                    theme.colorScheme.primary,
-                                              )
-                                            : null,
-                                        onTap: () => setState(() {
-                                          _selectedBuildingId = building.id;
-                                          _error = null;
-                                        }),
+                                  suffixIcon:
+                                      _searchController.text.trim().isEmpty
+                                      ? null
+                                      : ThudoIconButton(
+                                          tooltip: '清空搜索',
+                                          onPressed: _busy
+                                              ? null
+                                              : () => setState(
+                                                  () =>
+                                                      _searchController.clear(),
+                                                ),
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            size: 16,
+                                          ),
+                                        ),
+                                  onChanged: (_) => setState(() {}),
+                                ),
+                                const SizedBox(height: ThudoSpacing.xs),
+                                if (_searchController.text
+                                    .trim()
+                                    .isNotEmpty) ...[
+                                  Builder(
+                                    builder: (context) {
+                                      final matches = _filteredBuildings;
+                                      if (matches.isEmpty) {
+                                        return Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: ThudoSpacing.xs,
+                                          ),
+                                          child: Text(
+                                            '未找到匹配的宿舍楼栋，请尝试其他关键词或清空搜索按区域选择。',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                  height: 1.4,
+                                                ),
+                                          ),
+                                        );
+                                      }
+                                      return ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxHeight: 184,
+                                        ),
+                                        child: ListView.separated(
+                                          shrinkWrap: true,
+                                          itemCount: matches.length,
+                                          separatorBuilder: (_, _) =>
+                                              const SizedBox(height: 4),
+                                          itemBuilder: (context, index) {
+                                            final building = matches[index];
+                                            final isSelected =
+                                                building.id ==
+                                                _selectedBuildingId;
+                                            return ThudoTile(
+                                              title: Text(building.name),
+                                              subtitle: Text(
+                                                building.area.label,
+                                              ),
+                                              selected: isSelected,
+                                              enabled: !_busy,
+                                              suffix: isSelected
+                                                  ? Icon(
+                                                      Icons.check_rounded,
+                                                      size: 16,
+                                                      color: theme
+                                                          .colorScheme
+                                                          .primary,
+                                                    )
+                                                  : null,
+                                              onTap: () => setState(() {
+                                                _selectedBuildingId =
+                                                    building.id;
+                                                _error = null;
+                                              }),
+                                            );
+                                          },
+                                        ),
                                       );
                                     },
                                   ),
-                                );
-                              },
+                                ] else
+                                  AbsorbPointer(
+                                    absorbing: _busy,
+                                    child: ResidenceBuildingPicker(
+                                      label: '宿舍',
+                                      buildings: _dormitoryBuildings,
+                                      selectedId: _selectedBuildingId,
+                                      onChanged: (id) => setState(() {
+                                        _selectedBuildingId = id;
+                                        _error = null;
+                                      }),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ] else
-                            AbsorbPointer(
-                              absorbing: _busy,
-                              child: ResidenceBuildingPicker(
-                                label: '宿舍',
-                                buildings: _dormitoryBuildings,
-                                selectedId: _selectedBuildingId,
-                                onChanged: (id) => setState(() {
-                                  _selectedBuildingId = id;
-                                  _error = null;
-                                }),
-                              ),
-                            ),
+                          ),
                           if (selected != null) ...[
-                            const SizedBox(height: ThudoSpacing.md),
-                            Text(
-                              '已选楼栋：${selected.area.label} · ${selected.name}',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w500,
+                            const SizedBox(height: ThudoSpacing.xs),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: 0.08,
+                                ),
+                                borderRadius: ThudoRadius.small,
+                                border: Border.all(
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.apartment_rounded,
+                                    size: 15,
+                                    color: theme.colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      '已选楼栋：${selected.area.label} · ${selected.name}',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme.colorScheme.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: ThudoSpacing.sm),
+                            const SizedBox(height: ThudoSpacing.xs),
                             Row(
                               children: [
                                 Expanded(
@@ -335,35 +436,42 @@ class _DormitoryOnboardingPageState extends State<DormitoryOnboardingPage> {
                               ],
                             ),
                           ],
-                          const SizedBox(height: ThudoSpacing.xl),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FButton(
-                              key: const ValueKey('dormitory-onboarding-save'),
-                              onPress: _busy || selected == null ? null : _save,
-                              size: .lg,
-                              child: _saving
-                                  ? const ThudoActivityIndicator(
-                                      size: 20,
-                                      label: '正在保存',
-                                    )
-                                  : const Text('保存并继续'),
-                            ),
-                          ),
-                          const SizedBox(height: ThudoSpacing.md),
-                          Center(
-                            child: FButton(
-                              key: const ValueKey('dormitory-onboarding-skip'),
-                              variant: FButtonVariant.ghost,
-                              size: FButtonSizeVariant.sm,
-                              onPress: _busy ? null : _skip,
-                              child: _skipping
-                                  ? const ThudoActivityIndicator(
-                                      size: 16,
-                                      label: '正在跳过',
-                                    )
-                                  : const Text('跳过'),
-                            ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              FButton(
+                                key: const ValueKey(
+                                  'dormitory-onboarding-skip',
+                                ),
+                                variant: FButtonVariant.ghost,
+                                size: FButtonSizeVariant.sm,
+                                onPress: _busy ? null : _skip,
+                                child: _skipping
+                                    ? const ThudoActivityIndicator(
+                                        size: 16,
+                                        label: '正在跳过',
+                                      )
+                                    : const Text('跳过'),
+                              ),
+                              const SizedBox(width: ThudoSpacing.sm),
+                              Expanded(
+                                child: FButton(
+                                  key: const ValueKey(
+                                    'dormitory-onboarding-save',
+                                  ),
+                                  onPress: _busy || selected == null
+                                      ? null
+                                      : _save,
+                                  size: compact || tightVertical ? .md : .lg,
+                                  child: _saving
+                                      ? const ThudoActivityIndicator(
+                                          size: 20,
+                                          label: '正在保存',
+                                        )
+                                      : const Text('保存并继续'),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -386,9 +494,28 @@ class _DormitoryOnboardingError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ThudoAlertBanner(
-      title: Text(message),
-      destructive: true,
+    final theme = Theme.of(context);
+    final colors = ThudoThemeExtension.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.danger.withValues(alpha: 0.08),
+        borderRadius: ThudoRadius.small,
+        border: Border.all(color: colors.danger.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, size: 15, color: colors.danger),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.danger),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

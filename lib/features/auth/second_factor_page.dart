@@ -162,66 +162,136 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = ThudoThemeExtension.of(context);
     final methods = widget.state.secondFactorMethods;
-    final compact = MediaQuery.sizeOf(context).width < 600;
 
     return ThudoPageScaffold(
       title: const Text('二次验证'),
       showBackButton: false,
       child: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxxl,
-            vertical: compact ? ThudoSpacing.lg : ThudoSpacing.xxl,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: ThudoSurface(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxl,
-                  vertical: compact ? ThudoSpacing.xl : ThudoSpacing.xxl,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 600;
+            final outerHorizontal = compact
+                ? ThudoSpacing.md
+                : ThudoSpacing.xxxl;
+            final outerVertical = compact
+                ? ThudoSpacing.md
+                : ThudoSpacing.xxl;
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: outerHorizontal,
+                vertical: outerVertical,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight > 0
+                      ? (constraints.maxHeight - outerVertical * 2)
+                            .clamp(0.0, double.infinity)
+                      : 0,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('完成二次验证', style: theme.textTheme.headlineMedium),
-                    const SizedBox(height: ThudoSpacing.xs),
-                    Text(
-                      widget.state.username == null
-                          ? '请选择验证方式继续'
-                          : '${widget.state.username} 需要额外验证',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: compact ? 440 : 456),
+                    child: ThudoSurface(
+                      borderRadius: BorderRadius.circular(compact ? 18 : 22),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: compact ? 20 : ThudoSpacing.xl,
+                        vertical: compact ? ThudoSpacing.lg : ThudoSpacing.xl,
                       ),
-                    ),
-                    if (widget.state.maskedPhone != null) ...[
-                      const SizedBox(height: ThudoSpacing.xs),
-                      Text(
-                        '绑定手机：${widget.state.maskedPhone}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if (widget.state.error != null) ...[
-                      const SizedBox(height: ThudoSpacing.lg),
-                      _SecondFactorMessage(message: widget.state.error!),
-                    ],
-                    if (_inputError case final message?) ...[
-                      const SizedBox(height: ThudoSpacing.md),
-                      _SecondFactorMessage(message: message),
-                    ],
-                    if (_sendSuccessMessage case final message?
-                        when widget.state.error == null &&
-                            _inputError == null) ...[
-                      const SizedBox(height: ThudoSpacing.md),
-                      ThudoAlertBanner(
-                        key: const ValueKey('second-factor-send-success'),
-                        title: Text(message),
-                      ),
-                    ],
-                    const SizedBox(height: ThudoSpacing.xl),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.1,
+                              ),
+                              borderRadius: ThudoRadius.medium,
+                            ),
+                            child: Icon(
+                              Icons.verified_user_outlined,
+                              size: 20,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: ThudoSpacing.md),
+                          Text(
+                            '完成二次验证',
+                            style:
+                                (compact
+                                        ? theme.textTheme.headlineSmall
+                                        : theme.textTheme.headlineMedium)
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.3,
+                                    ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            widget.state.username == null
+                                ? '请选择验证方式继续'
+                                : '${widget.state.username} 需要额外验证',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              height: 1.4,
+                            ),
+                          ),
+                          if (widget.state.maskedPhone != null) ...[
+                            const SizedBox(height: ThudoSpacing.sm),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.surfaceSunken,
+                                borderRadius: ThudoRadius.small,
+                                border: Border.all(
+                                  color: theme.colorScheme.outlineVariant
+                                      .withValues(alpha: 0.65),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.phone_android_rounded,
+                                    size: 14,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '绑定手机：${widget.state.maskedPhone}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (widget.state.error != null) ...[
+                            const SizedBox(height: ThudoSpacing.md),
+                            _SecondFactorMessage(message: widget.state.error!),
+                          ],
+                          if (_inputError case final message?) ...[
+                            const SizedBox(height: ThudoSpacing.md),
+                            _SecondFactorMessage(message: message),
+                          ],
+                          if (_sendSuccessMessage case final message?
+                              when widget.state.error == null &&
+                                  _inputError == null) ...[
+                            const SizedBox(height: ThudoSpacing.md),
+                            ThudoAlertBanner(
+                              key: const ValueKey('second-factor-send-success'),
+                              title: Text(message),
+                            ),
+                          ],
+                          const SizedBox(height: ThudoSpacing.lg),
                     if (methods.isEmpty)
                       Text('当前没有可用的验证方式', style: theme.textTheme.bodyMedium)
                     else ...[
@@ -287,7 +357,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                             : '输入当前验证方式的验证码',
                         prefixIcon: const Icon(Icons.password_outlined),
                       ),
-                      const SizedBox(height: ThudoSpacing.xl),
+                      const SizedBox(height: ThudoSpacing.lg),
                       SizedBox(
                         width: double.infinity,
                         child: FButton(
@@ -313,7 +383,7 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: ThudoSpacing.md),
+                    const SizedBox(height: ThudoSpacing.sm),
                     Center(
                       child: FButton(
                         variant: FButtonVariant.ghost,
@@ -327,6 +397,9 @@ class _SecondFactorPageState extends State<SecondFactorPage> {
               ),
             ),
           ),
+        ),
+      );
+          },
         ),
       ),
     );

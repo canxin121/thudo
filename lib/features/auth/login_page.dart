@@ -230,27 +230,33 @@ class _LoginPageState extends State<LoginPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 600;
+            final outerHorizontal = compact
+                ? ThudoSpacing.md
+                : ThudoSpacing.xxxl;
+            final outerVertical = compact
+                ? ThudoSpacing.md
+                : ThudoSpacing.xxl;
+            final tokens = ThudoThemeExtension.of(context);
             return SingleChildScrollView(
               padding: EdgeInsets.symmetric(
-                horizontal: compact ? ThudoSpacing.lg : ThudoSpacing.xxxl,
-                vertical: compact ? ThudoSpacing.lg : ThudoSpacing.xxl,
+                horizontal: outerHorizontal,
+                vertical: outerVertical,
               ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: constraints.maxHeight > 0
-                      ? constraints.maxHeight -
-                            (compact ? ThudoSpacing.lg : ThudoSpacing.xxl) * 2
+                      ? (constraints.maxHeight - outerVertical * 2)
+                            .clamp(0.0, double.infinity)
                       : 0,
                 ),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
+                    constraints: BoxConstraints(maxWidth: compact ? 440 : 456),
                     child: ThudoSurface(
+                      borderRadius: BorderRadius.circular(compact ? 18 : 22),
                       padding: EdgeInsets.symmetric(
-                        horizontal: compact
-                            ? ThudoSpacing.lg
-                            : ThudoSpacing.xxl,
-                        vertical: compact ? ThudoSpacing.xl : ThudoSpacing.xxl,
+                        horizontal: compact ? 20 : ThudoSpacing.xl,
+                        vertical: compact ? ThudoSpacing.lg : ThudoSpacing.xl,
                       ),
                       child: Form(
                         key: _formKey,
@@ -259,64 +265,129 @@ class _LoginPageState extends State<LoginPage> {
                           children: [
                             Row(
                               children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(9),
-                                  child: Image.asset(
-                                    AppBrand.iconAsset,
-                                    width: 32,
-                                    height: 32,
-                                    fit: BoxFit.cover,
-                                    filterQuality: FilterQuality.medium,
+                                Container(
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    color: tokens.surfaceSunken,
+                                    borderRadius: BorderRadius.circular(11),
+                                    border: Border.all(
+                                      color: theme.colorScheme.outlineVariant
+                                          .withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(9),
+                                    child: Image.asset(
+                                      AppBrand.iconAsset,
+                                      width: 32,
+                                      height: 32,
+                                      fit: BoxFit.cover,
+                                      filterQuality: FilterQuality.medium,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
                                   AppBrand.name,
-                                  style: theme.textTheme.headlineSmall,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                  ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: ThudoSpacing.xxl),
+                            SizedBox(
+                              height: compact
+                                  ? ThudoSpacing.lg
+                                  : ThudoSpacing.xl,
+                            ),
                             Text(
                               '登录校园服务',
-                              style: theme.textTheme.headlineMedium,
+                              style:
+                                  (compact
+                                          ? theme.textTheme.headlineSmall
+                                          : theme.textTheme.headlineMedium)
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.3,
+                                      ),
                             ),
-                            const SizedBox(height: ThudoSpacing.xs),
+                            const SizedBox(height: 6),
                             Text(
                               '使用统一身份认证账号继续',
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
+                                height: 1.4,
                               ),
                             ),
                             if (widget.isConnecting) ...[
                               const SizedBox(height: ThudoSpacing.md),
-                              Row(
-                                children: [
-                                  const ThudoActivityIndicator(
-                                    size: 14,
-                                    label: '正在连接校园服务',
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: ThudoSpacing.sm,
+                                  vertical: ThudoSpacing.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.surfaceSunken,
+                                  borderRadius: ThudoRadius.medium,
+                                  border: Border.all(
+                                    color: theme.colorScheme.outlineVariant
+                                        .withValues(alpha: 0.6),
                                   ),
-                                  const SizedBox(width: ThudoSpacing.sm),
-                                  Expanded(
-                                    child: Text(
-                                      '正在连接校园服务…',
-                                      style: theme.textTheme.bodySmall,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const ThudoActivityIndicator(
+                                      size: 14,
+                                      label: '正在连接校园服务',
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: ThudoSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        '正在连接校园服务…',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                             if (_networkNeedsCampusLogin) ...[
                               const SizedBox(height: ThudoSpacing.md),
-                              Text(
-                                '请先登录校园账号，再继续网络自助登录。',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.primary,
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: ThudoSpacing.sm,
+                                  vertical: ThudoSpacing.xs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                  borderRadius: ThudoRadius.medium,
+                                  border: Border.all(
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: 0.22,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  '请先登录校园账号，再继续网络自助登录。',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],
                             if (widget.errorMessage != null) ...[
-                              const SizedBox(height: ThudoSpacing.lg),
+                              const SizedBox(height: ThudoSpacing.md),
                               _AuthMessage(message: widget.errorMessage!),
                             ],
                             if (_validationError case final message?) ...[
@@ -326,7 +397,11 @@ class _LoginPageState extends State<LoginPage> {
                                 message: message,
                               ),
                             ],
-                            const SizedBox(height: ThudoSpacing.xl),
+                            SizedBox(
+                              height: compact
+                                  ? ThudoSpacing.lg
+                                  : ThudoSpacing.lg,
+                            ),
                             ThudoTextFormField(
                               key: const ValueKey('login-username-field'),
                               controller: _usernameController,
@@ -405,7 +480,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ? '请输入密码'
                                   : null,
                             ),
-                            const SizedBox(height: ThudoSpacing.xl),
+                            const SizedBox(height: ThudoSpacing.sm),
                             CheckboxListTile(
                               value: _trustDevice,
                               onChanged: _busy
@@ -413,11 +488,18 @@ class _LoginPageState extends State<LoginPage> {
                                   : (value) => setState(
                                       () => _trustDevice = value ?? false,
                                     ),
+                              dense: true,
+                              visualDensity: VisualDensity.compact,
                               contentPadding: EdgeInsets.zero,
                               controlAffinity: ListTileControlAffinity.leading,
-                              title: const Text('信任此设备'),
+                              title: Text(
+                                '信任此设备',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: ThudoSpacing.sm),
+                            const SizedBox(height: ThudoSpacing.md),
                             SizedBox(
                               width: double.infinity,
                               child: FButton(
@@ -500,17 +582,36 @@ class _AuthMessage extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: ThudoSpacing.md,
-        vertical: ThudoSpacing.sm,
+        horizontal: ThudoSpacing.sm,
+        vertical: 10,
       ),
       decoration: BoxDecoration(
         color: colors.danger.withValues(alpha: 0.08),
         borderRadius: ThudoRadius.medium,
-        border: Border.all(color: colors.danger.withValues(alpha: 0.2)),
+        border: Border.all(color: colors.danger.withValues(alpha: 0.22)),
       ),
-      child: Text(
-        message,
-        style: theme.textTheme.bodyMedium?.copyWith(color: colors.danger),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              Icons.error_outline_rounded,
+              size: 16,
+              color: colors.danger,
+            ),
+          ),
+          const SizedBox(width: ThudoSpacing.xs),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.danger,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -563,11 +664,20 @@ class _AcademicStageSegmentedControl extends StatelessWidget {
               curve: Curves.easeOut,
               padding: const EdgeInsets.symmetric(
                 horizontal: ThudoSpacing.sm,
-                vertical: 9,
+                vertical: 8,
               ),
               decoration: BoxDecoration(
                 color: selected ? scheme.primary : Colors.transparent,
                 borderRadius: ThudoRadius.small,
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: scheme.primary.withValues(alpha: 0.18),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
               ),
               child: Center(
                 child: Text(

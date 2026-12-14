@@ -274,136 +274,176 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: !_busy,
-      child: ServiceFeatureFrame(
+    final theme = Theme.of(context);
+    final tokens = ThudoThemeExtension.of(context);
+    return thudoEnsureForuiTheme(
+      context,
+      PopScope(
+        canPop: !_busy,
+        child: ServiceFeatureFrame(
         title: const Text('登录网络自助'),
         content: SizedBox(
           width: 440,
           child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.initialCaptcha != null && _pending
-                      ? '校园账号已登录，输入图片验证码即可完成网络自助登录。'
-                      : '请使用校园网络账号；如果与学号不同，请修改。',
-                ),
-                const SizedBox(height: 16),
-                ThudoTextField(
-                  controller: _username,
-                  enabled: !_busy,
-                  label: const Text('网络自助账号'),
-                ),
-                const SizedBox(height: 12),
-                ThudoTextField(
-                  controller: _password,
-                  enabled: !_busy,
-                  obscureText: _obscurePassword,
-                  label: const Text('网络自助密码'),
-                  hint: _pending ? '留空使用已填写的密码，或输入新密码' : '留空使用本机已保存的密码',
-                  onSubmitted: (_) =>
-                      _captcha == null ? _getImage() : _submit(),
-                  suffixIcon: ThudoIconButton(
-                    key: const ValueKey('usereg-password-visibility-toggle'),
-                    tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
-                    onPressed: _busy
-                        ? null
-                        : () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
-                    icon: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 18,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: ThudoTappable(
-                        key: const ValueKey('usereg-captcha-tappable'),
-                        semanticsLabel: _pending ? '点击刷新验证码' : '点击获取验证码',
-                        onTap: _busy ? null : _getImage,
-                        child: Container(
-                          height: 72,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: ThudoThemeExtension.of(
-                              context,
-                            ).surfaceSunken,
-                            borderRadius: ThudoRadius.small,
-                            border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.outlineVariant,
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: ThudoSpacing.sm,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.surfaceSunken,
+                        borderRadius: ThudoRadius.medium,
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant.withValues(
+                            alpha: 0.65,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: Icon(
+                              Icons.wifi_outlined,
+                              size: 16,
+                              color: theme.colorScheme.primary,
                             ),
                           ),
-                          child: _busy && _captcha == null
-                              ? const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ThudoActivityIndicator(
-                                      size: 16,
-                                      label: '正在获取验证码',
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text('正在获取验证码…'),
-                                  ],
-                                )
-                              : _captcha == null
-                              ? Text(
-                                  _pending ? '点击刷新验证码' : '点击获取验证码',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                      ),
-                                )
-                              : ClipRRect(
-                                  borderRadius: ThudoRadius.small,
-                                  child: Image.memory(
-                                    _captcha!.bytes,
-                                    fit: BoxFit.contain,
-                                    gaplessPlayback: false,
-                                  ),
-                                ),
+                          const SizedBox(width: ThudoSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              widget.initialCaptcha != null && _pending
+                                  ? '校园账号已登录，输入图片验证码即可完成网络自助登录。'
+                                  : '请使用校园网络账号；如果与学号不同，请修改。',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                height: 1.45,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: ThudoSpacing.md),
+                    ThudoTextField(
+                      controller: _username,
+                      enabled: !_busy,
+                      label: const Text('网络自助账号'),
+                    ),
+                    const SizedBox(height: ThudoSpacing.sm),
+                    ThudoTextField(
+                      controller: _password,
+                      enabled: !_busy,
+                      obscureText: _obscurePassword,
+                      label: const Text('网络自助密码'),
+                      hint: _pending ? '留空使用已填写的密码，或输入新密码' : '留空使用本机已保存的密码',
+                      onSubmitted: (_) =>
+                          _captcha == null ? _getImage() : _submit(),
+                      suffixIcon: ThudoIconButton(
+                        key: const ValueKey('usereg-password-visibility-toggle'),
+                        tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
+                        onPressed: _busy
+                            ? null
+                            : () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 18,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    FButton(
-                      variant: FButtonVariant.ghost,
-                      size: FButtonSizeVariant.sm,
-                      onPress: _busy ? null : _getImage,
-                      prefix: const Icon(Icons.refresh, size: 16),
-                      child: Text(_pending ? '刷新验证码' : '获取验证码'),
+                    const SizedBox(height: ThudoSpacing.md),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ThudoTappable(
+                            key: const ValueKey('usereg-captcha-tappable'),
+                            semanticsLabel: _pending ? '点击刷新验证码' : '点击获取验证码',
+                            onTap: _busy ? null : _getImage,
+                            child: Container(
+                              height: 68,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: tokens.surfaceSunken,
+                                borderRadius: ThudoRadius.medium,
+                                border: Border.all(
+                                  color: theme.colorScheme.outlineVariant
+                                      .withValues(alpha: 0.75),
+                                ),
+                              ),
+                              child: _busy && _captcha == null
+                                  ? const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ThudoActivityIndicator(
+                                          size: 16,
+                                          label: '正在获取验证码',
+                                        ),
+                                        SizedBox(width: ThudoSpacing.xs),
+                                        Text('正在获取验证码…'),
+                                      ],
+                                    )
+                                  : _captcha == null
+                                  ? Text(
+                                      _pending ? '点击刷新验证码' : '点击获取验证码',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    )
+                                  : ClipRRect(
+                                      borderRadius: ThudoRadius.small,
+                                      child: Image.memory(
+                                        _captcha!.bytes,
+                                        fit: BoxFit.contain,
+                                        gaplessPlayback: false,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: ThudoSpacing.sm),
+                        FButton(
+                          variant: FButtonVariant.ghost,
+                          size: FButtonSizeVariant.sm,
+                          onPress: _busy ? null : _getImage,
+                          prefix: const Icon(Icons.refresh, size: 16),
+                          child: Text(_pending ? '刷新验证码' : '获取验证码'),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: ThudoSpacing.sm),
+                    ThudoTextField(
+                      controller: _code,
+                      enabled: !_busy && _captcha != null,
+                      label: const Text('图片验证码'),
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    if (_error case final error?) ...[
+                      const SizedBox(height: ThudoSpacing.sm),
+                      ThudoAlertBanner(
+                        title: Text(error),
+                        destructive: true,
+                      ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 12),
-                ThudoTextField(
-                  controller: _code,
-                  enabled: !_busy && _captcha != null,
-                  label: const Text('图片验证码'),
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                ),
-                if (_error case final error?) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -426,6 +466,7 @@ class _UseregLoginPageState extends State<UseregLoginPage> {
                 : const Text('登录'),
           ),
         ],
+      ),
       ),
     );
   }
