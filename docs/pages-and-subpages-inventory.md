@@ -1,6 +1,6 @@
 # THUdo 全量页面、子页面与排版布局清册
 
-> 代码基线：`origin/main`（`0c2f5a0` 第三轮信息架构扁平化、暗色高密度与工作台重构已完成）  
+> 代码基线：`origin/main`（已同步第三轮信息架构扁平化/暗色高密度重构 `1470006`..`0c2f5a0` 及第四轮全站等宽满行布局均衡改造）  
 > 关联文档：[卡片与桌面组件清册](./cards-and-widgets-inventory.md) · [ThuKit 新能力集成与 WebView 安全边界](./thukit-sdk-and-webview-boundary.md) · [视觉优化实施计划](./cards-visual-optimization-plan.md)
 
 本文档完整梳理 THUdo 客户端的所有界面层级，涵盖 **认证引导流、顶层 5 Tab 主壳、概览卡片点击目标页、单级扁平服务中心目录、9 大核心工作台、独立校园业务页、二级/三级模态弹窗、以及免登录安全 WebView 容器**。每个条目均说明：**源码位置与类名、进入入口与下游跳转、展示内容与字段、排版布局与响应式断点**。
@@ -426,3 +426,18 @@ ThudoApp (lib/app.dart)
 - **「培养方案」与二级功能页高密度重构（`0c2f5a0`）**：
   - 修复培养方案 `ThudoSegmentedBar` 漏传未修学分底轨导致的 100% 满粉条 Bug；课程组与宽屏教务卡片默认展开；培养方案升级为 `>= 960px` 双栏全景看板；
   - 将培养方案、财务中心、校医院顶部冗余外链条分别收拢至右上角 `官方入口` / `财务直达` / `校医院服务` 菜单；全站 25+ 处硬编码 `maxWidth: 1080/1120` 统一放宽至 `1440` 并升级宽屏多列 Bento 网格。
+---
+
+## 十二、第四轮全站等宽满行布局均衡改造（59 个生产文件）
+
+为消除桌面端与移动端页面中选项框、筛选胶囊、Tab、下拉框及操作按钮左挤或右缩造成的右侧大面积留白与重心失衡，本轮完成了从公共原语到全部业务页的系统化改造：
+
+1. **公共原语升级（`lib/core/widgets/thudo_forui_primitives.dart`、`thudo_visual_primitives.dart`）**
+   - 新增通用 **`ThudoEqualRow`**（含 `_IntrinsicSafeLayout` 兼容 `AlertDialog` 固有尺寸计算）：单控件自动 `width: double.infinity` 占满整行；同行多控件按等宽 `Expanded` 铺满 100% 宽度；超出 `minItemWidth` / `maxColumns` 时均衡分行，末行同样 100% 撑满。
+   - **`ThudoFilterPill(expand: true)`** 与 **`ThudoButton(mainAxisSize: MainAxisSize.max)`** 内置 `Flexible` + 单行省略保护；**`ThudoDialog.actions`** 默认升级为 `ThudoEqualRow` 等宽满行操作栏；**`ThudoSelect`** 默认全宽。
+2. **全站业务页覆盖（57 个 UI 文件）**
+   - **Shell / 首页 / 账号与认证（14 个文件）**：`AccountManagementPanel` 主题与培养阶段 `SegmentedButton`、数据管理与账号操作栏、首页待办筛选与定制弹窗、登录/二步验证/宿舍引导等全部升级为等宽满行。
+   - **服务大厅与工作区（15 个文件）**：`ServiceCategoryFilter` 7 分类、`ServiceWorkspacePage` 顶部 Tab、课程 4 Tab、校园卡/成绩/新闻/空闲教室筛选、洗衣房、图书馆座位、雨课堂、邮箱、云盘、选课与云同步弹窗全面等宽铺满。
+   - **课表 / 校历 / 网络学堂（8 个文件）**：`ScheduleEditor` 星期/节次/重复/1–18 周次矩阵、`SchoolCalendarPage` 3 项等宽下拉框与里程碑条、学堂公告/作业/文件/讨论/日历筛选与操作栏全部满宽均衡。
+   - **信息门户与公共校园（10 个文件）**：`InfoWorkbenchPage`、`InfoPortalDirectoryPage`、`InfoServiceHallPage` 的 `ThudoTabs` 统一改为 `scrollable: false` 等宽铺满；活动/新闻/黄页/电子资源（含 A–Z 字母条与分页条）/校医院药品页筛选与按钮全面等宽。
+   - **教务 / 财务 / 体育 / THOS / 学业与生活拓展 / 更新 / 小组件中心（10 个文件）**：所有快捷操作栏、筛选胶囊、分页条、评分芯片、更新弹窗及小组件中心 12 组配置项统一采用 `ThudoEqualRow` / 全宽按钮。

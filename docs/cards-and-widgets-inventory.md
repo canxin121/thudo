@@ -1,6 +1,6 @@
 # THUdo 全量卡片与桌面小组件清单（表面直显内容全览）
 
-> 同步基准：2026-12-14（已同步一期（`5d3916e`..`82240af`）、二期长尾页（`d5d3518`..`ddb6a55`）、三期全库收官（`57b019d`..`e86e972`）及第四期信息架构扁平化与暗色高密度重构（`1470006`..`0c2f5a0`）：单级唯一分类 + 零分区标题统一服务目录、宽屏 Master-Detail 课程工作台、培养方案双栏全景看板与 Dark Editorial Utility 深色色阶；配套设计规范见 [`docs/cards-visual-optimization-plan.md`](./cards-visual-optimization-plan.md)）。
+> 同步基准：2026-12-14（已同步一期（`5d3916e`..`82240af`）、二期长尾页（`d5d3518`..`ddb6a55`）、三期全库收官（`57b019d`..`e86e972`）及第四期信息架构扁平化与暗色高密度重构（`1470006`..`0c2f5a0`）：单级唯一分类 + 零分区标题统一服务目录、宽屏 Master-Detail 课程工作台、培养方案双栏全景看板与 Dark Editorial Utility 深色色阶，以及第五期全站等宽满行布局均衡改造（`ThudoEqualRow`、`ThudoFilterPill(expand: true)`、`ThudoDialog.actions` 满行等宽、`ThudoTabs(scrollable: false)` 与单行全宽按钮）；配套设计规范见 [`docs/cards-visual-optimization-plan.md`](./cards-visual-optimization-plan.md)）。
 
 > 核查基准：本地代码库 `/home/canxin/Git/thudo_research/thudo`（2026-12-14）。  
 > 本文档聚焦**“无需点进详情，直接在卡片表面就能看到的内容”**，完整覆盖四大层级：
